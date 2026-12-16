@@ -126,7 +126,12 @@ fn tmp_sibling(path: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".into());
-    path.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+    // Unique per write, not only per process: two threads saving the same
+    // file at once must not share a temp file (the slower one would find it
+    // already renamed away).
+    static WRITES: AtomicU32 = AtomicU32::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()))
 }
 
 /// Reads a JSON file. A missing file yields `None`. A corrupt file is moved
@@ -329,6 +334,35 @@ pub fn percent_encode(value: &str, keep: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_atomic_writes_to_one_file_all_succeed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("cache").join("heroes.json");
+        let threads: Vec<_> = (0..8)
+            .map(|i| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for round in 0..40 {
+                        atomic_write(&path, format!("{{\"writer\":{i},\"round\":{round}}}").as_bytes())
+                            .expect("every write succeeds");
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        // The file holds one complete document and no temp file is left behind.
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("{\"writer\":") && text.ends_with('}'), "{text}");
+        let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
 
     #[test]
     fn human_size_picks_a_readable_unit() {

@@ -500,7 +500,7 @@ type Args = any;
 // DCMM's own updates: the preview pretends to be an installed copy. With
 // ?appupdate in the address a newer version is "found" on the first check.
 const appUpdate: AppUpdateStatus = {
-  current: "0.2.0",
+  current: "0.3.0",
   canInstall: true,
   cannotInstallReason: null,
   phase: "idle",
@@ -508,7 +508,7 @@ const appUpdate: AppUpdateStatus = {
   notes: null,
   error: null,
   checkedAt: null,
-  updatedFrom: params.has("updated") ? "0.1.0" : null,
+  updatedFrom: params.has("updated") ? "0.2.0" : null,
   startProblem: null,
 };
 
@@ -519,7 +519,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     emit("app-update", { ...appUpdate });
     await delay(300);
     if (params.has("appupdate")) {
-      const found = { version: "0.3.0", notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
+      const found = { version: "0.4.0", notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
       if (settings.autoUpdateApp) {
         Object.assign(appUpdate, found, { phase: "downloading" });
         emit("app-update", { ...appUpdate });
@@ -538,7 +538,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.phase !== "ready") throw { code: "update", message: "No downloaded update is waiting." };
     emit("app://toast", { level: "info", message: "The preview cannot restart; the desktop app would close and install now." });
   },
-  bootstrap: (): Bootstrap => ({ version: "0.2.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
+  bootstrap: (): Bootstrap => ({ version: "0.3.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
   save_settings: (a: { settings: Settings }) => {
     settings = { ...a.settings };
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });

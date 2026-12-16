@@ -20,6 +20,7 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 
 - [What it does](#what-it-does)
 - [Look and layout](#look-and-layout)
+- [Automatic updates](#automatic-updates)
 - [What it does not do](#what-it-does-not-do)
 - [Build and run](#build-and-run)
 - [How it works](#how-it-works)
@@ -122,6 +123,48 @@ are the open-licensed Geist and Fraunces instead of DMM's display font. DMM
 features DCMM does not have are listed under
 [What it does not do](#what-it-does-not-do).
 
+## Automatic updates
+
+DCMM keeps itself up to date. A copy that was installed with the setup
+program on Windows:
+
+1. looks for a newer version about 20 seconds after it starts and every six
+   hours while it runs;
+2. downloads the new setup program in the background and checks it (see
+   below); the status bar then says "DCMM x.y.z installs at next start";
+3. installs it the next time you start DCMM. The start takes a second or two
+   longer, DCMM opens in the new version and says "DCMM was updated from ...".
+
+Settings > Application has the switch ("Update DCMM automatically", on by
+default), the current state, "Check for a new version", and "Restart and
+install now" for when you do not want to wait.
+
+Copies that were not installed by the setup program (a
+[portable copy](#portable-mode), a development build, Linux, macOS) only
+announce a newer version; they never run an installer over themselves.
+
+**Where updates come from.** The `updates` branch of
+<https://github.com/ZHUM-REPO/dcmm> holds `latest.json` (version, size and
+SHA-256 of the installer, and a signature) and the installers. The updater
+talks to `raw.githubusercontent.com` only and follows no redirects.
+
+**Why this is safe.** Every release is signed with an Ed25519 key whose public
+half is built into the program. DCMM installs a file only if
+
+- the signature over version, checksum and size matches that key,
+- the installer lies at the published location and has the expected name,
+- the downloaded file has exactly that size and SHA-256 (checked after the
+  download and again right before it is started),
+- its version is higher than the running one.
+
+Someone who controls the download location or the connection, but not the
+private key, cannot make DCMM install anything. An update that fails to
+install is tried twice and then dropped, so a broken download can never keep
+DCMM from starting; the log says what happened.
+
+**Trying it out by hand.** Download the newest `DCMM-<version>-setup.exe` from
+the `updates` branch and run it; from then on that copy updates itself.
+
 ## What it does not do
 
 DCMM was written from scratch after looking at what
@@ -129,8 +172,8 @@ DCMM was written from scratch after looking at what
 application are **not** in DCMM:
 
 - 3D preview of skins, and "Mod Foundry" (importing a model to make a skin).
-- Accounts and sync, plugins, Discord presence, match history, favourites and
-  collections, the region/server picker, and an in-app updater.
+- Accounts and sync, plugins, Discord presence, match history, favourites,
+  collections and the region/server picker.
 - The "Performance" page (community performance configs written into
   `gameinfo.gi`), community crosshair presets, WiPs, and the locally synced
   GameBanana catalogue with its hero filter. DCMM asks GameBanana directly, so
@@ -217,6 +260,30 @@ npm run dev            # then open http://localhost:1420
 To use `cargo` directly on the whole workspace (`cargo build`, `cargo clippy`,
 your editor's Rust plugin), run `npm run build` once first: the Tauri crate
 embeds the `dist/` folder and does not compile without it.
+
+### Publishing a release
+
+What installed copies download is prepared by one script and published on the
+`updates` branch:
+
+```bash
+# 1. set the new version in Cargo.toml, src-tauri/tauri.conf.json, package.json
+# 2. build dcmm.exe and the installer (see above), then:
+DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
+  packaging/release/make-update.sh target/installer/DCMM-x.y.z-setup.exe out "What changed"
+# 3. let the program's own rules check the result
+DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
+# 4. copy out/latest.json and out/DCMM-x.y.z-setup.exe to the `updates` branch and push
+```
+
+`cargo test -p dcmm live_update -- --ignored` then fetches the published files
+the way the program does (version file, signature, download, checksum).
+
+The private key is **not** in the repository. Whoever has it can make every
+installed DCMM install a file, so keep it out of the repository, out of chats
+and out of CI logs. Losing it means no further updates for copies built with
+the matching public key (`PUBLIC_KEY` in `crates/dcmm-core/src/selfupdate.rs`);
+`make-update.sh` describes how to make a new pair.
 
 ### Without RAR support
 
@@ -349,6 +416,8 @@ finds it at start-up, it keeps everything in there: data, logs (`logs/`) and
 the web view's cache (`webview/`). It also does not register the `dcmm:` link
 scheme, so nothing is written to the registry. Apart from the game folder, a
 portable copy changes nothing on the machine; delete the folder to remove it.
+A portable copy announces new versions but does not install them
+(see [Automatic updates](#automatic-updates)).
 
 ## Logs
 
@@ -443,7 +512,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.1.0. The test suites above pass, and the real application was run in
+Version 0.3.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
@@ -489,16 +558,27 @@ parts (34 checks). The release build that is packed into the installer was
 started on that PC as well (portable folder, live data, no errors or warnings
 in its log), and `gameinfo.gi` still had its original SHA-256 afterwards.
 
+**Self-update and the setup program** were tested on that PC end to end: a
+test copy numbered 0.1.9 was installed with the setup program (wizard, per-user
+install, Start menu and desktop shortcut, "Start DCMM now"), found the
+published 0.2.0 twenty seconds after its first start, downloaded and verified
+it, and at the next start ran the setup silently and came back as 0.2.0 one
+second later. The log shows each step. A portable 0.2.0 on the same PC
+checked for updates and correctly only reported.
+
+**On GitHub** the workflow in `.github/workflows/build.yml` passes on every
+push: core tests with and without RAR support, clippy, the interface checks,
+and `npm run tauri build` on Windows (MSVC) and Ubuntu.
+
 Not verified yet:
 
-- **The setup program itself.** `DCMM-0.1.0-setup.exe` (built with
-  `packaging/windows/`) compiles without warnings and contains exactly the
-  release `dcmm.exe` that was tested on Windows (same SHA-256), but the
-  installer and its uninstaller have not been run on any machine yet.
-- **The MSVC build.** All Windows binaries so far were cross-compiled on Linux
-  with the GNU toolchain (MinGW). `npm run tauri build` on Windows (MSVC,
-  Tauri's own installer) has not been run; the workflow in
-  `.github/workflows/build.yml` does that on every push.
+- **The uninstaller**, and the setup's update mode when the installation
+  fails (it is written to start the previous version again; the limit of two
+  attempts is covered by tests).
+- **The MSVC-built application.** It builds in CI, but only the GNU
+  cross-builds were started. A copy installed with Tauri's own installer
+  announces updates and does not install them, because it was not registered
+  by DCMM's setup program.
 - **Downloading from GameBanana and loading a mod in the running game.**
   Browsing works against the live service, but no file was downloaded through
   the app on Windows, and Deadlock was not started with a mod in place.

@@ -621,9 +621,9 @@ try {
     await settingsSection(page, "Application");
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("will be installed the next time you start DCMM")');
-    await page.waitForSelector('.app-update-notes:has-text("New in 0.3.0")');
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.3.0 installs at next start")');
-    await page.waitForSelector('.toast:has-text("DCMM 0.3.0 was downloaded")');
+    await page.waitForSelector('.app-update-notes:has-text("New in 0.4.0")');
+    await page.waitForSelector('.statusbar button:has-text("DCMM 0.4.0 installs at next start")');
+    await page.waitForSelector('.toast:has-text("DCMM 0.4.0 was downloaded")');
     await page.waitForSelector('button:has-text("Restart and install now")');
   });
 
@@ -637,13 +637,13 @@ try {
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("Switch automatic updates on")');
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "nothing is downloaded, so nothing can be installed");
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.3.0 is available")');
+    await page.waitForSelector('.statusbar button:has-text("DCMM 0.4.0 is available")');
   });
   await page.context().close();
 
   page = await openApp(browser, "?updated", problems);
   await check("app update: the first start after an update says so", async () => {
-    await page.waitForSelector('.toast:has-text("DCMM was updated from 0.1.0 to 0.2.0")');
+    await page.waitForSelector('.toast:has-text("DCMM was updated from 0.2.0 to 0.3.0")');
   });
   await page.context().close();
 } finally {

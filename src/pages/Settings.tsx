@@ -443,7 +443,7 @@ export function SettingsPage() {
         </p>
         <p className="muted small">
           Mods only change what you see and hear on your own machine. Use them at your own judgement and remove them if
-          the game misbehaves after an update ("Launch vanilla" is the quick test).
+          the game misbehaves after an update ("Launch without mods" is the quick test).
         </p>
         <div className="row wrap">
           <Button variant="ghost" size="sm" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal("https://gamebanana.com/games/20948")}>

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.1.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.3.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 148 tests pass (147 without RAR support) |
-| `cargo test -p dcmm` | 2 tests pass |
+| `cargo test -p dcmm-core` | 164 tests pass (163 without RAR support) |
+| `cargo test -p dcmm` | 5 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 34 interface checks pass |
+| `npm run test:ui` | 38 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -154,14 +154,14 @@ folder, the manifest and `autoexec.cfg` were gone.
 
 ### Setup program
 
-`DCMM-0.1.0-setup.exe` (3.1 MB) is built by
-`packaging/windows/build-installer.sh` from that release `dcmm.exe` and
-`WebView2Loader.dll` (GNU builds load WebView2 through this DLL). Checked:
-`makensis` reports no warnings; the archive lists `dcmm.exe`,
-`WebView2Loader.dll` and the uninstaller; the packed `dcmm.exe` has the same
-SHA-256 as the binary tested on Windows. Not checked: running the installer
-or the uninstaller. Wine was tried for that in the build environment and does
-not start there.
+`DCMM-<version>-setup.exe` (3.1 MB) is built by
+`packaging/windows/build-installer.sh` from the release `dcmm.exe` and
+`WebView2Loader.dll` (GNU builds load WebView2 through this DLL). `makensis`
+reports no warnings. It was first run on Windows for the self-update test
+(see "Self-update"): the wizard, the per-user installation, both shortcuts,
+"Start DCMM now", and later the silent update mode all worked. The
+uninstaller has not been run. Wine was tried in the build environment and
+does not start there.
 
 ## Layout after Deadlock Mod Manager 2.3.0
 
@@ -200,11 +200,44 @@ afterwards) and created no `addons` folder. One file in the game folder,
 modification time. DMM's first-run wizard was skipped and usage analytics and
 match-data sharing were declined.
 
+## Self-update
+
+Requested after 0.1.0: DCMM should update itself. Chosen behaviour: download
+quietly, install at the next start.
+
+| Decision | Why |
+|---|---|
+| Releases are published on an `updates` branch of the public repository (`latest.json` + installer), fetched from `raw.githubusercontent.com` | The session that maintains DCMM may push branches but not create GitHub Releases. A branch needs no extra service, and the files have stable addresses. |
+| Every release is signed (Ed25519); the public key is built in, the private key is outside the repository | The download location alone is not trusted. Without the private key nobody can make DCMM install a file, even with control over the repository branch or the connection. |
+| The signature covers version, SHA-256 and size; the installer's name and address are derived from the version and must match exactly | Nothing in the version file can point the updater at another file, host or path. Notes are unsigned and only shown as text. |
+| The updater has its own HTTP client: one host, no redirects | The general client (GameBanana, Deadlock API) and the updater cannot be used to reach each other's hosts. |
+| The rules live in `dcmm-core::selfupdate` without network access | Signature, checksum, version comparison, the pending record and the start-up decision are unit tested (15 tests), including tampered files and records. |
+| Installed at the next start, before the window exists; the setup program runs silently in an update mode and starts DCMM again | The user is never interrupted; a start with an update takes about a second longer. The setup's update mode waits for DCMM to close, keeps the desktop as it is, and starts DCMM again even if the installation failed. |
+| At most two attempts per downloaded version, then the download is dropped | A broken installer can never keep DCMM from starting or loop forever. The next background check fetches it again. |
+| Only a copy registered by DCMM's setup program installs updates (`HKCU\Software\DCMM\InstallDir` equals the program's folder) | A portable copy, a development build or a copy installed by other means must not have an installer run over it; these copies announce the new version. |
+| The check before installing is repeated in full (signature and file) | The download sits on disk between two runs; it is not trusted just because it was verified once. |
+| A debug-only switch (`DCMM_UPDATE_FORCE_DOWNLOAD=1`) and an ignored live test | The download path can be exercised on Linux, and `cargo test -p dcmm live_update -- --ignored` checks the published release the way the program does. Release builds ignore the switch. |
+
+Checked: 15 unit tests for the rules and 4 for the shell part; 4 UI checks for
+the settings card, status bar and notices (38 in total); `make-update.sh`
+output verified by the program's own rules (OpenSSL signs, ed25519-dalek
+verifies); the live test against the published 0.2.0; and on Windows the whole
+path: a test copy numbered 0.1.9 installed with the setup program, download of
+0.2.0 in the background ("downloaded and verified (3129336 bytes in 3531
+ms)"), restart, silent setup, DCMM 0.2.0 one second later with "updated from
+0.1.9 to 0.2.0". That was also the first run of the setup program on Windows
+(wizard, per-user install, shortcuts, start after finish).
+
+The same log showed a warning from a first start: the hero list was fetched
+twice at once and both writes of the cache used the same temporary file.
+Temporary files are now unique per write (test added).
+
 ## Not verified
 
-- **The setup program's install and uninstall steps** (see above).
-- **The MSVC build.** `npm run tauri build` on Windows has not been run; the CI
-  workflow does that. All Windows binaries so far are GNU cross-builds.
+- **The uninstaller**, and the setup's update mode after a failed installation.
+- **The MSVC-built application.** `npm run tauri build` passes on Windows and
+  Ubuntu in CI (as do tests, clippy and the UI checks), but only the GNU
+  cross-builds were started.
 - **Downloads and the running game on Windows.** No file was downloaded from
   GameBanana through the app on Windows, and Deadlock was not started with a
   mod in place.
@@ -217,16 +250,14 @@ match-data sharing were declined.
 3D skin preview and Mod Foundry; the Performance page; community crosshair
 presets; the locally synced GameBanana catalogue with hero filter, WiPs and
 download counts; accounts and sync; plugins; Discord presence; match history;
-favourites and collections; region/server picker; in-app updater; a hosted
-server directory; per-hero crosshairs; profile sharing;
+favourites and collections; region/server picker; a hosted server directory; per-hero crosshairs; profile sharing;
 GameBanana's "1-Click Install" buttons (they need a manager registered with
 GameBanana).
 
 ## Possible next steps
 
-1. Run `DCMM-0.1.0-setup.exe` on Windows; check the Start menu entry, a first
-   start (data in `%APPDATA%\com.dcmm.modmanager`), and the uninstaller.
+1. Run the uninstaller once; force a failing update to see the fallback.
 2. Download one small mod from GameBanana through the app on Windows, start
    Deadlock with it and confirm it loads; then "Launch without mods".
-3. Run `npm run tauri build` on Windows (MSVC) and try Tauri's installer.
+3. Start the MSVC build from CI on Windows.
 4. Per-hero crosshairs, profile export/import, favourites.

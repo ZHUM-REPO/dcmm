@@ -148,7 +148,7 @@ export function Welcome() {
       <p className="muted">
         Deadlock only reads mods after one file, <span className="mono">game/citadel/gameinfo.gi</span>, lists the{" "}
         <span className="mono">citadel/addons</span> folder. DCMM adds three clearly marked lines for that and keeps a
-        backup of the original. "Launch vanilla" removes them again whenever you want to play without mods.
+        backup of the original. "Launch without mods" removes them again whenever you want to play without mods.
       </p>
       {patched && <Notice tone="success">Already set up. Deadlock will load your mods.</Notice>}
     </Modal>
