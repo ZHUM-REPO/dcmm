@@ -13,8 +13,8 @@
 #
 # The private key is the Ed25519 key whose public half is PUBLIC_KEY in
 # crates/dcmm-core/src/selfupdate.rs. It is NOT in the repository and must
-# never be committed: whoever has it can make every installed DCMM install a
-# file. Create a new pair with
+# never be committed: whoever has it and can write to the `updates` branch can
+# make every installed DCMM install a file. Create a new pair with
 #   openssl genpkey -algorithm ed25519 -out dcmm-update-private.pem
 #   openssl pkey -in dcmm-update-private.pem -pubout -outform DER | tail -c 32 | base64
 # and put the second command's output into PUBLIC_KEY (copies of DCMM built

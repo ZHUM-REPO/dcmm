@@ -162,6 +162,12 @@ private key, cannot make DCMM install anything. An update that fails to
 install is tried twice and then dropped, so a broken download can never keep
 DCMM from starting; the log says what happened.
 
+**Limits.** If DCMM is started through a `dcmm:` link or with a mod file
+while an update is waiting, that start installs the update and the link or
+file is not carried over; open it again. A check that fails (no connection)
+is repeated after six hours or at the next start. "Check for Updates" in the
+status bar is about mods; DCMM's own check is in Settings > Application.
+
 **Trying it out by hand.** Download the newest `DCMM-<version>-setup.exe` from
 the `updates` branch and run it; from then on that copy updates itself.
 
@@ -279,9 +285,9 @@ DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
 `cargo test -p dcmm live_update -- --ignored` then fetches the published files
 the way the program does (version file, signature, download, checksum).
 
-The private key is **not** in the repository. Whoever has it can make every
-installed DCMM install a file, so keep it out of the repository, out of chats
-and out of CI logs. Losing it means no further updates for copies built with
+The private key is **not** in the repository. Whoever has it *and* can write
+to the `updates` branch can make every installed DCMM install a file, so keep
+it out of the repository, out of chats and out of CI logs. Losing it means no further updates for copies built with
 the matching public key (`PUBLIC_KEY` in `crates/dcmm-core/src/selfupdate.rs`);
 `make-update.sh` describes how to make a new pair.
 
@@ -563,8 +569,12 @@ test copy numbered 0.1.9 was installed with the setup program (wizard, per-user
 install, Start menu and desktop shortcut, "Start DCMM now"), found the
 published 0.2.0 twenty seconds after its first start, downloaded and verified
 it, and at the next start ran the setup silently and came back as 0.2.0 one
-second later. The log shows each step. A portable 0.2.0 on the same PC
-checked for updates and correctly only reported.
+second later. That installed 0.2.0 then picked up the real 0.3.0 by itself;
+"Restart and install now" closed it and it was back as 0.3.0 within two
+seconds, saying "DCMM was updated from 0.2.0 to 0.3.0". The log shows each
+step and no warning or error. Portable copies of 0.2.0 and 0.3.0 on the same
+PC checked for updates and correctly only reported. `gameinfo.gi` had its
+original SHA-256 after all of it.
 
 **On GitHub** the workflow in `.github/workflows/build.yml` passes on every
 push: core tests with and without RAR support, clippy, the interface checks,
@@ -574,7 +584,8 @@ Not verified yet:
 
 - **The uninstaller**, and the setup's update mode when the installation
   fails (it is written to start the previous version again; the limit of two
-  attempts is covered by tests).
+  attempts is covered by tests) or when the desktop shortcut was deleted (it
+  is written not to bring it back).
 - **The MSVC-built application.** It builds in CI, but only the GNU
   cross-builds were started. A copy installed with Tauri's own installer
   announces updates and does not install them, because it was not registered

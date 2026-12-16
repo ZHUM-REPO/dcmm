@@ -226,7 +226,17 @@ path: a test copy numbered 0.1.9 installed with the setup program, download of
 0.2.0 in the background ("downloaded and verified (3129336 bytes in 3531
 ms)"), restart, silent setup, DCMM 0.2.0 one second later with "updated from
 0.1.9 to 0.2.0". That was also the first run of the setup program on Windows
-(wizard, per-user install, shortcuts, start after finish).
+(wizard, per-user install, shortcuts, start after finish). The installed
+0.2.0 then found the real 0.3.0 by itself (downloaded and verified in 2756
+ms); "Restart and install now" in Settings closed it at 16:47:18 and 0.3.0
+was starting at 16:47:19 with "updated from 0.2.0 to 0.3.0". No warning or
+error in either run, and `gameinfo.gi` kept its original SHA-256.
+
+Known limits: a start through a `dcmm:` link or with a mod file while an
+update is waiting installs the update and drops the link or file (the setup
+starts DCMM without arguments); a failed check is repeated only after six
+hours or at the next start; the status bar's "Check for Updates" covers mods
+only.
 
 The same log showed a warning from a first start: the hero list was fetched
 twice at once and both writes of the cache used the same temporary file.
@@ -234,7 +244,8 @@ Temporary files are now unique per write (test added).
 
 ## Not verified
 
-- **The uninstaller**, and the setup's update mode after a failed installation.
+- **The uninstaller**, and the setup's update mode after a failed installation
+  or with the desktop shortcut deleted.
 - **The MSVC-built application.** `npm run tauri build` passes on Windows and
   Ubuntu in CI (as do tests, clippy and the UI checks), but only the GNU
   cross-builds were started.
