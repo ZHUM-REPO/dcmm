@@ -1,12 +1,12 @@
 {
-  "version": "0.2.0",
-  "notes": "DCMM now updates itself: new versions are downloaded in the background and installed the next time you start it. New layout after Deadlock Mod Manager, with the Nocturne theme.",
+  "version": "0.3.0",
+  "notes": "Fixes a warning on the first start (the hero list was saved twice at once) and an outdated button name in the welcome guide.",
   "published": "2026-12-16",
   "installer": {
-    "name": "DCMM-0.2.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.2.0-setup.exe",
-    "size": 3129336,
-    "sha256": "bcc0ed64dade143a771bd05ed23fd1e747dcdfccc1a35f8637e7a7cf2797f310"
+    "name": "DCMM-0.3.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.3.0-setup.exe",
+    "size": 3128078,
+    "sha256": "5e36236ae72c05bcf8f366335496b936c25beae74871ecbb481fd72c45c89658"
   },
-  "signature": "PICMymowwtvGZDtQF4wW+2GOupUe7n8Evf6pwsQbtbpo+rAIMrhDkO8hq5j7Mohujr1lpmpuzDLXX9ZskOPBCg=="
+  "signature": "5gtcA0acFEazmwIyGVjjiXZSfsD3vhy3FZIaW3i8jGTu1izgrwwlkbvsdInxE3YWPROEsgpRKpszE5WQKR5zBg=="
 }
