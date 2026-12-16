@@ -1,12 +1,12 @@
 {
-  "version": "0.3.0",
-  "notes": "Fixes a warning on the first start (the hero list was saved twice at once) and an outdated button name in the welcome guide.",
+  "version": "0.4.0",
+  "notes": "New: mods that arrive while Deadlock is running are added switched off, and updates wait until the game is closed. A local mod can be given its GameBanana page (Find on GameBanana). In the Mods Store, search, category and sort order now work together and are remembered; Most downloaded is new. Launching shows each step in a dialog. NSFW mods have their own setting under Privacy & Content.",
   "published": "2026-12-16",
   "installer": {
-    "name": "DCMM-0.3.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.3.0-setup.exe",
-    "size": 3128078,
-    "sha256": "5e36236ae72c05bcf8f366335496b936c25beae74871ecbb481fd72c45c89658"
+    "name": "DCMM-0.4.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.4.0-setup.exe",
+    "size": 3201627,
+    "sha256": "6a3c299777683f0803619a5c4b6653cd19da2b20064307d6fcfdab0ea9eeed5b"
   },
-  "signature": "5gtcA0acFEazmwIyGVjjiXZSfsD3vhy3FZIaW3i8jGTu1izgrwwlkbvsdInxE3YWPROEsgpRKpszE5WQKR5zBg=="
+  "signature": "1/CpbGYf9EbaWpe8Z9BPZ04pGyVpNP4DwVTabZIsQc37glMb0cJ9bpwSi9NRfF7GslUMW7JfiStfmBg4QwwLCw=="
 }
