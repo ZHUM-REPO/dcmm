@@ -105,8 +105,10 @@ How the test build was made: no build tools were installed on that PC.
 compilers, Rust's standard library built from source with `-Zbuild-std`,
 because the prebuilt Windows target could not be downloaded there). It needs
 `WebView2Loader.dll` next to it and the WebView2 runtime that Windows 11
-ships. This is a test build; the release build is `npm run tauri build` on
-Windows.
+ships. The installers published so far (0.2.0, 0.3.0) are these GNU
+cross-builds packed with the plain NSIS script. `npm run tauri build` on
+Windows (MSVC, Tauri's own installer) passes in CI, but its output is not
+what the updater ships.
 
 Two workarounds were needed for the cross-build and are *not* part of the
 project: Ubuntu's Rust source package has the Windows dependency of the
@@ -184,9 +186,10 @@ over, and how:
 Not taken over: DMM's name, logo, artwork and code. Features DMM has and DCMM
 lacks are listed under "Not included".
 
-Checked for this rework: TypeScript and build clean; 34 UI checks (added
-since the first layout: status bar, collapsed sidebar, library grid, card install button, settings
-list, dashboard banner and rows); 148 core tests, 147 without RAR; clippy
+Checked for this rework: TypeScript and build clean; 34 UI checks at that
+point (added since the first layout: status bar, collapsed sidebar, library
+grid, card install button, settings list, dashboard banner and rows); 148
+core tests at that point, 147 without RAR; clippy
 clean; layout at 1456x780, 1280x760 and the minimum 1024x640 (a leftover rule
 from the old layout broke the frame below 1100 px and was removed); on Windows
 a test build next to DMM: dashboard, store, library, downloads, settings,
@@ -205,6 +208,13 @@ match-data sharing were declined.
 Requested after 0.1.0: DCMM should update itself. Chosen behaviour: download
 quietly, install at the next start.
 
+Where things are: the source is on `main` of
+<https://github.com/ZHUM-REPO/dcmm>, the releases (`latest.json` and the
+installers, so far 0.2.0 and 0.3.0) on its `updates` branch. The private
+signing key is kept by the maintainer, outside the repository. Each update
+raises the middle number of the version, and the installer carries the version
+in its name.
+
 | Decision | Why |
 |---|---|
 | Releases are published on an `updates` branch of the public repository (`latest.json` + installer), fetched from `raw.githubusercontent.com` | The session that maintains DCMM may push branches but not create GitHub Releases. A branch needs no extra service, and the files have stable addresses. |
@@ -218,7 +228,7 @@ quietly, install at the next start.
 | The check before installing is repeated in full (signature and file) | The download sits on disk between two runs; it is not trusted just because it was verified once. |
 | A debug-only switch (`DCMM_UPDATE_FORCE_DOWNLOAD=1`) and an ignored live test | The download path can be exercised on Linux, and `cargo test -p dcmm live_update -- --ignored` checks the published release the way the program does. Release builds ignore the switch. |
 
-Checked: 15 unit tests for the rules and 4 for the shell part; 4 UI checks for
+Checked: 15 unit tests for the rules and 3 for the shell part; 4 UI checks for
 the settings card, status bar and notices (38 in total); `make-update.sh`
 output verified by the program's own rules (OpenSSL signs, ed25519-dalek
 verifies); the live test against the published 0.2.0; and on Windows the whole
@@ -261,9 +271,9 @@ Temporary files are now unique per write (test added).
 3D skin preview and Mod Foundry; the Performance page; community crosshair
 presets; the locally synced GameBanana catalogue with hero filter, WiPs and
 download counts; accounts and sync; plugins; Discord presence; match history;
-favourites and collections; region/server picker; a hosted server directory; per-hero crosshairs; profile sharing;
-GameBanana's "1-Click Install" buttons (they need a manager registered with
-GameBanana).
+favourites and collections; region/server picker; a hosted server directory;
+per-hero crosshairs; profile sharing; GameBanana's "1-Click Install" buttons
+(they need a manager registered with GameBanana).
 
 ## Possible next steps
 

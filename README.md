@@ -225,7 +225,7 @@ npm run tauri build    # build the installer
 
 `npm run tauri build` writes the result to `target/release/bundle/`:
 
-- Windows: `nsis/Deadlock Custom Mod Manager_0.1.0_x64-setup.exe`
+- Windows: `nsis/Deadlock Custom Mod Manager_<version>_x64-setup.exe`
 - Linux: `deb/`, `rpm/` and `appimage/`
 
 The first build compiles a few hundred Rust crates and takes several minutes.
@@ -252,9 +252,16 @@ that the Deadlock folder is not touched (see
 [Undoing everything](#undoing-everything)). `DCMM-<version>-setup.exe /S`
 installs silently.
 
-The setup program is not code-signed. Windows SmartScreen therefore shows
-"Windows protected your PC" the first time; choose **More info**, then
-**Run anyway**.
+This is the setup program the published releases use, and only copies
+installed with it update themselves (a copy from Tauri's own installer
+announces new versions). `DCMM-<version>-setup.exe /S /UPDATE` is what DCMM
+runs on itself: it waits for DCMM to close, installs over it, leaves the
+desktop shortcut as it is and starts DCMM again.
+
+The setup program is not code-signed. When it was downloaded with a browser,
+Windows SmartScreen shows "Windows protected your PC" the first time; choose
+**More info**, then **Run anyway**. Updates that DCMM fetches itself are not
+affected.
 
 The interface alone also runs in a normal browser with sample data, which is
 handy for working on the UI:
