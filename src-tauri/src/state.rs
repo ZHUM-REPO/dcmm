@@ -1,5 +1,6 @@
 //! Shared application state and the snapshot of the library sent to the UI.
 
+use crate::commands::linking::Comparisons;
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
@@ -30,6 +31,8 @@ pub struct AppState {
     pub heroes: Mutex<Vec<Hero>>,
     /// DCMM's own updates.
     pub updater: Updater,
+    /// Comparing local mods with GameBanana downloads.
+    pub comparisons: Comparisons,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

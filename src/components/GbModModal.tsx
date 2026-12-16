@@ -1,7 +1,7 @@
 import { Archive, ArrowUpCircle, CircleCheck, Download, ExternalLink, Eye, Heart, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api } from "../lib/api";
-import { countOf, formatBytes, formatDate } from "../lib/format";
+import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
 import { sanitizeHtml } from "../lib/sanitize";
@@ -56,7 +56,7 @@ export function GbModModal() {
     library.mods.find((m) => m.source.type === "gameBanana" && m.source.fileId === file.id);
   const updateTargetFor = (file: RemoteFile) => library.mods.find((m) => m.update?.fileId === file.id);
   const downloadFor = (file: RemoteFile) =>
-    downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "installing"].includes(d.status));
+    downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "waiting", "installing"].includes(d.status));
 
   const install = (file: RemoteFile, replaceModId: string | null) => {
     if (!details) return;
@@ -99,7 +99,7 @@ export function GbModModal() {
         </div>
         {active ? (
           <Button size="sm" busy disabled>
-            {active.status === "installing" ? "Installing" : "Downloading"}
+            {active.status === "installing" ? "Installing" : active.status === "waiting" ? "Waiting for Deadlock to close" : "Downloading"}
           </Button>
         ) : installed ? (
           <>
@@ -187,7 +187,7 @@ export function GbModModal() {
             <div className="row wrap">
               {details.rootCategory && <Badge>{details.rootCategory}</Badge>}
               {details.hero ? <Badge tone="accent">{details.hero}</Badge> : details.category && <Badge>{details.category}</Badge>}
-              {details.version && <Badge>v{details.version}</Badge>}
+              {details.version && <Badge>{versionLabel(details.version)}</Badge>}
               {details.nsfw && <Badge tone="danger">NSFW</Badge>}
             </div>
             <div className="muted">

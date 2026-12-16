@@ -11,6 +11,7 @@
 //! * [`deploy`]            - syncing enabled mods into the addons folder as `pakNN_dir.vpk`
 //! * [`gamebanana`], [`deadlock_api`], [`a2s`] - pure parsers for the online services
 //! * [`crosshair`], [`autoexec`] - crosshair commands and `autoexec.cfg` editing
+//! * [`linking`]           - finding the GameBanana page of a mod that was added from a file
 //! * [`selfupdate`]        - the rules for DCMM updating itself (signed version file, pending installer)
 
 pub mod a2s;
@@ -26,6 +27,7 @@ pub mod game;
 pub mod gamebanana;
 pub mod gameinfo;
 pub mod heroes;
+pub mod linking;
 pub mod manager;
 pub mod model;
 pub mod paths;

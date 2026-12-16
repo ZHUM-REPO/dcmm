@@ -1,0 +1,91 @@
+import { Check, Circle, Loader2, X } from "lucide-react";
+import { useApp, type Launching, type LaunchStep } from "../store/app";
+import { Button, Modal, Notice, Progress } from "./ui";
+
+function StepIcon({ state }: { state: LaunchStep["state"] }) {
+  if (state === "done") return <Check size={16} aria-hidden className="launch-icon done" />;
+  if (state === "failed") return <X size={16} aria-hidden className="launch-icon failed" />;
+  if (state === "active") return <Loader2 size={16} aria-hidden className="launch-icon spin" />;
+  return <Circle size={16} aria-hidden className="launch-icon pending" />;
+}
+
+const STATE_WORDS: Record<LaunchStep["state"], string> = {
+  pending: "not started yet",
+  active: "in progress",
+  done: "done",
+  failed: "failed",
+};
+
+function titleOf(launching: Launching): string {
+  switch (launching.outcome) {
+    case "working":
+      return launching.modded ? "Starting Deadlock with mods" : "Starting Deadlock without mods";
+    case "running":
+      return "Deadlock is running";
+    case "already":
+      return "Deadlock is already running";
+    case "slow":
+      return "Still waiting for Deadlock";
+    case "failed":
+      return "Deadlock was not started";
+  }
+}
+
+/** Shows what happens between pressing a Launch button and the game being
+ *  open: the steps DCMM takes, then the wait for Deadlock's process. */
+export function LaunchModal() {
+  const launching = useApp((s) => s.launching);
+  const hide = useApp((s) => s.hideLaunch);
+  if (!launching || !launching.open) return null;
+
+  const { steps, outcome, message } = launching;
+  const working = outcome === "working";
+  const done = steps.filter((s) => s.state === "done").length;
+  // The failed step already carries the reason: it is not said twice.
+  const reasonAtStep = steps.some((s) => s.state === "failed" && s.detail === message);
+
+  return (
+    <Modal
+      size="sm"
+      title={titleOf(launching)}
+      onClose={hide}
+      footer={
+        working ? (
+          <Button onClick={hide} title="The launch keeps going">
+            Hide
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={hide}>
+            Close
+          </Button>
+        )
+      }
+    >
+      <div className="launch-body" aria-live="polite">
+        <ol className="launch-steps" aria-label="Launch steps">
+          {steps.map((step) => (
+            <li key={step.id} className={`launch-step ${step.state}`} data-step={step.id} data-state={step.state}>
+              <StepIcon state={step.state} />
+              <span className="launch-label">
+                {step.label}
+                <span className="sr-only"> ({STATE_WORDS[step.state]})</span>
+              </span>
+              {step.detail && <span className="faint small launch-detail">{step.detail}</span>}
+            </li>
+          ))}
+        </ol>
+        <Progress value={done / steps.length} tone={outcome === "failed" ? "danger" : outcome === "running" ? "success" : "accent"} />
+        {working && <p className="faint small launch-note">You can hide this; the launch keeps going.</p>}
+        {outcome === "running" && <Notice tone="success">{message}</Notice>}
+        {outcome === "already" && <Notice tone="info">{message}</Notice>}
+        {outcome === "slow" && <Notice tone="warning">{message}</Notice>}
+        {outcome === "failed" && (
+          <Notice tone="danger">
+            {reasonAtStep ? "The launch stopped at the step marked above." : `The launch stopped: ${message}`} Nothing after that step was
+            done. The log file has the details (Settings &gt; Logging).
+          </Notice>
+        )}
+      </div>
+    </Modal>
+  );
+}

@@ -10,10 +10,8 @@ const LIST_TTL: Duration = Duration::from_secs(90);
 const DETAILS_TTL: Duration = Duration::from_secs(60);
 const CATEGORY_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// One page of submissions (browse or search).
-#[tauri::command]
-pub async fn gb_list(state: State<'_, AppState>, query: ListQuery) -> CmdResult<ModPage> {
-    let url = gamebanana::list_url(&query)?;
+async fn fetch_page(state: &AppState, query: &ListQuery) -> CmdResult<ModPage> {
+    let url = gamebanana::list_url(query)?;
     let json = state.http.json(&url, LIST_TTL).await?;
     if let Some(code) = json.get("_sErrorCode").and_then(|c| c.as_str()) {
         let message = json
@@ -22,15 +20,54 @@ pub async fn gb_list(state: State<'_, AppState>, query: ListQuery) -> CmdResult<
             .unwrap_or(code);
         return Err(CmdError::new("gamebanana", format!("GameBanana: {message}")));
     }
-    Ok(gamebanana::parse_page(&json, &query.model, query.page.max(1)))
+    let mut page = gamebanana::parse_page(&json, &query.model, query.page.max(1));
+    page.full_text = query.uses_full_text();
+    Ok(page)
+}
+
+/// Whether a search by name that found nothing should be repeated as a
+/// full-text search: only when no category narrows it, because full-text
+/// results cannot be kept inside a category.
+fn falls_back_to_full_text(query: &ListQuery, found: &ModPage) -> bool {
+    found.total == 0
+        && query.search_text().is_some()
+        && !query.full_text
+        && query.category_id.is_none_or(|c| c == 0)
+}
+
+/// One page of submissions (browse or search).
+///
+/// A search text is matched against names first, which keeps the chosen sort
+/// order and category working. If no name contains it, the same page of
+/// GameBanana's full-text search is returned instead (`full_text` is set).
+#[tauri::command]
+pub async fn gb_list(state: State<'_, AppState>, query: ListQuery) -> CmdResult<ModPage> {
+    let page = fetch_page(&state, &query).await?;
+    if !falls_back_to_full_text(&query, &page) {
+        return Ok(page);
+    }
+    let full_text = ListQuery {
+        full_text: true,
+        ..query.clone()
+    };
+    log::debug!(
+        "no name contains {:?}; asking GameBanana's full-text search",
+        query.search_text().unwrap_or_default()
+    );
+    fetch_page(&state, &full_text).await
+}
+
+/// Full details of one submission, including its files.
+pub(crate) async fn details(state: &AppState, model: &str, id: u64) -> CmdResult<ModDetails> {
+    let url = gamebanana::details_url(model, id)?;
+    let json = state.http.json(&url, DETAILS_TTL).await?;
+    Ok(gamebanana::parse_details(&json, gamebanana::check_model(model)?)?)
 }
 
 /// Full details of one submission, including its files.
 #[tauri::command]
 pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> CmdResult<ModDetails> {
-    let url = gamebanana::details_url(&model, id)?;
-    let json = state.http.json(&url, DETAILS_TTL).await?;
-    Ok(gamebanana::parse_details(&json, gamebanana::check_model(&model)?)?)
+    details(&state, &model, id).await
 }
 
 /// Category tree of a section (Skins > hero, HUD, ...).
@@ -39,4 +76,38 @@ pub async fn gb_categories(state: State<'_, AppState>, model: String) -> CmdResu
     let url = gamebanana::categories_url(&model)?;
     let json = state.http.json(&url, CATEGORY_TTL).await?;
     Ok(gamebanana::parse_categories(&json))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unnarrowed_name_search_without_results_falls_back() {
+        let empty = ModPage::default();
+        let some = ModPage {
+            total: 3,
+            ..ModPage::default()
+        };
+        let search = |text: &str| ListQuery {
+            search: Some(text.into()),
+            ..ListQuery::default()
+        };
+        assert!(falls_back_to_full_text(&search("skin haze"), &empty));
+        assert!(!falls_back_to_full_text(&search("haze"), &some), "names matched");
+        assert!(!falls_back_to_full_text(&ListQuery::default(), &empty), "nothing was searched");
+        assert!(!falls_back_to_full_text(&search("   "), &empty));
+        // Full-text results cannot be kept inside a category.
+        let narrowed = ListQuery {
+            category_id: Some(33295),
+            ..search("skin haze")
+        };
+        assert!(!falls_back_to_full_text(&narrowed, &empty));
+        // Already a full-text query: nothing left to fall back to.
+        let full = ListQuery {
+            full_text: true,
+            ..search("skin haze")
+        };
+        assert!(!falls_back_to_full_text(&full, &empty));
+    }
 }

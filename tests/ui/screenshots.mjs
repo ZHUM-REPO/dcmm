@@ -75,6 +75,16 @@ try {
   await nav(page, "Settings");
   await page.waitForSelector(".settings-section");
   await shot(page, "settings");
+  await page.click('.settings-nav-item:has-text("Privacy & Content")');
+  await page.waitForSelector('.segmented[aria-label="NSFW mods"]');
+  await shot(page, "privacy-content");
+
+  // The launch dialog, while it waits for the (pretend) game to open.
+  await nav(page, "Mods Library");
+  await page.click('.titlebar button:has-text("Launch modded")');
+  await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
+  await shot(page, "launch");
+  await page.waitForSelector(".launch-steps", { state: "detached", timeout: 15000 });
   await page.context().close();
 
   page = await openApp(browser, "?downloads", problems);

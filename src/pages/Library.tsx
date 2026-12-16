@@ -37,7 +37,7 @@ import { formatBytes, kindLabel, plural } from "../lib/format";
 import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
 
-type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts";
+type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local";
 
 interface CardProps {
   mod: InstalledMod;
@@ -299,6 +299,7 @@ export function Library() {
     return map;
   }, [ordered]);
 
+  const localCount = ordered.filter(({ mod }) => mod.source.type === "local").length;
   const needle = text.trim().toLowerCase();
   const filtering = needle !== "" || status !== "all" || kind !== "all";
   const shown = ordered.filter(({ mod, enabled }) => {
@@ -308,6 +309,7 @@ export function Library() {
     if (status === "disabled") return !enabled;
     if (status === "updates") return !!mod.update;
     if (status === "conflicts") return conflictText.has(mod.id);
+    if (status === "local") return mod.source.type === "local";
     return true;
   });
 
@@ -450,6 +452,8 @@ export function Library() {
                 { value: "disabled", label: "Disabled" },
                 { value: "updates", label: `Updates${updates ? ` (${updates})` : ""}` },
                 { value: "conflicts", label: `Conflicts${conflictText.size ? ` (${conflictText.size})` : ""}` },
+                // Mods added from a file: the ones that can still be given their GameBanana page.
+                ...(localCount > 0 || status === "local" ? [{ value: "local" as const, label: `Local (${localCount})` }] : []),
               ]}
             />
             <select className="input" aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as ModKind | "all")}>

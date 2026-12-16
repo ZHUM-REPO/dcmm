@@ -1,20 +1,21 @@
 import { ArrowUpCircle, Calendar, Download, Eye, EyeOff, Heart, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { formatCount, formatDate } from "../lib/format";
-import type { GbSummary } from "../lib/types";
+import type { GbSummary, NsfwMode } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { Thumb, Toggle } from "./ui";
 
-const ACTIVE = ["queued", "downloading", "installing"];
+const ACTIVE = ["queued", "downloading", "waiting", "installing"];
 
 /** A GameBanana submission in the store grid. The picture and the title open
  *  the details; the button in the corner installs it, or, once it is
  *  installed, switches it on and off in the active profile. */
-export function ModCard({ mod }: { mod: GbSummary }) {
+export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** In place of the setting, where a page has its own NSFW switch. */ nsfwMode?: NsfwMode }) {
   const showMod = useApp((s) => s.showMod);
   const quickInstall = useApp((s) => s.quickInstall);
   const toggleMod = useApp((s) => s.toggleMod);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const nsfwSetting = useApp((s) => s.settings.nsfwMode);
+  const nsfwMode = nsfwOverride ?? nsfwSetting;
   const key = `${mod.model}:${mod.id}`;
   const installed = useApp((s) => s.library.mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === mod.id));
   const enabled = useApp((s) =>
@@ -41,6 +42,7 @@ export function ModCard({ mod }: { mod: GbSummary }) {
         </button>
         <div className="mod-card-flags">
           {installed && <span className="flag">Installed</span>}
+          {mod.nsfw && !hidden && <span className="flag flag-danger">NSFW</span>}
           {installed?.update && (
             <span className="flag flag-accent">
               <ArrowUpCircle size={12} aria-hidden /> Update available

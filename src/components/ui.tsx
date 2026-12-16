@@ -166,6 +166,9 @@ export function Thumb({ src, alt, blur = false, className = "" }: ThumbProps) {
   );
 }
 
+/** Open dialogs, bottom to top. Escape closes only the one on top. */
+const openDialogs: object[] = [];
+
 interface ModalProps {
   title: ReactNode;
   onClose: () => void;
@@ -202,8 +205,11 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
       const resume = resumeRef.current;
       (resume && dialog.contains(resume) ? resume : dialog).focus();
     }
+    const self = {};
+    openDialogs.push(self);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // A confirmation shown above another dialog must not close both.
+      if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === self) {
         e.stopPropagation();
         closeRef.current();
       }
@@ -211,6 +217,8 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      const at = openDialogs.indexOf(self);
+      if (at >= 0) openDialogs.splice(at, 1);
       const focused = document.activeElement;
       resumeRef.current = dialog && focused instanceof HTMLElement && dialog.contains(focused) ? focused : null;
       const opener = openerRef.current;

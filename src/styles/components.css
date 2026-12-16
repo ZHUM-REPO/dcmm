@@ -1004,3 +1004,62 @@ input[type="color"] {
   overflow: auto;
   white-space: pre;
 }
+
+/* ---- launch dialog -------------------------------------------------------- */
+
+.launch-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.launch-step {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  column-gap: 10px;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.launch-step.active,
+.launch-step.done {
+  color: var(--text);
+}
+
+.launch-step.failed {
+  color: var(--danger);
+}
+
+.launch-step .launch-detail {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+
+.launch-icon.done {
+  color: var(--success);
+}
+
+.launch-icon.failed {
+  color: var(--danger);
+}
+
+.launch-icon.pending {
+  opacity: 0.45;
+}
+
+.launch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.launch-note {
+  margin: 0;
+}
+
+.nsfw-explained {
+  margin: -4px 0 0;
+}

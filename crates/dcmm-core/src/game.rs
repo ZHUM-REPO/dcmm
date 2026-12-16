@@ -1,7 +1,53 @@
-//! Paths inside a Deadlock installation.
+//! Paths inside a Deadlock installation, and recognising the running game.
 
 use crate::error::{Error, Result};
 use std::path::{Path, PathBuf};
+
+/// File names of the game's own executable. Deadlock has carried its project
+/// name for a long time; the second name covers a rename.
+pub const GAME_EXECUTABLES: [&str; 2] = ["project8.exe", "deadlock.exe"];
+
+fn normalised(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+
+fn file_name_of(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+fn is_game_executable(file_name: &str) -> bool {
+    GAME_EXECUTABLES.iter().any(|exe| exe.eq_ignore_ascii_case(file_name.trim_matches('"')))
+}
+
+/// Decides from one process's details whether it is the running game.
+///
+/// A process counts when
+/// * its name is one of the game's executables, or
+/// * its executable lies in the `game` folder of the Deadlock installation
+///   (so a renamed executable is still recognised), or
+/// * one of its command-line arguments names a game executable. That is how
+///   the game shows up under Proton, where the process itself is Wine.
+///
+/// A program that merely has a file of the game open (an editor showing
+/// `gameinfo.gi`) does not count.
+pub fn is_game_process(name: &str, exe: Option<&Path>, command_line: &[String], game_root: Option<&Path>) -> bool {
+    if is_game_executable(file_name_of(name)) {
+        return true;
+    }
+    if let (Some(exe), Some(root)) = (exe, game_root) {
+        let exe = normalised(&exe.to_string_lossy());
+        let mut game_dir = normalised(&root.join("game").to_string_lossy());
+        if !game_dir.ends_with('/') {
+            game_dir.push('/');
+        }
+        if exe.starts_with(&game_dir) && exe.ends_with(".exe") {
+            return true;
+        }
+    }
+    command_line
+        .iter()
+        .any(|argument| is_game_executable(file_name_of(argument)))
+}
 
 /// A validated Deadlock install folder (the one that contains `game/`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +110,41 @@ fn is_deadlock_root(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_running_game_is_recognised_by_name_folder_or_command_line() {
+        let root = Path::new(r"C:\Program Files (x86)\Steam\steamapps\common\Deadlock");
+        let none: [String; 0] = [];
+        // By name, whatever the spelling and wherever it is.
+        assert!(is_game_process("project8.exe", None, &none, None));
+        assert!(is_game_process("Deadlock.EXE", None, &none, Some(root)));
+        // By folder: a renamed executable inside the game's folder.
+        let renamed = Path::new(r"c:\program files (x86)\steam\steamapps\common\deadlock\game\bin\win64\citadel.exe");
+        assert!(is_game_process("citadel.exe", Some(renamed), &none, Some(root)));
+        // Under Proton the process is Wine; the game is in its arguments.
+        let proton = vec![
+            "/usr/bin/wine64-preloader".to_string(),
+            "Z:\\home\\u\\.steam\\steamapps\\common\\Deadlock\\game\\bin\\win64\\project8.exe".to_string(),
+            "-novid".to_string(),
+        ];
+        assert!(is_game_process("wine64-preloader", Some(Path::new("/usr/bin/wine64-preloader")), &proton, None));
+    }
+
+    #[test]
+    fn other_programs_are_not_the_game() {
+        let root = Path::new(r"C:\Games\Deadlock");
+        let none: [String; 0] = [];
+        assert!(!is_game_process("dcmm.exe", Some(Path::new(r"C:\Users\u\AppData\Local\Programs\DCMM\dcmm.exe")), &none, Some(root)));
+        assert!(!is_game_process("steam.exe", Some(Path::new(r"C:\Program Files (x86)\Steam\steam.exe")), &none, Some(root)));
+        // An editor that has a file of the game open.
+        let editor = vec!["notepad.exe".to_string(), r"C:\Games\Deadlock\game\citadel\gameinfo.gi".to_string()];
+        assert!(!is_game_process("notepad.exe", Some(Path::new(r"C:\Windows\notepad.exe")), &editor, Some(root)));
+        // A folder that only starts with the same letters.
+        assert!(!is_game_process("tool.exe", Some(Path::new(r"C:\Games\Deadlock2\game\tool.exe")), &none, Some(root)));
+        // Something in the game's folder that is not a program.
+        assert!(!is_game_process("x", Some(Path::new(r"C:\Games\Deadlock\game\citadel\pak01_dir.vpk")), &none, Some(root)));
+        assert!(!is_game_process("", None, &none, None));
+    }
     use crate::testutil::fake_game;
 
     #[test]

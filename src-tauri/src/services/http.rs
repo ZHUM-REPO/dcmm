@@ -2,10 +2,13 @@
 
 use crate::error::{CmdError, CmdResult};
 use dcmm_core::gamebanana::https_host;
+use futures_util::StreamExt;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::io::AsyncWriteExt;
 
 const USER_AGENT: &str = concat!(
     "DCMM/",
@@ -157,6 +160,131 @@ impl Http {
     }
 }
 
+/// Error code of a transfer the user stopped.
+pub const CANCELLED: &str = "cancelled";
+
+impl Http {
+    /// Streams `url` into the file `path`, for downloads that are not part of
+    /// the download queue (the queue has its own, with progress per item).
+    ///
+    /// * Only DCMM's known hosts are contacted, also after redirects.
+    /// * More than `max_bytes` is refused, whatever the server announces.
+    /// * `cancelled` is asked between chunks; `progress` gets `(received,
+    ///   announced total)` a few times a second.
+    ///
+    /// On any failure the partial file is removed.
+    pub async fn download_to(
+        &self,
+        url: &str,
+        path: &Path,
+        max_bytes: u64,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        progress: &(dyn Fn(u64, Option<u64>) + Sync),
+    ) -> CmdResult<u64> {
+        if !is_allowed_host(url) {
+            return Err(CmdError::new("network", format!("blocked request to {url}")));
+        }
+        if cancelled() {
+            return Err(CmdError::new(CANCELLED, "Cancelled."));
+        }
+        let started = Instant::now();
+        let response = self.client.get(url).send().await.map_err(|e| describe(&e, url))?;
+        if !is_allowed_host(response.url().as_str()) {
+            return Err(CmdError::new(
+                "network",
+                "the download was redirected to an unexpected host",
+            ));
+        }
+        let received = save_response(response, path, max_bytes, cancelled, progress).await?;
+        log::debug!(
+            "GET {url} -> {} ({received} bytes in {} ms)",
+            path.display(),
+            started.elapsed().as_millis()
+        );
+        Ok(received)
+    }
+}
+
+/// Writes a response body to `path` within `max_bytes`. A failed or cancelled
+/// transfer leaves no file behind.
+async fn save_response(
+    response: reqwest::Response,
+    path: &Path,
+    max_bytes: u64,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    progress: &(dyn Fn(u64, Option<u64>) + Sync),
+) -> CmdResult<u64> {
+    let result = write_body(response, path, max_bytes, cancelled, progress).await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    result
+}
+
+async fn write_body(
+    response: reqwest::Response,
+    path: &Path,
+    max_bytes: u64,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    progress: &(dyn Fn(u64, Option<u64>) + Sync),
+) -> CmdResult<u64> {
+    let fail = |message: String| CmdError::new("network", message);
+    let too_large = || fail("the file is larger than the limit for this step".into());
+    let url = response.url().to_string();
+    if !response.status().is_success() {
+        let host = https_host(&url).unwrap_or_else(|| "the server".into());
+        return Err(fail(format!(
+            "{host} answered with HTTP {} for this file",
+            response.status().as_u16()
+        )));
+    }
+    // Only a Content-Length header is binding.
+    let expected = response.content_length();
+    if expected.is_some_and(|n| n > max_bytes) {
+        return Err(too_large());
+    }
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| fail(format!("could not create {}: {e}", parent.display())))?;
+    }
+    let mut file = tokio::fs::File::create(path)
+        .await
+        .map_err(|e| fail(format!("could not create {}: {e}", path.display())))?;
+    let mut stream = response.bytes_stream();
+    let mut received: u64 = 0;
+    let mut last_report = Instant::now();
+    progress(0, expected);
+    while let Some(chunk) = stream.next().await {
+        if cancelled() {
+            return Err(CmdError::new(CANCELLED, "Cancelled."));
+        }
+        let chunk = chunk.map_err(|e| describe(&e, &url))?;
+        received += chunk.len() as u64;
+        if received > max_bytes {
+            return Err(too_large());
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| fail(format!("could not write to disk: {e}")))?;
+        if last_report.elapsed() >= Duration::from_millis(250) {
+            last_report = Instant::now();
+            progress(received, expected);
+        }
+    }
+    file.flush()
+        .await
+        .map_err(|e| fail(format!("could not write to disk: {e}")))?;
+    drop(file);
+    if let Some(expected) = expected.filter(|n| *n != received) {
+        return Err(fail(format!(
+            "the download was cut off ({received} of {expected} bytes). Try again."
+        )));
+    }
+    progress(received, expected);
+    Ok(received)
+}
+
 /// Turns a transport error into something a person can act on.
 pub fn describe(error: &reqwest::Error, url: &str) -> CmdError {
     let host = https_host(url).unwrap_or_else(|| "the server".into());
@@ -175,6 +303,128 @@ pub fn describe(error: &reqwest::Error, url: &str) -> CmdError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpListener;
+
+    /// A one-request HTTP server on this machine that answers with `head`
+    /// and then `body` in `pieces` parts, pausing between them.
+    async fn serve(head: String, body: Vec<u8>, pieces: usize) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let mut request = [0u8; 2048];
+            let _ = socket.read(&mut request).await;
+            let _ = socket.write_all(head.as_bytes()).await;
+            let size = body.len().div_ceil(pieces.max(1)).max(1);
+            for part in body.chunks(size) {
+                if socket.write_all(part).await.is_err() {
+                    return;
+                }
+                let _ = socket.flush().await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let _ = socket.shutdown().await;
+        });
+        format!("http://{address}/file.zip")
+    }
+
+    fn ok_head(length: usize) -> String {
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n")
+    }
+
+    async fn get(url: &str) -> reqwest::Response {
+        // The machine's proxy settings do not apply to a local test server.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        client.get(url).send().await.unwrap()
+    }
+
+    const NEVER: &(dyn Fn() -> bool + Sync) = &|| false;
+    const QUIET: &(dyn Fn(u64, Option<u64>) + Sync) = &|_, _| {};
+
+    #[tokio::test]
+    async fn a_body_is_saved_and_progress_reaches_the_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("a.zip");
+        let body: Vec<u8> = (0..50_000u32).map(|n| (n % 251) as u8).collect();
+        let url = serve(ok_head(body.len()), body.clone(), 5).await;
+        let last = AtomicU64::new(0);
+        let total = AtomicU64::new(0);
+        let progress = |received: u64, announced: Option<u64>| {
+            last.store(received, Ordering::SeqCst);
+            total.store(announced.unwrap_or(0), Ordering::SeqCst);
+        };
+        let received = save_response(get(&url).await, &path, 1 << 20, NEVER, &progress).await.unwrap();
+        assert_eq!(received, 50_000);
+        assert_eq!(std::fs::read(&path).unwrap(), body);
+        assert_eq!(last.load(Ordering::SeqCst), 50_000);
+        assert_eq!(total.load(Ordering::SeqCst), 50_000);
+    }
+
+    #[tokio::test]
+    async fn too_much_is_refused_whether_announced_or_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        // Announced: refused before anything is written.
+        let url = serve(ok_head(5000), vec![7; 5000], 1).await;
+        let error = save_response(get(&url).await, &path, 4999, NEVER, QUIET).await.unwrap_err();
+        assert!(error.message.contains("larger than the limit"), "{}", error.message);
+        assert!(!path.exists());
+        // Not announced: refused once the limit is passed; nothing is left behind.
+        let head = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string();
+        let url = serve(head, vec![7; 5000], 4).await;
+        let error = save_response(get(&url).await, &path, 3000, NEVER, QUIET).await.unwrap_err();
+        assert!(error.message.contains("larger than the limit"), "{}", error.message);
+        assert!(!path.exists());
+        // Exactly the limit is fine.
+        let url = serve(ok_head(3000), vec![7; 3000], 2).await;
+        assert_eq!(save_response(get(&url).await, &path, 3000, NEVER, QUIET).await.unwrap(), 3000);
+    }
+
+    #[tokio::test]
+    async fn a_cut_off_or_failed_transfer_leaves_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        // The server promises 9000 bytes and hangs up after 4000.
+        let url = serve(ok_head(9000), vec![1; 4000], 2).await;
+        let error = save_response(get(&url).await, &path, 1 << 20, NEVER, QUIET).await.unwrap_err();
+        assert_eq!(error.code, "network");
+        assert!(!path.exists());
+        // An error status is reported as such.
+        let head = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string();
+        let url = serve(head, Vec::new(), 1).await;
+        let error = save_response(get(&url).await, &path, 1 << 20, NEVER, QUIET).await.unwrap_err();
+        assert!(error.message.contains("HTTP 404"), "{}", error.message);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn cancelling_stops_the_transfer_and_removes_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        let url = serve(ok_head(40_000), vec![3; 40_000], 8).await;
+        let stop = AtomicBool::new(false);
+        let cancelled = || stop.load(Ordering::SeqCst);
+        // Cancel as soon as the first progress report arrives.
+        let progress = |_: u64, _: Option<u64>| stop.store(true, Ordering::SeqCst);
+        let error = save_response(get(&url).await, &path, 1 << 20, &cancelled, &progress).await.unwrap_err();
+        assert_eq!(error.code, CANCELLED);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn other_hosts_are_never_contacted() {
+        let http = Http::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        for url in ["http://127.0.0.1:9/a.zip", "https://example.com/a.zip", "https://gamebanana.com.evil.test/dl/1"] {
+            let error = http.download_to(url, &path, 100, NEVER, QUIET).await.unwrap_err();
+            assert!(error.message.contains("blocked request"), "{}", error.message);
+        }
+        assert!(!path.exists());
+    }
 
     #[test]
     fn only_known_hosts_are_allowed() {

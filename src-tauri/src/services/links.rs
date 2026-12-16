@@ -2,6 +2,7 @@
 //! mod files opened with DCMM (command line, "Open with", second instance).
 
 use crate::services::downloads::EVENT_LIBRARY;
+use crate::services::hold;
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::gamebanana::{self, OneClick};
 use dcmm_core::model::ModMeta;
@@ -135,18 +136,32 @@ pub fn install_startup_files(app: &AppHandle) {
 pub struct ImportOutcome {
     pub installed: Vec<String>,
     pub errors: Vec<String>,
+    /// The mods were added switched off because Deadlock is running.
+    pub held: bool,
 }
 
 /// Installs local mod files one after another and tells the UI about it.
 pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcome {
     let state = app.state::<AppState>();
     let manager = state.manager.clone();
+    // While Deadlock is running, new mods are added switched off and the
+    // game folder is left alone.
+    let held = hold::must_hold_async(&manager).await;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut m = lock(&manager);
-        let mut outcome = ImportOutcome::default();
+        let mut outcome = ImportOutcome {
+            held: held.is_some(),
+            ..ImportOutcome::default()
+        };
+        if let Some(process) = &held {
+            log::info!(
+                "Deadlock is running as {process}: {} local file(s) are added switched off",
+                files.len()
+            );
+        }
         for file in &files {
             log::info!("importing local file {}", file.display());
-            match m.install(file, ModMeta::default(), None) {
+            match m.install_as(file, ModMeta::default(), None, held.is_none()) {
                 Ok(installed) => outcome.installed.push(installed.name),
                 Err(e) => {
                     let name = file
@@ -163,7 +178,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 }
             }
         }
-        let apply_error = if outcome.installed.is_empty() {
+        let apply_error = if outcome.installed.is_empty() || outcome.held {
             None
         } else {
             apply_if_auto(&mut m)
@@ -178,7 +193,11 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 log::warn!("could not notify the UI about imported mods: {e}");
             }
             for name in &outcome.installed {
-                toast(app, "success", format!("Installed \"{name}\""));
+                if outcome.held {
+                    toast(app, "info", format!("\"{name}\": {}", hold::HELD_NOTE));
+                } else {
+                    toast(app, "success", format!("Installed \"{name}\""));
+                }
             }
             for error in &outcome.errors {
                 toast(app, "error", error.clone());
@@ -191,6 +210,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
             ImportOutcome {
                 installed: Vec::new(),
                 errors: vec!["importing crashed unexpectedly".into()],
+                held: false,
             }
         }
     }

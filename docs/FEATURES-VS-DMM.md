@@ -1,0 +1,151 @@
+# DCMM compared with Deadlock Mod Manager
+
+What [Deadlock Mod Manager](https://deadlockmods.app) (DMM) offers that DCMM
+0.4.0 does not, grouped so that a group can be built as one update.
+
+**Sources.** DMM's own documentation and interface text, read from its public
+repository at commit `92ed408` (14 December 2026, desktop version 2.4.0):
+`apps/docs/content/docs/using-mod-manager/*.mdx` (published as
+<https://docs.deadlockmods.app/using-mod-manager/features> and the pages next
+to it), `apps/desktop/CHANGELOG.md` and `apps/desktop/src/locales/en.json`;
+and DMM 2.3.0 running on Windows next to DCMM. Items marked **2.4** are in the
+changelog's 2.4.0 section, so the 2.3.0 release does not have them yet.
+
+DMM is licensed GPL-3.0. Nothing here means copying its code, name or artwork:
+each item would be written for DCMM from the description of what it does.
+
+Marks used below:
+
+- **S** needs DMM's own servers or a DMM account. DCMM has no server, so the
+  item can only be built in a server-less form (described where one exists).
+- **R** DMM itself labels it experimental or warns about a risk.
+- **L** large: a project of its own rather than part of an update.
+
+## 1. Mods Store and mod pages
+
+| DMM | DCMM today |
+|---|---|
+| Favorites: save a mod, filter the store by favorites | no |
+| Sections for mods, sounds, works in progress and (optional) custom maps | mods and sounds |
+| Include *or exclude* heroes and categories; hide outdated mods; "Added" and "Updated" date filters | one category filter |
+| Sort by downloads, rating, release date, last update | newest, last updated, likes, views, downloads (since 0.4.0 also together with a search and a category); no rating |
+| Grid or list view (**2.4**), pages or continuous scrolling, a default sort | grid with pages; since 0.4.0 the store keeps its section, search, category, order and page, and order and category survive a restart |
+| Mod page: image and video gallery, requirements checked against your profile, author changelog, license tab (**2.4**), comments, "View original post", "Support the author" | pictures, description, files, audio preview, credits, links |
+| Notices on a mod: outdated, obsolete, stale (many open reports), withheld by GameBanana staff, updated recently | none |
+| Author pages; collections | no |
+| Mod of the week, trending rows, announcements (**S**: chosen on DMM's server) | "most liked" banner and shelves straight from GameBanana |
+| Locally cached catalogue from DMM's API, with download counts (**S**) | asks GameBanana directly |
+
+## 2. Downloads
+
+| DMM | DCMM today |
+|---|---|
+| Pause and resume | cancel and retry |
+| Choose files or variants in a picker when downloading | choose the file on the mod's page |
+| Optional faster downloads in four parts; other download servers when one fails | one connection |
+| "This is slow / GameBanana is limiting downloads" notices | progress and speed only |
+
+## 3. Mods Library
+
+| DMM | DCMM today |
+|---|---|
+| A downloaded mod stays off until you enable it; views All / Downloaded / Installed | a mod is switched on when installed (since 0.4.0: switched off while Deadlock runs) |
+| Manage Files: change which files of an archive are installed, "needs download" | variants can be switched; no re-pick from the archive |
+| Hero conflict warning when a second mod for a hero is enabled: swap, keep both | conflicts are shown, no question on enabling |
+| "Change Mods Order" dialog, including the order of VPKs inside one mod | drag in the list; no order inside a mod |
+| Select several mods and enable, disable or delete them together | all or one |
+| Unrecognized files in `addons`: review, show in folder, delete one or all, analyze (**S**: matched against DMM's database) | import them; since 0.4.0 a local mod can be matched to its page by comparing downloads |
+| Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | file picker, drop, "Open with"; name and hero editable afterwards |
+| Replace the VPKs of a local mod | no |
+| Batch update dialog that lists what will be installed; Force Update; Reinstall Mod | "Update all" at once; no reinstall |
+| Right-click menu: share source link, show installed files | no |
+| "Files missing" detection for files deleted outside the manager | repaired at start, no badge |
+| Report a broken mod; broken counts (**S**) | no |
+| Import from and export for other mod managers (Mod Interchange Format, Grimoire) | no |
+| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | no |
+
+## 4. Hero Skins
+
+| DMM | DCMM today |
+|---|---|
+| Sounds and other hero mods listed separately from skins | skins only |
+| Setting to allow several skins per hero | one skin per hero |
+| Skin randomizer: shuffle chosen skins at every launch | no |
+| 3D preview of supported models (**L**) | no |
+| Next-match skins and hero portraits (**R**: "a penalty can't be ruled out", Windows only) | no |
+
+## 5. Profiles
+
+| DMM | DCMM today |
+|---|---|
+| A description per profile | name only |
+| Share a profile as a Profile ID, preview and import one (**S**) | no; server-less form: export a profile as a code or file that lists GameBanana items, import it elsewhere |
+| Cloud backup of profiles (**S**, account) | no |
+
+## 6. Customization
+
+| DMM | DCMM today |
+|---|---|
+| Community crosshair library; publish your own (**S**, account) | editor, presets, share codes |
+| Autoexec command library to pick commands from | plain editor |
+| Background image behind the app (URL or file, opacity, blur) | themes and theme builder |
+| 18 interface languages | English |
+| Customizable keyboard shortcuts (**2.4**), menu bar, zoom | only Ctrl+S in the autoexec editor and Escape in dialogs |
+| Volume for audio previews; reduced-motion and decoration switches | no |
+
+## 7. Game setup, launch and recovery
+
+| DMM | DCMM today |
+|---|---|
+| "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused; other changes are applied at once; no "Stop Game" |
+| `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths; backups are kept but not listed |
+| Custom Steam path | game folder can be chosen |
+| Launch options as a list of switches plus your own; vanilla-mode option | one text field |
+| Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; no cancel, no map warnings |
+| Notice while Steam is updating Deadlock; patch notes from the notice | patch notes on the dashboard |
+| Crash check after launch with what changed since the last good session; names the mod when the crash log points at one | no |
+| "Find a broken mod": turns mods off in rounds and narrows down the culprit | no |
+| Automatic `addons` backups with retention | manual snapshots, backup before update |
+| Tools: clear catalogue or download cache, clear mod data, "Nuke & Reinstall" everything in order | "Remove all mods" |
+| Network: proxy, download-server choice, connection test and diagnostics | system proxy only |
+| Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings: NSFW mods hidden, blurred or shown, plus a switch in the store; no likely-NSFW guess, blur strength or per-item choices |
+| Logging: bundle for troubleshooting, game crash dumps | log viewer and folder |
+| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates, notes in Settings |
+
+## 8. Separate features
+
+| DMM | DCMM today |
+|---|---|
+| Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | no |
+| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | VPK inspector only |
+| Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates |
+| Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
+| Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status |
+| Server Picker: block relay locations to steer matchmaking | no (there is a separate "Deadlock Server Blocker" project) |
+| Discord game presence | no |
+| Squads and friends (**S**, account) | no |
+| Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links |
+| Telemetry and sign-in | none, on purpose |
+
+## What cannot be taken over as it is
+
+- Everything marked **S** runs on servers DMM operates: its API with the cached
+  catalogue and download counts, the file-fingerprint database behind "Analyze
+  Local Addons", broken-mod reports, Profile IDs, cloud backup, community
+  crosshairs, squads, announcements and the mod of the week. Using that API
+  from another application needs the DMM team's permission. Where a
+  server-less form makes sense it is named in the table.
+- Next-match skins and match data sharing touch the running game or the Steam
+  account; DMM's own pages carry warnings for both. They are left out unless
+  asked for explicitly.
+
+## Suggested order
+
+1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
+   items): what is used every day.
+2. **Game setup and recovery** (group 7): builds on the running-game detection
+   added in 0.4.0.
+3. **Store and mod pages** (group 1).
+4. **Hero Skins, profiles and customization** (groups 4 to 6), server-less
+   forms where needed.
+5. The separate features (group 8), one at a time.

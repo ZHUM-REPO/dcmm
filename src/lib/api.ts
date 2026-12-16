@@ -8,6 +8,7 @@ import type {
   Backups,
   Bootstrap,
   CmdError,
+  CompareReport,
   Crosshair,
   DownloadItem,
   DownloadRequest,
@@ -20,8 +21,10 @@ import type {
   Hero,
   HeroStat,
   ImportOutcome,
+  ItemRef,
   Launched,
   LibraryState,
+  LinkSuggestion,
   OneClick,
   Patch,
   ServerStatus,
@@ -118,6 +121,8 @@ export const EVENTS = {
   installLink: "link://install",
   toast: "app://toast",
   appUpdate: "app-update",
+  linkProgress: "link://progress",
+  launch: "launch://progress",
 } as const;
 
 export const api = {
@@ -140,6 +145,8 @@ export const api = {
   setModsEnabled: (enabled: boolean) => call<GameStatus>("set_mods_enabled", { enabled }),
   applyMods: () => call<LibraryState>("apply_mods"),
   launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
+  /** Whether Deadlock's process is running right now. */
+  gameRunning: () => call<boolean>("game_running"),
 
   // library
   getLibrary: () => call<LibraryState>("get_library"),
@@ -171,6 +178,16 @@ export const api = {
   gbList: (query: GbQuery) => call<GbPage>("gb_list", { query }),
   gbDetails: (model: string, id: number) => call<GbDetails>("gb_details", { model, id }),
   gbCategories: (model: GbModel) => call<GbCategory[]>("gb_categories", { model }),
+
+  // giving a local mod its GameBanana page
+  linkSuggest: (id: string) => call<LinkSuggestion>("link_suggest", { id }),
+  gbParseUrl: (text: string) => call<ItemRef | null>("gb_parse_url", { text }),
+  linkCompare: (id: string, model: string, itemId: number) =>
+    call<CompareReport>("link_compare", { id, model, itemId }),
+  linkCompareCancel: () => call<void>("link_compare_cancel"),
+  linkMod: (id: string, model: string, itemId: number) =>
+    call<LibraryState>("link_mod", { id, model, itemId }),
+  unlinkMod: (id: string) => call<LibraryState>("unlink_mod", { id }),
 
   // downloads and updates
   listDownloads: () => call<DownloadItem[]>("list_downloads"),

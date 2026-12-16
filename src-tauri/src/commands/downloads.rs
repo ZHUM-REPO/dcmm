@@ -5,7 +5,7 @@ use crate::services::downloads::{DownloadItem, DownloadRequest};
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana;
 use dcmm_core::model::{InstalledMod, ModSource, UpdateInfo};
-use dcmm_core::updates::pick_update;
+use dcmm_core::updates::{pick_update, RemoteFile};
 use dcmm_core::util;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -63,6 +63,19 @@ pub struct UpdateCheck {
     pub updates: usize,
     /// Submissions that could not be checked (offline, removed, ...).
     pub failed: usize,
+}
+
+/// A file on GameBanana, noted as the update for an installed mod.
+pub(crate) fn update_info(file: &RemoteFile, version: Option<String>, checked_at: i64) -> UpdateInfo {
+    UpdateInfo {
+        file_id: file.id,
+        file_name: file.name.clone(),
+        file_added: file.date_added,
+        file_size: file.size,
+        download_url: file.download_url.clone(),
+        version,
+        checked_at,
+    }
 }
 
 /// Asks GameBanana whether newer files exist for the installed mods.
@@ -131,15 +144,8 @@ pub async fn check_updates(state: State<'_, AppState>) -> CmdResult<UpdateCheck>
             else {
                 continue;
             };
-            let update = pick_update(*file_id, file_name, *file_added, &files).map(|f| UpdateInfo {
-                file_id: f.id,
-                file_name: f.name.clone(),
-                file_added: f.date_added,
-                file_size: f.size,
-                download_url: f.download_url.clone(),
-                version: version.clone(),
-                checked_at: now,
-            });
+            let update = pick_update(*file_id, file_name, *file_added, &files)
+                .map(|f| update_info(f, version.clone(), now));
             found.push((m.id, update));
         }
     }

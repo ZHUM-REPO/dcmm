@@ -1,4 +1,4 @@
-import { Copy, Minus, Play, RefreshCw, Square, X } from "lucide-react";
+import { Copy, Loader2, Minus, Play, RefreshCw, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isTauri, onMaximizedChange, windowAction, type WindowAction } from "../lib/api";
 import { plural } from "../lib/format";
@@ -63,11 +63,18 @@ export function TitleBar() {
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
   const launch = useApp((s) => s.launch);
+  // A launch that is under way; its button shows it and opens its dialog again.
+  const launching = useApp((s) => (s.launching?.outcome === "working" ? s.launching : null));
   const applyNow = useApp((s) => s.applyNow);
 
   const enabled = activeProfile(library).entries.filter((e) => e.enabled).length;
   const pending = library.deploy && !library.deploy.inSync ? library.deploy.pending : 0;
   const launchHint = game.found ? undefined : "Set the game folder in Settings first";
+  // The button of a launch that is under way stays clickable: it brings the
+  // launch dialog back after it was hidden.
+  const launchIcon = (modded: boolean) =>
+    launching?.modded === modded ? <Loader2 size={14} className="spin" aria-hidden /> : <Play size={14} aria-hidden />;
+  const underWay = "Deadlock is being started. Click to see the steps.";
 
   return (
     <header className={`titlebar${isTauri ? "" : " titlebar-web"}`} data-tauri-drag-region>
@@ -86,10 +93,10 @@ export function TitleBar() {
       )}
       <Button
         size="sm"
-        icon={<Play size={14} aria-hidden />}
-        busy={busy["launch-vanilla"]}
-        disabled={!game.found}
-        title={launchHint ?? "Start Deadlock without loading any mod"}
+        icon={launchIcon(false)}
+        aria-busy={launching?.modded === false}
+        disabled={!game.found || launching?.modded === true}
+        title={launchHint ?? (launching?.modded === false ? underWay : "Start Deadlock without loading any mod")}
         onClick={() => void launch(false)}
       >
         Launch without mods
@@ -98,10 +105,10 @@ export function TitleBar() {
         size="sm"
         variant="primary"
         className="launch"
-        icon={<Play size={14} aria-hidden />}
-        busy={busy["launch-modded"]}
-        disabled={!game.found}
-        title={launchHint ?? "Apply the active profile and start Deadlock"}
+        icon={launchIcon(true)}
+        aria-busy={launching?.modded === true}
+        disabled={!game.found || launching?.modded === false}
+        title={launchHint ?? (launching?.modded === true ? underWay : "Apply the active profile and start Deadlock")}
         onClick={() => void launch(true)}
       >
         Launch modded{enabled > 0 && <span className="launch-count">{plural(enabled, "mod")}</span>}

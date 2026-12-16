@@ -3,7 +3,9 @@
 
 import { create } from "zustand";
 import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
+import { plural } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
+import { launchTiming } from "../lib/launchTiming";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -13,8 +15,10 @@ import type {
   DownloadRequest,
   GameStatus,
   GbModel,
+  GbSort,
   GbSummary,
   InstalledMod,
+  LaunchProgress,
   LibraryState,
   OneClick,
   Profile,
@@ -35,8 +39,88 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "mods" | "application" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "mods" | "content" | "application" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
+
+/** What the Mods Store is showing. Kept here, not in the page, so leaving the
+ *  store and coming back finds it as it was. */
+export interface StoreFilters {
+  model: GbModel;
+  searchText: string;
+  sort: GbSort;
+  /** Top-level category, and the sub-category inside it. */
+  rootId: number | null;
+  subId: number | null;
+  page: number;
+  /** NSFW mods in the store until DCMM is closed; null follows the setting. */
+  nsfw: "hide" | "show" | null;
+}
+
+export const DEFAULT_STORE_FILTERS: StoreFilters = {
+  model: "Mod",
+  searchText: "",
+  sort: "default",
+  rootId: null,
+  subId: null,
+  page: 1,
+  nsfw: null,
+};
+
+const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads"];
+
+/** Section, sort order and category also survive a restart; the search text
+ *  and the page number are for the running session only. */
+function rememberedStoreFilters(): StoreFilters {
+  const filters = { ...DEFAULT_STORE_FILTERS };
+  const raw = readPref("store-filters");
+  if (!raw) return filters;
+  try {
+    const saved = JSON.parse(raw) as Partial<StoreFilters>;
+    if (saved.model === "Mod" || saved.model === "Sound") filters.model = saved.model;
+    if (saved.sort && STORE_SORTS.includes(saved.sort)) filters.sort = saved.sort;
+    if (typeof saved.rootId === "number" && saved.rootId > 0) filters.rootId = saved.rootId;
+    if (filters.rootId !== null && typeof saved.subId === "number" && saved.subId > 0) filters.subId = saved.subId;
+  } catch (error) {
+    logger.debug("the remembered store filters could not be read", error);
+  }
+  return filters;
+}
+
+export type LaunchStepId = "check" | "gameinfo" | "apply" | "steam" | "wait";
+
+export interface LaunchStep {
+  id: LaunchStepId;
+  label: string;
+  state: "pending" | "active" | "done" | "failed";
+  detail: string | null;
+}
+
+/** A launch of the game, as the launch dialog shows it. */
+export interface Launching {
+  modded: boolean;
+  steps: LaunchStep[];
+  /** working: steps still run; running: the game is open; slow: it has not
+   *  shown up in time; failed: a step failed; already: the game was open. */
+  outcome: "working" | "running" | "slow" | "failed" | "already";
+  message: string | null;
+  /** The dialog is on screen. A launch keeps going when it is hidden. */
+  open: boolean;
+}
+
+/** Counts launches, so an older one stops waiting when a newer one starts. */
+let launchNo = 0;
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+function launchSteps(modded: boolean): LaunchStep[] {
+  const step = (id: LaunchStepId, label: string): LaunchStep => ({ id, label, state: "pending", detail: null });
+  return [
+    step("check", "Making sure Deadlock is closed"),
+    step("gameinfo", modded ? "Switching mods on in gameinfo.gi" : "Switching mods off in gameinfo.gi"),
+    ...(modded ? [step("apply", "Putting your mods into the addons folder")] : []),
+    step("steam", "Asking Steam to start Deadlock"),
+    step("wait", "Waiting for Deadlock to open"),
+  ];
+}
 
 export interface Toast extends ToastMessage {
   id: number;
@@ -88,6 +172,7 @@ const DEFAULT_SETTINGS: Settings = {
   concurrentDownloads: 2,
   onboarded: false,
   autoUpdateApp: true,
+  holdWhileGameRuns: true,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -118,12 +203,16 @@ interface AppStore {
   libraryView: LibraryView;
   /** Which part of the Settings page is open. */
   settingsSection: SettingsSection;
-  /** Lets other pages open Browse with a search already filled in. */
-  browseIntent: { search: string; model: GbModel } | null;
+  /** Section, search, category, order and page of the Mods Store. */
+  storeFilters: StoreFilters;
+  /** The launch in progress or just finished, for the launch dialog. */
+  launching: Launching | null;
   /** GameBanana mod shown in the details dialog. */
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
   openInstalled: string | null;
+  /** Local mod whose GameBanana page is being looked for. */
+  openLink: string | null;
   welcomeOpen: boolean;
   /** Store item ("Mod:123") -> file id queued through its card. */
   quickQueued: Record<string, number>;
@@ -137,8 +226,11 @@ interface AppStore {
   setLibraryView: (view: LibraryView) => void;
   openSettings: (section: SettingsSection) => void;
   browseFor: (search: string, model?: GbModel) => void;
+  /** Opens the store on the mods for one hero. */
+  browseHero: (hero: string) => Promise<void>;
   showMod: (target: { model: string; id: number; fileId?: number | null } | null) => void;
   showInstalled: (id: string | null) => void;
+  showLink: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
 
   setAppUpdate: (status: AppUpdateStatus) => void;
@@ -162,6 +254,10 @@ interface AppStore {
   reorder: (order: string[]) => Promise<void>;
   applyNow: () => Promise<void>;
   launch: (modded: boolean) => Promise<void>;
+  /** Hides the launch dialog; a launch that is still going keeps going. */
+  hideLaunch: () => void;
+  setStoreFilters: (patch: Partial<StoreFilters>) => void;
+  resetStoreFilters: () => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   queueDownload: (request: DownloadRequest) => Promise<void>;
@@ -178,6 +274,8 @@ let toastId = 0;
 let started = false;
 /** Downloads whose completion we have already announced. */
 const announced = new Set<string>();
+/** Updates we have already said are waiting for the game to close. */
+const announcedWaiting = new Set<string>();
 let lastApplyError: string | null = null;
 
 function describeError(error: unknown): string {
@@ -201,9 +299,11 @@ export const useApp = create<AppStore>((set, get) => ({
   sidebarCollapsed: readPref("sidebar") === "collapsed",
   libraryView: readPref("library-view") === "list" ? "list" : "grid",
   settingsSection: "game",
-  browseIntent: null,
+  storeFilters: rememberedStoreFilters(),
+  launching: null,
   openMod: null,
   openInstalled: null,
+  openLink: null,
   welcomeOpen: false,
   toasts: [],
   confirm: null,
@@ -217,10 +317,23 @@ export const useApp = create<AppStore>((set, get) => ({
       await Promise.all([
         on<DownloadItem[]>(EVENTS.downloads, (downloads) => {
           for (const item of downloads) {
+            if (item.status === "waiting" && !announcedWaiting.has(item.id)) {
+              // Deadlock is running: the update is installed once it is closed.
+              announcedWaiting.add(item.id);
+              logger.info(`update for "${item.name}" waits until Deadlock is closed`);
+              get().toast("info", `The update for "${item.name}" will be installed when you close Deadlock`);
+            }
             if (announced.has(item.id)) continue;
             if (item.status === "done") {
               announced.add(item.id);
-              get().toast("success", `${item.isUpdate ? "Updated" : "Installed"} "${item.name}"`);
+              if (item.note) {
+                // Added switched off because the game is running: say that
+                // instead of the usual "Installed".
+                logger.info(`"${item.name}": ${item.note}`);
+                get().toast("info", `"${item.name}": ${item.note}`);
+              } else {
+                get().toast("success", `${item.isUpdate ? "Updated" : "Installed"} "${item.name}"`);
+              }
             } else if (item.status === "failed") {
               announced.add(item.id);
               get().toast("error", `"${item.name}" failed: ${item.error ?? "unknown error"}`);
@@ -233,6 +346,23 @@ export const useApp = create<AppStore>((set, get) => ({
           set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } }),
         ),
         on<ToastMessage>(EVENTS.toast, (t) => get().toast(t.level, t.message)),
+        // The shell reports each step of a launch as it happens.
+        on<LaunchProgress>(EVENTS.launch, ({ step, state, detail }) => {
+          const launching = get().launching;
+          if (!launching || launching.outcome !== "working") return;
+          logger.debug(`launch: ${step} ${state}${detail ? ` (${detail})` : ""}`);
+          // Events and the command's answer travel separately, so an event
+          // can arrive late: a step never goes back (done stays done).
+          const rank = { pending: 0, active: 1, done: 2, failed: 2 } as const;
+          set({
+            launching: {
+              ...launching,
+              steps: launching.steps.map((s) =>
+                s.id === step ? { ...s, state: rank[state] >= rank[s.state] ? state : s.state, detail: detail ?? s.detail } : s,
+              ),
+            },
+          });
+        }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
       ]);
 
@@ -264,6 +394,7 @@ export const useApp = create<AppStore>((set, get) => ({
       const downloads = await api.listDownloads().catch(() => [] as DownloadItem[]);
       for (const item of downloads) {
         if (item.status === "done" || item.status === "failed") announced.add(item.id);
+        if (item.status === "waiting") announcedWaiting.add(item.id);
       }
       set({ downloads });
       logger.info(
@@ -311,9 +442,46 @@ export const useApp = create<AppStore>((set, get) => ({
     writePref("library-view", libraryView);
     set({ libraryView });
   },
-  browseFor: (search, model = "Mod") => set({ page: "browse", browseIntent: { search, model } }),
+  // Another page asks the store to search for something (e.g. a hero's skins):
+  // the text replaces the search, the category is cleared, the order stays.
+  browseFor: (search, model = "Mod") => {
+    get().setStoreFilters({ model, searchText: search, rootId: null, subId: null, page: 1 });
+    set({ page: "browse" });
+  },
+
+  // GameBanana files hero mods under a category of the hero's name (Skins >
+  // Haze). That category also lists mods whose name does not mention the
+  // hero, so it is used when it exists; otherwise the names are searched.
+  browseHero: async (hero) => {
+    let target: Partial<StoreFilters> = { searchText: hero, rootId: null, subId: null };
+    try {
+      const wanted = hero.trim().toLowerCase();
+      for (const root of await api.gbCategories("Mod")) {
+        const own = root.children.find((c) => c.name.trim().toLowerCase() === wanted);
+        if (own) {
+          target = { searchText: "", rootId: root.id, subId: own.id };
+          break;
+        }
+      }
+    } catch (error) {
+      logger.warn(`the categories could not be loaded; searching mod names for "${hero}" instead`, error);
+    }
+    get().setStoreFilters({ ...target, model: "Mod", page: 1 });
+    set({ page: "browse" });
+  },
+
+  setStoreFilters: (patch) => {
+    const storeFilters = { ...get().storeFilters, ...patch };
+    const { model, sort, rootId, subId } = storeFilters;
+    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId }));
+    set({ storeFilters });
+  },
+
+  resetStoreFilters: () => get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, model: get().storeFilters.model }),
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
+  // The finder takes the place of the mod's own dialog and gives it back when closed.
+  showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),
   setWelcome: (welcomeOpen) => set({ welcomeOpen }),
 
   setAppUpdate: (status) => {
@@ -469,17 +637,104 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   launch: async (modded) => {
-    const launched = await get().run(
-      modded ? "launch-modded" : "launch-vanilla",
-      () => api.launchGame(modded),
-      modded ? "Starting Deadlock with mods" : "Starting Deadlock without mods",
-    );
-    if (launched) {
+    const current = get().launching;
+    if (current?.outcome === "working") {
+      // One launch at a time: show the one that is going.
+      set({ launching: { ...current, open: true } });
+      return;
+    }
+    const mine = ++launchNo;
+    const kind = modded ? "with mods" : "without mods";
+    logger.info(`launch ${kind}: started`);
+    set({ launching: { modded, steps: launchSteps(modded), outcome: "working", message: null, open: true } });
+
+    /** Changes this launch's state, unless a newer launch has replaced it. */
+    const update = (change: (launching: Launching) => Launching): Launching | null => {
+      const now = get().launching;
+      if (mine !== launchNo || !now) return null;
+      const next = change(now);
+      set({ launching: next });
+      return next;
+    };
+    const setStep = (id: LaunchStepId, state: LaunchStep["state"], detail: string | null = null) =>
+      update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === id ? { ...s, state, detail: detail ?? s.detail } : s)) }));
+    /** Ends the launch. With the dialog hidden, the outcome is said as a message. */
+    const finish = (outcome: Launching["outcome"], message: string) => {
+      const ended = update((l) => ({ ...l, outcome, message }));
+      if (ended && !ended.open) {
+        get().toast(outcome === "running" ? "success" : outcome === "failed" ? "error" : "warning", message);
+        set({ launching: null });
+      }
+    };
+
+    try {
+      const launched = await api.launchGame(modded);
       set({ game: launched.game });
       get().setLibrary(launched.library);
-    } else {
+    } catch (raw) {
+      const error = raw instanceof AppError ? raw : new AppError("unknown", raw instanceof Error ? raw.message : String(raw));
+      const already = error.code === "already_running";
+      if (already) logger.info(`launch ${kind}: ${error.message}`);
+      else logger.error(`launch ${kind}: ${error.message}`);
+      // The step that was running is the one that failed. A refusal because
+      // the game is open always comes from the first step.
+      update((l) => ({
+        ...l,
+        steps: l.steps.map((s) => {
+          if (already && s.id === "check") return { ...s, state: "failed", detail: "Deadlock is already running" };
+          return s.state === "active" ? { ...s, state: "failed" } : s;
+        }),
+      }));
+      finish(already ? "already" : "failed", error.message);
       const game = await api.gameStatus().catch(() => null);
       if (game) set({ game });
+      return;
+    }
+
+    // Steam has been asked, so every step before the wait is done, whether or
+    // not its progress event has arrived yet. Now the game's process has to
+    // show up.
+    update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "active" } : { ...s, state: "done" })) }));
+    const started = Date.now();
+    while (mine === launchNo) {
+      await sleep(launchTiming.pollMs);
+      if (mine !== launchNo) return;
+      let running = false;
+      try {
+        running = await api.gameRunning();
+      } catch (error) {
+        logger.warn("launch: could not ask whether Deadlock is running", error);
+      }
+      if (running) {
+        logger.info(`launch ${kind}: Deadlock is running after ${Math.round((Date.now() - started) / 1000)} s`);
+        setStep("wait", "done");
+        finish("running", "Deadlock is running.");
+        // Nothing left to read: the dialog closes by itself.
+        await sleep(2500);
+        if (mine === launchNo && get().launching?.outcome === "running") set({ launching: null });
+        return;
+      }
+      if (Date.now() - started > launchTiming.waitMs) {
+        const waited = launchTiming.waitMs >= 60_000 ? plural(Math.round(launchTiming.waitMs / 60_000), "minute") : plural(Math.round(launchTiming.waitMs / 1000), "second");
+        logger.warn(`launch ${kind}: Deadlock has not appeared after ${waited}`);
+        setStep("wait", "failed", "not seen yet");
+        finish(
+          "slow",
+          `Deadlock has not opened after ${waited}. Steam may be updating the game or waiting for an answer: have a look at the Steam window. DCMM has stopped watching, but the game can still open.`,
+        );
+        return;
+      }
+    }
+  },
+
+  hideLaunch: () => {
+    const launching = get().launching;
+    if (!launching) return;
+    if (launching.outcome === "working") {
+      logger.info("launch dialog hidden; the launch keeps going");
+      set({ launching: { ...launching, open: false } });
+    } else {
+      set({ launching: null });
     }
   },
 
@@ -597,7 +852,7 @@ export function isSkin(mod: InstalledMod): boolean {
 }
 
 export function activeDownloads(downloads: DownloadItem[]): number {
-  return downloads.filter((d) => ["queued", "downloading", "installing"].includes(d.status)).length;
+  return downloads.filter((d) => ["queued", "downloading", "waiting", "installing"].includes(d.status)).length;
 }
 
 export function updateCount(library: LibraryState): number {

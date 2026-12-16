@@ -318,6 +318,14 @@ pub fn deploy(
         report.removed,
         report.unmanaged.len()
     );
+    if report.deployed == 0 {
+        // Nothing of DCMM is left in the folder. If nothing else is in it
+        // either, the folder goes as well, like the manifest above; removing
+        // a folder only succeeds when it is empty.
+        if fs::remove_dir(addons).is_ok() {
+            log::info!("removed the now empty {}", addons.display());
+        }
+    }
     Ok(report)
 }
 
@@ -558,8 +566,10 @@ mod tests {
 
         /// Which mod id each deployed slot contains, read back from the files.
         fn slots(&self) -> Vec<(String, String)> {
+            // The folder is removed when the last unit leaves it.
             let mut out: Vec<(String, String)> = fs::read_dir(&self.addons)
-                .unwrap()
+                .into_iter()
+                .flatten()
                 .flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .filter(|n| slot_of(n).is_some())

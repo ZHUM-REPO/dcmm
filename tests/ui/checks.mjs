@@ -224,7 +224,10 @@ try {
   });
 
   await check("library: searching filters the list and pauses reordering", async () => {
-    await page.fill('input[aria-label="Search installed mods"]', "haze");
+    // The drag of the check before has to be over.
+    await page.waitForFunction(() => !document.querySelector(".mod-row.dragging"));
+    const field = page.locator('input[aria-label="Search installed mods"]');
+    await field.fill("haze");
     await page
       .waitForFunction(() => {
         const names = [...document.querySelectorAll(".mod-row .row-name")].map((n) => n.textContent ?? "");
@@ -232,7 +235,8 @@ try {
       })
       .catch(() => {});
     const names = await rowNames();
-    expect(names.length > 0 && names.every((n) => /haze/i.test(n)), `rows: ${names.join(" | ")}`);
+    const held = await field.inputValue();
+    expect(names.length > 0 && names.every((n) => /haze/i.test(n)), `rows: ${names.join(" | ")} (the search field holds "${held}")`);
     expect(await page.locator(".mod-row .drag-handle").first().isDisabled(), "the drag handle should be disabled while filtering");
     await page.fill('input[aria-label="Search installed mods"]', "");
   });
@@ -359,7 +363,8 @@ try {
       return names.length > 0 && names.every((n) => /haze/i.test(n));
     });
     await page.locator(".search-box input").fill("");
-    await page.waitForFunction(() => document.querySelectorAll(".mod-card").length > 4);
+    // The whole first page again, loaded: the next check clicks its cards.
+    await page.waitForFunction(() => document.querySelectorAll(".mod-grid:not(.loading) .mod-card").length === 24);
   });
 
   await check("store: a card's button installs a one-file mod and opens the details otherwise", async () => {
@@ -598,9 +603,17 @@ try {
     await page.waitForSelector(".modal");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
+    const hero = (await page.locator(".hero-chip").first().innerText()).trim();
     await page.locator(".hero-chip").first().click();
     await page.waitForSelector('h1:has-text("Mods Store")');
-    expect((await page.locator('.toolbar input[type="search"]').inputValue()).length > 0, "the hero's name should be in the store search");
+    // The store opens on the hero's own category (Skins > hero), which also
+    // lists mods whose name does not mention the hero.
+    await page.waitForFunction((name) => {
+      const sub = document.querySelector('select[aria-label$="sub-category"]');
+      const tags = [...document.querySelectorAll(".mod-grid:not(.loading) .mod-card-tag")].map((t) => t.textContent?.trim());
+      return !!sub?.selectedOptions[0]?.textContent?.startsWith(name) && tags.length > 0 && tags.every((t) => t === name);
+    }, hero);
+    expect((await page.locator('.toolbar input[type="search"]').inputValue()) === "", "a hero with a category of its own needs no search text");
   });
 
   await page.context().close();
@@ -621,9 +634,9 @@ try {
     await settingsSection(page, "Application");
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("will be installed the next time you start DCMM")');
-    await page.waitForSelector('.app-update-notes:has-text("New in 0.4.0")');
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.4.0 installs at next start")');
-    await page.waitForSelector('.toast:has-text("DCMM 0.4.0 was downloaded")');
+    await page.waitForSelector('.app-update-notes:has-text("New in 0.5.0")');
+    await page.waitForSelector('.statusbar button:has-text("DCMM 0.5.0 installs at next start")');
+    await page.waitForSelector('.toast:has-text("DCMM 0.5.0 was downloaded")');
     await page.waitForSelector('button:has-text("Restart and install now")');
   });
 
@@ -637,13 +650,465 @@ try {
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("Switch automatic updates on")');
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "nothing is downloaded, so nothing can be installed");
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.4.0 is available")');
+    await page.waitForSelector('.statusbar button:has-text("DCMM 0.5.0 is available")');
   });
   await page.context().close();
 
   page = await openApp(browser, "?updated", problems);
   await check("app update: the first start after an update says so", async () => {
-    await page.waitForSelector('.toast:has-text("DCMM was updated from 0.2.0 to 0.3.0")');
+    await page.waitForSelector('.toast:has-text("DCMM was updated from 0.3.0 to 0.4.0")');
+  });
+  await page.context().close();
+
+  // ---- mods that arrive while Deadlock is running ------------------------------
+  page = await openApp(browser, "?gamerunning", problems);
+  await check("game running: a mod downloaded now is added switched off, with a note instead of a warning", async () => {
+    await nav(page, "Mods Store");
+    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
+    await card.waitFor();
+    const name = (await card.locator(".mod-name").innerText()).trim();
+    await card.locator(".mod-card-open").click();
+    await page.waitForSelector(".file-row");
+    await page.locator(".file-row button.btn-primary").first().click();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(`.toast:has-text("switched off because Deadlock is running")`, { timeout: 45_000 });
+    expect((await page.locator(`.toast:has-text('Installed "${name}"')`).count()) === 0, "the usual Installed message should give way to the note");
+    expect((await page.locator(".toast-warning, .toast-error").count()) === 0, "nothing here is a warning or an error");
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row.dl-done").filter({ hasText: name });
+    await row.waitFor();
+    expect((await row.locator('.dl-note:has-text("Switch it on after you close the game")').count()) === 1, "the download should say why the mod is off");
+    await toLibraryList(page);
+    const installed = page.locator(".mod-row").filter({ hasText: name });
+    await installed.waitFor();
+    expect((await installed.getAttribute("class")).includes("off"), "the new mod should be switched off");
+    // It is a normal mod otherwise: switching it on is one click.
+    await installed.locator(".toggle").click();
+    await page.waitForFunction(
+      (n) => {
+        const found = [...document.querySelectorAll(".mod-row")].find((r) => r.textContent.includes(n));
+        return found && !found.classList.contains("off");
+      },
+      name,
+    );
+  });
+
+  await check("game running: an update waits, can be seen waiting, and installs once the game is closed", async () => {
+    await toLibraryList(page);
+    await page.click('button:has-text("Check for updates")');
+    await page.waitForSelector('button:has-text("Update all")');
+    await page.click('button:has-text("Update all")');
+    await page.waitForSelector('.toast:has-text("will be installed when you close Deadlock")', { timeout: 45_000 });
+    await nav(page, "Downloads");
+    const waiting = page.locator(".dl-row.dl-waiting");
+    await waiting.waitFor();
+    expect((await waiting.locator('.dl-note:has-text("Waiting for Deadlock to close")').count()) === 1, "the row should say what it waits for");
+    expect((await waiting.locator('button:has-text("Cancel")').count()) === 1, "a waiting update can be cancelled");
+    expect((await page.locator('.page-head:has-text("1 active")').count()) === 1, "a waiting update counts as active");
+    // Still waiting a moment later: nothing was installed behind the game's back.
+    await page.waitForTimeout(1200);
+    expect((await page.locator(".dl-row.dl-waiting").count()) === 1, "the update should keep waiting while the game runs");
+    await toLibraryList(page);
+    expect((await page.locator('button:has-text("Update all")').count()) === 1, "the mod is not updated yet");
+    // The game is closed.
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector('button:has-text("Update all")', { state: "detached", timeout: 15_000 });
+    await nav(page, "Downloads");
+    await page.waitForSelector(".dl-row.dl-waiting", { state: "detached" });
+    expect((await page.locator(".dl-row.dl-done .dl-note").count()) === 1, "only the mod that was held carries a note");
+  });
+
+  await check("game running: with the setting off, a download is installed switched on as before", async () => {
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
+    await settingsSection(page, "Mods");
+    const hold = page.locator('.toggle[aria-label="Keep new mods out of a running game"]');
+    expect((await hold.getAttribute("aria-checked")) === "true", "holding mods should be on by default");
+    await hold.click();
+    await page.waitForFunction(
+      () => document.querySelector('.toggle[aria-label="Keep new mods out of a running game"]')?.getAttribute("aria-checked") === "false",
+    );
+    await nav(page, "Mods Store");
+    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
+    await card.waitFor();
+    const name = (await card.locator(".mod-name").innerText()).trim();
+    await card.locator(".mod-card-open").click();
+    await page.waitForSelector(".file-row");
+    await page.locator(".file-row button.btn-primary").first().click();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(`.toast:has-text('Installed "${name}"')`, { timeout: 45_000 });
+    await toLibraryList(page);
+    const installed = page.locator(".mod-row").filter({ hasText: name });
+    await installed.waitFor();
+    expect(!(await installed.getAttribute("class")).includes("off"), "with the setting off the mod is switched on");
+  });
+  await page.context().close();
+
+  // ---- giving a local mod its GameBanana page ------------------------------------
+  page = await openApp(browser, "", problems);
+  const openLocalMod = async () => {
+    await toLibraryList(page);
+    await page.click('.segmented button:has-text("Local")');
+    await page.locator(".mod-row .row-open").first().click();
+    await page.waitForSelector(".installed-head");
+  };
+
+  await check("link: a local mod is found by words from its file name and confirmed by comparing", async () => {
+    await toLibraryList(page);
+    await page.waitForSelector('.segmented button:has-text("Local (1)")');
+    await openLocalMod();
+    expect((await page.locator('.source-line:has-text("Local file: C:")').count()) === 1, "a local mod names its file");
+    await page.click('.modal button:has-text("Find on GameBanana")');
+    // The search ran by itself with words from "hit_sounds.vpk".
+    await page.waitForSelector(".link-list .link-row");
+    const words = await page.locator(".link-search input").inputValue();
+    expect(words === "hit sounds", `searched for "${words}"`);
+    expect((await page.locator(".installed-head").count()) === 0, "the finder takes the place of the mod's dialog");
+    const first = page.locator(".link-row").first();
+    const pageName = (await first.locator(".row-name").innerText()).trim();
+    await first.locator('button:has-text("Compare")').click();
+    await page.waitForSelector(".link-running");
+    // Only one comparison at a time.
+    expect(await page.locator(".link-row").nth(1).locator('button:has-text("Compare")').isDisabled(), "other pages wait while one is compared");
+    await first.locator('.notice:has-text("Match.")').waitFor({ timeout: 15_000 });
+    expect((await first.locator('button.btn-primary:has-text("Link")').count()) === 1, "after a match, Link is the main button");
+    await first.locator('button:has-text("Link")').click();
+    // A match needs no second question.
+    await page.waitForSelector(`.toast:has-text('Linked to "${pageName}"')`);
+    await page.waitForSelector(".installed-head");
+    await page.waitForFunction((n) => document.querySelector(".modal-head h2")?.textContent === n, pageName);
+    expect((await page.locator('.source-line:has-text("Local file hit_sounds.vpk, identical to")').count()) === 1, "the mod says what it was matched with");
+    expect((await page.locator('.modal .badge:has-text("Update available")').count()) === 0, "an identical, newest file needs no update");
+    expect((await page.locator('.modal button:has-text("GameBanana page")').count()) === 1, "the page can be opened from the mod now");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // No local mod is left to find.
+    await page.waitForSelector('.segmented button:has-text("Local (0)")');
+    await page.click('.segmented button:has-text("All")');
+    await page.waitForSelector(`.mod-row:has-text("${pageName}")`);
+  });
+
+  await check("link: a page that does not match asks first, Escape closes only that question, and a link can be undone", async () => {
+    await page.locator(".mod-row").filter({ hasText: "Vinyl Hit Sounds" }).first().locator(".row-open").click();
+    await page.waitForSelector(".installed-head");
+    await page.click('.modal button:has-text("Change")');
+    await page.waitForSelector(".link-list .link-row");
+    // In the preview data the third page replaces the same files with other contents.
+    const other = page.locator(".link-row").nth(2);
+    const otherName = (await other.locator(".row-name").innerText()).trim();
+    await other.locator('button:has-text("Compare")').click();
+    await other.locator('.notice:has-text("Not a match.")').waitFor({ timeout: 15_000 });
+    expect((await other.locator('button.btn-primary:has-text("Link")').count()) === 0, "without a match, Link is not the main button");
+    await other.locator('button:has-text("Link")').click();
+    await page.waitForSelector('.modal h2:has-text("Link although the files do not match?")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('.modal h2:has-text("Link although")', { state: "detached" });
+    expect((await page.locator(".link-list").count()) === 1, "Escape should close only the question, not the finder behind it");
+    await other.locator('button:has-text("Link")').click();
+    await page.click('.modal button:has-text("Link anyway")');
+    await page.waitForSelector(".installed-head");
+    await page.waitForFunction((n) => document.querySelector(".modal-head h2")?.textContent === n, otherName);
+    expect((await page.locator('.notice-warning:has-text("found no matching files")').count()) === 1, "an unconfirmed link is marked as such");
+    expect((await page.locator('.modal .badge:has-text("Update available")').count()) === 1, "the page's newest file is offered");
+    // Undo it.
+    await page.click('.modal button:has-text("Unlink")');
+    await page.waitForSelector('.modal h2:has-text("Remove the link to GameBanana?")');
+    await page.click('.modal-sm button:has-text("Unlink")');
+    await page.waitForFunction(() => document.querySelector(".modal-head h2")?.textContent === "hit_sounds");
+    expect((await page.locator('.source-line:has-text("Local file: C:")').count()) === 1, "it is a plain local file again");
+    expect((await page.locator('.modal button:has-text("Find on GameBanana")').count()) === 1, "and can be looked for again");
+    expect((await page.locator('.modal .badge:has-text("Update available")').count()) === 0, "no update is offered for an unlinked mod");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+
+  await check("link: a pasted GameBanana address shows that page, a comparison can be cancelled, linking without one asks", async () => {
+    await page.locator(".mod-row").filter({ hasText: "hit_sounds" }).first().locator(".row-open").click();
+    await page.waitForSelector(".installed-head");
+    await page.click('.modal button:has-text("Find on GameBanana")');
+    await page.waitForSelector(".link-list .link-row");
+    const field = page.locator(".link-search input");
+    await field.fill("https://gamebanana.com/mods/5010?tab=files");
+    await field.press("Enter");
+    await page.waitForSelector('.link-results-head:has-text("The page at that address")');
+    expect((await page.locator(".link-row").count()) === 1, "an address names exactly one page");
+    const row = page.locator(".link-row").first();
+    await row.locator('button:has-text("Compare")').click();
+    await page.waitForSelector(".link-running");
+    await page.click('.link-running button:has-text("Cancel")');
+    await page.waitForSelector(".link-running", { state: "detached" });
+    expect((await row.locator(".notice").count()) === 0, "a cancelled comparison says nothing about the page");
+    expect(!(await row.locator('button:has-text("Compare")').isDisabled()), "it can be started again");
+    // Linking a page that was never compared is possible, after a question.
+    await row.locator('button:has-text("Link")').click();
+    await page.waitForSelector('.modal h2:has-text("Link without comparing?")');
+    await page.click('.modal-sm button:has-text("Cancel")');
+    await page.waitForSelector('.modal h2:has-text("Link without comparing?")', { state: "detached" });
+    // Words that find nothing say so and suggest what to try.
+    await field.fill("zzzz nothing like this");
+    await field.press("Enter");
+    await page.waitForSelector('.notice:has-text("Nothing found.")');
+    // Closing gives the mod's own dialog back, unchanged.
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".installed-head");
+    expect((await page.locator('.source-line:has-text("Local file: C:")').count()) === 1, "nothing was linked");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
+  // ---- the Mods Store keeps its filters, and they work together -------------------
+  page = await openApp(browser, "", problems);
+  const storeSearch = () => page.locator('input[aria-label="Search GameBanana"]');
+  const storeSort = () => page.locator('select[aria-label="Sort order"]');
+  const storeCategory = () => page.locator('select[aria-label="Category"]');
+  /** One {name, by, likes} per card of the store, or null while a list loads. */
+  const storeCards = () =>
+    page.evaluate(() => {
+      if (document.querySelector(".mod-grid.loading") || document.querySelector(".page-inner .spinner")) return null;
+      return [...document.querySelectorAll(".mod-grid .mod-card")].map((card) => ({
+        name: card.querySelector(".mod-name")?.textContent?.trim() ?? "",
+        by: card.querySelector(".mod-meta")?.textContent?.trim() ?? "",
+        likes: Number(card.querySelector('.mod-stats span[title="Likes"]')?.textContent?.trim()),
+      }));
+    });
+  /** Waits until the store shows a loaded list that `test` accepts. */
+  const storeShows = async (what, test) => {
+    const deadline = Date.now() + 8000;
+    for (;;) {
+      const cards = await storeCards();
+      if (cards && test(cards)) return cards;
+      if (Date.now() > deadline) {
+        const seen = cards ? cards.slice(0, 5).map((c) => `${c.name} (${c.likes})`).join("; ") : "still loading";
+        throw new Error(`the store never showed ${what}; it shows: ${seen}`);
+      }
+      await page.waitForTimeout(100);
+    }
+  };
+  const byLikes = (cards) => cards.every((c, i) => i === 0 || cards[i - 1].likes >= c.likes);
+  const named = (cards, pattern) => cards.every((c) => pattern.test(c.name));
+
+  await check("store: Most liked orders a name search, and a category narrows it further", async () => {
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid .mod-card");
+    await storeSort().selectOption("likes");
+    await storeShows("the most liked mods first", (cards) => cards.length === 24 && byLikes(cards) && cards[0].likes > cards[23].likes);
+    // A search used to switch the order and the category off.
+    await storeSearch().fill("en");
+    await storeShows('names with "en", most liked first', (cards) => cards.length === 24 && named(cards, /en/i) && byLikes(cards));
+    await storeCategory().selectOption("4"); // Skins
+    await page.locator('select[aria-label="Skins sub-category"]').selectOption("103"); // Haze
+    await storeShows('Haze skins with "en"', (cards) => cards.length > 0 && named(cards, /en/i) && named(cards, / Haze$/) && byLikes(cards));
+    expect((await page.locator(".notice").count()) === 0, "a name search needs no notice");
+  });
+
+  await check("store: the filters are still there after leaving the store", async () => {
+    await page.locator('select[aria-label="Skins sub-category"]').selectOption("");
+    const first = await storeShows('skins with "en"', (cards) => cards.length === 24 && named(cards, /en/i) && byLikes(cards));
+    await page.click('.pager button:has-text("Next")');
+    await page.waitForSelector('.pager:has-text("Page 2 of")');
+    const second = await storeShows("the second page", (cards) => cards.length > 0 && cards[0].name !== first[0].name && named(cards, /en/i) && byLikes(cards));
+    expect(second[0].likes <= first[23].likes, "the second page continues below the first");
+    const before = second.map((c) => c.name);
+    await nav(page, "Mods Library");
+    await page.waitForSelector('h1:has-text("Mods Library")');
+    await nav(page, "Mods Store");
+    await page.waitForSelector('.pager:has-text("Page 2 of")');
+    expect((await storeSearch().inputValue()) === "en", "the search text is kept");
+    expect((await storeSort().inputValue()) === "likes", "the sort order is kept");
+    expect((await storeCategory().inputValue()) === "4", "the category is kept");
+    const after = (await storeShows("the second page again", (cards) => cards.length === before.length)).map((c) => c.name);
+    expect(JSON.stringify(after) === JSON.stringify(before), "the same page of results is shown again");
+  });
+
+  await check("store: section, order and category survive a restart; Reset brings the defaults back", async () => {
+    await page.click('.tabs button:has-text("Sounds")');
+    await page.waitForFunction(() => document.querySelector('.tabs button[aria-selected="true"]')?.textContent?.includes("Sounds"));
+    await page.click('.tabs button:has-text("Mods")');
+    await storeSort().selectOption("views");
+    await storeCategory().selectOption("4");
+    await page.reload();
+    await page.waitForSelector(".app");
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid .mod-card");
+    expect((await storeSort().inputValue()) === "views", "the sort order is remembered");
+    expect((await storeCategory().inputValue()) === "4", "the category is remembered");
+    expect((await storeSearch().inputValue()) === "", "the search text is not kept across a restart");
+    expect((await page.locator('.pager:has-text("Page 1 of")').count()) === 1, "a restart begins at the first page");
+    await page.click('.toolbar button:has-text("Reset")');
+    await page.waitForSelector('.toolbar button:has-text("Reset")', { state: "detached" });
+    expect((await storeSort().inputValue()) === "default", "Reset returns to the usual order");
+    expect((await storeCategory().inputValue()) === "", "Reset returns to all categories");
+  });
+
+  await check("store: Reset asks for the default list only, not once more for the old search", async () => {
+    await storeSearch().fill("en");
+    await storeCategory().selectOption("4");
+    await storeShows('skins with "en"', (cards) => cards.length === 24 && named(cards, /en/i));
+    const asked = await page.evaluate(() => window.__dcmmPreview.listQueries.length);
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the full first page", (cards) => cards.length === 24 && !named(cards, /en/i));
+    await page.waitForTimeout(700); // longer than the pause typing waits for
+    const since = await page.evaluate((from) => window.__dcmmPreview.listQueries.slice(from), asked);
+    expect(since.length === 1, `Reset should ask once, it asked ${since.length} times: ${JSON.stringify(since)}`);
+    expect(since[0].search === null && since[0].categoryId === null && since[0].sort === "default", `Reset asked for ${JSON.stringify(since[0])}`);
+  });
+
+  await check("store: when no name contains the text, full-text results stand in and say so", async () => {
+    await storeSort().selectOption("likes");
+    await storeSearch().fill("nightowl"); // an author, in no mod's name
+    await page.waitForSelector('.notice:has-text("full-text results")');
+    await storeShows("mods by nightowl", (cards) => cards.length > 5 && cards.every((c) => c.by === "By nightowl"));
+    // Inside a category the name search stays strict and offers a way out.
+    await storeSearch().fill("loading"); // "Art Deco Loading Screen" is not a skin
+    await storeShows('names with "loading"', (cards) => cards.length > 0 && named(cards, /loading/i));
+    expect((await page.locator('.notice:has-text("full-text results")').count()) === 0, "a name that exists needs no full-text results");
+    await storeCategory().selectOption("4");
+    await page.waitForSelector('.empty:has-text("No mod name in this category contains")');
+    await page.click('.empty button:has-text("Search all categories")');
+    await storeShows('names with "loading" again', (cards) => cards.length > 0 && named(cards, /loading/i));
+    expect((await storeCategory().inputValue()) === "", "the category was cleared");
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the full first page", (cards) => cards.length === 24);
+  });
+
+  await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has its own switch", async () => {
+    const nsfwButton = page.locator('.toolbar button:has-text("NSFW")');
+    await storeShows("the full first page", (cards) => cards.length === 24);
+    // Preview default: blurred.
+    expect((await nsfwButton.innerText()).trim() === "NSFW blurred", `the store button says "${await nsfwButton.innerText()}"`);
+    const veiled = await page.locator(".mod-card-veil").count();
+    expect(veiled > 0, "the first page of the preview has a blurred NSFW mod");
+    await nsfwButton.click();
+    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await page.waitForFunction(() => document.querySelectorAll(".mod-card-veil").length === 0);
+    await page.waitForSelector('.pager:has-text("hidden (NSFW)")');
+    // The store's own choice lasts while DCMM is open.
+    await nav(page, "Dashboard");
+    await nav(page, "Mods Store");
+    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await page.click('.toolbar button:has-text("Reset")');
+    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+
+    // The setting is found by searching for "nsfw".
+    await nav(page, "Settings");
+    await page.locator('input[aria-label="Search settings"]').fill("nsfw");
+    const found = await page.locator(".settings-nav-item").allInnerTexts();
+    expect(found.length === 1 && found[0].trim() === "Privacy & Content", `searching settings for "nsfw" lists: ${found.join(", ")}`);
+    await page.click('.settings-nav-item:has-text("Privacy & Content")');
+    const choice = page.locator('.segmented[aria-label="NSFW mods"]');
+    expect((await choice.locator('[aria-checked="true"]').innerText()).trim() === "Blurred", "the current choice is marked");
+    await choice.locator('button:has-text("Shown")').click();
+    await page.waitForFunction(
+      () => document.querySelector('.segmented[aria-label="NSFW mods"] [aria-checked="true"]')?.textContent?.trim() === "Shown",
+    );
+    await nav(page, "Mods Store");
+    await page.waitForSelector('.toolbar button:has-text("NSFW shown")');
+    await page.waitForSelector(".mod-grid .mod-card");
+    expect((await page.locator(".mod-card-veil").count()) === 0, "shown means not blurred");
+    expect((await page.locator('.mod-card .flag:has-text("NSFW")').count()) === veiled, "shown NSFW mods carry a label");
+
+    await nav(page, "Settings");
+    await page.locator('.segmented[aria-label="NSFW mods"] button:has-text("Hidden")').click();
+    await page.waitForFunction(
+      () => document.querySelector('.segmented[aria-label="NSFW mods"] [aria-checked="true"]')?.textContent?.trim() === "Hidden",
+    );
+    await nav(page, "Mods Store");
+    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await page.waitForSelector('.pager:has-text("hidden (NSFW)")');
+    expect((await page.locator('.mod-card .flag:has-text("NSFW")').count()) === 0, "hidden by default leaves NSFW mods out");
+    // The store button brings them back, blurred, without touching the setting.
+    await page.click('.toolbar button:has-text("NSFW hidden")');
+    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n, veiled);
+  });
+  await page.context().close();
+
+  // ---- the launch dialog -----------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const stepState = (id) => page.locator(`.launch-step[data-step="${id}"]`).getAttribute("data-state");
+
+  await check("launch: the dialog shows each step, then that Deadlock is running, and closes by itself", async () => {
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Starting Deadlock with mods")');
+    const steps = await page.locator(".launch-step").evaluateAll((items) => items.map((i) => i.getAttribute("data-step")));
+    expect(steps.join(",") === "check,gameinfo,apply,steam,wait", `the steps are ${steps.join(",")}`);
+    expect(await page.locator('.titlebar button:has-text("Launch without mods")').isDisabled(), "the other launch waits");
+    await page.waitForSelector('.launch-step[data-step="apply"][data-state="done"]');
+    const detail = await page.locator('.launch-step[data-step="apply"] .launch-detail').innerText();
+    expect(/mod files? in place/.test(detail), `the apply step says "${detail}"`);
+    await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
+    expect((await stepState("steam")) === "done", "Steam was asked before the wait");
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
+    expect((await stepState("wait")) === "done", "the wait ended");
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
+    expect(!(await page.locator('.titlebar button:has-text("Launch without mods")').isDisabled()), "both buttons work again");
+  });
+
+  await check("launch: with Deadlock already running nothing is changed and the dialog says so", async () => {
+    // The pretend game of the check before is still open.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Deadlock is already running")');
+    expect((await stepState("check")) === "failed", "the first step is the one that stopped the launch");
+    for (const id of ["gameinfo", "apply", "steam", "wait"]) expect((await stepState(id)) === "pending", `${id} was not done`);
+    await page.waitForSelector('.modal .notice:has-text("nothing was changed")');
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "", problems);
+  await check("launch: hiding the dialog keeps the launch going; its button shows it again", async () => {
+    await page.click('.titlebar button:has-text("Launch without mods")');
+    await page.waitForSelector('.modal h2:has-text("Starting Deadlock without mods")');
+    const steps = await page.locator(".launch-step").evaluateAll((items) => items.map((i) => i.getAttribute("data-step")));
+    expect(steps.join(",") === "check,gameinfo,steam,wait", `without mods the steps are ${steps.join(",")}`);
+    await page.click('.modal-foot button:has-text("Hide")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+    // Still going: the button brings the dialog back.
+    await page.click('.titlebar button:has-text("Launch without mods")');
+    await page.waitForSelector(".launch-steps");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+    // Hidden, the outcome arrives as a message.
+    await page.waitForSelector('.toast:has-text("Deadlock is running.")', { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector(".statusbar")?.textContent?.includes("Mods off"));
+  });
+  await page.context().close();
+
+  {
+    // A failing launch writes an error to the log; that one line is expected.
+    const logged = [];
+    page = await openApp(browser, "?launchfails", logged);
+    await check("launch: a failing step is marked with its reason and nothing after it is done", async () => {
+      await page.click('.titlebar button:has-text("Launch modded")');
+      await page.waitForSelector('.modal h2:has-text("Deadlock was not started")');
+      expect((await stepState("check")) === "done", "the check passed");
+      expect((await stepState("gameinfo")) === "failed", "the gameinfo step failed");
+      for (const id of ["apply", "steam", "wait"]) expect((await stepState(id)) === "pending", `${id} was not done`);
+      const reason = await page.locator('.launch-step[data-step="gameinfo"] .launch-detail').innerText();
+      expect(reason.includes("could not be written"), `the step says "${reason}"`);
+      expect((await page.locator('.modal .notice:has-text("could not be written")').count()) === 0, "the reason is not said twice");
+      await page.waitForSelector('.modal .notice:has-text("The launch stopped at the step marked above.")');
+      await page.click('.modal-foot button:has-text("Close")');
+      await page.waitForSelector(".launch-steps", { state: "detached" });
+      expect(!(await page.locator('.titlebar button:has-text("Launch modded")').isDisabled()), "the launch can be tried again");
+    });
+    const unexpected = logged.filter((line) => !(line.startsWith("[console]") && line.includes("launch with mods: gameinfo.gi could not be written")));
+    expect(logged.length - unexpected.length === 1, `the failed launch should be logged once, got ${logged.length - unexpected.length}`);
+    problems.push(...unexpected);
+    await page.context().close();
+  }
+
+  page = await openApp(browser, "?launchslow", problems);
+  await check("launch: when Deadlock does not show up the dialog says so and stops waiting", async () => {
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
+    await page.waitForSelector('.modal h2:has-text("Still waiting for Deadlock")', { timeout: 12_000 });
+    expect((await stepState("steam")) === "done", "Steam was asked");
+    expect((await stepState("wait")) === "failed", "the wait is marked as not finished");
+    await page.waitForSelector('.modal .notice:has-text("have a look at the Steam window")');
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
   });
   await page.context().close();
 } finally {

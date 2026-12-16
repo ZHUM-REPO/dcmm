@@ -40,6 +40,19 @@ impl ModSource {
     }
 }
 
+/// How a mod that was added from a file got its GameBanana page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkKind {
+    /// Its files are identical to one of the submission's downloads, so the
+    /// exact file (and its upload date) is known.
+    Identical,
+    /// Most packed files match: another version of the same submission.
+    OtherVersion,
+    /// Linked by the user without a successful comparison.
+    Unverified,
+}
+
 /// Rough classification derived from the paths inside the mod's VPKs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -137,6 +150,13 @@ pub struct InstalledMod {
     /// The user set (or cleared) the hero by hand; an update keeps that choice.
     #[serde(default)]
     pub hero_edited: bool,
+    /// Where the files came from when the mod was added from disk. Kept when
+    /// the user links the mod to a GameBanana page, so the link can be undone.
+    #[serde(default)]
+    pub local_origin: Option<String>,
+    /// Set while `source` is a GameBanana page the user attached by hand.
+    #[serde(default)]
+    pub link_kind: Option<LinkKind>,
 }
 
 impl InstalledMod {
@@ -221,6 +241,9 @@ pub struct Settings {
     /// Fetch new versions of DCMM in the background and install them at the
     /// next start.
     pub auto_update_app: bool,
+    /// While Deadlock is running, add new mods switched off and leave the
+    /// game folder alone.
+    pub hold_while_game_runs: bool,
 }
 
 impl Default for Settings {
@@ -239,6 +262,7 @@ impl Default for Settings {
             concurrent_downloads: 2,
             onboarded: false,
             auto_update_app: true,
+            hold_while_game_runs: true,
         }
     }
 }

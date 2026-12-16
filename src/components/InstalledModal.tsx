@@ -1,11 +1,26 @@
-import { ArrowUpCircle, ExternalLink, FolderOpen, Search, Swords, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ExternalLink, FolderOpen, Link2, Link2Off, Search, Swords, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { formatBytes, formatDateTime, kindLabel, plural } from "../lib/format";
+import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
-import type { UnitFiles } from "../lib/types";
+import type { InstalledMod, UnitFiles } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
+import { localOrigin } from "./LinkModal";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
+
+const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Where the mod's files came from, in one line. */
+function sourceLine(mod: InstalledMod): string {
+  const source = mod.source;
+  if (source.type === "local") return `Local file: ${source.originalPath}`;
+  const origin = localOrigin(mod);
+  if (!mod.linkKind || !origin) return `From GameBanana: ${source.fileName}`;
+  const file = fileNameOf(origin);
+  if (mod.linkKind === "identical") return `Local file ${file}, identical to ${source.fileName} on GameBanana`;
+  if (mod.linkKind === "otherVersion") return `Local file ${file}, another version of ${source.fileName} on GameBanana`;
+  return `Local file ${file}, linked to a GameBanana page without a match`;
+}
 
 /** Everything about one installed mod: files, variants, conflicts, notes. */
 export function InstalledModal() {
@@ -21,6 +36,8 @@ export function InstalledModal() {
   const removeMod = useApp((s) => s.removeMod);
   const updateMods = useApp((s) => s.updateMods);
   const showMod = useApp((s) => s.showMod);
+  const showLink = useApp((s) => s.showLink);
+  const ask = useApp((s) => s.ask);
 
   const mod = library.mods.find((m) => m.id === id) ?? null;
   const [name, setName] = useState("");
@@ -81,6 +98,16 @@ export function InstalledModal() {
 
   const needle = filter.trim().toLowerCase();
   const source = mod.source;
+  const unlink = async () => {
+    const confirmed = await ask({
+      title: "Remove the link to GameBanana?",
+      message: "The mod stays installed as it is. Its page's name, picture and description are removed again, and it is no longer checked for updates.",
+      confirmLabel: "Unlink",
+    });
+    if (!confirmed) return;
+    const updated = await run(key, () => api.unlinkMod(mod.id), "Link to GameBanana removed");
+    if (updated) setLibrary(updated);
+  };
 
   return (
     <Modal
@@ -123,7 +150,7 @@ export function InstalledModal() {
             <Badge tone="accent">{kindLabel(mod.kind)}</Badge>
             {mod.category && <Badge>{mod.category}</Badge>}
             {mod.hero && <Badge>{mod.hero}</Badge>}
-            {mod.version && <Badge>v{mod.version}</Badge>}
+            {mod.version && <Badge>{versionLabel(mod.version)}</Badge>}
             {mod.update && <Badge tone="info">Update available</Badge>}
             {mod.nsfw && <Badge tone="danger">NSFW</Badge>}
           </div>
@@ -133,9 +160,7 @@ export function InstalledModal() {
             {plural(mod.units.length, "VPK")} · installed {formatDateTime(mod.installedAt)}
             {mod.updatedAt > mod.installedAt + 5 && ` · updated ${formatDateTime(mod.updatedAt)}`}
           </div>
-          <div className="muted small">
-            {source.type === "gameBanana" ? `From GameBanana: ${source.fileName}` : `Local file: ${source.originalPath}`}
-          </div>
+          <div className="muted small source-line">{sourceLine(mod)}</div>
           {mod.description && <p className="small">{mod.description}</p>}
           <label className="row">
             <Toggle checked={enabled} label={enabled ? "Disable mod" : "Enable mod"} disabled={busy[key]} onChange={(on) => void toggleMod(mod.id, on)} />
@@ -143,6 +168,38 @@ export function InstalledModal() {
           </label>
         </div>
       </div>
+
+      {source.type === "local" && (
+        <Notice
+          tone="info"
+          actions={
+            <Button size="sm" variant="primary" icon={<Link2 size={14} aria-hidden />} onClick={() => showLink(mod.id)}>
+              Find on GameBanana
+            </Button>
+          }
+        >
+          This mod was added from a file, so DCMM does not know its GameBanana page and cannot check it for updates.
+        </Notice>
+      )}
+      {source.type === "gameBanana" && mod.linkKind && (
+        <Notice
+          tone={mod.linkKind === "unverified" ? "warning" : "success"}
+          actions={
+            <>
+              <Button size="sm" onClick={() => showLink(mod.id)}>
+                Change
+              </Button>
+              <Button size="sm" variant="ghost" icon={<Link2Off size={14} aria-hidden />} disabled={busy[key]} onClick={() => void unlink()}>
+                Unlink
+              </Button>
+            </>
+          }
+        >
+          {mod.linkKind === "identical" && <>You linked this local mod to its GameBanana page. Its files are identical to a download there, so it is checked for updates like any other mod.</>}
+          {mod.linkKind === "otherVersion" && <>You linked this local mod to its GameBanana page. Your files are another version of a download there; the newest upload is offered as an update.</>}
+          {mod.linkKind === "unverified" && <>You linked this local mod to a GameBanana page, but DCMM found no matching files there. The page's newest upload is offered as an update; installing it replaces your files.</>}
+        </Notice>
+      )}
 
       {mod.update && (
         <Notice tone="info">

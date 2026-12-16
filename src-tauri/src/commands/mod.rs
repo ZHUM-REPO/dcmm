@@ -6,5 +6,6 @@ pub mod downloads;
 pub mod game;
 pub mod gamebanana;
 pub mod library;
+pub mod linking;
 pub mod online;
 pub mod tweaks;

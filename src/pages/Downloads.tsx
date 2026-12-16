@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, Download, RotateCcw, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, Download, Hourglass, Info, RotateCcw, X } from "lucide-react";
 import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
@@ -8,7 +8,7 @@ import { activeDownloads, useApp } from "../store/app";
 
 type Filter = "all" | "active" | "completed" | "failed";
 
-const ACTIVE = new Set(["queued", "downloading", "installing"]);
+const ACTIVE = new Set(["queued", "downloading", "waiting", "installing"]);
 
 function matches(item: DownloadItem, filter: Filter): boolean {
   if (filter === "all") return true;
@@ -118,6 +118,11 @@ export function Downloads() {
                       <Clock size={12} aria-hidden /> Waiting for a free slot
                     </div>
                   )}
+                  {item.status === "waiting" && (
+                    <div className="small row dl-note">
+                      <Hourglass size={13} aria-hidden /> {item.note ?? "Waiting for Deadlock to close"}
+                    </div>
+                  )}
                   {item.status === "failed" && (
                     <div className="small dl-error">
                       <CircleAlert size={13} aria-hidden /> {item.error ?? "Failed"}
@@ -129,9 +134,14 @@ export function Downloads() {
                       <CircleCheck size={13} aria-hidden /> Installed {item.finishedAt ? timeAgo(item.finishedAt) : ""}
                     </div>
                   )}
+                  {item.status === "done" && item.note && (
+                    <div className="small row dl-note">
+                      <Info size={13} aria-hidden /> {item.note}
+                    </div>
+                  )}
                 </div>
                 <div className="row">
-                  {(item.status === "queued" || item.status === "downloading") && (
+                  {(item.status === "queued" || item.status === "downloading" || item.status === "waiting") && (
                     <Button size="sm" variant="ghost" icon={<X size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.cancelDownload(item.id))}>
                       Cancel
                     </Button>

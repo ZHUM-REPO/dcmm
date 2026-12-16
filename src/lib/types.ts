@@ -12,6 +12,9 @@ export type ModSource =
     }
   | { type: "local"; originalPath: string };
 
+/** How a mod that was added from a file got its GameBanana page. */
+export type LinkKind = "identical" | "otherVersion" | "unverified";
+
 export type ModKind = "skin" | "sound" | "hud" | "map" | "effects" | "gameplay" | "other";
 
 export interface VpkUnit {
@@ -57,6 +60,10 @@ export interface InstalledMod {
   /** Set once the user renamed the mod or chose its hero; updates then keep that value. */
   nameEdited?: boolean;
   heroEdited?: boolean;
+  /** Where the files came from, kept while a local mod is linked to a GameBanana page by hand. */
+  localOrigin?: string | null;
+  /** Set while `source` is a GameBanana page the user attached by hand. */
+  linkKind?: LinkKind | null;
 }
 
 export interface ProfileEntry {
@@ -140,6 +147,8 @@ export interface Settings {
   onboarded: boolean;
   /** Fetch new DCMM versions in the background and install them at the next start. */
   autoUpdateApp: boolean;
+  /** While Deadlock is running: new mods are added switched off, updates wait. */
+  holdWhileGameRuns: boolean;
 }
 
 export interface Bootstrap {
@@ -168,7 +177,7 @@ export interface Launched {
 // -- GameBanana -------------------------------------------------------------
 
 export type GbModel = "Mod" | "Sound";
-export type GbSort = "default" | "newest" | "updated" | "likes" | "views";
+export type GbSort = "default" | "newest" | "updated" | "likes" | "views" | "downloads";
 
 export interface GbQuery {
   model: GbModel;
@@ -176,7 +185,10 @@ export interface GbQuery {
   perPage: number;
   sort: GbSort;
   categoryId: number | null;
+  /** Matched against names, so sort order and category keep working. */
   search: string | null;
+  /** Ask GameBanana's full-text search instead (relevance; no category, coarser orders). */
+  fullText?: boolean;
 }
 
 export interface GbSummary {
@@ -207,6 +219,15 @@ export interface GbPage {
   page: number;
   perPage: number;
   isComplete: boolean;
+  /** Full-text results: no name contained the text, or full text was asked for. */
+  fullText: boolean;
+}
+
+/** One step of starting the game, as the shell reports it. */
+export interface LaunchProgress {
+  step: "check" | "gameinfo" | "apply" | "steam";
+  state: "active" | "done" | "failed";
+  detail: string | null;
 }
 
 export interface RemoteFile {
@@ -252,6 +273,8 @@ export interface OneClick {
 export type DownloadStatus =
   | "queued"
   | "downloading"
+  /** Downloaded; the update is installed once Deadlock has been closed. */
+  | "waiting"
   | "installing"
   | "done"
   | "failed"
@@ -268,6 +291,8 @@ export interface DownloadItem {
   total: number;
   speed: number;
   error: string | null;
+  /** Worth knowing but not an error, e.g. why the mod was added switched off. */
+  note: string | null;
   modId: string | null;
   isUpdate: boolean;
   startedAt: number;
@@ -303,6 +328,64 @@ export interface UpdateCheck {
 export interface ImportOutcome {
   installed: string[];
   errors: string[];
+  /** The mods were added switched off because Deadlock is running. */
+  held: boolean;
+}
+
+// -- linking a local mod to its GameBanana page -------------------------------
+
+export interface LinkSuggestion {
+  /** Search texts worth trying, most specific first. */
+  terms: string[];
+  model: GbModel;
+}
+
+export interface ItemRef {
+  model: GbModel;
+  id: number;
+}
+
+/** How a local mod relates to one download, worst to best. */
+export type Verdict = "different" | "samePaths" | "mostlySame" | "identical";
+
+export interface Comparison {
+  verdict: Verdict;
+  /** Packed files in the local mod. */
+  localFiles: number;
+  /** Of those, how many the download holds with the same contents. */
+  sameFiles: number;
+  /** Of those, how many the download holds under the same path. */
+  sharedPaths: number;
+  matchedUnit: string | null;
+}
+
+export type CompareSkip = "tooLarge" | "limit";
+
+export interface FileComparison {
+  file: RemoteFile;
+  comparison: Comparison | null;
+  skipped: CompareSkip | null;
+  error: string | null;
+}
+
+export interface CompareReport {
+  model: string;
+  itemId: number;
+  name: string;
+  files: FileComparison[];
+  /** Index into `files` of the download that fits best. */
+  best: number | null;
+  verdict: Verdict | null;
+}
+
+export interface CompareProgress {
+  modId: string;
+  step: "details" | "download" | "read";
+  fileName: string | null;
+  index: number;
+  count: number;
+  received: number;
+  total: number;
 }
 
 // -- misc -------------------------------------------------------------------

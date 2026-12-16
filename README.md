@@ -20,7 +20,11 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 
 - [What it does](#what-it-does)
 - [Look and layout](#look-and-layout)
+- [The Mods Store: search, order and filters](#the-mods-store-search-order-and-filters)
+- [Launching the game](#launching-the-game)
 - [Automatic updates](#automatic-updates)
+- [While Deadlock is running](#while-deadlock-is-running)
+- [Local mods and their GameBanana page](#local-mods-and-their-gamebanana-page)
 - [What it does not do](#what-it-does-not-do)
 - [Build and run](#build-and-run)
 - [How it works](#how-it-works)
@@ -37,9 +41,13 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 
 **Mods**
 
-- Browse and search Deadlock mods and sounds on GameBanana, filter by
-  GameBanana's categories and sub-categories, sort by newest, updated, likes or
-  views. Mature content is blurred or hidden (setting).
+- Browse Deadlock mods and sounds on GameBanana, search them by name, filter
+  by GameBanana's categories and sub-categories, and sort by newest, updated,
+  likes, views or downloads. Search, category and order work together, and the
+  store remembers them (see
+  [The Mods Store](#the-mods-store-search-order-and-filters)).
+- NSFW mods are hidden, blurred or shown: the default is chosen in
+  **Settings > Privacy & Content**, and the store has a switch of its own.
 - Install with one button: download queue with progress, cancel and retry.
   Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files are supported, also by
   drag and drop, "Add mod files", or "Open with".
@@ -55,6 +63,13 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 - Hero skins page: one look per hero; picking a skin switches the hero's other
   skins off.
 - VPKs you copied into `addons` by hand are left alone, or can be imported.
+- Nothing new reaches a running game: while Deadlock is open, a mod you
+  download or add is installed switched off, and an update waits until the
+  game is closed (see [While Deadlock is running](#while-deadlock-is-running)).
+- A mod that was added from a file can be given its GameBanana page: DCMM
+  suggests search words from the file's name and confirms a candidate by
+  comparing what is packed inside its downloads with your files (see
+  [Local mods and their GameBanana page](#local-mods-and-their-gamebanana-page)).
 
 **Profiles**
 
@@ -68,7 +83,10 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 - Patches `gameinfo.gi` so the game loads the `addons` folder, re-checks it
   before every modded launch (game updates reset the file), and removes
   exactly its own lines again for "Launch without mods".
-- "Launch modded" / "Launch without mods" through Steam, with your launch options.
+- "Launch modded" / "Launch without mods" through Steam, with your launch
+  options. A dialog shows each step and waits until the game is open; a launch
+  is refused while Deadlock is already running (see
+  [Launching the game](#launching-the-game)).
 - Crosshair editor with live preview, presets and shareable codes; applied
   through a managed block in `autoexec.cfg`.
 - `autoexec.cfg` editor that keeps your own lines and DCMM's blocks apart.
@@ -111,8 +129,10 @@ compared with side by side on Windows:
 - **Mods Library** as cards or as a list (the list is where you drag to
   reorder), **Downloads** with All / Active / Completed / Failed.
 - **Settings** has its own list on the left: Game, Autoexec.cfg, Mods,
-  Application, Themes, Backups, Logging, Information. The autoexec editor and
-  the theme builder live there, as in DMM.
+  Application, Privacy & Content, Themes, Backups, Logging, Information. The
+  autoexec editor and the theme builder live there, as in DMM. The search
+  above the list also finds a part by what is in it ("nsfw" finds Privacy &
+  Content).
 - **Nocturne**, the default theme, uses DMM's night-blue surfaces, periwinkle
   buttons and pale-blue selection, with a faint pattern behind the pages
   (Settings > Application switches it off). The other themes are still there.
@@ -122,6 +142,66 @@ pattern and all code are its own (DMM is GPL-3.0, DCMM is MIT), and the fonts
 are the open-licensed Geist and Fraunces instead of DMM's display font. DMM
 features DCMM does not have are listed under
 [What it does not do](#what-it-does-not-do).
+
+## The Mods Store: search, order and filters
+
+- **Search looks in names.** The text has to occur in the name of the mod or
+  sound, as one piece, in upper or lower case, from two characters on
+  (GameBanana's name filter). Category, sub-category and sort order apply to
+  what is found: "Most liked" with a search and a category lists the most
+  liked matching mods of that category first.
+- **Sort orders**: Recently active (GameBanana's own order), Newest, Last
+  Updated, Most liked, Most viewed, Most downloaded.
+- **When no name contains the text**, DCMM shows GameBanana's full-text
+  results instead (descriptions and author names count there) and says so
+  above them. That search cannot be narrowed to a category and has only four
+  orders of its own (best match, newest, last updated, popularity), so "Most
+  liked", "Most viewed" and "Most downloaded" all become "popularity" there.
+  Inside a category DCMM does not switch to it; it offers "Search all
+  categories" instead.
+- **The store remembers** section (Mods / Sounds), search, category, order and
+  page while DCMM is open, so opening another page and coming back finds the
+  same list. Section, order and category are also kept across restarts; the
+  search text and the page are not. **Reset** returns to the defaults.
+- **Browse by Hero** on the dashboard and "Find more" on the Hero Skins page
+  open the hero's own GameBanana category (Skins > hero). That also lists
+  skins whose name does not mention the hero; the order you chose stays.
+- **NSFW button.** It says what the store does with NSFW mods right now
+  (hidden, blurred or shown) and switches between leaving them out and listing
+  them, until DCMM is closed. The default comes from **Settings > Privacy &
+  Content > NSFW mods** (Hidden / Blurred / Shown), which also applies to the
+  dashboard, the hero skins and the pictures of installed mods.
+
+Up to 0.3.0 every search went to the full-text search, which ignores the sort
+order and the category. That is why "Most liked" did nothing as soon as a
+search text was set, also when the text came from "Browse by Hero" on the
+dashboard, and why the store forgot everything when you left it: the filters
+lived in the page itself.
+
+## Launching the game
+
+![Launch dialog](docs/screenshots/launch.png)
+
+Both launch buttons open a dialog that shows what DCMM does, one step after
+the other:
+
+| Step | What happens |
+|---|---|
+| Making sure Deadlock is closed | The process list is read. If the game is running, the launch stops here and **nothing is changed**, because the game has its mod files open. |
+| Switching mods on (or off) in `gameinfo.gi` | "Launch modded" makes sure DCMM's lines are in the file; "Launch without mods" takes exactly those lines out. |
+| Putting your mods into the addons folder | Only for "Launch modded": the folder is made to match the active profile. The step says how many mod files are in place. |
+| Asking Steam to start Deadlock | `steam://run/1422450`, with your launch options. |
+| Waiting for Deadlock to open | DCMM looks for the game's process every 1.5 seconds, for up to two minutes. |
+
+When the game is open the dialog says so and closes by itself. If a step
+fails, it is marked with the reason and nothing after it is done. If the game
+does not appear within two minutes (Steam is updating it, or asks something),
+the dialog says that and stops watching; the game can still open.
+
+**Hide**, the X and Escape put the dialog away without stopping the launch:
+the launch button shows a spinner and brings the dialog back, and the outcome
+arrives as a message. A launch cannot be cancelled: DCMM's own steps are
+short, and after them the request is with Steam.
 
 ## Automatic updates
 
@@ -171,7 +251,75 @@ status bar is about mods; DCMM's own check is in Settings > Application.
 **Trying it out by hand.** Download the newest `DCMM-<version>-setup.exe` from
 the `updates` branch and run it; from then on that copy updates itself.
 
+## While Deadlock is running
+
+Deadlock keeps the VPK files it loaded open, so changing the `addons` folder
+under a running game can fail halfway. With **Settings > Mods > Keep new mods
+out of a running game** (on by default) DCMM does not go there:
+
+- A **new mod** that arrives while the game is open, from a download, a
+  `dcmm:` link or a file, is added to the library **switched off**. Nothing in
+  the game folder changes. DCMM says so in a note ("Added switched off because
+  Deadlock is running. Switch it on after you close the game."), not as a
+  warning, and the Downloads page keeps the note.
+- An **update** of a mod that is already installed is downloaded and then
+  **waits**: its row on the Downloads page says "Waiting for Deadlock to
+  close" and can be cancelled. When the game is closed the update is installed
+  and applied as usual. DCMM looks every few seconds while something waits.
+  If DCMM is closed first, the waiting download is dropped and the mod is
+  still marked as having an update.
+- With the setting off, mods are installed and applied at once, as before.
+
+The game counts as running when a process is called `project8.exe` or
+`deadlock.exe`, when a process runs from the `game` folder of the Deadlock
+installation DCMM uses, or (Proton) when a process was started with the game's
+executable as an argument. The list of processes is read with the
+[`sysinfo`](https://crates.io/crates/sysinfo) crate, only when a mod arrives
+and while an update waits. If the list cannot be read, DCMM behaves as with
+the setting off. The log names the process it found.
+
+Switching mods on or off, reordering and "Apply" are not held back; they act
+on the game folder immediately, as before.
+
+## Local mods and their GameBanana page
+
+A mod added from a `.vpk` or archive has no GameBanana page, so DCMM cannot
+show its picture or check it for updates. **Find on GameBanana** in the mod's
+dialog (the library's **Local** filter lists the mods this applies to) finds
+the page in two steps, because GameBanana has no way to look a file up:
+
+1. **Suggest.** DCMM searches GameBanana with words taken from the file's
+   name (`Cool_Haze-Skin_v2_dir.vpk` becomes "cool haze skin"; `pak01_dir.vpk`
+   gives nothing, then the hero found in the files is used). You can type
+   other words, switch between Mods and Sounds, or paste the page's address.
+2. **Confirm.** *Compare* downloads the files of the page you picked, reads
+   what is packed inside them and compares it with your mod, file by file
+   (path, checksum and size from the VPK's own directory). Downloads whose
+   name resembles your file come first, then the other current ones, then
+   replaced ones; at most six files, 768 MB each. Every download is deleted
+   as soon as it has been read, and a comparison can be cancelled.
+
+| Result | Meaning | When linked |
+|---|---|---|
+| Match | every VPK of your mod has an identical VPK in one download | the exact file and its date are known; updates work as for any GameBanana mod |
+| Probably another version | at least half of your packed files are identical | the newest upload of that download is offered as an update |
+| Not a match (same game files) | the same paths, different contents: usually another mod for the same thing | only after a second confirmation; the page's newest file is offered as an update |
+| Not a match | almost nothing in common | as above |
+
+Linking changes nothing about the files or the game folder. The mod gets the
+page's name (unless you renamed it), author, picture, description and version,
+and "GameBanana page" opens it. **Unlink** in the mod's dialog makes it a plain
+local file again, with the name it had. Installing an offered update replaces
+the files with the download, keeps the previous version as a backup (setting),
+and makes the mod a regular GameBanana mod.
+
+How sure a link is comes from the comparison DCMM ran itself. A link made
+without a comparison, or against one, is recorded as such and shown that way.
+
 ## What it does not do
+
+A full comparison with Deadlock Mod Manager, group by group, is in
+[docs/FEATURES-VS-DMM.md](docs/FEATURES-VS-DMM.md).
 
 DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
@@ -485,12 +633,16 @@ crates/dcmm-core/     Rust library with all game and library logic (no UI, no ne
   src/deploy.rs         placing VPKs into the addons folder
   src/conflicts.rs      which mods replace the same files
   src/backup.rs         mod backups and addons snapshots
+  src/linking.rs        comparing a local mod with GameBanana downloads
+  src/game.rs           paths in the game folder, recognising the game's process
+  src/selfupdate.rs     DCMM's own signed updates
   src/crosshair.rs, autoexec.rs
   src/gamebanana.rs, deadlock_api.rs, a2s.rs   request builders and parsers
 src-tauri/            the desktop shell (binary `dcmm`)
   src/main.rs           start-up, main window, logging, single instance, install links
   src/commands/         the commands the interface can call
-  src/services/         HTTP client, download queue, link handling
+  src/services/         HTTP client, download queue, link handling, updater,
+                        game_process.rs (is Deadlock running?), hold.rs (what follows from it)
 src/                  the interface (React + TypeScript)
   pages/                one file per page
   components/           shared widgets and dialogs
@@ -509,14 +661,19 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 148 unit and scenario tests for the Rust core
-npm run test:ui             # 28 interface checks in a real browser
+cargo test -p dcmm-core     # 192 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 55 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
 The core tests build fake game folders and real archives (zip, 7z, RAR5, VPK)
 in temporary directories and cover patching, deployment, conflicts, updates,
-backups and hostile archives.
+backups, hostile archives, and comparing and linking local mods.
+
+The shell tests start a pretend game process and look for it in the real
+process list, and run the comparison download against a small HTTP server on
+the same machine (size limits, a transfer that is cut off, cancelling).
 
 The UI checks drive the built interface with
 [Playwright](https://playwright.dev) (typing, clicking, dragging, keyboard) on
@@ -525,7 +682,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.3.0. The test suites above pass, and the real application was run in
+Version 0.4.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
@@ -583,6 +740,22 @@ step and no warning or error. Portable copies of 0.2.0 and 0.3.0 on the same
 PC checked for updates and correctly only reported. `gameinfo.gi` had its
 original SHA-256 after all of it.
 
+**Version 0.4.0** (new mods held while Deadlock runs, linking local mods,
+store filters, launch dialog, NSFW default) was run on that PC as a portable
+test copy with live data, with Deadlock closed:
+
+| Checked on Windows (0.4.0) | Result |
+|---|---|
+| Adding a local `.vpk` | the process list was read ("looked at 225 running program(s): Deadlock is not running"), the mod was installed switched on and deployed by hard link |
+| "Find on GameBanana" for that mod | searched the live GameBanana with words from the file name; linking without a comparison asked first, and Escape closed only that question |
+| Removing the last mod | the then empty `addons` folder was removed as well |
+| Store, "Most liked": alone in a category (HUD: 425, 262, 181, 129, ...), in a hero's category (Haze: 171, 167, 153, ...), with a search inside it ("fox": 153, 72, 4) | ordered by likes every time; the requests in the log carry name filter, category and order together |
+| Store, a text that is in no mod's name | GameBanana's full-text results, with the notice above them |
+| Store, leaving and coming back; closing DCMM and starting it again | search, category and order were still there; after the restart category and order |
+| "Browse by Hero" > Haze | opened Skins (5410) > Haze (212) |
+| Settings search "nsfw"; NSFW mods Hidden / Blurred; the store's NSFW button | found Privacy & Content only; hidden mods were left out and counted ("5 hidden (NSFW)"); the store's button listed them blurred again |
+| Log of these runs | no warning or error |
+
 **On GitHub** the workflow in `.github/workflows/build.yml` passes on every
 push: core tests with and without RAR support, clippy, the interface checks,
 and `npm run tauri build` on Windows (MSVC) and Ubuntu.
@@ -599,7 +772,10 @@ Not verified yet:
   by DCMM's setup program.
 - **Downloading from GameBanana and loading a mod in the running game.**
   Browsing works against the live service, but no file was downloaded through
-  the app on Windows, and Deadlock was not started with a mod in place.
+  the app on Windows, and Deadlock was not started with a mod in place. For
+  0.4.0 that leaves three things seen only in tests and in the browser
+  preview: the hold with the real game running, a real comparison download,
+  and the launch dialog (pressing a launch button starts Deadlock).
 - **`dcmm:` links and drag and drop of files on Windows** (checked on Linux
   only). A second launch is handed to the running window on Windows too; that
   was seen without files.

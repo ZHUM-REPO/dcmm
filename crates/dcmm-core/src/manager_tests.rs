@@ -2,8 +2,9 @@
 //! against a fake Deadlock install in a temp folder.
 
 use crate::deploy::MANIFEST_NAME;
-use crate::manager::{Manager, ModPatch};
-use crate::model::{InstalledMod, ModKind, ModMeta, ModSource, Settings};
+use crate::linking::{self, Verdict};
+use crate::manager::{LinkRequest, Manager, ModPatch};
+use crate::model::{InstalledMod, LinkKind, ModKind, ModMeta, ModSource, Settings};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
 use std::fs;
@@ -949,10 +950,317 @@ fn undoing_everything_leaves_the_game_folder_exactly_as_it_was() {
     w.manager.remove_mod(&b.id).unwrap();
     w.manager.deploy().unwrap();
     assert!(
-        fs::read_dir(w.game.addons()).unwrap().next().is_none(),
-        "no VPK and no manifest are left in the addons folder"
+        !w.game.addons().exists(),
+        "no VPK, no manifest and no empty addons folder are left"
     );
     w.manager.disable_mods().unwrap();
 
     assert_eq!(game_tree(&w.game), stock, "same files, same bytes as before DCMM was used");
+}
+
+// -- adding mods while the game runs ------------------------------------------
+
+#[test]
+fn a_new_mod_can_be_added_switched_off_and_leaves_the_game_folder_alone() {
+    let mut w = World::new();
+    w.install("first", &[("models/a.vmdl_c", b"first")]);
+    w.manager.deploy().unwrap();
+    let before = game_tree(&w.game);
+
+    // What happens while Deadlock is running: the new mod is not enabled.
+    let zip = w.zip_with("second", &[("models/b.vmdl_c", b"second")]);
+    let held = w
+        .manager
+        .install_as(&zip, ModMeta { name: "second".into(), ..ModMeta::default() }, None, false)
+        .unwrap();
+    assert_eq!(w.active_order(), vec![("second".to_string(), false), ("first".to_string(), true)]);
+    w.manager.deploy().unwrap();
+    assert_eq!(game_tree(&w.game), before, "nothing changes in the game folder");
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+
+    // Switching it on later deploys it like any other mod.
+    w.manager.set_enabled(&held.id, true).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "second"), ("pak02_dir.vpk", "first")]));
+}
+
+#[test]
+fn replacing_a_mod_keeps_its_state_even_when_new_mods_start_switched_off() {
+    let mut w = World::new();
+    let zip = w.zip_with("skin", &[("models/a.vmdl_c", b"v1")]);
+    let meta = |file: u64, added: i64| ModMeta {
+        name: "skin".into(),
+        source: Some(gb_source(10, file, "skin.zip", added)),
+        ..ModMeta::default()
+    };
+    let first = w.manager.install(&zip, meta(100, 1), None).unwrap();
+    assert_eq!(w.active_order(), vec![("skin".to_string(), true)]);
+    // An update that arrives while the game runs.
+    let zip2 = w.zip_with("skin2", &[("models/a.vmdl_c", b"v2")]);
+    let updated = w.manager.install_as(&zip2, meta(101, 2), Some(&first.id), false).unwrap();
+    assert_eq!(updated.id, first.id);
+    assert_eq!(w.active_order(), vec![("skin".to_string(), true)], "an enabled mod stays enabled");
+    // A switched-off mod stays off when it is replaced with the usual call.
+    w.manager.set_enabled(&first.id, false).unwrap();
+    let zip3 = w.zip_with("skin3", &[("models/a.vmdl_c", b"v3")]);
+    w.manager.install(&zip3, meta(102, 3), Some(&first.id)).unwrap();
+    assert_eq!(w.active_order(), vec![("skin".to_string(), false)]);
+}
+
+// -- finding the GameBanana page of a local mod --------------------------------
+
+/// A mod added from a bare VPK, as someone would who installed mods by hand.
+fn local_mod(w: &mut World, file_name: &str, files: &[(&str, &[u8])]) -> InstalledMod {
+    let vpk = w.downloads().join(file_name);
+    fs::write(&vpk, build_vpk(files)).unwrap();
+    w.manager.install(&vpk, ModMeta::default(), None).unwrap()
+}
+
+fn link_request(item: u64, file: u64, kind: LinkKind) -> LinkRequest {
+    LinkRequest {
+        source: gb_source(item, file, if file == 0 { "haze_miku_dir.vpk" } else { "haze_miku_9f8e7.zip" }, if file == 0 { 0 } else { 500 }),
+        kind,
+        meta: ModMeta {
+            name: "Miku Haze".into(),
+            author: Some("someone".into()),
+            category: Some("Skins".into()),
+            hero: Some("Haze".into()),
+            thumbnail: Some("https://images.gamebanana.com/img/ss/mods/1.jpg".into()),
+            images: vec!["https://images.gamebanana.com/img/ss/mods/1.jpg".into()],
+            description: Some("A skin.".into()),
+            version: Some("1.2".into()),
+            nsfw: false,
+            source: None,
+        },
+    }
+}
+
+#[test]
+fn a_download_is_compared_with_a_local_mod_by_what_is_packed_inside() {
+    let mut w = World::new();
+    let files: [(&str, &[u8]); 3] = [
+        ("models/heroes/haze/haze.vmdl_c", b"model"),
+        ("materials/haze/body.vtex_c", b"texture"),
+        ("materials/haze/hair.vtex_c", b"hair"),
+    ];
+    let m = local_mod(&mut w, "haze_miku_dir.vpk", &files);
+    let index = w.manager.mod_index(&m.id).unwrap();
+    assert_eq!(index.units.len(), 1);
+    assert_eq!(index.units[0].len(), 3);
+
+    // The same VPK inside an archive, under another name and in a folder.
+    let same = w.downloads().join("miku_haze_9f8e7.zip");
+    write_zip(&same, &[("Miku/pak77_dir.vpk", &build_vpk(&files))]);
+    let units = linking::read_units(&same, &w.dir.path().join("cmp1")).unwrap();
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].label, "Miku/pak77_dir.vpk");
+    let result = linking::compare(&index.units, &units);
+    assert_eq!(result.verdict, Verdict::Identical);
+    assert_eq!((result.local_files, result.same_files), (3, 3));
+
+    // A newer version: one file changed.
+    let mut changed = files;
+    changed[2].1 = b"new hair";
+    let newer = w.downloads().join("miku_haze_v2.zip");
+    write_zip(&newer, &[("pak77_dir.vpk", &build_vpk(&changed))]);
+    let units = linking::read_units(&newer, &w.dir.path().join("cmp2")).unwrap();
+    let result = linking::compare(&index.units, &units);
+    assert_eq!(result.verdict, Verdict::MostlySame);
+    assert_eq!((result.same_files, result.shared_paths), (2, 3));
+
+    // Another skin for the same hero: same paths, other contents.
+    let other: [(&str, &[u8]); 3] = [
+        ("models/heroes/haze/haze.vmdl_c", b"other model"),
+        ("materials/haze/body.vtex_c", b"other texture"),
+        ("materials/haze/hair.vtex_c", b"other hair"),
+    ];
+    let other_zip = w.downloads().join("goth_haze.zip");
+    write_zip(&other_zip, &[("pak01_dir.vpk", &build_vpk(&other))]);
+    let units = linking::read_units(&other_zip, &w.dir.path().join("cmp3")).unwrap();
+    assert_eq!(linking::compare(&index.units, &units).verdict, Verdict::SamePaths);
+
+    // A download without any VPK cannot be compared.
+    let junk = w.downloads().join("readme.zip");
+    write_zip(&junk, &[("readme.txt", b"hello")]);
+    assert!(linking::read_units(&junk, &w.dir.path().join("cmp4")).is_err());
+}
+
+#[test]
+fn linking_gives_a_local_mod_its_gamebanana_page() {
+    let mut w = World::new();
+    let m = local_mod(&mut w, "haze_miku_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"model")]);
+    assert!(matches!(m.source, ModSource::Local { .. }));
+    assert_eq!(m.name, "haze_miku_dir");
+    w.manager.deploy().unwrap();
+    let deployed = w.deployed();
+
+    let linked = w.manager.link_mod(&m.id, link_request(900, 7001, LinkKind::Identical)).unwrap();
+    assert_eq!(linked.id, m.id, "the library entry stays the same");
+    assert_eq!(linked.name, "Miku Haze");
+    assert_eq!(linked.author.as_deref(), Some("someone"));
+    assert_eq!(linked.category.as_deref(), Some("Skins"));
+    assert_eq!(linked.version.as_deref(), Some("1.2"));
+    assert!(linked.thumbnail.is_some());
+    assert_eq!(linked.link_kind, Some(LinkKind::Identical));
+    assert_eq!(linked.source.gamebanana_item(), Some(("Mod", 900)));
+    assert_eq!(linked.source.file_id(), Some(7001));
+    assert!(linked.local_origin.as_deref().is_some_and(|p| p.ends_with("haze_miku_dir.vpk")));
+    assert_eq!(linked.units, m.units, "the files are untouched");
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), deployed, "and so is the game folder");
+
+    // It survives a restart.
+    w.reopen();
+    let again = w.manager.get_mod(&m.id).unwrap().clone();
+    assert_eq!(again, linked);
+
+    // Linking again (a correction) keeps where the file came from.
+    let relinked = w.manager.link_mod(&m.id, link_request(901, 0, LinkKind::Unverified)).unwrap();
+    assert_eq!(relinked.source.gamebanana_item(), Some(("Mod", 901)));
+    assert_eq!(relinked.source.file_id(), Some(0));
+    assert_eq!(relinked.link_kind, Some(LinkKind::Unverified));
+    assert_eq!(relinked.local_origin, linked.local_origin);
+}
+
+#[test]
+fn linking_respects_a_name_and_hero_the_user_chose() {
+    let mut w = World::new();
+    let m = local_mod(&mut w, "pak01_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"model")]);
+    w.manager
+        .patch_mod(&m.id, ModPatch { name: Some("My favourite".into()), hero: Some("Wraith".into()), notes: None })
+        .unwrap();
+    let linked = w.manager.link_mod(&m.id, link_request(900, 7001, LinkKind::Identical)).unwrap();
+    assert_eq!(linked.name, "My favourite");
+    assert_eq!(linked.hero.as_deref(), Some("Wraith"));
+    assert_eq!(linked.author.as_deref(), Some("someone"));
+}
+
+#[test]
+fn unlinking_makes_it_a_plain_local_file_again() {
+    let mut w = World::new();
+    let m = local_mod(&mut w, "haze_miku_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"model")]);
+    w.manager.link_mod(&m.id, link_request(900, 7001, LinkKind::Identical)).unwrap();
+    let unlinked = w.manager.unlink_mod(&m.id).unwrap();
+    assert!(matches!(&unlinked.source, ModSource::Local { original_path } if original_path.ends_with("haze_miku_dir.vpk")));
+    assert_eq!(unlinked.link_kind, None);
+    assert_eq!(unlinked.local_origin, None);
+    assert_eq!((&unlinked.author, &unlinked.thumbnail, &unlinked.version), (&None, &None, &None));
+    assert_eq!(unlinked.units, m.units);
+    // Name and hero are what a fresh import of the file gives.
+    assert_eq!((unlinked.name.as_str(), &unlinked.hero), (m.name.as_str(), &m.hero));
+    assert_eq!(unlinked, m, "exactly as before the link");
+
+    // A name or hero the user chose stays through linking and unlinking.
+    w.manager
+        .patch_mod(&m.id, ModPatch { name: Some("Mine".into()), hero: Some("Wraith".into()), notes: None })
+        .unwrap();
+    w.manager.link_mod(&m.id, link_request(900, 7001, LinkKind::Identical)).unwrap();
+    let unlinked = w.manager.unlink_mod(&m.id).unwrap();
+    assert_eq!((unlinked.name.as_str(), unlinked.hero.as_deref()), ("Mine", Some("Wraith")));
+    // There is nothing left to undo.
+    assert!(w.manager.unlink_mod(&m.id).is_err());
+}
+
+#[test]
+fn links_that_make_no_sense_are_refused() {
+    let mut w = World::new();
+    // A mod DCMM installed from GameBanana already has its page.
+    let zip = w.zip_with("skin", &[("models/a.vmdl_c", b"v1")]);
+    let from_gb = w
+        .manager
+        .install(&zip, ModMeta { name: "skin".into(), source: Some(gb_source(10, 100, "skin.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    assert!(w.manager.link_mod(&from_gb.id, link_request(900, 7001, LinkKind::Identical)).is_err());
+    assert!(w.manager.unlink_mod(&from_gb.id).is_err());
+
+    // A file that is already in the library cannot be claimed twice.
+    let local = local_mod(&mut w, "copy_dir.vpk", &[("models/a.vmdl_c", b"v1")]);
+    let error = w.manager.link_mod(&local.id, link_request(10, 100, LinkKind::Identical)).unwrap_err();
+    assert!(error.to_string().contains("already installed"), "{error}");
+    // Without a known file there is nothing to clash with.
+    w.manager.link_mod(&local.id, link_request(10, 0, LinkKind::Unverified)).unwrap();
+
+    // The request has to carry a GameBanana page.
+    let other = local_mod(&mut w, "other_dir.vpk", &[("models/b.vmdl_c", b"x")]);
+    let bad = LinkRequest {
+        source: ModSource::Local { original_path: "x".into() },
+        ..link_request(1, 1, LinkKind::Unverified)
+    };
+    assert!(w.manager.link_mod(&other.id, bad).is_err());
+    assert!(w.manager.link_mod("no-such-mod", link_request(1, 1, LinkKind::Unverified)).is_err());
+}
+
+#[test]
+fn an_update_turns_a_linked_mod_into_a_regular_gamebanana_mod() {
+    let mut w = World::new();
+    let m = local_mod(&mut w, "haze_miku_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"old")]);
+    w.manager.link_mod(&m.id, link_request(900, 0, LinkKind::OtherVersion)).unwrap();
+    // The update check offers the newest file; installing it replaces the mod in place.
+    let zip = w.downloads().join("haze_miku_9f8e7.zip");
+    write_zip(&zip, &[("pak01_dir.vpk", &build_vpk(&[("models/heroes/haze/haze.vmdl_c", b"new")]))]);
+    let updated = w
+        .manager
+        .install(
+            &zip,
+            ModMeta { name: "Miku Haze".into(), source: Some(gb_source(900, 7002, "haze_miku_9f8e7.zip", 600)), ..ModMeta::default() },
+            Some(&m.id),
+        )
+        .unwrap();
+    assert_eq!(updated.id, m.id);
+    assert_eq!(updated.source.file_id(), Some(7002));
+    assert_eq!(updated.link_kind, None, "the exact file is known now");
+    assert_eq!(updated.local_origin, None, "it is a regular GameBanana mod from here on");
+    assert!(w.manager.unlink_mod(&m.id).is_err());
+    assert!(w.manager.link_mod(&m.id, link_request(901, 7003, LinkKind::Identical)).is_err());
+}
+
+#[test]
+fn the_entry_an_install_would_replace_is_known_beforehand() {
+    let mut w = World::new();
+    let zip = w.zip_with("skin", &[("models/a.vmdl_c", b"v1")]);
+    let first = w
+        .manager
+        .install(&zip, ModMeta { name: "skin".into(), source: Some(gb_source(10, 100, "skin.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    let local = local_mod(&mut w, "other_dir.vpk", &[("models/b.vmdl_c", b"x")]);
+    w.manager.link_mod(&local.id, link_request(20, 0, LinkKind::Unverified)).unwrap();
+    let m = &w.manager;
+    // An update names its mod.
+    assert_eq!(m.install_target(None, Some(&first.id)).map(|x| x.id.as_str()), Some(first.id.as_str()));
+    // The same GameBanana file again replaces the copy that is there.
+    assert_eq!(m.install_target(Some(&gb_source(10, 100, "skin.zip", 1)), None).map(|x| x.id.as_str()), Some(first.id.as_str()));
+    // Another file of the same page, a local file and an unknown id are new mods.
+    assert!(m.install_target(Some(&gb_source(10, 101, "skin2.zip", 2)), None).is_none());
+    assert!(m.install_target(None, None).is_none());
+    assert!(m.install_target(None, Some("gone")).is_none());
+    // A link without a known file never counts as "the same file".
+    assert!(m.install_target(Some(&gb_source(20, 0, "x.zip", 0)), None).is_none());
+}
+
+#[test]
+fn removing_the_last_mod_leaves_no_empty_addons_folder() {
+    let mut w = World::new();
+    assert!(!w.game.addons().exists(), "a fresh game has no addons folder");
+    let m = w.install("only", &[("models/a.vmdl_c", b"x")]);
+    w.manager.deploy().unwrap();
+    assert!(w.game.addons().join("pak01_dir.vpk").is_file());
+    // Switching the mod off empties the folder, and the folder goes with it.
+    w.manager.set_enabled(&m.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!w.game.addons().exists(), "nothing of DCMM is left, not even the folder");
+    // It comes back when needed.
+    w.manager.set_enabled(&m.id, true).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(w.game.addons().join("pak01_dir.vpk").is_file());
+    w.manager.remove_mod(&m.id).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!w.game.addons().exists());
+
+    // A folder that holds something DCMM did not put there stays.
+    let m = w.install("again", &[("models/a.vmdl_c", b"x")]);
+    w.manager.deploy().unwrap();
+    fs::write(w.game.addons().join("notes.txt"), b"mine").unwrap();
+    w.manager.remove_mod(&m.id).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(dir_entries(&w.game.addons()), vec!["notes.txt"]);
 }

@@ -2,6 +2,8 @@ import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
 import { InstalledModal } from "./components/InstalledModal";
+import { LaunchModal } from "./components/LaunchModal";
+import { LinkModal } from "./components/LinkModal";
 import { Logo } from "./components/Logo";
 import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
 import { Sidebar } from "./components/Sidebar";
@@ -112,6 +114,8 @@ export default function App() {
       <StatusBar />
       <GbModModal />
       <InstalledModal />
+      <LinkModal />
+      <LaunchModal />
       <Welcome />
       <ConfirmDialog />
       <Toasts />

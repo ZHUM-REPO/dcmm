@@ -93,3 +93,10 @@ export function heroKey(name: string): string {
     .replace(/^the /, "")
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
+
+/** A version as a label: "1.2" becomes "v1.2"; "v1.2", "V2" or "Version 3"
+ *  are left as the author wrote them. */
+export function versionLabel(version: string): string {
+  const text = version.trim();
+  return /^v/i.test(text) ? text : `v${text}`;
+}

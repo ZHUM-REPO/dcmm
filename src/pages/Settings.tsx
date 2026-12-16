@@ -1,8 +1,8 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Badge, Button, Field, Notice, Spinner, Toggle } from "../components/ui";
+import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { api, copyText, pickFolder } from "../lib/api";
-import { formatBytes, formatDateTime, plural, timeAgo } from "../lib/format";
+import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import type { DeployMethod, LogLevel, NsfwMode } from "../lib/types";
 import { readPref, writePref } from "../lib/prefs";
@@ -264,10 +264,17 @@ export function SettingsPage() {
         <Field inline label="Apply changes automatically" hint="Update the game's addons folder right after you enable, disable, reorder or install a mod.">
           <Toggle checked={settings.autoApply} label="Apply changes automatically" onChange={(autoApply) => void saveSettings({ autoApply })} />
         </Field>
+        <Field
+          inline
+          label="Keep new mods out of a running game"
+          hint="While Deadlock is open, a mod you download or add is installed switched off, and an update waits until you close the game. Nothing in the game folder changes in the meantime."
+        >
+          <Toggle checked={settings.holdWhileGameRuns} label="Keep new mods out of a running game" onChange={(holdWhileGameRuns) => void saveSettings({ holdWhileGameRuns })} />
+        </Field>
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>
-        <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back from Backups below. The two most recent versions are kept.">
+        <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back in Settings > Backups. The two most recent versions are kept.">
           <Toggle checked={settings.backupBeforeUpdate} label="Back up before update" onChange={(backupBeforeUpdate) => void saveSettings({ backupBeforeUpdate })} />
         </Field>
         <Field inline label="How mods are placed in the game folder" hint="Hard links are instant and use no extra disk space; DCMM falls back to copying when the drives differ.">
@@ -285,13 +292,37 @@ export function SettingsPage() {
             ))}
           </select>
         </Field>
-        <Field inline label="Mature content (18+)" hint="Applies to GameBanana results and to thumbnails of installed mods.">
-          <select className="input" value={settings.nsfwMode} onChange={(e) => void saveSettings({ nsfwMode: e.target.value as NsfwMode })}>
-            <option value="hide">Hide</option>
-            <option value="blur">Blur until opened</option>
-            <option value="show">Show</option>
-          </select>
+      </Section>
+
+      <Section id="content" title="Privacy & Content" sub="What DCMM shows of NSFW mods, and what it sends about you: nothing.">
+        <Field
+          label="NSFW mods"
+          hint="What DCMM does by default with mods GameBanana marks as NSFW (18+): in the Mods Store, on the dashboard, on the hero pages and for the pictures of mods you installed."
+        >
+          <Segmented<NsfwMode>
+            label="NSFW mods"
+            value={settings.nsfwMode}
+            options={[
+              { value: "hide", label: "Hidden" },
+              { value: "blur", label: "Blurred" },
+              { value: "show", label: "Shown" },
+            ]}
+            onChange={(nsfwMode) => void saveSettings({ nsfwMode })}
+          />
         </Field>
+        <p className="muted small nsfw-explained">
+          {settings.nsfwMode === "hide" && <>Hidden: NSFW mods are left out of lists and search results.</>}
+          {settings.nsfwMode === "blur" && <>Blurred: NSFW mods are listed with their pictures blurred; "Show" on a picture reveals that one.</>}
+          {settings.nsfwMode === "show" && <>Shown: NSFW mods are listed like any other, with an NSFW label.</>} The NSFW button in the Mods
+          Store hides or brings them back there until you close DCMM.
+        </p>
+        <h3>Privacy</h3>
+        <p className="muted small">
+          DCMM has no account and collects no usage data. It talks to GameBanana (mods, pictures and downloads), the community Deadlock
+          API (heroes, patch notes and statistics), GitHub (DCMM's own updates) and the game servers you add to the Server Browser. A
+          mod's description can also show pictures that its author keeps on another site; those are fetched only when you open that
+          mod's page.
+        </p>
       </Section>
 
       <Section id="backups" title="Backups">
@@ -348,7 +379,7 @@ export function SettingsPage() {
                 {backups.data?.modBackups.map((b) => (
                   <li key={b.id}>
                     <div className="grow">
-                      <strong>{b.name}</strong> {b.version && <Badge>v{b.version}</Badge>} {!b.installed && <Badge tone="warning">mod removed</Badge>}
+                      <strong>{b.name}</strong> {b.version && <Badge>{versionLabel(b.version)}</Badge>} {!b.installed && <Badge tone="warning">mod removed</Badge>}
                       <div className="faint small">
                         {b.fileName ?? "local file"} · kept {formatDateTime(b.createdAt)} · {formatBytes(b.size)}
                       </div>

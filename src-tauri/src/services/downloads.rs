@@ -1,6 +1,11 @@
 //! Download queue: fetches mod archives from GameBanana, reports progress to
 //! the UI and installs each file into the library when it has arrived.
+//!
+//! While Deadlock is running (and the setting for it is on) nothing that
+//! arrives reaches the game folder: a new mod is added switched off, and an
+//! update waits here until the game has been closed.
 
+use crate::services::hold::{self, HELD_NOTE, WAITING_NOTE};
 use crate::services::http::{describe, is_allowed_host};
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::gamebanana;
@@ -28,6 +33,8 @@ const MAX_DOWNLOAD_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 pub enum Status {
     Queued,
     Downloading,
+    /// Downloaded; the update is installed once Deadlock has been closed.
+    Waiting,
     Installing,
     Done,
     Failed,
@@ -36,7 +43,10 @@ pub enum Status {
 
 impl Status {
     fn is_active(self) -> bool {
-        matches!(self, Status::Queued | Status::Downloading | Status::Installing)
+        matches!(
+            self,
+            Status::Queued | Status::Downloading | Status::Waiting | Status::Installing
+        )
     }
 }
 
@@ -89,6 +99,9 @@ pub struct DownloadItem {
     /// Bytes per second, averaged over the last moments.
     pub speed: u64,
     pub error: Option<String>,
+    /// Something worth knowing that is not an error, e.g. why a mod was
+    /// added switched off.
+    pub note: Option<String>,
     /// Library id of the mod once it is installed.
     pub mod_id: Option<String>,
     pub is_update: bool,
@@ -186,6 +199,7 @@ impl Downloads {
                     total: request.file_size,
                     speed: 0,
                     error: None,
+                    note: None,
                     mod_id: None,
                     is_update: request.replace_mod_id.is_some(),
                     started_at: util::now_unix(),
@@ -299,6 +313,48 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
         }
     }
 
+    // While Deadlock is running, nothing that arrives reaches the game.
+    let manager = state.manager.clone();
+    let mut held = hold::must_hold_async(&manager).await;
+    if let Some(process) = &held {
+        // An update would replace files the game may be using, so it waits
+        // until the game has been closed. A new mod has no such files; it is
+        // installed right away, switched off (below).
+        let replaces = {
+            let m = lock(&manager);
+            let source = gamebanana_source(&request);
+            m.install_target(Some(&source), request.replace_mod_id.as_deref())
+                .map(|existing| existing.name.clone())
+        };
+        if let Some(existing) = replaces {
+            log::info!(
+                "Deadlock is running as {process}: the update for \"{existing}\" waits until the game is closed"
+            );
+            state.downloads.update(&id, |item| {
+                item.status = Status::Waiting;
+                item.speed = 0;
+                item.note = Some(WAITING_NOTE.into());
+            });
+            state.downloads.emit(&app);
+            // A waiting update does not occupy a download slot.
+            state.downloads.pump(&app);
+            match wait_for_game_to_close(&manager, &cancel).await {
+                Waited::Closed => {
+                    log::info!("Deadlock is closed; installing the update for \"{existing}\" now");
+                    state.downloads.update(&id, |item| item.note = None);
+                    held = None;
+                }
+                Waited::Cancelled => {
+                    let _ = tokio::fs::remove_file(&path).await;
+                    log::info!("waiting update for \"{existing}\" cancelled");
+                    state.downloads.update(&id, |item| item.note = None);
+                    finish(&app, &id, Status::Cancelled, None, None);
+                    return;
+                }
+            }
+        }
+    }
+
     state.downloads.update(&id, |item| {
         item.status = Status::Installing;
         item.speed = 0;
@@ -315,33 +371,44 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
         description: request.description.clone(),
         version: request.version.clone(),
         nsfw: request.nsfw,
-        source: Some(ModSource::GameBanana {
-            model: request.model.clone(),
-            item_id: request.item_id,
-            file_id: request.file_id,
-            file_name: request.file_name.clone(),
-            file_added: request.file_added,
-            profile_url: gamebanana::profile_url(&request.model, request.item_id),
-        }),
+        source: Some(gamebanana_source(&request)),
     };
-    let manager = state.manager.clone();
     let archive = path.clone();
     let replace = request.replace_mod_id.clone();
+    let hold = held.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut m = lock(&manager);
         // The mod being updated may have been removed in the meantime.
         let replace = replace.filter(|id| m.get_mod(id).is_ok());
-        let installed = m.install(&archive, meta, replace.as_deref())?;
-        let apply_error = apply_if_auto(&mut m);
-        Ok::<_, dcmm_core::Error>((installed.id, snapshot(&mut m, apply_error)))
+        let is_new = m.install_target(meta.source.as_ref(), replace.as_deref()).is_none();
+        // Only a new mod is ever held here; updates waited above.
+        let held_off = hold.is_some() && is_new;
+        let installed = m.install_as(&archive, meta, replace.as_deref(), !held_off)?;
+        let apply_error = if hold.is_some() {
+            // The game is running: the game folder is not touched at all.
+            log::info!(
+                "Deadlock is running as {}: \"{}\" was added {}; the game folder was left alone",
+                hold.as_deref().unwrap_or_default(),
+                installed.name,
+                if held_off { "switched off" } else { "without applying it" }
+            );
+            None
+        } else {
+            apply_if_auto(&mut m)
+        };
+        Ok::<_, dcmm_core::Error>((installed.id, held_off, snapshot(&mut m, apply_error)))
     })
     .await;
     let _ = tokio::fs::remove_file(&path).await;
 
     match outcome {
-        Ok(Ok((mod_id, library))) => {
+        Ok(Ok((mod_id, held_off, library))) => {
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about the new mod: {e}");
+            }
+            if held_off {
+                // The UI shows this note in place of the usual "Installed".
+                state.downloads.update(&id, |item| item.note = Some(HELD_NOTE.into()));
             }
             finish(&app, &id, Status::Done, None, Some(mod_id));
         }
@@ -355,6 +422,41 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
                 Some("installing crashed unexpectedly; see the log file".into()),
                 None,
             );
+        }
+    }
+}
+
+fn gamebanana_source(request: &DownloadRequest) -> ModSource {
+    ModSource::GameBanana {
+        model: request.model.clone(),
+        item_id: request.item_id,
+        file_id: request.file_id,
+        file_name: request.file_name.clone(),
+        file_added: request.file_added,
+        profile_url: gamebanana::profile_url(&request.model, request.item_id),
+    }
+}
+
+enum Waited {
+    Closed,
+    Cancelled,
+}
+
+/// Returns once Deadlock is no longer running (or the setting was switched
+/// off), or the download was cancelled.
+async fn wait_for_game_to_close(manager: &crate::state::SharedManager, cancel: &AtomicBool) -> Waited {
+    // Cancelling should feel immediate; the process list is read less often.
+    const TICK: Duration = Duration::from_millis(400);
+    const TICKS_PER_LOOK: u32 = 10;
+    let mut ticks = 0;
+    loop {
+        tokio::time::sleep(TICK).await;
+        if cancel.load(Ordering::SeqCst) {
+            return Waited::Cancelled;
+        }
+        ticks += 1;
+        if ticks % TICKS_PER_LOOK == 0 && hold::must_hold_async(manager).await.is_none() {
+            return Waited::Closed;
         }
     }
 }

@@ -155,9 +155,9 @@ function Shelf({ icon, lead, accent, action, children }: { icon: ReactNode; lead
 }
 
 function HeroChip({ hero }: { hero: Hero }) {
-  const browseFor = useApp((s) => s.browseFor);
+  const browseHero = useApp((s) => s.browseHero);
   return (
-    <button type="button" className="hero-chip" title={`Find mods for ${hero.name}`} onClick={() => browseFor(hero.name)}>
+    <button type="button" className="hero-chip" title={`Find mods for ${hero.name}`} onClick={() => void browseHero(hero.name)}>
       {hero.icon ? <img src={hero.icon} alt="" loading="lazy" /> : <span className="hero-chip-blank" aria-hidden />}
       <span className="truncate">{hero.name}</span>
     </button>

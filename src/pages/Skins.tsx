@@ -23,6 +23,7 @@ export function Skins() {
   const run = useApp((s) => s.run);
   const setLibrary = useApp((s) => s.setLibrary);
   const browseFor = useApp((s) => s.browseFor);
+  const browseHero = useApp((s) => s.browseHero);
   const showInstalled = useApp((s) => s.showInstalled);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -136,7 +137,7 @@ export function Skins() {
           <h2>Heroes without a skin</h2>
           <div className="chip-list">
             {without.map((hero) => (
-              <button key={hero.id} type="button" className="chip" title={`Search GameBanana for ${hero.name} skins`} onClick={() => browseFor(hero.name)}>
+              <button key={hero.id} type="button" className="chip" title={`Show ${hero.name} skins in the Mods Store`} onClick={() => void browseHero(hero.name)}>
                 {hero.icon && <img src={hero.icon} alt="" loading="lazy" />}
                 {hero.name}
               </button>
@@ -152,7 +153,7 @@ export function Skins() {
           onClose={() => setOpen(null)}
           footer={
             <>
-              <Button variant="ghost" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor(current.name)}>
+              <Button variant="ghost" icon={<Compass size={15} aria-hidden />} onClick={() => void browseHero(current.name)}>
                 Find more for {current.name}
               </Button>
               <span className="grow" />

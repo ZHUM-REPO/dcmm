@@ -12,7 +12,7 @@ use crate::game::GamePaths;
 use crate::gameinfo::{self, GameInfoStatus};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, ModMeta, ModSource, Settings, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, ModMeta, ModSource, Settings, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::ProfilesState;
@@ -63,12 +63,22 @@ pub struct GameStatus {
 }
 
 /// A VPK unit staged in the temp folder while installing.
-struct StagedUnit {
-    label: String,
+pub(crate) struct StagedUnit {
+    pub(crate) label: String,
     dir_file: PathBuf,
     chunks: Vec<PathBuf>,
-    entries: Vec<IndexEntry>,
+    pub(crate) entries: Vec<IndexEntry>,
     size: u64,
+}
+
+/// A GameBanana page the user attaches to a mod that was added from a file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkRequest {
+    /// Must be [`ModSource::GameBanana`].
+    pub source: ModSource,
+    pub kind: LinkKind,
+    /// What the page says about the mod.
+    pub meta: ModMeta,
 }
 
 pub struct Manager {
@@ -324,22 +334,50 @@ impl Manager {
         meta: ModMeta,
         replace: Option<&str>,
     ) -> Result<InstalledMod> {
+        self.install_as(source, meta, replace, true)
+    }
+
+    /// Like [`Manager::install`], with a say in whether a *new* mod starts
+    /// switched on. `enable_new = false` adds it to the library switched off,
+    /// so nothing changes in the game folder (used while the game is
+    /// running). A mod that is replaced keeps its state either way.
+    pub fn install_as(
+        &mut self,
+        source: &Path,
+        meta: ModMeta,
+        replace: Option<&str>,
+        enable_new: bool,
+    ) -> Result<InstalledMod> {
         let tmp = self.paths.tmp_dir().join(util::new_id("install"));
-        let result = self.install_inner(source, &tmp, meta, replace);
+        let result = self.install_inner(source, &tmp, meta, replace, enable_new);
         if let Err(e) = util::remove_dir_if_exists(&tmp) {
             log::warn!("could not clean up {}: {e}", tmp.display());
         }
         match &result {
             Ok(m) => log::info!(
-                "installed \"{}\" ({}) with {} VPK unit(s), {} bytes",
+                "installed \"{}\" ({}) with {} VPK unit(s), {} bytes{}",
                 m.name,
                 m.id,
                 m.units.len(),
-                m.size
+                m.size,
+                if enable_new { "" } else { "; a new mod starts switched off" }
             ),
             Err(e) => log::error!("installing {} failed: {e}", source.display()),
         }
         result
+    }
+
+    /// The library entry that installing with these arguments would replace:
+    /// the mod named by `replace`, or the mod that already holds the same
+    /// GameBanana file. `None` means a new mod would be added.
+    pub fn install_target(&self, source: Option<&ModSource>, replace: Option<&str>) -> Option<&InstalledMod> {
+        if let Some(id) = replace {
+            if let Some(found) = self.mods.iter().find(|m| m.id == id) {
+                return Some(found);
+            }
+        }
+        let file_id = source.and_then(|s| s.file_id()).filter(|id| *id != 0)?;
+        self.mods.iter().find(|m| m.source.file_id() == Some(file_id))
     }
 
     fn install_inner(
@@ -348,6 +386,7 @@ impl Manager {
         tmp: &Path,
         meta: ModMeta,
         replace: Option<&str>,
+        enable_new: bool,
     ) -> Result<InstalledMod> {
         let extracted = archive::extract_vpks(source, &tmp.join("extract"), Limits::default())?;
         let staged = stage_units(extracted, source)?;
@@ -451,6 +490,12 @@ impl Manager {
             })
             .or_else(|| previous.as_ref().map(|p| p.name.clone()))
             .unwrap_or(fallback_name);
+        // A fresh download from GameBanana is a regular GameBanana mod, even
+        // if the entry it replaces was a local file linked by hand.
+        let (local_origin, link_kind) = match (&meta.source, &previous) {
+            (None, Some(p)) => (p.local_origin.clone(), p.link_kind),
+            _ => (None, None),
+        };
         let source_info = meta
             .source
             .or_else(|| previous.as_ref().map(|p| p.source.clone()))
@@ -496,6 +541,8 @@ impl Manager {
             update: None,
             name_edited,
             hero_edited,
+            local_origin,
+            link_kind,
         };
 
         self.index_cache.insert(id.clone(), index);
@@ -506,7 +553,7 @@ impl Manager {
                 let active = self.profiles.active.clone();
                 for profile in &mut self.profiles.profiles {
                     if profile.id == active {
-                        profile.add_top(&id, true);
+                        profile.add_top(&id, enable_new);
                     } else {
                         profile.set_enabled(&id, false);
                     }
@@ -638,6 +685,119 @@ impl Manager {
         );
         self.get_mod_mut(id)?.update = update;
         self.save_library()
+    }
+
+    /// What is packed in each VPK of a mod: path, checksum and size.
+    pub fn mod_index(&mut self, id: &str) -> Result<ModIndex> {
+        self.index(id).cloned()
+    }
+
+    /// Attaches a GameBanana page to a mod that was added from a file. The
+    /// files stay as they are; the mod gets the page's name, picture and
+    /// description and takes part in update checks from then on.
+    pub fn link_mod(&mut self, id: &str, link: LinkRequest) -> Result<InstalledMod> {
+        let ModSource::GameBanana { item_id, file_id, .. } = &link.source else {
+            return Err(Error::invalid("a link needs a GameBanana page"));
+        };
+        let (item_id, file_id) = (*item_id, *file_id);
+        let current = self.get_mod(id)?;
+        let was_local = matches!(current.source, ModSource::Local { .. });
+        if !was_local && current.link_kind.is_none() {
+            return Err(Error::invalid(format!(
+                "\"{}\" was installed from GameBanana by DCMM and already has its page",
+                current.name
+            )));
+        }
+        // Two library entries for one GameBanana file would confuse updates.
+        if file_id != 0 {
+            if let Some(other) = self.mods.iter().find(|m| m.id != id && m.source.file_id() == Some(file_id)) {
+                return Err(Error::invalid(format!(
+                    "this GameBanana file is already installed as \"{}\"",
+                    other.name
+                )));
+            }
+        }
+        let m = self.get_mod_mut(id)?;
+        if let ModSource::Local { original_path } = &m.source {
+            m.local_origin = Some(original_path.clone());
+        }
+        let meta = link.meta;
+        let name = meta.name.trim();
+        if !m.name_edited && !name.is_empty() {
+            m.name = name.chars().take(120).collect();
+        }
+        if !m.hero_edited {
+            if let Some(hero) = meta.hero.filter(|h| !h.trim().is_empty()) {
+                m.hero = Some(hero);
+            }
+        }
+        m.author = meta.author;
+        m.category = meta.category;
+        m.thumbnail = meta.thumbnail;
+        m.images = meta.images;
+        m.description = meta.description;
+        m.version = meta.version;
+        m.nsfw = meta.nsfw;
+        m.source = link.source;
+        m.link_kind = Some(link.kind);
+        m.update = None;
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!(
+            "mod \"{}\" ({id}) linked to GameBanana item {item_id}, file {} ({:?})",
+            updated.name,
+            if file_id == 0 { "unknown".to_string() } else { file_id.to_string() },
+            link.kind
+        );
+        Ok(updated)
+    }
+
+    /// Undoes [`Manager::link_mod`]: the mod is a plain local file again,
+    /// described the way a fresh import of that file would be (a name or
+    /// hero the user chose stays).
+    pub fn unlink_mod(&mut self, id: &str) -> Result<InstalledMod> {
+        let detected_hero = {
+            let index = self.index(id)?;
+            let paths: Vec<String> = index.units.iter().flatten().map(|e| e.0.clone()).collect();
+            self.heroes.detect(paths.iter().map(String::as_str))
+        };
+        let m = self.get_mod_mut(id)?;
+        let origin = match (m.link_kind, m.local_origin.take()) {
+            (Some(_), Some(origin)) => origin,
+            (_, origin) => {
+                m.local_origin = origin;
+                return Err(Error::invalid(format!(
+                    "\"{}\" was not linked to GameBanana by hand",
+                    m.name
+                )));
+            }
+        };
+        if !m.name_edited {
+            // The file's own name, as on import.
+            let file = origin.rsplit(['/', '\\']).next().unwrap_or(&origin);
+            let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+            if !stem.trim().is_empty() {
+                m.name = stem.to_string();
+            }
+        }
+        if !m.hero_edited {
+            m.hero = detected_hero;
+        }
+        m.source = ModSource::Local { original_path: origin };
+        m.link_kind = None;
+        m.update = None;
+        // What the page said about the mod goes with the page.
+        m.author = None;
+        m.category = None;
+        m.thumbnail = None;
+        m.images = Vec::new();
+        m.description = None;
+        m.version = None;
+        m.nsfw = false;
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!("mod \"{}\" ({id}) unlinked from GameBanana", updated.name);
+        Ok(updated)
     }
 
     fn index(&mut self, id: &str) -> Result<&ModIndex> {
@@ -924,7 +1084,7 @@ impl Manager {
 
 /// Groups extracted `.vpk` files into units: each `*_dir.vpk` with its
 /// numbered chunks, and every other `.vpk` on its own.
-fn stage_units(extracted: Vec<ExtractedVpk>, source: &Path) -> Result<Vec<StagedUnit>> {
+pub(crate) fn stage_units(extracted: Vec<ExtractedVpk>, source: &Path) -> Result<Vec<StagedUnit>> {
     // (folder, lower-case stem) of every directory VPK
     let split = |archive_path: &str| -> (String, String) {
         match archive_path.rsplit_once('/') {

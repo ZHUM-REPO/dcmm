@@ -1,6 +1,7 @@
 import {
   AppWindow,
   DatabaseBackup,
+  EyeOff,
   Gamepad2,
   Info,
   Package,
@@ -18,6 +19,8 @@ import { Themes } from "./Themes";
 
 interface Entry {
   label: string;
+  /** More words the settings search finds this part by. */
+  keywords: string;
   icon: ReactNode;
   /** A part of the Settings page, or a page of its own shown inside it. */
   section?: SettingsSection;
@@ -28,24 +31,25 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Game",
     entries: [
-      { label: "Game", icon: <Gamepad2 size={15} />, section: "game" },
-      { label: "Autoexec.cfg", icon: <SquareTerminal size={15} />, page: "autoexec" },
-      { label: "Mods", icon: <Package size={15} />, section: "mods" },
+      { label: "Game", keywords: "folder path steam launch options gameinfo load mods", icon: <Gamepad2 size={15} />, section: "game" },
+      { label: "Autoexec.cfg", keywords: "console commands config binds", icon: <SquareTerminal size={15} />, page: "autoexec" },
+      { label: "Mods", keywords: "apply automatically update check previous version downloads running game hold hard links copy", icon: <Package size={15} />, section: "mods" },
     ],
   },
   {
     title: "Application",
     entries: [
-      { label: "Application", icon: <AppWindow size={15} />, section: "application" },
-      { label: "Themes", icon: <Palette size={15} />, page: "themes" },
+      { label: "Application", keywords: "dcmm update version storage maintenance welcome", icon: <AppWindow size={15} />, section: "application" },
+      { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
+      { label: "Themes", keywords: "colours colors appearance look dark", icon: <Palette size={15} />, page: "themes" },
     ],
   },
   {
     title: "Advanced",
     entries: [
-      { label: "Backups", icon: <DatabaseBackup size={15} />, section: "backups" },
-      { label: "Logging", icon: <ScrollText size={15} />, section: "logging" },
-      { label: "Information", icon: <Info size={15} />, section: "information" },
+      { label: "Backups", keywords: "snapshot restore roll back addons previous version", icon: <DatabaseBackup size={15} />, section: "backups" },
+      { label: "Logging", keywords: "log file debug detail troubleshooting", icon: <ScrollText size={15} />, section: "logging" },
+      { label: "Information", keywords: "about licenses credits help", icon: <Info size={15} />, section: "information" },
     ],
   },
 ];
@@ -67,9 +71,11 @@ export function SettingsShell() {
   };
 
   const needle = filter.trim().toLowerCase();
-  const groups = GROUPS.map((g) => ({ ...g, entries: g.entries.filter((e) => e.label.toLowerCase().includes(needle)) })).filter(
-    (g) => g.entries.length > 0,
-  );
+  // The search looks at a part's name and at words for what is inside it.
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    entries: g.entries.filter((e) => `${e.label} ${e.keywords}`.toLowerCase().includes(needle)),
+  })).filter((g) => g.entries.length > 0);
 
   return (
     <div className="page-inner settings-shell">

@@ -31,9 +31,11 @@ pub enum Sort {
     Updated,
     Likes,
     Views,
+    Downloads,
 }
 
 impl Sort {
+    /// `_sSort` of the list endpoint (`Mod/Index`).
     fn token(self) -> Option<&'static str> {
         match self {
             Sort::Default => None,
@@ -41,6 +43,19 @@ impl Sort {
             Sort::Updated => Some("Generic_LatestModified"),
             Sort::Likes => Some("Generic_MostLiked"),
             Sort::Views => Some("Generic_MostViewed"),
+            Sort::Downloads => Some("Generic_MostDownloaded"),
+        }
+    }
+
+    /// `_sOrder` of the full-text search endpoint, which knows only four
+    /// orders (and ignores `_sSort`): likes, views and downloads all become
+    /// its popularity score.
+    fn search_order(self) -> Option<&'static str> {
+        match self {
+            Sort::Default => None,
+            Sort::Newest => Some("date"),
+            Sort::Updated => Some("udate"),
+            Sort::Likes | Sort::Views | Sort::Downloads => Some("popularity"),
         }
     }
 }
@@ -53,7 +68,13 @@ pub struct ListQuery {
     pub per_page: u32,
     pub sort: Sort,
     pub category_id: Option<u64>,
+    /// Text to look for. By default it is matched against submission names,
+    /// which keeps the sort order and the category filter working.
     pub search: Option<String>,
+    /// Use GameBanana's full-text search for `search` instead: it also looks
+    /// at descriptions and authors and ranks by relevance, but it cannot be
+    /// narrowed to a category and has its own, coarser orders.
+    pub full_text: bool,
 }
 
 impl Default for ListQuery {
@@ -65,7 +86,20 @@ impl Default for ListQuery {
             sort: Sort::Default,
             category_id: None,
             search: None,
+            full_text: false,
         }
+    }
+}
+
+impl ListQuery {
+    /// The text to look for, trimmed; `None` when there is none.
+    pub fn search_text(&self) -> Option<&str> {
+        self.search.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    }
+
+    /// Whether this query runs against the full-text search endpoint.
+    pub fn uses_full_text(&self) -> bool {
+        self.full_text && self.search_text().is_some()
     }
 }
 
@@ -90,16 +124,34 @@ fn query(pairs: &[(&str, String)]) -> String {
         .join("&")
 }
 
+/// The name filter's own syntax is `contains,<text>`: a comma in the text
+/// would end it, so only what stands before the first comma is sent.
+fn name_filter(text: &str) -> String {
+    let text = text.split(',').next().unwrap_or("").trim();
+    format!("contains,{text}")
+}
+
 /// URL for browsing or searching submissions.
+///
+/// * No text: the list endpoint, with category and sort order.
+/// * Text: the same list endpoint with a name filter, so category and sort
+///   order still apply. GameBanana matches the text as one piece, anywhere in
+///   the name ("haze skin" finds "Thicc Smoke (Haze skin)" but not "Skin for
+///   Haze").
+/// * Text with [`ListQuery::full_text`]: the search endpoint. It ignores the
+///   category and `_sSort`; the order is passed as `_sOrder`.
+///
+/// (Checked against the live API on 16 December 2026.)
 pub fn list_url(q: &ListQuery) -> Result<String> {
     let model = check_model(&q.model)?;
     let game = GAMEBANANA_GAME_ID.to_string();
     let per_page = q.per_page.clamp(1, 50).to_string();
     let page = q.page.max(1).to_string();
-    let search = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let search = q.search_text();
+    let full_text = q.uses_full_text();
 
     let mut pairs: Vec<(&str, String)> = Vec::new();
-    if let Some(text) = search {
+    if let (Some(text), true) = (search, full_text) {
         // The search endpoint needs the game and section spelled out twice.
         pairs.push(("_sSearchString", text.to_string()));
         pairs.push(("_sModelName", model.to_string()));
@@ -110,14 +162,23 @@ pub fn list_url(q: &ListQuery) -> Result<String> {
     pairs.push(("_nPerpage", per_page));
     pairs.push(("_nPage", page));
     pairs.push(("_csvProperties", LIST_FIELDS.to_string()));
-    if let Some(category) = q.category_id.filter(|c| *c > 0) {
-        pairs.push(("_aFilters[Generic_Category]", category.to_string()));
-    }
-    if let Some(token) = q.sort.token() {
-        pairs.push(("_sSort", token.to_string()));
+    if full_text {
+        if let Some(order) = q.sort.search_order() {
+            pairs.push(("_sOrder", order.to_string()));
+        }
+    } else {
+        if let Some(text) = search {
+            pairs.push(("_aFilters[Generic_Name]", name_filter(text)));
+        }
+        if let Some(category) = q.category_id.filter(|c| *c > 0) {
+            pairs.push(("_aFilters[Generic_Category]", category.to_string()));
+        }
+        if let Some(token) = q.sort.token() {
+            pairs.push(("_sSort", token.to_string()));
+        }
     }
 
-    let path = if search.is_some() {
+    let path = if full_text {
         "Util/Search/Results".to_string()
     } else {
         format!("{model}/Index")
@@ -218,6 +279,10 @@ pub struct ModPage {
     pub page: u32,
     pub per_page: u32,
     pub is_complete: bool,
+    /// These are full-text search results: no name contained the text (or
+    /// full text was asked for), so category and exact sort order are not
+    /// applied to them.
+    pub full_text: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
@@ -394,6 +459,7 @@ pub fn parse_page(v: &Value, model: &str, page: u32) -> ModPage {
         },
         is_complete: meta.get("_bIsComplete").is_none() || flag(meta, "_bIsComplete"),
         page,
+        full_text: false,
         records,
     }
 }
@@ -538,6 +604,33 @@ pub fn parse_categories(v: &Value) -> Vec<Category> {
 // One-click install links
 // ---------------------------------------------------------------------------
 
+/// Reads which submission a GameBanana address points at:
+/// `https://gamebanana.com/mods/123456` is `("Mod", 123456)`, `/sounds/77` is
+/// `("Sound", 77)`. The scheme and `www.` may be missing and anything after
+/// the number (a tab, a query) is ignored. Addresses on other hosts, and
+/// GameBanana pages that are not a mod or sound, yield `None`.
+pub fn parse_item_url(text: &str) -> Option<(&'static str, u64)> {
+    let text = text.trim();
+    let lower = text.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+        .unwrap_or(&lower);
+    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    let rest = rest.strip_prefix("gamebanana.com/")?;
+    let mut segments = rest.split(['/', '?', '#']);
+    let model = match segments.next()? {
+        "mods" => "Mod",
+        "sounds" => "Sound",
+        _ => return None,
+    };
+    let id = segments.next()?;
+    if id.is_empty() || id.len() > 12 || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    id.parse::<u64>().ok().filter(|id| *id > 0).map(|id| (model, id))
+}
+
 /// A request to install something, received through the `dcmm:` URL scheme.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -621,6 +714,30 @@ pub fn parse_one_click(link: &str) -> Result<OneClick> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pasted_addresses_name_their_submission() {
+        assert_eq!(parse_item_url("https://gamebanana.com/mods/123456"), Some(("Mod", 123456)));
+        assert_eq!(parse_item_url("  https://gamebanana.com/sounds/77  "), Some(("Sound", 77)));
+        assert_eq!(parse_item_url("gamebanana.com/mods/5/"), Some(("Mod", 5)));
+        assert_eq!(parse_item_url("http://www.gamebanana.com/mods/42?tab=files#x"), Some(("Mod", 42)));
+        assert_eq!(parse_item_url("HTTPS://GameBanana.com/Mods/9"), Some(("Mod", 9)));
+        for bad in [
+            "",
+            "haze skin",
+            "https://gamebanana.com/",
+            "https://gamebanana.com/mods/",
+            "https://gamebanana.com/mods/abc",
+            "https://gamebanana.com/mods/0",
+            "https://gamebanana.com/members/123",
+            "https://gamebanana.com/mods/12345678901234567890",
+            "https://gamebanana.com.evil.test/mods/1",
+            "https://evil.test/gamebanana.com/mods/1",
+            "https://files.gamebanana.com/mods/1",
+        ] {
+            assert_eq!(parse_item_url(bad), None, "{bad:?}");
+        }
+    }
     use serde_json::json;
 
     fn sample_record() -> Value {
@@ -678,11 +795,62 @@ mod tests {
     }
 
     #[test]
-    fn list_url_for_searching_encodes_the_text() {
+    fn searching_keeps_the_sort_order_and_the_category() {
+        // A text is a name filter on the list endpoint, so "most liked" and a
+        // category still apply (the search endpoint ignores both).
+        let url = list_url(&ListQuery {
+            search: Some("  haze  ".into()),
+            sort: Sort::Likes,
+            category_id: Some(33295),
+            ..ListQuery::default()
+        })
+        .unwrap();
+        assert!(url.starts_with("https://gamebanana.com/apiv11/Mod/Index?"), "{url}");
+        assert!(url.contains("_aFilters%5BGeneric_Name%5D=contains%2Chaze"), "{url}");
+        assert!(url.contains("_aFilters%5BGeneric_Category%5D=33295"));
+        assert!(url.contains("_sSort=Generic_MostLiked"));
+        assert!(!url.contains("_sSearchString") && !url.contains("_sOrder"));
+
+        // Every order has its token.
+        for (sort, token) in [
+            (Sort::Newest, "Generic_Newest"),
+            (Sort::Updated, "Generic_LatestModified"),
+            (Sort::Likes, "Generic_MostLiked"),
+            (Sort::Views, "Generic_MostViewed"),
+            (Sort::Downloads, "Generic_MostDownloaded"),
+        ] {
+            let url = list_url(&ListQuery { sort, search: Some("x".into()), ..ListQuery::default() }).unwrap();
+            assert!(url.contains(&format!("_sSort={token}")), "{url}");
+        }
+        let url = list_url(&ListQuery { search: Some("x".into()), ..ListQuery::default() }).unwrap();
+        assert!(!url.contains("_sSort"), "the default order sends none");
+    }
+
+    #[test]
+    fn the_name_filter_is_encoded_and_survives_odd_text() {
+        let name = |text: &str| {
+            let url = list_url(&ListQuery { search: Some(text.into()), ..ListQuery::default() }).unwrap();
+            let start = url.find("Generic_Name%5D=").unwrap() + "Generic_Name%5D=".len();
+            url[start..].split('&').next().unwrap().to_string()
+        };
+        assert_eq!(name("lady geist & co"), "contains%2Clady%20geist%20%26%20co");
+        // A comma would end the filter's value: only the part before it counts.
+        assert_eq!(name("camera fix, more"), "contains%2Ccamera%20fix");
+        assert_eq!(name("mina's"), "contains%2Cmina%27s");
+        assert_eq!(name("100%"), "contains%2C100%25");
+        // Blank text is no search at all.
+        let url = list_url(&ListQuery { search: Some("   ".into()), ..ListQuery::default() }).unwrap();
+        assert!(!url.contains("Generic_Name"));
+    }
+
+    #[test]
+    fn full_text_search_uses_the_search_endpoint_with_its_own_orders() {
         let url = list_url(&ListQuery {
             model: "sound".into(),
             search: Some("  lady geist & co  ".into()),
+            full_text: true,
             page: 0,
+            category_id: Some(5),
             ..ListQuery::default()
         })
         .unwrap();
@@ -690,7 +858,25 @@ mod tests {
         assert!(url.contains("_sSearchString=lady%20geist%20%26%20co"));
         assert!(url.contains("_sModelName=Sound"));
         assert!(url.contains("_nPage=1"));
-        assert!(!url.contains("_sSort"));
+        assert!(!url.contains("_sSort") && !url.contains("_sOrder"), "best match is the default");
+        assert!(!url.contains("Generic_Category"), "the search endpoint cannot filter by category");
+        assert!(!url.contains("Generic_Name"));
+        for (sort, order) in [
+            (Sort::Newest, "date"),
+            (Sort::Updated, "udate"),
+            (Sort::Likes, "popularity"),
+            (Sort::Views, "popularity"),
+            (Sort::Downloads, "popularity"),
+        ] {
+            let url = list_url(&ListQuery { sort, search: Some("x".into()), full_text: true, ..ListQuery::default() }).unwrap();
+            assert!(url.contains(&format!("_sOrder={order}")), "{url}");
+            assert!(!url.contains("_sSort"));
+        }
+        // Without a text, "full text" means nothing: it is a plain list.
+        let query = ListQuery { full_text: true, sort: Sort::Likes, ..ListQuery::default() };
+        assert!(!query.uses_full_text());
+        let url = list_url(&query).unwrap();
+        assert!(url.contains("/Mod/Index?") && url.contains("_sSort=Generic_MostLiked"));
         assert!(list_url(&ListQuery { model: "../Member".into(), ..ListQuery::default() }).is_err());
     }
 

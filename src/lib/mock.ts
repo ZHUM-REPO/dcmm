@@ -3,11 +3,13 @@
 // developed and previewed without building the desktop app. Nothing here
 // touches the network or the disk, and all "mods" are made up.
 
+import { launchTiming } from "./launchTiming";
 import type {
   AppUpdateStatus,
   Autoexec,
   Backups,
   Bootstrap,
+  CompareReport,
   Conflict,
   Crosshair,
   DownloadItem,
@@ -21,13 +23,17 @@ import type {
   Hero,
   HeroStat,
   InstalledMod,
+  ItemRef,
   LibraryState,
+  LinkSuggestion,
   ModKind,
   Patch,
   Profile,
+  RemoteFile,
   ServerStatus,
   Settings,
   UnitFiles,
+  Verdict,
   VpkReport,
 } from "./types";
 
@@ -94,7 +100,25 @@ let settings: Settings = {
   concurrentDownloads: 2,
   onboarded: !params.has("welcome"),
   autoUpdateApp: true,
+  holdWhileGameRuns: true,
 };
+
+// "Deadlock is running": with ?gamerunning in the address the preview behaves
+// as if the game were open. The interface checks flip it through this hook.
+let gameRunning = params.has("gamerunning");
+const HELD_NOTE = "Added switched off because Deadlock is running. Switch it on after you close the game.";
+const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed right after.";
+// ?launchslow: the pretend game never opens, so the wait is cut short.
+if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
+/** Every list the store asked for, so a check can see what was requested. */
+const listQueries: GbQuery[] = [];
+(window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
+  setGameRunning: (on: boolean) => {
+    gameRunning = on;
+  },
+  listQueries,
+};
+const holding = () => gameRunning && settings.holdWhileGameRuns;
 
 const game: GameStatus = {
   found: !params.has("nogame"),
@@ -168,7 +192,7 @@ let mods: InstalledMod[] = [
       { label: "Gold/pak01_dir.vpk", file: "u01_pak01_dir.vpk", chunks: [], enabled: false, size: 9_100_000, entryCount: 61, folders: { models: 20, materials: 41 } },
     ],
   }),
-  installed(8, "My Local Crosshair Sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, thumbnail: null, images: [] }),
+  installed(8, "hit_sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, units: [{ label: "hit_sounds.vpk", file: "u00_hit_sounds.vpk", chunks: [], enabled: true, size: 3_400_000, entryCount: 53, folders: { sounds: 53 } }] }),
   installed(9, "Clean Minimap", "hud", null),
 ];
 
@@ -271,21 +295,44 @@ const CATEGORIES: GbCategory[] = [
   { id: 5, name: "Sounds", count: 38, icon: null, children: [] },
 ];
 
+/** Like GameBanana: a text is one piece that has to occur in the name, and
+ *  then category and sort order apply; the full-text search matches words in
+ *  any order (also the author), ignores the category and sorts coarsely. */
 function gbList(query: GbQuery): GbPage {
-  let list = CATALOGUE.filter((m) => query.model === "Mod" || m.rootCategory === "Sounds");
-  const text = query.search?.toLowerCase();
-  if (text) list = list.filter((m) => m.name.toLowerCase().includes(text) || (m.hero ?? "").toLowerCase().includes(text));
-  if (query.categoryId) {
-    const root = CATEGORIES.find((c) => c.id === query.categoryId);
-    const sub = CATEGORIES.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
-    if (root) list = list.filter((m) => m.rootCategory === root.name);
-    if (sub) list = list.filter((m) => m.hero === sub.name);
+  const section = CATALOGUE.filter((m) => query.model === "Mod" || m.rootCategory === "Sounds");
+  const text = (query.search ?? "").split(",")[0].trim().toLowerCase();
+  const fullTextMatches = () => {
+    const words = (query.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    return section.filter((m) => words.every((w) => `${m.name} ${m.author ?? ""} ${m.hero ?? ""}`.toLowerCase().includes(w)));
+  };
+  let fullText = !!query.fullText && text !== "";
+  let list = section;
+  if (fullText) {
+    list = fullTextMatches();
+  } else {
+    if (text) list = list.filter((m) => m.name.toLowerCase().includes(text));
+    if (query.categoryId) {
+      const root = CATEGORIES.find((c) => c.id === query.categoryId);
+      const sub = CATEGORIES.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
+      if (root) list = list.filter((m) => m.rootCategory === root.name);
+      if (sub) list = list.filter((m) => m.hero === sub.name);
+    }
+    if (text && list.length === 0 && !query.categoryId) {
+      // No name contains it: the full-text results stand in.
+      fullText = true;
+      list = fullTextMatches();
+    }
   }
-  if (query.sort === "likes") list = [...list].sort((a, b) => b.likes - a.likes);
-  if (query.sort === "views") list = [...list].sort((a, b) => b.views - a.views);
-  if (query.sort === "newest") list = [...list].sort((a, b) => b.dateAdded - a.dateAdded);
+  const popularity = (m: GbSummary) => m.likes * 40 + m.views;
+  const by = (value: (m: GbSummary) => number) => (list = [...list].sort((a, b) => value(b) - value(a)));
+  if (query.sort === "newest") by((m) => m.dateAdded);
+  else if (query.sort === "updated") by((m) => m.dateUpdated);
+  else if (query.sort !== "default" && fullText) by(popularity);
+  else if (query.sort === "likes") by((m) => m.likes);
+  else if (query.sort === "views") by((m) => m.views);
+  else if (query.sort === "downloads") by((m) => Math.floor(m.views / 9));
   const start = (query.page - 1) * query.perPage;
-  return { records: list.slice(start, start + query.perPage), total: list.length, page: query.page, perPage: query.perPage, isComplete: start + query.perPage >= list.length };
+  return { records: list.slice(start, start + query.perPage), total: list.length, page: query.page, perPage: query.perPage, isComplete: start + query.perPage >= list.length, fullText };
 }
 
 function gbDetails(id: number): GbDetails {
@@ -316,10 +363,10 @@ function gbDetails(id: number): GbDetails {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, error: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, error: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, error: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Try again.", modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, error: null, note: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, error: null, note: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, error: null, note: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Try again.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
     ]
   : [];
 
@@ -344,12 +391,24 @@ function tick() {
           item.status = "installing";
           item.speed = 0;
         }
+      } else if (item.status === "waiting") {
+        // An update that arrived while the game runs is installed once it closes.
+        active = true;
+        if (!holding()) {
+          item.status = "installing";
+          item.note = null;
+        }
       } else if (item.status === "installing") {
         active = true;
-        item.status = "done";
-        item.finishedAt = now();
         const replaces = replaceTargets.get(item.id);
         const existing = replaces ? mods.find((m) => m.id === replaces) : undefined;
+        if (existing && holding()) {
+          item.status = "waiting";
+          item.note = WAITING_NOTE;
+          continue;
+        }
+        item.status = "done";
+        item.finishedAt = now();
         if (existing) {
           // An update happens in place, like in the real backend: same id,
           // same position and enabled state; name, hero and notes stay.
@@ -368,8 +427,11 @@ function tick() {
             mod.thumbnail = request.thumbnail ?? mod.thumbnail;
           }
           mods = [...mods.filter((m) => m.name !== item.name), mod];
+          // While the game runs a new mod is added switched off.
+          const held = holding();
+          if (held) item.note = HELD_NOTE;
           for (const p of profiles.profiles) {
-            p.entries = [{ modId: mod.id, enabled: p.id === profiles.active }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
+            p.entries = [{ modId: mod.id, enabled: p.id === profiles.active && !held }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
           }
           item.modId = mod.id;
         }
@@ -493,6 +555,10 @@ function need(id: string): InstalledMod {
 
 const delay = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
+/** Comparisons: one at a time; starting another or cancelling stops the first. */
+let compareGeneration = 0;
+const findings = new Map<string, { verdict: Verdict; file: RemoteFile }>();
+
 // The dispatcher is deliberately loose; each handler declares what it reads.
 // biome-ignore lint/suspicious/noExplicitAny: mock dispatch table
 type Args = any;
@@ -500,7 +566,7 @@ type Args = any;
 // DCMM's own updates: the preview pretends to be an installed copy. With
 // ?appupdate in the address a newer version is "found" on the first check.
 const appUpdate: AppUpdateStatus = {
-  current: "0.3.0",
+  current: "0.4.0",
   canInstall: true,
   cannotInstallReason: null,
   phase: "idle",
@@ -508,7 +574,7 @@ const appUpdate: AppUpdateStatus = {
   notes: null,
   error: null,
   checkedAt: null,
-  updatedFrom: params.has("updated") ? "0.2.0" : null,
+  updatedFrom: params.has("updated") ? "0.3.0" : null,
   startProblem: null,
 };
 
@@ -519,7 +585,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     emit("app-update", { ...appUpdate });
     await delay(300);
     if (params.has("appupdate")) {
-      const found = { version: "0.4.0", notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
+      const found = { version: "0.5.0", notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
       if (settings.autoUpdateApp) {
         Object.assign(appUpdate, found, { phase: "downloading" });
         emit("app-update", { ...appUpdate });
@@ -538,7 +604,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.phase !== "ready") throw { code: "update", message: "No downloaded update is waiting." };
     emit("app://toast", { level: "info", message: "The preview cannot restart; the desktop app would close and install now." });
   },
-  bootstrap: (): Bootstrap => ({ version: "0.3.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
+  bootstrap: (): Bootstrap => ({ version: "0.4.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
   save_settings: (a: { settings: Settings }) => {
     settings = { ...a.settings };
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
@@ -564,11 +630,41 @@ const commands: Record<string, (args: Args) => unknown> = {
     pendingChanges = 0;
     return library();
   },
-  launch_game: (a: { modded: boolean }) => {
+  // Starting the game: the steps arrive one by one, then "Deadlock" opens a
+  // few seconds later. With ?gamerunning the game counts as open already.
+  launch_game: async (a: { modded: boolean }) => {
+    const step = async (id: string, detail: string | null = null) => {
+      emit("launch://progress", { step: id, state: "active", detail: null });
+      await delay(350);
+      emit("launch://progress", { step: id, state: "done", detail });
+    };
+    emit("launch://progress", { step: "check", state: "active", detail: null });
+    await delay(300);
+    if (gameRunning) {
+      emit("launch://progress", { step: "check", state: "failed", detail: "Deadlock is already running" });
+      throw { code: "already_running", message: "Deadlock is already running, so nothing was changed. Close the game first, then launch again." };
+    }
+    emit("launch://progress", { step: "check", state: "done", detail: null });
+    if (params.has("launchfails")) {
+      emit("launch://progress", { step: "gameinfo", state: "active", detail: null });
+      await delay(300);
+      const message = "gameinfo.gi could not be written: access is denied (preview)";
+      emit("launch://progress", { step: "gameinfo", state: "failed", detail: message });
+      throw { code: "io", message };
+    }
+    await step("gameinfo");
     if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.modded, managed: a.modded });
-    if (a.modded) pendingChanges = 0;
+    if (a.modded) {
+      const count = activeProfile().entries.filter((e) => e.enabled).length;
+      await step("apply", count === 0 ? "no mods are switched on" : `${count} mod file${count === 1 ? "" : "s"} in place`);
+      pendingChanges = 0;
+    }
+    await step("steam");
+    // The pretend game needs a moment to open, or never does with ?launchslow.
+    if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), 2500);
     return { game, library: library() };
   },
+  game_running: () => gameRunning,
 
   get_library: () => library(),
   set_mod_enabled: (a: { id: string; enabled: boolean }) => {
@@ -624,14 +720,15 @@ const commands: Record<string, (args: Args) => unknown> = {
   import_files: async (a: { paths: string[] }) => {
     await delay(500);
     const names = a.paths.map((p) => p.split(/[\\/]/).pop()?.replace(/\.\w+$/, "") ?? "Mod");
+    const held = holding();
     for (const name of names) {
-      const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `C:\\Downloads\\${name}.vpk` }, id: `local-${Date.now().toString(36)}-${mods.length}` });
+      const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `C:\\Downloads\\${name}.vpk` }, id: `local-${Date.now().toString(36)}-${mods.length}`, author: null, thumbnail: null, images: [], description: null, version: null });
       mods = [...mods, mod];
-      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active });
-      emit("app://toast", { level: "success", message: `Installed "${name}"` });
+      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active && !held });
+      emit("app://toast", held ? { level: "info", message: `"${name}": ${HELD_NOTE}` } : { level: "success", message: `Installed "${name}"` });
     }
     emit("library://changed", library());
-    return { installed: names, errors: [] };
+    return { installed: names, errors: [], held };
   },
   import_unmanaged: () => {
     // Like the real backend: each stray VPK becomes a local mod at the end of the load order.
@@ -669,6 +766,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   gb_list: async (a: { query: GbQuery }) => {
+    listQueries.push({ ...a.query });
     await delay(250);
     return gbList(a.query);
   },
@@ -678,19 +776,129 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   gb_categories: (a: { model: string }) => (a.model === "Mod" ? CATEGORIES : []),
 
+  // -- giving a local mod its GameBanana page (made-up results) ---------------
+  link_suggest: (a: { id: string }): LinkSuggestion => {
+    const mod = need(a.id);
+    const origin = mod.localOrigin ?? (mod.source.type === "local" ? mod.source.originalPath : "");
+    const words = (text: string) =>
+      text
+        .split(/[\\/]/)
+        .pop()!
+        .replace(/\.(vpk|zip|7z|rar)$/i, "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w && !/^(pak\d*|dir|v?\d+)$/.test(w))
+        .join(" ");
+    const terms = [...new Set([words(mod.name), words(origin), ...(mod.hero ? [mod.hero.toLowerCase()] : [])])].filter((t) => t.length >= 3);
+    // The made-up catalogue keeps everything in one section.
+    return { terms, model: "Mod" };
+  },
+  gb_parse_url: (a: { text: string }): ItemRef | null => {
+    const match = /^(?:https?:\/\/)?(?:www\.)?gamebanana\.com\/(mods|sounds)\/(\d{1,12})(?:[/?#].*)?$/i.exec(a.text.trim());
+    if (!match || Number(match[2]) === 0) return null;
+    return { model: match[1].toLowerCase() === "sounds" ? "Sound" : "Mod", id: Number(match[2]) };
+  },
+  link_compare: async (a: { id: string; model: string; itemId: number }): Promise<CompareReport> => {
+    const mod = need(a.id);
+    const mine = ++compareGeneration;
+    findings.delete(`${a.id}|${a.itemId}`);
+    const stopped = () => {
+      if (mine !== compareGeneration) throw { code: "cancelled", message: "The comparison was cancelled." };
+    };
+    const send = (step: string, file: RemoteFile | null, index: number, count: number, received = 0, total = 0) =>
+      emit("link://progress", { modId: a.id, step, fileName: file?.name ?? null, index, count, received, total });
+    send("details", null, 0, 0);
+    await delay(250);
+    stopped();
+    const page = gbDetails(a.itemId);
+    const local = mod.units.reduce((n, u) => n + u.entryCount, 0);
+    // Made-up verdicts: pages whose name shares words with the local file
+    // cover every outcome in turn (the first one is the match); all other
+    // pages are different.
+    const origin = (mod.localOrigin ?? (mod.source.type === "local" ? mod.source.originalPath : "")).toLowerCase();
+    const sharesWords = page.name
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length > 2)
+      .filter((w) => origin.includes(w)).length >= 2;
+    const outcomes: Verdict[] = ["identical", "mostlySame", "samePaths", "different"];
+    const outcome = sharesWords ? outcomes[(Math.floor(a.itemId / 20) + 2) % 4] : "different";
+    const verdictFor = (n: number): Verdict => (n === 0 ? outcome : "different");
+    const candidates = page.files.filter((f) => f.size < 700_000_000).slice(0, 3);
+    const files: CompareReport["files"] = [];
+    let best: number | null = null;
+    for (const [n, file] of candidates.entries()) {
+      for (let step = 0; step <= 4; step++) {
+        send("download", file, n + 1, candidates.length, Math.floor((file.size * step) / 4), file.size);
+        await delay(140);
+        stopped();
+      }
+      send("read", file, n + 1, candidates.length);
+      await delay(200);
+      stopped();
+      const verdict = verdictFor(n);
+      const same = verdict === "identical" ? local : verdict === "mostlySame" ? Math.ceil(local * 0.8) : 0;
+      const shared = verdict === "different" ? 0 : verdict === "samePaths" ? Math.ceil(local * 0.9) : local;
+      files.push({ file, comparison: { verdict, localFiles: local, sameFiles: same, sharedPaths: shared, matchedUnit: verdict === "different" ? null : "pak01_dir.vpk" }, skipped: null, error: null });
+      const order: Verdict[] = ["different", "samePaths", "mostlySame", "identical"];
+      if (best === null || order.indexOf(verdict) > order.indexOf(files[best].comparison!.verdict)) best = files.length - 1;
+      if (verdict === "identical") break;
+    }
+    const verdict = best === null ? null : files[best].comparison!.verdict;
+    if (best !== null && verdict !== null) findings.set(`${a.id}|${a.itemId}`, { verdict, file: files[best].file });
+    return { model: a.model, itemId: a.itemId, name: page.name, files, best, verdict };
+  },
+  link_compare_cancel: () => {
+    compareGeneration += 1;
+  },
+  link_mod: async (a: { id: string; model: string; itemId: number }) => {
+    const mod = need(a.id);
+    if (mod.source.type !== "local" && !mod.linkKind) throw { code: "invalid", message: `"${mod.name}" was installed from GameBanana by DCMM and already has its page` };
+    await delay(150);
+    const page = gbDetails(a.itemId);
+    const finding = findings.get(`${a.id}|${a.itemId}`) ?? null;
+    const origin = mod.localOrigin ?? (mod.source.type === "local" ? mod.source.originalPath : "");
+    const newest = page.files.filter((f) => !f.archived).sort((x, y) => y.dateAdded - x.dateAdded)[0];
+    const identical = finding?.verdict === "identical";
+    mod.localOrigin = origin;
+    mod.linkKind = identical ? "identical" : finding?.verdict === "mostlySame" ? "otherVersion" : "unverified";
+    mod.source = {
+      type: "gameBanana",
+      model: a.model,
+      itemId: a.itemId,
+      fileId: identical ? finding.file.id : 0,
+      fileName: identical || finding?.verdict === "mostlySame" ? finding.file.name : (origin.split(/[\\/]/).pop() ?? ""),
+      fileAdded: identical ? finding.file.dateAdded : 0,
+      profileUrl: page.profileUrl,
+    };
+    if (!mod.nameEdited) mod.name = page.name;
+    Object.assign(mod, { author: page.author, category: page.rootCategory ?? page.category, thumbnail: page.thumbnail, images: page.images, description: page.shortDescription, version: page.version });
+    const upToDate = identical && newest?.id === finding.file.id;
+    mod.update = newest && !upToDate ? { fileId: newest.id, fileName: newest.name, fileAdded: newest.dateAdded, fileSize: newest.size, downloadUrl: "", version: page.version, checkedAt: now() } : null;
+    for (const key of [...findings.keys()]) if (key.startsWith(`${a.id}|`)) findings.delete(key);
+    return library();
+  },
+  unlink_mod: (a: { id: string }) => {
+    const mod = need(a.id);
+    if (!mod.linkKind || !mod.localOrigin) throw { code: "invalid", message: `"${mod.name}" was not linked to GameBanana by hand` };
+    const stem = (mod.localOrigin.split(/[\\/]/).pop() ?? "").replace(/\.\w+$/, "");
+    Object.assign(mod, { source: { type: "local", originalPath: mod.localOrigin }, name: mod.nameEdited || !stem ? mod.name : stem, linkKind: null, localOrigin: null, update: null, author: null, category: null, thumbnail: null, images: [], description: null, version: null });
+    return library();
+  },
+
   list_downloads: () => downloads,
   download_mod: (a: { request: DownloadRequest }) => {
     const r = a.request;
     const id = `dl-${Date.now().toString(36)}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, error: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, error: null, note: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
     tick();
     return downloads;
   },
   cancel_download: (a: { id: string }) => {
     const item = downloads.find((d) => d.id === a.id);
-    if (item && (item.status === "queued" || item.status === "downloading")) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0 });
+    if (item && ["queued", "downloading", "waiting"].includes(item.status)) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0, note: null });
     return downloads;
   },
   retry_download: (a: { id: string }) => {
@@ -700,7 +908,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     return downloads;
   },
   clear_downloads: () => {
-    downloads = downloads.filter((d) => ["queued", "downloading", "installing"].includes(d.status));
+    downloads = downloads.filter((d) => ["queued", "downloading", "waiting", "installing"].includes(d.status));
     return downloads;
   },
   check_updates: async () => {
@@ -711,11 +919,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     for (const mod of mods.filter((m) => m.update && (!a.id || m.id === a.id))) {
       // Like the real backend: an update that is already on its way is not queued twice,
       // and the mod stays marked until the new version is installed.
-      const onItsWay = downloads.some((d) => replaceTargets.get(d.id) === mod.id && ["queued", "downloading", "installing"].includes(d.status));
+      const onItsWay = downloads.some((d) => replaceTargets.get(d.id) === mod.id && ["queued", "downloading", "waiting", "installing"].includes(d.status));
       if (onItsWay) continue;
       const id = `dl-${Date.now().toString(36)}-${mod.id}`;
       replaceTargets.set(id, mod.id);
-      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, error: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;
