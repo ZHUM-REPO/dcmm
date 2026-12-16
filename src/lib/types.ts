@@ -138,6 +138,8 @@ export interface Settings {
   logLevel: LogLevel;
   concurrentDownloads: number;
   onboarded: boolean;
+  /** Fetch new DCMM versions in the background and install them at the next start. */
+  autoUpdateApp: boolean;
 }
 
 export interface Bootstrap {
@@ -434,4 +436,24 @@ export interface CmdError {
 export interface ToastMessage {
   level: "info" | "success" | "error" | "warning";
   message: string;
+}
+
+/** What is known about DCMM's own updates (see `services/updater.rs`). */
+export type AppUpdatePhase = "idle" | "checking" | "upToDate" | "available" | "downloading" | "ready" | "failed";
+
+export interface AppUpdateStatus {
+  current: string;
+  /** This copy installs updates by itself (installed with the setup program on Windows). */
+  canInstall: boolean;
+  cannotInstallReason: string | null;
+  phase: AppUpdatePhase;
+  /** The newest version known. */
+  version: string | null;
+  notes: string | null;
+  error: string | null;
+  checkedAt: number | null;
+  /** Set when this start finished an update: the version before it. */
+  updatedFrom: string | null;
+  /** Set when a downloaded update had to be dropped at start. */
+  startProblem: string | null;
 }

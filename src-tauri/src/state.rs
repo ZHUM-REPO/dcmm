@@ -3,6 +3,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
+use crate::services::updater::Updater;
 use dcmm_core::conflicts::Conflict;
 use dcmm_core::deadlock_api::Hero;
 use dcmm_core::deploy::DeployStatus;
@@ -27,6 +28,8 @@ pub struct AppState {
     pub startup_files: Mutex<Vec<PathBuf>>,
     /// Hero list from the Deadlock API (empty until fetched).
     pub heroes: Mutex<Vec<Hero>>,
+    /// DCMM's own updates.
+    pub updater: Updater,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

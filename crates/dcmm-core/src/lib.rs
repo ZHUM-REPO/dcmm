@@ -11,6 +11,7 @@
 //! * [`deploy`]            - syncing enabled mods into the addons folder as `pakNN_dir.vpk`
 //! * [`gamebanana`], [`deadlock_api`], [`a2s`] - pure parsers for the online services
 //! * [`crosshair`], [`autoexec`] - crosshair commands and `autoexec.cfg` editing
+//! * [`selfupdate`]        - the rules for DCMM updating itself (signed version file, pending installer)
 
 pub mod a2s;
 pub mod archive;
@@ -29,6 +30,7 @@ pub mod manager;
 pub mod model;
 pub mod paths;
 pub mod profiles;
+pub mod selfupdate;
 pub mod steam;
 pub mod updates;
 pub mod util;

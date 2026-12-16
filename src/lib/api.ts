@@ -3,6 +3,7 @@
 // without building the desktop app.
 
 import type {
+  AppUpdateStatus,
   Autoexec,
   Backups,
   Bootstrap,
@@ -116,6 +117,7 @@ export const EVENTS = {
   library: "library://changed",
   installLink: "link://install",
   toast: "app://toast",
+  appUpdate: "app-update",
 } as const;
 
 export const api = {
@@ -128,6 +130,9 @@ export const api = {
   readLog: (lines = 400) => call<string>("read_log", { lines }),
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
+  appUpdateStatus: () => call<AppUpdateStatus>("app_update_status"),
+  appUpdateCheck: () => call<AppUpdateStatus>("app_update_check"),
+  appUpdateInstallNow: () => call<void>("app_update_install_now"),
 
   // game
   gameStatus: () => call<GameStatus>("game_status"),

@@ -12,6 +12,12 @@
 ;
 ; Silent use:  DCMM-setup.exe /S          dcmm-uninstall.exe /S
 ; (a silent uninstall keeps the user's DCMM data)
+;
+; Update mode: DCMM-setup.exe /S /UPDATE
+; This is how DCMM updates itself (src-tauri/src/services/updater.rs): the
+; setup waits for the running DCMM to close, installs over it, adds no desktop
+; shortcut that was not there before, and starts DCMM again, also when the
+; installation failed, so the user is never left without a window.
 
 Unicode true
 Target amd64-unicode
@@ -81,10 +87,14 @@ VIAddVersionKey "LegalCopyright"  "MIT licensed. Deadlock is a trademark of Valv
 
 !insertmacro MUI_LANGUAGE "English"
 
+; "1" when started with /UPDATE.
+Var Updating
+
 ; ---------------------------------------------------------------------------
 ; Waits until the program file can be written, i.e. DCMM is not running.
 ; In a silent run a locked file ends the run with exit code 2.
 !macro WAIT_UNTIL_CLOSED
+  StrCpy $1 0
   ${Do}
     ${IfNot} ${FileExists} "$INSTDIR\${EXE_NAME}"
       ${Break}
@@ -96,8 +106,14 @@ VIAddVersionKey "LegalCopyright"  "MIT licensed. Deadlock is a trademark of Valv
       ${Break}
     ${EndIf}
     ${If} ${Silent}
-      SetErrorLevel 2
-      Abort "${SHORT_NAME} is running."
+      ; DCMM starts the setup and then closes: give it half a minute.
+      IntOp $1 $1 + 1
+      ${If} $1 > 60
+        SetErrorLevel 2
+        Abort "${SHORT_NAME} is running."
+      ${EndIf}
+      Sleep 500
+      ${Continue}
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${SHORT_NAME} is still running.$\r$\n$\r$\nClose it, then choose Retry." IDRETRY +2
     Abort "${SHORT_NAME} is running."
@@ -152,6 +168,20 @@ SectionEnd
 ; Windows 10 machines have it; without it the program cannot start, so say so
 ; here instead of leaving the user with a window that never appears.
 Function .onInit
+  StrCpy $Updating 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Updating 1
+    ; Keep the desktop as the user left it.
+    SetShellVarContext current
+    ${IfNot} ${FileExists} "$DESKTOP\${SHORT_NAME}.lnk"
+      SectionSetFlags ${SecDesktop} 0
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+
   SetRegView 64
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
   ${If} $0 == ""
@@ -174,10 +204,25 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+; After an update DCMM is started again, whether the installation worked or
+; not (after a failure the previous version is still in place).
+Function .onInstSuccess
+  ${If} $Updating == 1
+    Exec '"$INSTDIR\${EXE_NAME}"'
+  ${EndIf}
+FunctionEnd
+
+Function .onInstFailed
+  ${If} $Updating == 1
+  ${AndIf} ${FileExists} "$INSTDIR\${EXE_NAME}"
+    Exec '"$INSTDIR\${EXE_NAME}"'
+  ${EndIf}
+FunctionEnd
+
 ; ---------------------------------------------------------------------------
 Function un.onInit
   ${IfNot} ${Silent}
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Uninstalling ${SHORT_NAME} does not change your Deadlock folder.$\r$\n$\r$\nTo put the game back exactly as it was, cancel now, open ${SHORT_NAME} and use:$\r$\n  1. My mods > Remove all mods$\r$\n  2. Crosshair > Remove from game (if you applied one)$\r$\n  3. Settings > Load mods (gameinfo.gi) > off$\r$\n$\r$\nContinue uninstalling?" IDOK +2
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Uninstalling ${SHORT_NAME} does not change your Deadlock folder.$\r$\n$\r$\nTo put the game back exactly as it was, cancel now, open ${SHORT_NAME} and use:$\r$\n  1. Mods Library > Remove all mods$\r$\n  2. Crosshairs > Remove from game (if you applied one)$\r$\n  3. Settings > Game > Load mods (gameinfo.gi) > off$\r$\n$\r$\nContinue uninstalling?" IDOK +2
     Abort
   ${EndIf}
 FunctionEnd

@@ -1950,3 +1950,22 @@ button.mod-name:hover {
 .shelf-track::-webkit-scrollbar {
   display: none;
 }
+
+/* ---- settings: DCMM's own updates ----------------------------------------- */
+
+.app-updates {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-update-notes {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  white-space: pre-line;
+}

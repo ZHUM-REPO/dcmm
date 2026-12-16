@@ -218,6 +218,9 @@ pub struct Settings {
     pub concurrent_downloads: u32,
     /// The first-run welcome has been dismissed.
     pub onboarded: bool,
+    /// Fetch new versions of DCMM in the background and install them at the
+    /// next start.
+    pub auto_update_app: bool,
 }
 
 impl Default for Settings {
@@ -235,6 +238,7 @@ impl Default for Settings {
             log_level: "info".into(),
             concurrent_downloads: 2,
             onboarded: false,
+            auto_update_app: true,
         }
     }
 }

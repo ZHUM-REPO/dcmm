@@ -2,6 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links;
+use crate::services::updater::UpdateStatus;
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
 use dcmm_core::manager::GameStatus;
@@ -209,4 +210,29 @@ pub fn store_set(state: State<'_, AppState>, name: String, value: Value) -> CmdR
         return Err(CmdError::invalid("that is too much data to save"));
     }
     util::write_json(&path, &value).map_err(CmdError::from)
+}
+
+/// What is known about DCMM's own updates.
+#[tauri::command]
+pub fn app_update_status(state: State<'_, AppState>) -> UpdateStatus {
+    state.updater.status()
+}
+
+/// Looks for a newer DCMM now. With automatic updates on, a newer version is
+/// also downloaded; it is installed at the next start.
+#[tauri::command]
+pub async fn app_update_check(app: AppHandle, state: State<'_, AppState>) -> CmdResult<UpdateStatus> {
+    let download = crate::state::lock(&state.manager).settings().auto_update_app;
+    log::info!("selfupdate: check requested from the window (download: {download})");
+    state.updater.check(&app, download).await;
+    Ok(state.updater.status())
+}
+
+/// Closes DCMM and installs the downloaded update right away.
+#[tauri::command]
+pub fn app_update_install_now(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    state
+        .updater
+        .install_now(&app)
+        .map_err(|message| CmdError::new("update", message))
 }

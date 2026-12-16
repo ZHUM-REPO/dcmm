@@ -2,7 +2,7 @@ import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, T
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Spinner, Toggle } from "../components/ui";
 import { api, copyText, pickFolder } from "../lib/api";
-import { formatBytes, formatDateTime, plural } from "../lib/format";
+import { formatBytes, formatDateTime, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import type { DeployMethod, LogLevel, NsfwMode } from "../lib/types";
 import { readPref, writePref } from "../lib/prefs";
@@ -20,6 +20,80 @@ function Section({ id, title, sub, children }: { id: SettingsSection; title: str
       </div>
       {children}
     </section>
+  );
+}
+
+/** DCMM's own updates: the switch, what is known, and the two buttons. */
+function AppUpdates() {
+  const settings = useApp((s) => s.settings);
+  const saveSettings = useApp((s) => s.saveSettings);
+  const status = useApp((s) => s.appUpdate);
+  const busy = useApp((s) => s.busy);
+  const checkAppUpdate = useApp((s) => s.checkAppUpdate);
+  const installAppUpdate = useApp((s) => s.installAppUpdate);
+
+  let line = "Not checked yet in this session.";
+  if (status) {
+    const checked = status.checkedAt ? ` Checked ${timeAgo(status.checkedAt)}.` : "";
+    switch (status.phase) {
+      case "checking":
+        line = "Checking for a new version…";
+        break;
+      case "upToDate":
+        line = `DCMM ${status.current} is the newest version.${checked}`;
+        break;
+      case "available":
+        line = status.canInstall
+          ? `DCMM ${status.version} is available. Switch automatic updates on to have it installed.`
+          : `DCMM ${status.version} is available.`;
+        break;
+      case "downloading":
+        line = `Downloading DCMM ${status.version}…`;
+        break;
+      case "ready":
+        line = `DCMM ${status.version} is downloaded and will be installed the next time you start DCMM.`;
+        break;
+      case "failed":
+        line = `The last check failed: ${status.error ?? "unknown error"}.${checked}`;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return (
+    <div className="app-updates">
+      <Field
+        inline
+        label="Update DCMM automatically"
+        hint="New versions are downloaded in the background, checked against DCMM's signature and installed the next time you start DCMM."
+      >
+        <Toggle checked={settings.autoUpdateApp} label="Update DCMM automatically" onChange={(autoUpdateApp) => void saveSettings({ autoUpdateApp })} />
+      </Field>
+      <p className="muted small" role="status">
+        Version {status?.current ?? "…"}. {line}
+      </p>
+      {status?.notes && (status.phase === "ready" || status.phase === "available" || status.phase === "downloading") && (
+        <p className="small app-update-notes">
+          <strong>New in {status.version}:</strong> {status.notes}
+        </p>
+      )}
+      {status && !status.canInstall && status.cannotInstallReason && <p className="faint small">{status.cannotInstallReason}</p>}
+      <div className="row wrap">
+        <Button
+          icon={<RefreshCw size={15} aria-hidden />}
+          busy={busy["app-update"] || status?.phase === "checking" || status?.phase === "downloading"}
+          onClick={() => void checkAppUpdate()}
+        >
+          Check for a new version
+        </Button>
+        {status?.phase === "ready" && status.canInstall && (
+          <Button variant="primary" busy={busy["app-update-install"]} onClick={() => void installAppUpdate()}>
+            Restart and install now
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -293,7 +367,8 @@ export function SettingsPage() {
         )}
       </Section>
 
-      <Section id="application" title="Application" sub="Appearance, storage and maintenance.">
+      <Section id="application" title="Application" sub="Updates, appearance, storage and maintenance.">
+        <AppUpdates />
         <PatternToggle />
         <div className="row wrap">
           <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("mods")}>

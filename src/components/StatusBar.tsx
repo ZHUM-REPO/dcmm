@@ -1,4 +1,4 @@
-import { ArrowUpCircle, CircleAlert, CircleCheck, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
+import { ArrowUpCircle, CircleAlert, CircleCheck, Download, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
 import type { ReactNode } from "react";
 import { plural } from "../lib/format";
 import { activeProfile, updateCount, useApp } from "../store/app";
@@ -47,6 +47,7 @@ export function StatusBar() {
   const busy = useApp((s) => s.busy);
   const navigate = useApp((s) => s.navigate);
   const openSettings = useApp((s) => s.openSettings);
+  const appUpdate = useApp((s) => s.appUpdate);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
   const checkUpdates = useApp((s) => s.checkUpdates);
 
@@ -109,6 +110,26 @@ export function StatusBar() {
         />
       )}
       <span className="grow" />
+      {appUpdate?.phase === "ready" && (
+        <Item
+          wordy
+          tone="ok"
+          icon={<Download size={13} />}
+          label={`DCMM ${appUpdate.version} installs at next start`}
+          title="A new version of DCMM is downloaded. It is installed the next time you start DCMM; Settings > Application has a button to do it now."
+          onClick={() => openSettings("application")}
+        />
+      )}
+      {appUpdate?.phase === "available" && (
+        <Item
+          wordy
+          tone="plain"
+          icon={<Download size={13} />}
+          label={`DCMM ${appUpdate.version} is available`}
+          title="A newer version of DCMM exists. Open Settings > Application for details."
+          onClick={() => openSettings("application")}
+        />
+      )}
       {updates > 0 && (
         <Item
           tone="warn"

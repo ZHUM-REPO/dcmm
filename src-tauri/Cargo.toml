@@ -29,3 +29,10 @@ futures-util = "0.3"
 log = "0.4"
 thiserror = "2"
 url = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Self-update: is this copy the one the setup program registered?
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile = "3"

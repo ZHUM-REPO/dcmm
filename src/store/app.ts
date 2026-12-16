@@ -8,6 +8,7 @@ import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
+  AppUpdateStatus,
   DownloadItem,
   DownloadRequest,
   GameStatus,
@@ -86,6 +87,7 @@ const DEFAULT_SETTINGS: Settings = {
   logLevel: "info",
   concurrentDownloads: 2,
   onboarded: false,
+  autoUpdateApp: true,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -104,6 +106,8 @@ interface AppStore {
   settings: Settings;
   game: GameStatus;
   library: LibraryState;
+  /** DCMM's own updates; null until the backend has answered. */
+  appUpdate: AppUpdateStatus | null;
   downloads: DownloadItem[];
   customThemes: Theme[];
 
@@ -137,6 +141,11 @@ interface AppStore {
   showInstalled: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
 
+  setAppUpdate: (status: AppUpdateStatus) => void;
+  /** Looks for a newer DCMM now. */
+  checkAppUpdate: () => Promise<void>;
+  /** Closes DCMM and installs the downloaded update. */
+  installAppUpdate: () => Promise<void>;
   toast: (level: ToastMessage["level"], message: string) => void;
   dismissToast: (id: number) => void;
   ask: (options: ConfirmOptions) => Promise<boolean>;
@@ -184,6 +193,7 @@ export const useApp = create<AppStore>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   game: EMPTY_GAME,
   library: EMPTY_LIBRARY,
+  appUpdate: null,
   downloads: [],
   customThemes: [],
   page: "dashboard",
@@ -223,6 +233,7 @@ export const useApp = create<AppStore>((set, get) => ({
           set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } }),
         ),
         on<ToastMessage>(EVENTS.toast, (t) => get().toast(t.level, t.message)),
+        on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
       ]);
 
       const boot = await api.bootstrap();
@@ -266,6 +277,21 @@ export const useApp = create<AppStore>((set, get) => ({
       if (boot.settings.checkUpdatesOnStart && boot.library.mods.length > 0) {
         void get().checkUpdates(true);
       }
+
+      // DCMM's own updates: what the start found, then live through the event.
+      const appUpdate = await api.appUpdateStatus().catch((error) => {
+        logger.warn("could not read the update state", error);
+        return null;
+      });
+      if (appUpdate) {
+        // An event may already have delivered something newer.
+        if (!get().appUpdate) set({ appUpdate });
+        if (appUpdate.updatedFrom) {
+          logger.info(`DCMM was updated from ${appUpdate.updatedFrom} to ${appUpdate.current}`);
+          get().toast("success", `DCMM was updated from ${appUpdate.updatedFrom} to ${appUpdate.current}`);
+        }
+        if (appUpdate.startProblem) get().toast("error", appUpdate.startProblem);
+      }
     } catch (error) {
       logger.error("start-up failed", error);
       set({ phase: "error", fatal: describeError(error) });
@@ -289,6 +315,29 @@ export const useApp = create<AppStore>((set, get) => ({
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
   setWelcome: (welcomeOpen) => set({ welcomeOpen }),
+
+  setAppUpdate: (status) => {
+    const before = get().appUpdate;
+    set({ appUpdate: status });
+    // Say it once, when the state is reached.
+    if (status.phase === before?.phase && status.version === before?.version) return;
+    if (status.phase === "ready") {
+      logger.info(`DCMM ${status.version} is downloaded and waits for the next start`);
+      get().toast("info", `DCMM ${status.version} was downloaded and will be installed the next time you start DCMM`);
+    } else if (status.phase === "available") {
+      get().toast("info", `DCMM ${status.version} is available`);
+    }
+  },
+  checkAppUpdate: async () => {
+    const status = await get().run("app-update", () => api.appUpdateCheck());
+    if (!status) return;
+    get().setAppUpdate(status);
+    if (status.phase === "upToDate") get().toast("success", `DCMM ${status.current} is the newest version`);
+    else if (status.phase === "failed") get().toast("error", `Could not check for a new DCMM version: ${status.error ?? "unknown error"}`);
+  },
+  installAppUpdate: async () => {
+    await get().run("app-update-install", () => api.appUpdateInstallNow());
+  },
 
   toast: (level, message) => {
     const id = ++toastId;

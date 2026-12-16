@@ -16,6 +16,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
 use crate::services::links;
+use crate::services::updater::{self, Updater};
 use crate::state::{lock, AppState};
 use dcmm_core::deadlock_api::{self, Hero};
 use dcmm_core::{util, Manager};
@@ -197,6 +198,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     };
     commands::app::apply_log_level(&manager.settings().log_level);
 
+    // DCMM's own updates. A downloaded update is installed here, before any
+    // window exists: the installer replaces the program and starts it again.
+    let install_kind = updater::install_kind(portable_dir().is_some());
+    let update_start = updater::at_start(&data_dir, &install_kind, manager.settings().auto_update_app);
+    if update_start.exit {
+        log::info!("leaving so the update can be installed");
+        std::process::exit(0);
+    }
+
     // Partial downloads from a previous run are useless.
     if let Err(e) = util::remove_dir_if_exists(&data_dir.join("downloads")) {
         log::warn!("could not clear old downloads: {e}");
@@ -212,6 +222,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         pending_links: Mutex::new(Vec::new()),
         startup_files: Mutex::new(Vec::new()),
         heroes: Mutex::new(Vec::new()),
+        updater: Updater::new(&data_dir, &install_kind, &update_start)?,
         data_dir: data_dir.clone(),
         log_dir,
     };
@@ -277,6 +288,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             log::info!("hero list not refreshed ({}); using what is known", e.message);
         }
     });
+
+    updater::spawn_background(handle.clone());
 
     log::info!("startup complete");
     Ok(())
@@ -355,6 +368,9 @@ fn main() {
             commands::app::read_log,
             commands::app::store_get,
             commands::app::store_set,
+            commands::app::app_update_status,
+            commands::app::app_update_check,
+            commands::app::app_update_install_now,
             commands::game::game_status,
             commands::game::detect_game,
             commands::game::set_mods_enabled,
