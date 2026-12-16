@@ -1,0 +1,899 @@
+//! GameBanana API v11: request URLs and response parsing.
+//!
+//! Nothing here performs network I/O; the GUI layer fetches the JSON and
+//! hands it to these functions, which keeps the parsing unit-testable. All
+//! fields are read defensively because the API is undocumented and records
+//! differ between endpoints.
+
+use crate::error::{Error, Result};
+use crate::updates::RemoteFile;
+use crate::GAMEBANANA_GAME_ID;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const API_BASE: &str = "https://gamebanana.com/apiv11";
+
+/// Sections of GameBanana that hold installable Deadlock content.
+pub const MODELS: [&str; 2] = ["Mod", "Sound"];
+
+/// Fields requested for list views.
+const LIST_FIELDS: &str = "_idRow,_sName,_sProfileUrl,_tsDateAdded,_tsDateModified,_tsDateUpdated,\
+_nLikeCount,_nViewCount,_bHasFiles,_bIsNsfw,_bHasContentRatings,_aSubmitter,_aPreviewMedia,\
+_aRootCategory,_aSubCategory";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sort {
+    /// GameBanana's own ordering (recently modified first).
+    #[default]
+    Default,
+    Newest,
+    Updated,
+    Likes,
+    Views,
+}
+
+impl Sort {
+    fn token(self) -> Option<&'static str> {
+        match self {
+            Sort::Default => None,
+            Sort::Newest => Some("Generic_Newest"),
+            Sort::Updated => Some("Generic_LatestModified"),
+            Sort::Likes => Some("Generic_MostLiked"),
+            Sort::Views => Some("Generic_MostViewed"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ListQuery {
+    pub model: String,
+    pub page: u32,
+    pub per_page: u32,
+    pub sort: Sort,
+    pub category_id: Option<u64>,
+    pub search: Option<String>,
+}
+
+impl Default for ListQuery {
+    fn default() -> Self {
+        ListQuery {
+            model: "Mod".into(),
+            page: 1,
+            per_page: 24,
+            sort: Sort::Default,
+            category_id: None,
+            search: None,
+        }
+    }
+}
+
+/// Only known section names may be interpolated into request paths.
+pub fn check_model(model: &str) -> Result<&'static str> {
+    MODELS
+        .iter()
+        .copied()
+        .find(|m| m.eq_ignore_ascii_case(model))
+        .ok_or_else(|| Error::invalid(format!("unknown GameBanana section: {model}")))
+}
+
+fn encode(value: &str) -> String {
+    crate::util::percent_encode(value, "")
+}
+
+fn query(pairs: &[(&str, String)]) -> String {
+    pairs
+        .iter()
+        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// URL for browsing or searching submissions.
+pub fn list_url(q: &ListQuery) -> Result<String> {
+    let model = check_model(&q.model)?;
+    let game = GAMEBANANA_GAME_ID.to_string();
+    let per_page = q.per_page.clamp(1, 50).to_string();
+    let page = q.page.max(1).to_string();
+    let search = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    let mut pairs: Vec<(&str, String)> = Vec::new();
+    if let Some(text) = search {
+        // The search endpoint needs the game and section spelled out twice.
+        pairs.push(("_sSearchString", text.to_string()));
+        pairs.push(("_sModelName", model.to_string()));
+        pairs.push(("_aFilters[itemtype]", model.to_string()));
+    }
+    pairs.push(("_idGameRow", game.clone()));
+    pairs.push(("_aFilters[Generic_Game]", game));
+    pairs.push(("_nPerpage", per_page));
+    pairs.push(("_nPage", page));
+    pairs.push(("_csvProperties", LIST_FIELDS.to_string()));
+    if let Some(category) = q.category_id.filter(|c| *c > 0) {
+        pairs.push(("_aFilters[Generic_Category]", category.to_string()));
+    }
+    if let Some(token) = q.sort.token() {
+        pairs.push(("_sSort", token.to_string()));
+    }
+
+    let path = if search.is_some() {
+        "Util/Search/Results".to_string()
+    } else {
+        format!("{model}/Index")
+    };
+    Ok(format!("{API_BASE}/{path}?{}", query(&pairs)))
+}
+
+/// URL of the full profile of one submission.
+pub fn details_url(model: &str, id: u64) -> Result<String> {
+    Ok(format!("{API_BASE}/{}/{id}/ProfilePage", check_model(model)?))
+}
+
+/// URL returning just the file list (used by the update checker).
+pub fn files_url(model: &str, id: u64) -> Result<String> {
+    Ok(format!(
+        "{API_BASE}/{}/{id}?_csvProperties=_idRow,_sName,_sVersion,_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate",
+        check_model(model)?
+    ))
+}
+
+/// URL of the category tree of a section.
+pub fn categories_url(model: &str) -> Result<String> {
+    Ok(format!(
+        "{API_BASE}/Util/{}Category/NestedStructure?_idGameRow={GAMEBANANA_GAME_ID}",
+        check_model(model)?
+    ))
+}
+
+pub fn download_url(file_id: u64) -> String {
+    format!("https://gamebanana.com/dl/{file_id}")
+}
+
+pub fn profile_url(model: &str, id: u64) -> String {
+    let section = if model.eq_ignore_ascii_case("Sound") {
+        "sounds"
+    } else {
+        "mods"
+    };
+    format!("https://gamebanana.com/{section}/{id}")
+}
+
+/// Host of an `https://` URL, lower-cased, or `None` for anything else.
+pub fn https_host(url: &str) -> Option<String> {
+    let rest = url.trim().strip_prefix("https://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.contains('@') || authority.is_empty() {
+        return None;
+    }
+    let host = authority.split(':').next()?.to_ascii_lowercase();
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+    valid.then_some(host)
+}
+
+/// Downloads are only ever made from GameBanana's own hosts.
+pub fn is_gamebanana_url(url: &str) -> bool {
+    https_host(url).is_some_and(|h| h == "gamebanana.com" || h.ends_with(".gamebanana.com"))
+}
+
+// ---------------------------------------------------------------------------
+// Response types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModSummary {
+    pub id: u64,
+    pub model: String,
+    pub name: String,
+    pub profile_url: String,
+    pub thumbnail: Option<String>,
+    pub images: Vec<String>,
+    pub audio_url: Option<String>,
+    pub author: Option<String>,
+    pub author_avatar: Option<String>,
+    pub likes: u64,
+    pub views: u64,
+    pub date_added: i64,
+    pub date_modified: i64,
+    pub date_updated: i64,
+    pub nsfw: bool,
+    pub has_files: bool,
+    /// Top-level category, e.g. `Skins`.
+    pub root_category: Option<String>,
+    /// Category below the root, e.g. the hero name.
+    pub category: Option<String>,
+    /// Hero name when the mod is filed under Skins > <hero>.
+    pub hero: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModPage {
+    pub records: Vec<ModSummary>,
+    pub total: u64,
+    pub page: u32,
+    pub per_page: u32,
+    pub is_complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalLink {
+    pub url: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModDetails {
+    #[serde(flatten)]
+    pub summary: ModSummary,
+    /// Description as (untrusted) HTML; the UI sanitises it before display.
+    pub description_html: String,
+    pub short_description: Option<String>,
+    pub version: Option<String>,
+    pub license: Option<String>,
+    pub downloads: u64,
+    pub files: Vec<RemoteFile>,
+    pub external_links: Vec<ExternalLink>,
+    pub credits: Vec<String>,
+    /// Trashed, withheld or private on GameBanana.
+    pub removed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: u64,
+    pub name: String,
+    pub count: u64,
+    pub icon: Option<String>,
+    pub children: Vec<Category>,
+}
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+fn text(v: &Value, key: &str) -> Option<String> {
+    v.get(key)?
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn uint(v: &Value, key: &str) -> u64 {
+    match v.get(key) {
+        Some(Value::Number(n)) => n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64)),
+        Some(Value::String(s)) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .unwrap_or(0)
+}
+
+fn int(v: &Value, key: &str) -> i64 {
+    uint(v, key) as i64
+}
+
+fn flag(v: &Value, key: &str) -> bool {
+    match v.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+        Some(Value::String(s)) => matches!(s.as_str(), "1" | "true"),
+        _ => false,
+    }
+}
+
+/// GameBanana returns lists either as arrays or as objects keyed by index.
+fn items(v: &Value) -> Vec<&Value> {
+    match v {
+        Value::Array(a) => a.iter().collect(),
+        Value::Object(o) => o.values().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn is_skins(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("skin")
+}
+
+fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
+    let id = uint(v, "_idRow");
+    if id == 0 {
+        return None;
+    }
+    let model = text(v, "_sModelName")
+        .and_then(|m| check_model(&m).ok().map(str::to_string))
+        .unwrap_or_else(|| default_model.to_string());
+
+    let media = v.get("_aPreviewMedia").unwrap_or(&Value::Null);
+    let mut images = Vec::new();
+    let mut thumbnail = None;
+    for image in media.get("_aImages").map(items).unwrap_or_default() {
+        let Some(base) = text(image, "_sBaseUrl") else {
+            continue;
+        };
+        if !is_gamebanana_url(&base) {
+            continue;
+        }
+        let full = text(image, "_sFile530").or_else(|| text(image, "_sFile"));
+        let small = text(image, "_sFile220").or_else(|| full.clone());
+        if thumbnail.is_none() {
+            thumbnail = small.map(|f| format!("{base}/{f}"));
+        }
+        if let Some(f) = full {
+            images.push(format!("{base}/{f}"));
+        }
+    }
+
+    let submitter = v.get("_aSubmitter").unwrap_or(&Value::Null);
+    let root_category = v
+        .get("_aRootCategory")
+        .or_else(|| v.get("_aSuperCategory"))
+        .and_then(|c| text(c, "_sName"));
+    let category = v
+        .get("_aSubCategory")
+        .or_else(|| v.get("_aCategory"))
+        .and_then(|c| text(c, "_sName"));
+    let hero = match (&root_category, &category) {
+        (Some(root), Some(sub)) if is_skins(root) && !is_skins(sub) => Some(sub.clone()),
+        _ => None,
+    };
+    let visibility = text(v, "_sInitialVisibility").unwrap_or_default();
+
+    Some(ModSummary {
+        id,
+        name: text(v, "_sName").unwrap_or_else(|| format!("{model} #{id}")),
+        profile_url: text(v, "_sProfileUrl")
+            .filter(|u| is_gamebanana_url(u))
+            .unwrap_or_else(|| profile_url(&model, id)),
+        model,
+        thumbnail,
+        images,
+        audio_url: media
+            .get("_aMetadata")
+            .and_then(|m| text(m, "_sAudioUrl"))
+            .filter(|u| is_gamebanana_url(u)),
+        author: text(submitter, "_sName"),
+        author_avatar: text(submitter, "_sAvatarUrl").filter(|u| is_gamebanana_url(u)),
+        likes: uint(v, "_nLikeCount"),
+        views: uint(v, "_nViewCount"),
+        date_added: int(v, "_tsDateAdded"),
+        date_modified: int(v, "_tsDateModified"),
+        date_updated: int(v, "_tsDateUpdated"),
+        nsfw: flag(v, "_bIsNsfw")
+            || flag(v, "_bHasContentRatings")
+            || matches!(visibility.as_str(), "hide" | "warn"),
+        has_files: v.get("_bHasFiles").is_none() || flag(v, "_bHasFiles"),
+        root_category,
+        category,
+        hero,
+    })
+}
+
+/// Parses a list or search response.
+pub fn parse_page(v: &Value, model: &str, page: u32) -> ModPage {
+    let records_value = v.get("_aRecords").unwrap_or(v);
+    let records: Vec<ModSummary> = items(records_value)
+        .into_iter()
+        .filter_map(|r| parse_summary(r, model))
+        .collect();
+    let meta = v.get("_aMetadata").unwrap_or(&Value::Null);
+    let per_page = uint(meta, "_nPerpage") as u32;
+    ModPage {
+        total: uint(meta, "_nRecordCount").max(records.len() as u64),
+        per_page: if per_page == 0 {
+            records.len() as u32
+        } else {
+            per_page
+        },
+        is_complete: meta.get("_bIsComplete").is_none() || flag(meta, "_bIsComplete"),
+        page,
+        records,
+    }
+}
+
+fn parse_file(v: &Value, archived: bool) -> Option<RemoteFile> {
+    let id = uint(v, "_idRow");
+    if id == 0 {
+        return None;
+    }
+    Some(RemoteFile {
+        id,
+        name: text(v, "_sFile").unwrap_or_else(|| format!("file-{id}")),
+        size: uint(v, "_nFilesize"),
+        date_added: int(v, "_tsDateAdded"),
+        // Never trust a download URL from the payload; build it from the id.
+        download_url: download_url(id),
+        downloads: uint(v, "_nDownloadCount"),
+        description: text(v, "_sDescription"),
+        md5: text(v, "_sMd5Checksum"),
+        archived: archived || flag(v, "_bIsArchived"),
+    })
+}
+
+/// Parses the files of a submission (current and archived).
+pub fn parse_files(v: &Value) -> Vec<RemoteFile> {
+    let mut files: Vec<RemoteFile> = v
+        .get("_aFiles")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| parse_file(f, false))
+        .collect();
+    files.extend(
+        v.get("_aArchivedFiles")
+            .map(items)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|f| parse_file(f, true)),
+    );
+    files.sort_by(|a, b| a.archived.cmp(&b.archived).then(b.date_added.cmp(&a.date_added)));
+    files
+}
+
+/// `true` when the submission was trashed, withheld or made private.
+pub fn is_removed(v: &Value) -> bool {
+    flag(v, "_bIsTrashed") || flag(v, "_bIsWithheld") || flag(v, "_bIsPrivate")
+}
+
+/// Parses a `ProfilePage` response.
+pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
+    if let Some(code) = text(v, "_sErrorCode") {
+        let message = text(v, "_sErrorMessage").unwrap_or(code);
+        return Err(Error::invalid(format!("GameBanana: {message}")));
+    }
+    let summary = parse_summary(v, model)
+        .ok_or_else(|| Error::invalid("GameBanana returned no data for this mod"))?;
+    let files = parse_files(v);
+
+    let external_links = v
+        .get("_aAlternateFileSources")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|l| {
+            let url = text(l, "url")?;
+            https_host(&url)?;
+            Some(ExternalLink {
+                description: text(l, "description").unwrap_or_else(|| url.clone()),
+                url,
+            })
+        })
+        .collect();
+
+    let mut credits = Vec::new();
+    for group in v.get("_aCredits").map(items).unwrap_or_default() {
+        for author in group.get("_aAuthors").map(items).unwrap_or_default() {
+            if let Some(name) = text(author, "_sName") {
+                credits.push(match text(author, "_sRole") {
+                    Some(role) => format!("{name} ({role})"),
+                    None => name,
+                });
+            }
+        }
+    }
+
+    let downloads = match uint(v, "_nDownloadCount") {
+        0 => files.iter().map(|f| f.downloads).sum(),
+        n => n,
+    };
+    Ok(ModDetails {
+        description_html: text(v, "_sText").unwrap_or_default(),
+        short_description: text(v, "_sDescription"),
+        version: text(v, "_sVersion"),
+        // GameBanana stores the licence as an HTML snippet (badge image + link).
+        license: text(v, "_sLicense")
+            .map(|html| crate::deadlock_api::strip_html(&html))
+            .filter(|plain| !plain.is_empty()),
+        downloads,
+        files,
+        external_links,
+        credits,
+        removed: is_removed(v),
+        summary,
+    })
+}
+
+/// Parses a category tree (`NestedStructure`).
+pub fn parse_categories(v: &Value) -> Vec<Category> {
+    fn node(v: &Value, depth: usize) -> Option<Category> {
+        let id = uint(v, "_idRow");
+        let name = text(v, "_sName")?;
+        if id == 0 {
+            return None;
+        }
+        let children = if depth < 6 {
+            v.get("_aChildren")
+                .map(items)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|c| node(c, depth + 1))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Some(Category {
+            id,
+            name,
+            count: uint(v, "_nItemCount"),
+            icon: text(v, "_sIconUrl").filter(|u| is_gamebanana_url(u)),
+            children,
+        })
+    }
+    let mut out: Vec<Category> = items(v).into_iter().filter_map(|c| node(c, 0)).collect();
+    out.sort_by_key(|c| c.name.to_lowercase());
+    for category in &mut out {
+        category.children.sort_by_key(|c| c.name.to_lowercase());
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// One-click install links
+// ---------------------------------------------------------------------------
+
+/// A request to install something, received through the `dcmm:` URL scheme.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneClick {
+    pub model: String,
+    pub item_id: u64,
+    pub file_id: Option<u64>,
+}
+
+/// Parses a one-click link.
+///
+/// Two forms are understood:
+///
+/// * GameBanana's mod-manager format `dcmm:<archive url>,<ModType>,<item id>`,
+///   e.g. `dcmm:https://gamebanana.com/mmdl/1234,Mod,5678`
+/// * `dcmm://install?model=Mod&id=5678&file=1234`
+///
+/// The link only identifies what to show; nothing is downloaded until the
+/// user confirms, and the download URL is always rebuilt from the file id.
+pub fn parse_one_click(link: &str) -> Result<OneClick> {
+    let bad = || Error::invalid(format!("unrecognised install link: {link}"));
+    let lower = link.trim().to_ascii_lowercase();
+    let payload = lower.strip_prefix("dcmm:").ok_or_else(bad)?;
+    let payload = &link.trim()[link.trim().len() - payload.len()..];
+    let payload = payload.trim_start_matches('/').trim_end_matches('/');
+
+    if let Some(rest) = payload.strip_prefix("install") {
+        let query = rest.trim_start_matches('/').trim_start_matches('?');
+        let mut model = "Mod".to_string();
+        let mut item_id = None;
+        let mut file_id = None;
+        for pair in query.split('&') {
+            let Some((key, value)) = pair.split_once('=') else {
+                continue;
+            };
+            match key {
+                "model" => model = check_model(value)?.to_string(),
+                "id" => item_id = value.parse::<u64>().ok(),
+                "file" => file_id = value.parse::<u64>().ok(),
+                _ => {}
+            }
+        }
+        return Ok(OneClick {
+            model,
+            item_id: item_id.filter(|id| *id > 0).ok_or_else(bad)?,
+            file_id,
+        });
+    }
+
+    let mut parts = payload.split(',');
+    let url = parts.next().ok_or_else(bad)?;
+    let model = check_model(parts.next().ok_or_else(bad)?.trim())?.to_string();
+    let item_id = parts
+        .next()
+        .and_then(|id| id.trim().parse::<u64>().ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(bad)?;
+
+    // Some launchers deliver `https//host/...` (colon eaten by URL parsing).
+    let url = match url.strip_prefix("https//") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    };
+    if !is_gamebanana_url(&url) {
+        return Err(Error::invalid(
+            "install links are only accepted for gamebanana.com downloads",
+        ));
+    }
+    let file_id = url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.trim_end_matches('/').rsplit('/').next())
+        .and_then(|last| last.parse::<u64>().ok());
+    Ok(OneClick {
+        model,
+        item_id,
+        file_id,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_record() -> Value {
+        json!({
+            "_idRow": 567890,
+            "_sModelName": "Mod",
+            "_sName": "Neon Infernus",
+            "_sProfileUrl": "https://gamebanana.com/mods/567890",
+            "_tsDateAdded": 1790000000,
+            "_tsDateModified": 1790500000,
+            "_bHasFiles": true,
+            "_nLikeCount": 42,
+            "_nViewCount": 1234,
+            "_aSubmitter": {
+                "_idRow": 1,
+                "_sName": "modder",
+                "_sAvatarUrl": "https://images.gamebanana.com/img/av/abc.png"
+            },
+            "_aPreviewMedia": {
+                "_aImages": [
+                    {
+                        "_sType": "screenshot",
+                        "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+                        "_sFile": "full.jpg",
+                        "_sFile220": "220-90_full.jpg",
+                        "_sFile530": "530-90_full.jpg"
+                    },
+                    { "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods", "_sFile": "second.jpg" },
+                    { "_sBaseUrl": "https://evil.example/img", "_sFile": "x.jpg" }
+                ]
+            },
+            "_aRootCategory": { "_sName": "Skins", "_sProfileUrl": "https://gamebanana.com/mods/cats/1" },
+            "_aSubCategory": { "_sName": "Infernus" }
+        })
+    }
+
+    #[test]
+    fn list_url_for_browsing() {
+        let url = list_url(&ListQuery {
+            page: 2,
+            per_page: 500,
+            sort: Sort::Likes,
+            category_id: Some(33295),
+            ..ListQuery::default()
+        })
+        .unwrap();
+        assert!(url.starts_with("https://gamebanana.com/apiv11/Mod/Index?"));
+        assert!(url.contains("_idGameRow=20948"));
+        assert!(url.contains("_aFilters%5BGeneric_Game%5D=20948"));
+        assert!(url.contains("_aFilters%5BGeneric_Category%5D=33295"));
+        assert!(url.contains("_nPerpage=50"), "page size is capped");
+        assert!(url.contains("_nPage=2"));
+        assert!(url.contains("_sSort=Generic_MostLiked"));
+        assert!(!url.contains("_sSearchString"));
+    }
+
+    #[test]
+    fn list_url_for_searching_encodes_the_text() {
+        let url = list_url(&ListQuery {
+            model: "sound".into(),
+            search: Some("  lady geist & co  ".into()),
+            page: 0,
+            ..ListQuery::default()
+        })
+        .unwrap();
+        assert!(url.starts_with("https://gamebanana.com/apiv11/Util/Search/Results?"));
+        assert!(url.contains("_sSearchString=lady%20geist%20%26%20co"));
+        assert!(url.contains("_sModelName=Sound"));
+        assert!(url.contains("_nPage=1"));
+        assert!(!url.contains("_sSort"));
+        assert!(list_url(&ListQuery { model: "../Member".into(), ..ListQuery::default() }).is_err());
+    }
+
+    #[test]
+    fn other_urls() {
+        assert_eq!(
+            details_url("Mod", 7).unwrap(),
+            "https://gamebanana.com/apiv11/Mod/7/ProfilePage"
+        );
+        assert!(files_url("Sound", 9).unwrap().contains("/Sound/9?_csvProperties=_idRow"));
+        assert_eq!(
+            categories_url("mod").unwrap(),
+            "https://gamebanana.com/apiv11/Util/ModCategory/NestedStructure?_idGameRow=20948"
+        );
+        assert_eq!(download_url(55), "https://gamebanana.com/dl/55");
+        assert_eq!(profile_url("Sound", 3), "https://gamebanana.com/sounds/3");
+        assert!(details_url("Tool", 1).is_err());
+    }
+
+    #[test]
+    fn host_checks() {
+        assert!(is_gamebanana_url("https://gamebanana.com/dl/1"));
+        assert!(is_gamebanana_url("https://files.gamebanana.com/mods/a.zip?x=1"));
+        assert!(!is_gamebanana_url("http://gamebanana.com/dl/1"));
+        assert!(!is_gamebanana_url("https://gamebanana.com.evil.test/dl/1"));
+        assert!(!is_gamebanana_url("https://evilgamebanana.com/dl/1"));
+        assert!(!is_gamebanana_url("https://user@gamebanana.com/dl/1"));
+        assert!(!is_gamebanana_url("file:///etc/passwd"));
+        assert_eq!(https_host("https://Files.GameBanana.com:443/x"), Some("files.gamebanana.com".into()));
+    }
+
+    #[test]
+    fn parses_a_list_page() {
+        let page = parse_page(
+            &json!({
+                "_aMetadata": { "_nRecordCount": 321, "_nPerpage": 24, "_bIsComplete": false },
+                "_aRecords": [sample_record(), { "_sName": "no id, skipped" }]
+            }),
+            "Mod",
+            3,
+        );
+        assert_eq!((page.total, page.per_page, page.page, page.is_complete), (321, 24, 3, false));
+        assert_eq!(page.records.len(), 1);
+        let m = &page.records[0];
+        assert_eq!(m.id, 567890);
+        assert_eq!(m.name, "Neon Infernus");
+        assert_eq!(m.author.as_deref(), Some("modder"));
+        assert_eq!(
+            m.thumbnail.as_deref(),
+            Some("https://images.gamebanana.com/img/ss/mods/220-90_full.jpg")
+        );
+        assert_eq!(
+            m.images,
+            vec![
+                "https://images.gamebanana.com/img/ss/mods/530-90_full.jpg",
+                "https://images.gamebanana.com/img/ss/mods/second.jpg"
+            ],
+            "images from other hosts are dropped"
+        );
+        assert_eq!(m.root_category.as_deref(), Some("Skins"));
+        assert_eq!(m.hero.as_deref(), Some("Infernus"));
+        assert!(!m.nsfw && m.has_files);
+    }
+
+    #[test]
+    fn list_shapes_and_flags_are_tolerated() {
+        // Bare array, numeric strings, content-rating flag as NSFW signal.
+        let page = parse_page(
+            &json!([{ "_idRow": "12", "_sName": "X", "_nLikeCount": "7", "_bHasContentRatings": true,
+                      "_aRootCategory": {"_sName": "HUD"}, "_aSubCategory": null }]),
+            "Mod",
+            1,
+        );
+        assert_eq!(page.total, 1);
+        let m = &page.records[0];
+        assert_eq!((m.id, m.likes), (12, 7));
+        assert!(m.nsfw);
+        assert_eq!(m.hero, None);
+        assert_eq!(m.profile_url, "https://gamebanana.com/mods/12");
+        assert!(parse_page(&json!({"_sErrorCode": "X"}), "Mod", 1).records.is_empty());
+        assert!(parse_page(&Value::Null, "Mod", 1).records.is_empty());
+    }
+
+    #[test]
+    fn parses_details_with_files_links_and_credits() {
+        let mut v = sample_record();
+        let extra = json!({
+            "_sText": "<p>Glowing <b>skin</b></p><script>alert(1)</script>",
+            "_sDescription": "A neon recolour",
+            "_sVersion": "1.2",
+            // The live API sends the licence as HTML: a badge image plus a link.
+            "_sLicense": "<a rel=\"license\" href=\"http://creativecommons.org/licenses/by-nc-nd/4.0/\"><img alt=\"Creative Commons License\" src=\"https://i.creativecommons.org/l/by-nc-nd/4.0/88x31.png\" /></a><br />This work is licensed under a <a rel=\"license\" href=\"http://creativecommons.org/licenses/by-nc-nd/4.0/\">Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License</a>.",
+            "_aSuperCategory": { "_sName": "Skins" },
+            "_aCategory": { "_sName": "Infernus" },
+            "_aFiles": [
+                { "_idRow": 111, "_sFile": "neon_v1_a1b2c.zip", "_nFilesize": 1048576, "_tsDateAdded": 100,
+                  "_nDownloadCount": 10, "_sDownloadUrl": "https://evil.example/steal", "_sMd5Checksum": "abc" },
+                { "_idRow": 222, "_sFile": "neon_v2_d4e5f.zip", "_nFilesize": 2097152, "_tsDateAdded": 200,
+                  "_nDownloadCount": 5, "_sDescription": "Fixed hair" }
+            ],
+            "_aArchivedFiles": [ { "_idRow": 99, "_sFile": "old.zip", "_tsDateAdded": 50 } ],
+            "_aAlternateFileSources": [
+                { "url": "https://drive.example.com/file", "description": "Mirror" },
+                { "url": "javascript:alert(1)", "description": "bad" }
+            ],
+            "_aCredits": [ { "_sGroupName": "Authors", "_aAuthors": [
+                { "_sName": "modder", "_sRole": "Textures" }, { "_sName": "helper" } ] } ]
+        });
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        v.as_object_mut().unwrap().remove("_aRootCategory");
+        v.as_object_mut().unwrap().remove("_aSubCategory");
+
+        let d = parse_details(&v, "Mod").unwrap();
+        assert_eq!(d.summary.hero.as_deref(), Some("Infernus"));
+        assert_eq!(d.version.as_deref(), Some("1.2"));
+        assert_eq!(
+            d.license.as_deref(),
+            Some("This work is licensed under a Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License."),
+            "the licence is plain text, not markup"
+        );
+        assert_eq!(d.downloads, 15);
+        assert_eq!(d.files.iter().map(|f| f.id).collect::<Vec<_>>(), vec![222, 111, 99]);
+        assert!(d.files[2].archived && !d.files[0].archived);
+        assert_eq!(d.files[1].download_url, "https://gamebanana.com/dl/111", "URL rebuilt from id");
+        assert_eq!(d.files[0].description.as_deref(), Some("Fixed hair"));
+        assert_eq!(d.external_links.len(), 1);
+        assert_eq!(d.credits, vec!["modder (Textures)", "helper"]);
+        assert!(d.description_html.contains("<script>"), "raw HTML is passed on for the UI to sanitise");
+        assert!(!d.removed);
+
+        let json = serde_json::to_value(&d).unwrap();
+        assert_eq!(json["name"], "Neon Infernus", "summary fields are flattened");
+        assert_eq!(json["files"][0]["dateAdded"], 200);
+    }
+
+    #[test]
+    fn details_errors_and_removed_flags() {
+        let err = parse_details(
+            &json!({"_sErrorCode": "NOT_FOUND", "_sErrorMessage": "Mod not found"}),
+            "Mod",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("Mod not found"));
+        assert!(parse_details(&json!({}), "Mod").is_err());
+        assert!(is_removed(&json!({"_bIsTrashed": true})));
+        assert!(is_removed(&json!({"_bIsPrivate": 1})));
+        assert!(!is_removed(&json!({"_bIsTrashed": false})));
+    }
+
+    #[test]
+    fn parses_category_trees_in_both_shapes() {
+        let tree = json!([
+            { "_idRow": 2, "_sName": "Skins", "_nItemCount": 900, "_aChildren": [
+                { "_idRow": 21, "_sName": "Wraith", "_nItemCount": 30 },
+                { "_idRow": 20, "_sName": "Abrams", "_nItemCount": 40,
+                  "_sIconUrl": "https://images.gamebanana.com/img/ico/a.png" }
+            ]},
+            { "_idRow": 1, "_sName": "HUD", "_nItemCount": 80 },
+            { "_sName": "broken" }
+        ]);
+        let cats = parse_categories(&tree);
+        assert_eq!(cats.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["HUD", "Skins"]);
+        assert_eq!(
+            cats[1].children.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            vec!["Abrams", "Wraith"]
+        );
+        assert!(cats[1].children[0].icon.is_some());
+
+        let keyed = json!({ "0": { "_idRow": 5, "_sName": "Maps", "_nItemCount": 3 } });
+        assert_eq!(parse_categories(&keyed)[0].id, 5);
+        assert!(parse_categories(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn one_click_links() {
+        let expected = OneClick {
+            model: "Mod".into(),
+            item_id: 5678,
+            file_id: Some(1234),
+        };
+        for link in [
+            "dcmm:https://gamebanana.com/mmdl/1234,Mod,5678",
+            "dcmm://https://gamebanana.com/mmdl/1234,Mod,5678/",
+            "DCMM://https//gamebanana.com/mmdl/1234,Mod,5678",
+            "dcmm:https://gamebanana.com/mmdl/1234,Mod,5678,zip",
+            "dcmm://install?model=Mod&id=5678&file=1234",
+            "dcmm://install/?id=5678&file=1234",
+        ] {
+            assert_eq!(parse_one_click(link).unwrap(), expected, "{link}");
+        }
+        assert_eq!(
+            parse_one_click("dcmm:https://files.gamebanana.com/mods/skin.zip,Sound,77").unwrap(),
+            OneClick { model: "Sound".into(), item_id: 77, file_id: None }
+        );
+        for bad in [
+            "dcmm:https://evil.example/mmdl/1,Mod,2",
+            "dcmm:https://gamebanana.com/mmdl/1,Tool,2",
+            "dcmm:https://gamebanana.com/mmdl/1,Mod,abc",
+            "dcmm://install?file=3",
+            "other:https://gamebanana.com/mmdl/1,Mod,2",
+            "dcmm:",
+        ] {
+            assert!(parse_one_click(bad).is_err(), "{bad}");
+        }
+    }
+}

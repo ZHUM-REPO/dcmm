@@ -1,0 +1,737 @@
+// In-memory stand-in for the Rust backend. It is only loaded when the UI runs
+// in a normal browser (`npm run dev` without Tauri), so the interface can be
+// developed and previewed without building the desktop app. Nothing here
+// touches the network or the disk, and all "mods" are made up.
+
+import type {
+  Autoexec,
+  Backups,
+  Bootstrap,
+  Conflict,
+  Crosshair,
+  DownloadItem,
+  DownloadRequest,
+  GameStatus,
+  GbCategory,
+  GbDetails,
+  GbPage,
+  GbQuery,
+  GbSummary,
+  Hero,
+  HeroStat,
+  InstalledMod,
+  LibraryState,
+  ModKind,
+  Patch,
+  Profile,
+  ServerStatus,
+  Settings,
+  UnitFiles,
+  VpkReport,
+} from "./types";
+
+type Handler = (payload: unknown) => void;
+const handlers = new Map<string, Set<Handler>>();
+
+export function mockListen(event: string, handler: Handler): Promise<() => void> {
+  if (!handlers.has(event)) handlers.set(event, new Set());
+  handlers.get(event)?.add(handler);
+  return Promise.resolve(() => handlers.get(event)?.delete(handler));
+}
+
+function emit(event: string, payload: unknown) {
+  for (const handler of handlers.get(event) ?? []) handler(structuredClone(payload));
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+const DAY = 86_400;
+const params = new URLSearchParams(window.location.search);
+
+/** Deterministic pseudo-random number in [0, 1) from a seed. */
+function rand(seed: number): number {
+  const x = Math.sin(seed * 9301 + 49297) * 233280;
+  return x - Math.floor(x);
+}
+
+/** Abstract placeholder artwork as a data URI (no external images). */
+function art(seed: number, label = ""): string {
+  const hue = Math.floor(rand(seed) * 360);
+  const hue2 = (hue + 40 + Math.floor(rand(seed + 1) * 80)) % 360;
+  const cx = 60 + Math.floor(rand(seed + 2) * 200);
+  const cy = 40 + Math.floor(rand(seed + 3) * 100);
+  const initials = label
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 55% 22%)"/><stop offset="1" stop-color="hsl(${hue2} 60% 12%)"/></linearGradient></defs>
+<rect width="320" height="180" fill="url(#g)"/>
+<circle cx="${cx}" cy="${cy}" r="${50 + Math.floor(rand(seed + 4) * 40)}" fill="hsl(${hue2} 70% 55%)" opacity=".28"/>
+<path d="M0 ${130 + Math.floor(rand(seed + 5) * 30)} L110 ${90 + Math.floor(rand(seed + 6) * 30)} L200 ${120 + Math.floor(rand(seed + 7) * 30)} L320 80 L320 180 L0 180Z" fill="hsl(${hue} 50% 8%)" opacity=".7"/>
+<text x="160" y="104" text-anchor="middle" font-family="Georgia, serif" font-size="46" font-weight="700" fill="hsl(${hue2} 80% 86%)" opacity=".85">${initials}</text>
+</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const HEROES = ["Abrams", "Bebop", "Dynamo", "Haze", "Infernus", "Ivy", "Kelvin", "Lady Geist", "Lash", "McGinnis", "Paradox", "Pocket", "Seven", "Vindicta", "Warden", "Wraith", "Yamato"];
+
+// -- state ------------------------------------------------------------------
+
+let settings: Settings = {
+  gamePath: null,
+  launchOptions: "-novid",
+  autoApply: true,
+  checkUpdatesOnStart: false,
+  backupBeforeUpdate: true,
+  maxSnapshots: 5,
+  deployMethod: "auto",
+  nsfwMode: "blur",
+  theme: params.get("theme") ?? "nocturne",
+  logLevel: "info",
+  concurrentDownloads: 2,
+  onboarded: !params.has("welcome"),
+};
+
+const game: GameStatus = {
+  found: !params.has("nogame"),
+  path: params.has("nogame") ? null : "D:\\SteamLibrary\\steamapps\\common\\Deadlock",
+  manual: false,
+  addonsPath: "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons",
+  gameinfo: params.has("nogame")
+    ? null
+    : {
+        patched: !params.has("vanilla"),
+        managed: !params.has("vanilla"),
+        manual: false,
+        searchPaths: [
+          { key: "Game", value: "citadel/addons" },
+          { key: "Mod", value: "citadel" },
+          { key: "Write", value: "citadel" },
+          { key: "Game", value: "citadel" },
+          { key: "Game", value: "core" },
+        ],
+      },
+  problem: params.has("nogame") ? "Deadlock was not found. Set the game folder in Settings." : null,
+};
+
+function installed(
+  n: number,
+  name: string,
+  kind: ModKind,
+  hero: string | null,
+  extra: Partial<InstalledMod> = {},
+): InstalledMod {
+  const local = extra.source?.type === "local";
+  // A few preview mods also exist in the fake catalogue so "Installed" shows up there.
+  const itemId = n <= 2 ? 5000 + n * 4 : 7000 + n;
+  return {
+    id: local ? `local-${n}` : `gb-${itemId}-${9000 + n}`,
+    name,
+    author: local ? null : ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][n % 5],
+    category: kind === "skin" ? "Skins" : kind === "hud" ? "HUD" : kind === "sound" ? "Sounds" : "Other/Misc",
+    hero,
+    kind,
+    thumbnail: art(n * 7 + 3, name),
+    images: [art(n * 7 + 3, name), art(n * 7 + 4, name), art(n * 7 + 5, name)],
+    description: "A made-up mod used to preview the interface.",
+    version: `1.${n % 4}`,
+    nsfw: false,
+    source: { type: "gameBanana", model: "Mod", itemId, fileId: 9000 + n, fileName: `${name.toLowerCase().replace(/\W+/g, "_")}_a1b2c.zip`, fileAdded: now() - (20 + n) * DAY, profileUrl: `https://gamebanana.com/mods/${itemId}` },
+    installedAt: now() - (12 + n) * DAY,
+    updatedAt: now() - (12 + n) * DAY,
+    size: Math.floor(4_000_000 + rand(n) * 90_000_000),
+    units: [{ label: "pak01_dir.vpk", file: "u00_pak01_dir.vpk", chunks: [], enabled: true, size: 12_000_000, entryCount: 40 + n * 13, folders: { models: 12, materials: 28 } }],
+    hasVariants: false,
+    notes: null,
+    update: null,
+    ...extra,
+  };
+}
+
+let mods: InstalledMod[] = [
+  installed(1, "Neon Infernus", "skin", "Infernus"),
+  installed(2, "Noir Detective Haze", "skin", "Haze", {
+    update: { fileId: 9902, fileName: "noir_haze_v2_d4e5f.zip", fileAdded: now() - DAY, fileSize: 31_400_000, downloadUrl: "https://gamebanana.com/dl/9902", version: "2.0", checkedAt: now() },
+  }),
+  installed(3, "Brass Automaton Abrams", "skin", "Abrams"),
+  installed(4, "Midnight Haze", "skin", "Haze"),
+  installed(5, "Minimal Health Bars", "hud", null),
+  installed(6, "Jazz Club Menu Music", "sound", null),
+  installed(7, "Seven: Storm Chaser", "skin", "Seven", {
+    hasVariants: true,
+    units: [
+      { label: "Blue/pak01_dir.vpk", file: "u00_pak01_dir.vpk", chunks: [], enabled: true, size: 9_000_000, entryCount: 61, folders: { models: 20, materials: 41 } },
+      { label: "Gold/pak01_dir.vpk", file: "u01_pak01_dir.vpk", chunks: [], enabled: false, size: 9_100_000, entryCount: 61, folders: { models: 20, materials: 41 } },
+    ],
+  }),
+  installed(8, "My Local Crosshair Sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, thumbnail: null, images: [] }),
+  installed(9, "Clean Minimap", "hud", null),
+];
+
+let profiles: { active: string; profiles: Profile[] } = {
+  active: "default",
+  profiles: [
+    { id: "default", name: "Default", createdAt: now() - 30 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i !== 3 })) },
+    { id: "ranked", name: "Ranked", createdAt: now() - 9 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i === 4 })) },
+  ],
+};
+
+const activeProfile = () => profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
+
+function conflicts(): Conflict[] {
+  const profile = activeProfile();
+  const enabled = profile.entries.filter((e) => e.enabled).map((e) => e.modId);
+  const out: Conflict[] = [];
+  // Two mods of the same kind for the same hero (or two HUD mods) conflict.
+  for (let i = 0; i < enabled.length; i++) {
+    for (let j = i + 1; j < enabled.length; j++) {
+      const a = mods.find((m) => m.id === enabled[i]);
+      const b = mods.find((m) => m.id === enabled[j]);
+      if (!a || !b || a.kind !== b.kind) continue;
+      const clash = a.kind === "skin" ? a.hero && a.hero === b.hero : a.kind === "hud";
+      if (clash) {
+        out.push({
+          winner: a.id,
+          loser: b.id,
+          files: a.kind === "hud" ? 3 : 27,
+          examples: a.kind === "hud" ? ["panorama/layout/hud/hud_health.vxml_c"] : [`models/heroes_staging/${(a.hero ?? "hero").toLowerCase()}/${(a.hero ?? "hero").toLowerCase()}.vmdl_c`],
+        });
+      }
+    }
+  }
+  return out;
+}
+
+let pendingChanges = params.has("pending") ? 2 : 0;
+const unmanaged = params.has("unmanaged") ? ["pak07_dir.vpk"] : [];
+
+let revision = 0;
+
+function library(applyError: string | null = null): LibraryState {
+  const deployed = activeProfile().entries.filter((e) => e.enabled).length;
+  revision += 1;
+  return structuredClone({
+    revision,
+    mods,
+    profiles,
+    deploy: game.found ? { inSync: pendingChanges === 0, pending: pendingChanges, deployed, unmanaged } : null,
+    conflicts: conflicts(),
+    applyError,
+  });
+}
+
+function changed(): LibraryState {
+  if (!settings.autoApply) pendingChanges += 1;
+  return library();
+}
+
+// -- GameBanana catalogue ----------------------------------------------------
+
+const ADJECTIVES = ["Neon", "Noir", "Brass", "Midnight", "Velvet", "Crimson", "Ivory", "Arcane", "Gilded", "Smoky", "Electric", "Frosted", "Rusted", "Opal", "Shadow"];
+const NOUNS = ["Enforcer", "Detective", "Automaton", "Phantom", "Showman", "Alchemist", "Drifter", "Sentinel", "Trickster", "Warden", "Oracle", "Smuggler"];
+const OTHER = ["Minimal Health Bars", "Compact Kill Feed", "Jazz Club Menu Music", "Vinyl Hit Sounds", "Clean Minimap", "Art Deco Loading Screen", "Quiet Announcer", "Rooftop Practice Map", "Brighter Souls", "Classic Font Pack"];
+
+const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
+  const skin = i % 4 !== 3;
+  const hero = HEROES[i % HEROES.length];
+  const name = skin ? `${ADJECTIVES[(i * 7) % ADJECTIVES.length]} ${NOUNS[(i * 5) % NOUNS.length]} ${hero}` : `${OTHER[i % OTHER.length]}${i >= OTHER.length * 4 ? ` ${Math.floor(i / 40) + 1}` : ""}`;
+  const root = skin ? "Skins" : ["HUD", "Sounds", "Maps", "Other/Misc"][i % 4];
+  return {
+    id: 5000 + i,
+    model: "Mod",
+    name,
+    profileUrl: `https://gamebanana.com/mods/${5000 + i}`,
+    thumbnail: art(i * 7 + 3, name),
+    images: [art(i * 7 + 3, name), art(i * 7 + 4, name), art(i * 7 + 5, name)],
+    audioUrl: null,
+    author: ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][i % 5],
+    authorAvatar: null,
+    likes: Math.floor(rand(i) * 900),
+    views: Math.floor(rand(i + 100) * 60_000),
+    dateAdded: now() - (i + 1) * DAY * 1.7,
+    dateModified: now() - i * DAY * 0.9,
+    dateUpdated: now() - i * DAY * 0.9,
+    nsfw: i % 23 === 11,
+    hasFiles: true,
+    rootCategory: root,
+    category: skin ? hero : null,
+    hero: skin ? hero : null,
+  };
+});
+
+const CATEGORIES: GbCategory[] = [
+  { id: 1, name: "HUD", count: 38, icon: null, children: [] },
+  { id: 2, name: "Maps", count: 12, icon: null, children: [] },
+  { id: 3, name: "Other/Misc", count: 37, icon: null, children: [] },
+  { id: 4, name: "Skins", count: 113, icon: null, children: HEROES.map((h, i) => ({ id: 100 + i, name: h, count: 6 + (i % 5), icon: null, children: [] })) },
+  { id: 5, name: "Sounds", count: 38, icon: null, children: [] },
+];
+
+function gbList(query: GbQuery): GbPage {
+  let list = CATALOGUE.filter((m) => query.model === "Mod" || m.rootCategory === "Sounds");
+  const text = query.search?.toLowerCase();
+  if (text) list = list.filter((m) => m.name.toLowerCase().includes(text) || (m.hero ?? "").toLowerCase().includes(text));
+  if (query.categoryId) {
+    const root = CATEGORIES.find((c) => c.id === query.categoryId);
+    const sub = CATEGORIES.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
+    if (root) list = list.filter((m) => m.rootCategory === root.name);
+    if (sub) list = list.filter((m) => m.hero === sub.name);
+  }
+  if (query.sort === "likes") list = [...list].sort((a, b) => b.likes - a.likes);
+  if (query.sort === "views") list = [...list].sort((a, b) => b.views - a.views);
+  if (query.sort === "newest") list = [...list].sort((a, b) => b.dateAdded - a.dateAdded);
+  const start = (query.page - 1) * query.perPage;
+  return { records: list.slice(start, start + query.perPage), total: list.length, page: query.page, perPage: query.perPage, isComplete: start + query.perPage >= list.length };
+}
+
+function gbDetails(id: number): GbDetails {
+  const summary = CATALOGUE.find((m) => m.id === id);
+  if (!summary) throw { code: "gamebanana", message: "GameBanana: this mod does not exist (preview data)." };
+  const slug = summary.name.toLowerCase().replace(/\W+/g, "_");
+  const hasUpdate = mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === id)?.update;
+  return {
+    ...summary,
+    descriptionHtml: `<p><b>${summary.name}</b> is placeholder content for the DCMM interface preview.</p><ul><li>Replaces the default look</li><li>Works with the current patch</li></ul><p>Made-up link: <a href="https://example.com/">example.com</a></p>`,
+    shortDescription: "A made-up mod used to preview the interface.",
+    version: "1.2",
+    license: null,
+    downloads: Math.floor(summary.views / 9),
+    files: [
+      ...(hasUpdate ? [{ id: hasUpdate.fileId, name: hasUpdate.fileName, size: hasUpdate.fileSize, dateAdded: hasUpdate.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false }] : []),
+      { id: 4000 + id, name: `${slug}_a1b2c.zip`, size: Math.floor(6_000_000 + rand(id) * 60_000_000), dateAdded: summary.dateModified, downloadUrl: "", downloads: Math.floor(summary.views / 10), description: id % 3 === 0 ? "Main file" : null, md5: null, archived: false },
+      ...(id % 3 === 0 ? [{ id: 30_000 + id, name: `${slug}_no_fx_9f8e7.7z`, size: 5_200_000, dateAdded: summary.dateModified - DAY, downloadUrl: "", downloads: 41, description: "Without particle effects", md5: null, archived: false }] : []),
+      ...(id % 2 === 0 ? [{ id: 20_000 + id, name: `${slug}_old_3c2b1.zip`, size: 4_100_000, dateAdded: summary.dateAdded, downloadUrl: "", downloads: 300, description: null, md5: null, archived: true }] : []),
+    ],
+    externalLinks: id % 5 === 0 ? [{ url: "https://example.com/mirror", description: "Mirror (example)" }] : [],
+    credits: [`${summary.author} (Author)`],
+    removed: false,
+  };
+}
+
+// -- downloads ---------------------------------------------------------------
+
+let downloads: DownloadItem[] = params.has("downloads")
+  ? [
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, error: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, error: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, error: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Try again.", modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+    ]
+  : [];
+
+/** Download id -> the installed mod it updates. */
+const replaceTargets = new Map<string, string>();
+/** Download id -> the request that started it. */
+const requests = new Map<string, DownloadRequest>();
+
+let ticking = false;
+function tick() {
+  if (ticking) return;
+  ticking = true;
+  const timer = window.setInterval(() => {
+    let active = false;
+    for (const item of downloads) {
+      if (item.status === "queued" && !downloads.some((d) => d.status === "downloading")) item.status = "downloading";
+      if (item.status === "downloading") {
+        active = true;
+        item.speed = 2_500_000 + Math.floor(Math.random() * 2_000_000);
+        item.received = Math.min(item.total, item.received + item.speed / 4);
+        if (item.received >= item.total) {
+          item.status = "installing";
+          item.speed = 0;
+        }
+      } else if (item.status === "installing") {
+        active = true;
+        item.status = "done";
+        item.finishedAt = now();
+        const replaces = replaceTargets.get(item.id);
+        const existing = replaces ? mods.find((m) => m.id === replaces) : undefined;
+        if (existing) {
+          // An update happens in place, like in the real backend: same id,
+          // same position and enabled state; name, hero and notes stay.
+          existing.update = null;
+          existing.updatedAt = now();
+          existing.version = existing.version ? `${existing.version}+` : "2.0";
+          item.modId = existing.id;
+        } else {
+          const n = 50 + mods.length;
+          const mod = installed(n, item.name, "skin", HEROES.find((h) => item.name.includes(h)) ?? null);
+          // Like the real backend, the installed mod remembers which store
+          // item and file it came from, so the store shows it as installed.
+          const request = requests.get(item.id);
+          if (request && mod.source.type === "gameBanana") {
+            mod.source = { ...mod.source, model: request.model, itemId: request.itemId, fileId: request.fileId, fileName: request.fileName };
+            mod.thumbnail = request.thumbnail ?? mod.thumbnail;
+          }
+          mods = [...mods.filter((m) => m.name !== item.name), mod];
+          for (const p of profiles.profiles) {
+            p.entries = [{ modId: mod.id, enabled: p.id === profiles.active }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
+          }
+          item.modId = mod.id;
+        }
+        emit("library://changed", library());
+      }
+    }
+    emit("downloads://changed", downloads);
+    if (!active) {
+      window.clearInterval(timer);
+      ticking = false;
+    }
+  }, 250);
+}
+if (downloads.some((d) => d.status === "downloading")) window.setTimeout(tick, 1200);
+
+// -- other data --------------------------------------------------------------
+
+const heroList: Hero[] = HEROES.map((name, i) => ({ id: i + 1, name, className: `hero_${name.toLowerCase().replace(/\W+/g, "")}`, icon: null, card: null, role: null }));
+
+function heroStats(days: number, minBadge: number | null): HeroStat[] {
+  const total = days * 90_000 * (minBadge ? 0.2 : 1);
+  return heroList
+    .map((hero, i) => {
+      const share = 0.3 + rand(i + 5 + (minBadge ?? 0)) * 0.6;
+      const matches = Math.floor(total * share);
+      const winRate = 0.44 + rand(i + 11 + days) * 0.13;
+      return { heroId: hero.id, matches, wins: Math.floor(matches * winRate), losses: Math.floor(matches * (1 - winRate)), winRate, pickRate: share, avgKills: 5 + rand(i) * 6, avgDeaths: 4 + rand(i + 2) * 4, avgAssists: 7 + rand(i + 3) * 8, avgNetWorth: 28_000 + rand(i + 4) * 14_000 };
+    })
+    .sort((a, b) => b.winRate - a.winRate);
+}
+
+const patches: Patch[] = [
+  { title: "Gameplay update (preview data)", date: new Date(Date.now() - 2 * DAY * 1000).toUTCString(), link: "https://forums.playdeadlock.com/", excerpt: "These patch notes are placeholders shown in the browser preview. In the desktop app the real notes are loaded from the community Deadlock API." },
+  { title: "Hero balance changes (preview data)", date: new Date(Date.now() - 9 * DAY * 1000).toUTCString(), link: "https://forums.playdeadlock.com/", excerpt: "Placeholder: adjusted several heroes and items." },
+  { title: "Map and performance update (preview data)", date: new Date(Date.now() - 20 * DAY * 1000).toUTCString(), link: "https://forums.playdeadlock.com/", excerpt: "Placeholder: map changes, bug fixes and performance work." },
+];
+
+let autoexec: Autoexec = {
+  path: "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\cfg\\autoexec.cfg",
+  exists: true,
+  userContent: '// my settings\nfps_max 240\nbind "F5" "toggleconsole"',
+  blocks: [],
+};
+
+let backups: Backups = {
+  snapshots: [{ id: "2026-12-10_19-02-11_before-tournament", label: "before tournament", createdAt: now() - 4 * DAY, profile: "Default", files: ["pak01_dir.vpk", "pak02_dir.vpk", "pak03_dir.vpk", ".dcmm-deploy.json"], size: 61_000_000 }],
+  modBackups: [{ id: "gb-5002-9002/2026-12-01_08-15-00", modId: mods[1].id, name: "Noir Detective Haze", version: "1.0", fileName: "noir_haze_v1_a1b2c.zip", createdAt: now() - 13 * DAY, size: 29_000_000, installed: true }],
+};
+
+const stores = new Map<string, unknown>([
+  ["servers", [
+    { id: "srv-1", name: "Friday Night Customs", address: "203.0.113.10:27015" },
+    { id: "srv-2", name: "Practice Range EU", address: "play.example.org:27016" },
+    { id: "srv-3", name: "Old test server", address: "198.51.100.7:27015" },
+  ]],
+]);
+
+function crosshairCode(c: Crosshair): string {
+  const f = (v: number) => String(Math.round(v * 100) / 100);
+  return [
+    `citadel_crosshair_color_r ${c.red}`,
+    `citadel_crosshair_color_g ${c.green}`,
+    `citadel_crosshair_color_b ${c.blue}`,
+    `citadel_crosshair_pip_border ${c.pipBorder}`,
+    `citadel_crosshair_pip_outline_border ${c.pipBorder ? 1 : 0}`,
+    `citadel_crosshair_pip_gap_static ${c.pipGapStatic}`,
+    `citadel_crosshair_pip_opacity ${f(c.pipOpacity)}`,
+    `citadel_crosshair_pip_width ${f(c.width)}`,
+    `citadel_crosshair_pip_height ${f(c.height)}`,
+    `citadel_crosshair_pip_gap ${f(c.gap)}`,
+    `citadel_crosshair_dot_opacity ${f(c.dotOpacity)}`,
+    `citadel_crosshair_dot_outline_opacity ${f(c.dotOutlineOpacity)}`,
+  ].join("; ");
+}
+
+function parseCrosshair(code: string): Crosshair {
+  const c: Crosshair = { gap: 0, width: 2, height: 12, pipOpacity: 1, pipBorder: true, pipGapStatic: false, dotOpacity: 1, dotOutlineOpacity: 1, red: 255, green: 255, blue: 255 };
+  let hits = 0;
+  for (const part of code.split(/[;\n]/)) {
+    const [name, raw] = part.trim().split(/\s+/);
+    if (!name || raw === undefined) continue;
+    const n = Number(raw);
+    const b = raw === "true" || raw === "1";
+    const map: Record<string, () => void> = {
+      citadel_crosshair_color_r: () => (c.red = n),
+      citadel_crosshair_color_g: () => (c.green = n),
+      citadel_crosshair_color_b: () => (c.blue = n),
+      citadel_crosshair_pip_border: () => (c.pipBorder = b),
+      citadel_crosshair_pip_outline_border: () => (c.pipBorder = b),
+      citadel_crosshair_pip_gap_static: () => (c.pipGapStatic = b),
+      citadel_crosshair_pip_opacity: () => (c.pipOpacity = n),
+      citadel_crosshair_pip_width: () => (c.width = n),
+      citadel_crosshair_pip_height: () => (c.height = n),
+      citadel_crosshair_pip_gap: () => (c.gap = n),
+      citadel_crosshair_dot_opacity: () => (c.dotOpacity = n),
+      citadel_crosshair_dot_outline_opacity: () => (c.dotOutlineOpacity = n),
+    };
+    if (map[name.toLowerCase()]) {
+      map[name.toLowerCase()]();
+      hits += 1;
+    }
+  }
+  if (hits === 0) throw { code: "invalid", message: "no citadel_crosshair_* commands were found in that text" };
+  return c;
+}
+
+const SAMPLE_FILES: [string, number][] = [
+  ["materials/models/heroes_staging/hero/body_color.vtex_c", 4_194_432],
+  ["materials/models/heroes_staging/hero/body_normal.vtex_c", 2_796_288],
+  ["materials/models/heroes_staging/hero/body.vmat_c", 3_211],
+  ["models/heroes_staging/hero/hero.vmdl_c", 1_820_433],
+  ["models/heroes_staging/hero/hero_lod1.vmesh_c", 611_024],
+  ["panorama/images/heroes/hero_card.png", 88_211],
+];
+
+function need(id: string): InstalledMod {
+  const mod = mods.find((m) => m.id === id);
+  if (!mod) throw { code: "mod_not_found", message: `mod not found: ${id}` };
+  return mod;
+}
+
+const delay = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+// The dispatcher is deliberately loose; each handler declares what it reads.
+// biome-ignore lint/suspicious/noExplicitAny: mock dispatch table
+type Args = any;
+
+const commands: Record<string, (args: Args) => unknown> = {
+  bootstrap: (): Bootstrap => ({ version: "0.1.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
+  save_settings: (a: { settings: Settings }) => {
+    settings = { ...a.settings };
+    if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
+    return { settings, game, library: library() };
+  },
+  ui_ready: () => [],
+  open_folder: () => null,
+  open_external: (a: { url: string }) => void window.open(a.url, "_blank", "noopener"),
+  read_log: () => `[2026-12-14][10:02:11][INFO][dcmm] DCMM 0.1.0 starting on windows (x86_64)\n[2026-12-14][10:02:11][INFO][dcmm_core::manager] library opened: ${mods.length} mod(s), 2 profile(s)\n[2026-12-14][10:02:12][INFO][dcmm_core::steam] Deadlock detected at D:\\SteamLibrary\\steamapps\\common\\Deadlock\n[2026-12-14][10:02:12][INFO][dcmm] startup complete\n[2026-12-14][10:03:40][INFO][dcmm_core::deploy] deployed 7 unit(s): kept 6, renamed 0, linked 1, copied 0, removed 0\n(browser preview: this is sample text)`,
+  store_get: (a: { name: string }) => stores.get(a.name) ?? null,
+  store_set: (a: { name: string; value: unknown }) => void stores.set(a.name, a.value),
+
+  game_status: () => game,
+  detect_game: () => {
+    settings = { ...settings, gamePath: null };
+    return { settings, game, library: library() };
+  },
+  set_mods_enabled: (a: { enabled: boolean }) => {
+    if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.enabled, managed: a.enabled });
+    return game;
+  },
+  apply_mods: () => {
+    pendingChanges = 0;
+    return library();
+  },
+  launch_game: (a: { modded: boolean }) => {
+    if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.modded, managed: a.modded });
+    if (a.modded) pendingChanges = 0;
+    return { game, library: library() };
+  },
+
+  get_library: () => library(),
+  set_mod_enabled: (a: { id: string; enabled: boolean }) => {
+    need(a.id);
+    const entry = activeProfile().entries.find((e) => e.modId === a.id);
+    if (entry) entry.enabled = a.enabled;
+    return changed();
+  },
+  set_all_enabled: (a: { enabled: boolean }) => {
+    for (const entry of activeProfile().entries) entry.enabled = a.enabled;
+    return changed();
+  },
+  set_unit_enabled: (a: { id: string; unit: number; enabled: boolean }) => {
+    const mod = need(a.id);
+    if (!a.enabled && mod.units.every((u, i) => i === a.unit || !u.enabled)) {
+      throw { code: "invalid", message: "at least one file must stay selected; disable the mod instead" };
+    }
+    mod.units[a.unit].enabled = a.enabled;
+    return changed();
+  },
+  reorder_mods: (a: { order: string[] }) => {
+    const profile = activeProfile();
+    const byId = new Map(profile.entries.map((e) => [e.modId, e]));
+    profile.entries = [...a.order.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), ...profile.entries.filter((e) => !a.order.includes(e.modId))];
+    return changed();
+  },
+  remove_mod: (a: { id: string }) => {
+    need(a.id);
+    mods = mods.filter((m) => m.id !== a.id);
+    for (const p of profiles.profiles) p.entries = p.entries.filter((e) => e.modId !== a.id);
+    return changed();
+  },
+  remove_all_mods: () => {
+    mods = [];
+    for (const p of profiles.profiles) p.entries = [];
+    return changed();
+  },
+  patch_mod: (a: { id: string; patch: { name?: string; hero?: string; notes?: string } }) => {
+    const mod = need(a.id);
+    if (a.patch.name !== undefined) mod.name = a.patch.name.trim();
+    if (a.patch.hero !== undefined) mod.hero = a.patch.hero || null;
+    if (a.patch.notes !== undefined) mod.notes = a.patch.notes.trim() || null;
+    return library();
+  },
+  select_hero_skin: (a: { hero: string; modId: string | null }) => {
+    for (const entry of activeProfile().entries) {
+      const mod = mods.find((m) => m.id === entry.modId);
+      if (mod?.kind === "skin" && mod.hero?.toLowerCase() === a.hero.toLowerCase()) entry.enabled = mod.id === a.modId;
+    }
+    return changed();
+  },
+  mod_files: (a: { id: string }): UnitFiles[] => need(a.id).units.map((u) => ({ label: u.label, enabled: u.enabled, total: SAMPLE_FILES.length, files: SAMPLE_FILES })),
+  import_files: async (a: { paths: string[] }) => {
+    await delay(500);
+    const names = a.paths.map((p) => p.split(/[\\/]/).pop()?.replace(/\.\w+$/, "") ?? "Mod");
+    for (const name of names) {
+      const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `C:\\Downloads\\${name}.vpk` }, id: `local-${Date.now().toString(36)}-${mods.length}` });
+      mods = [...mods, mod];
+      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active });
+      emit("app://toast", { level: "success", message: `Installed "${name}"` });
+    }
+    emit("library://changed", library());
+    return { installed: names, errors: [] };
+  },
+  import_unmanaged: () => {
+    // Like the real backend: each stray VPK becomes a local mod at the end of the load order.
+    for (const file of unmanaged.splice(0)) {
+      const name = file.replace(/_dir\.vpk$/i, "");
+      const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons\\${file}` }, id: `local-${Date.now().toString(36)}-${mods.length}`, thumbnail: null, images: [] });
+      mods = [...mods, mod];
+      for (const p of profiles.profiles) p.entries.push({ modId: mod.id, enabled: p.id === profiles.active });
+    }
+    return changed();
+  },
+  inspect_vpk: (a: { path: string }): VpkReport => ({ fileName: a.path.split(/[\\/]/).pop() ?? "file.vpk", version: 2, entries: SAMPLE_FILES.length, totalSize: SAMPLE_FILES.reduce((n, f) => n + f[1], 0), chunked: false, kind: "skin", hero: "Haze", folders: [["materials", 3], ["models", 2], ["panorama", 1]], files: SAMPLE_FILES }),
+
+  create_profile: (a: { name: string; copyFrom: string | null; activate: boolean }) => {
+    const source = profiles.profiles.find((p) => p.id === a.copyFrom);
+    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name, createdAt: now(), entries: (source ?? activeProfile()).entries.map((e) => ({ ...e, enabled: source ? e.enabled : false })) };
+    profiles.profiles.push(profile);
+    if (a.activate) profiles.active = profile.id;
+    return changed();
+  },
+  rename_profile: (a: { id: string; name: string }) => {
+    const profile = profiles.profiles.find((p) => p.id === a.id);
+    if (profile) profile.name = a.name;
+    return library();
+  },
+  delete_profile: (a: { id: string }) => {
+    if (profiles.profiles.length === 1) throw { code: "invalid", message: "the last profile cannot be deleted" };
+    profiles.profiles = profiles.profiles.filter((p) => p.id !== a.id);
+    if (profiles.active === a.id) profiles.active = profiles.profiles[0].id;
+    return changed();
+  },
+  set_active_profile: (a: { id: string }) => {
+    profiles.active = a.id;
+    return changed();
+  },
+
+  gb_list: async (a: { query: GbQuery }) => {
+    await delay(250);
+    return gbList(a.query);
+  },
+  gb_details: async (a: { id: number }) => {
+    await delay(200);
+    return gbDetails(a.id);
+  },
+  gb_categories: (a: { model: string }) => (a.model === "Mod" ? CATEGORIES : []),
+
+  list_downloads: () => downloads,
+  download_mod: (a: { request: DownloadRequest }) => {
+    const r = a.request;
+    const id = `dl-${Date.now().toString(36)}`;
+    if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
+    requests.set(id, r);
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, error: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
+    tick();
+    return downloads;
+  },
+  cancel_download: (a: { id: string }) => {
+    const item = downloads.find((d) => d.id === a.id);
+    if (item && (item.status === "queued" || item.status === "downloading")) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0 });
+    return downloads;
+  },
+  retry_download: (a: { id: string }) => {
+    const item = downloads.find((d) => d.id === a.id);
+    if (item) Object.assign(item, { status: "queued", received: 0, error: null, finishedAt: null });
+    tick();
+    return downloads;
+  },
+  clear_downloads: () => {
+    downloads = downloads.filter((d) => ["queued", "downloading", "installing"].includes(d.status));
+    return downloads;
+  },
+  check_updates: async () => {
+    await delay(900);
+    return { library: library(), checked: mods.filter((m) => m.source.type === "gameBanana").length, updates: mods.filter((m) => m.update).length, failed: 0 };
+  },
+  update_mods: (a: { id: string | null }) => {
+    for (const mod of mods.filter((m) => m.update && (!a.id || m.id === a.id))) {
+      // Like the real backend: an update that is already on its way is not queued twice,
+      // and the mod stays marked until the new version is installed.
+      const onItsWay = downloads.some((d) => replaceTargets.get(d.id) === mod.id && ["queued", "downloading", "installing"].includes(d.status));
+      if (onItsWay) continue;
+      const id = `dl-${Date.now().toString(36)}-${mod.id}`;
+      replaceTargets.set(id, mod.id);
+      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, error: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+    }
+    tick();
+    return downloads;
+  },
+
+  list_backups: () => backups,
+  create_snapshot: (a: { label: string }) => {
+    backups = { ...backups, snapshots: [{ id: `snap-${Date.now()}`, label: a.label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", ".dcmm-deploy.json"], size: 40_000_000 }, ...backups.snapshots] };
+    return backups;
+  },
+  restore_snapshot: () => library(),
+  delete_snapshot: (a: { id: string }) => {
+    backups = { ...backups, snapshots: backups.snapshots.filter((s) => s.id !== a.id) };
+    return backups;
+  },
+  restore_mod_backup: () => library(),
+  delete_mod_backup: (a: { id: string }) => {
+    backups = { ...backups, modBackups: backups.modBackups.filter((b) => b.id !== a.id) };
+    return backups;
+  },
+
+  read_autoexec: () => autoexec,
+  save_autoexec: (a: { content: string }) => {
+    autoexec = { ...autoexec, exists: true, userContent: a.content.trim() };
+    return autoexec;
+  },
+  apply_crosshair: (a: { crosshair: Crosshair }) => {
+    autoexec = { ...autoexec, blocks: [{ id: "crosshair", lines: crosshairCode(a.crosshair).split("; ") }] };
+    return autoexec;
+  },
+  remove_crosshair: () => {
+    autoexec = { ...autoexec, blocks: [] };
+    return autoexec;
+  },
+  crosshair_code: (a: { crosshair: Crosshair }) => crosshairCode(a.crosshair),
+  parse_crosshair: (a: { code: string }) => parseCrosshair(a.code),
+
+  query_servers: async (a: { addresses: string[] }): Promise<ServerStatus[]> => {
+    await delay(500);
+    return a.addresses.map((address, i) => {
+      if (!/^[\w.-]+(:\d+)?$/.test(address)) return { address, online: false, pingMs: null, info: null, error: `invalid server address: ${address}` };
+      if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
+      return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map: i === 0 ? "dl_midtown" : "dl_practice", folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
+    });
+  },
+  connect_server: () => null,
+  get_heroes: () => heroList,
+  get_hero_stats: async (a: { days: number; minBadge: number | null }) => {
+    await delay(350);
+    return heroStats(a.days, a.minBadge);
+  },
+  get_patches: () => patches,
+};
+
+export async function mockInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  const handler = commands[command];
+  if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
+  await delay(30);
+  const result = await handler(args as Args);
+  return (result === undefined ? null : structuredClone(result)) as T;
+}

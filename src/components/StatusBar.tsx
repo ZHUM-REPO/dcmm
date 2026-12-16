@@ -1,0 +1,132 @@
+import { ArrowUpCircle, CircleAlert, CircleCheck, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
+import type { ReactNode } from "react";
+import { plural } from "../lib/format";
+import { activeProfile, updateCount, useApp } from "../store/app";
+
+type Tone = "ok" | "warn" | "bad" | "plain";
+
+interface ItemProps {
+  tone: Tone;
+  icon: ReactNode;
+  label: string;
+  title: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  /** Always show the label. */
+  wordy?: boolean;
+}
+
+function Item({ tone, icon, label, title, onClick, disabled, wordy }: ItemProps) {
+  // Like a row of indicator lamps: only states that need attention are spelled out.
+  const compact = !wordy && (tone === "ok" || tone === "plain");
+  const content = (
+    <>
+      <span className="status-icon" aria-hidden>
+        {icon}
+      </span>
+      <span className={compact ? "sr-only" : undefined}>{label}</span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={`status-item status-${tone}`} title={compact ? `${label}: ${title}` : title} disabled={disabled} onClick={onClick}>
+      {content}
+    </button>
+  ) : (
+    <span className={`status-item status-${tone}`} title={compact ? `${label}: ${title}` : title}>
+      {content}
+    </span>
+  );
+}
+
+/** The strip along the bottom of the window with the things you always want
+ *  to know: is the game found, are mods switched on, is the game folder up to
+ *  date, do mods collide, are there updates. */
+export function StatusBar() {
+  const game = useApp((s) => s.game);
+  const library = useApp((s) => s.library);
+  const busy = useApp((s) => s.busy);
+  const navigate = useApp((s) => s.navigate);
+  const openSettings = useApp((s) => s.openSettings);
+  const setModsEnabled = useApp((s) => s.setModsEnabled);
+  const checkUpdates = useApp((s) => s.checkUpdates);
+
+  const enabled = activeProfile(library).entries.filter((e) => e.enabled).length;
+  const patched = game.gameinfo?.patched ?? false;
+  const pending = library.deploy && !library.deploy.inSync ? library.deploy.pending : 0;
+  const conflicts = library.conflicts.length;
+  const updates = updateCount(library);
+
+  return (
+    <footer className="statusbar">
+      <span className="status-label">Status:</span>
+      {!game.found ? (
+        <Item
+          tone="bad"
+          icon={<CircleAlert size={13} />}
+          label="Deadlock not found"
+          title="Open Settings to choose the game folder"
+          onClick={() => openSettings("game")}
+        />
+      ) : (
+        <>
+          <Item tone="ok" icon={<Gamepad2 size={13} />} label="Game ready" title={`Deadlock found at ${game.path ?? "the chosen folder"}`} />
+          {patched ? (
+            <Item tone="ok" icon={<CircleCheck size={13} />} label="Mods on" title="gameinfo.gi loads the addons folder" />
+          ) : (
+            <Item
+              tone="warn"
+              icon={<ShieldOff size={13} />}
+              label="Mods off (vanilla) · switch on"
+              title="gameinfo.gi does not load the addons folder. Click to switch mods on."
+              disabled={busy.gameinfo}
+              onClick={() => void setModsEnabled(true)}
+            />
+          )}
+        </>
+      )}
+      <Item
+        tone="plain"
+        icon={<Layers size={13} />}
+        label={`${enabled} enabled`}
+        title={`${plural(enabled, "mod")} enabled in the active profile, ${library.mods.length} installed`}
+        onClick={() => navigate("library")}
+      />
+      {game.found && pending > 0 && (
+        <Item
+          tone="warn"
+          icon={<RefreshCw size={13} />}
+          label={`${plural(pending, "change")} not applied`}
+          title={library.applyError ?? "The game folder does not match the active profile yet. Use Apply in the title bar."}
+        />
+      )}
+      {conflicts > 0 && (
+        <Item
+          tone="warn"
+          icon={<Swords size={13} />}
+          label={plural(conflicts, "conflict")}
+          title="Mods that replace the same game files. Open the library to see which one wins."
+          onClick={() => navigate("library")}
+        />
+      )}
+      <span className="grow" />
+      {updates > 0 && (
+        <Item
+          tone="warn"
+          icon={<ArrowUpCircle size={13} />}
+          label={plural(updates, "update")}
+          title="Newer files are available on GameBanana"
+          onClick={() => navigate("library")}
+        />
+      )}
+      <Item
+        tone="plain"
+        icon={<RefreshCw size={13} className={busy.updates ? "spin" : undefined} />}
+        wordy
+        label="Check for Updates"
+        title="Ask GameBanana whether installed mods have newer files"
+        disabled={busy.updates}
+        onClick={() => void checkUpdates()}
+      />
+    </footer>
+  );
+}

@@ -1,0 +1,33 @@
+[package]
+name = "dcmm-core"
+description = "Core logic for Deadlock Custom Mod Manager: game detection, gameinfo.gi patching, VPK parsing, mod library, profiles and deployment."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["rar"]
+# RAR extraction compiles the bundled UnRAR C++ sources. Disable with
+# `--no-default-features` if you have no C++ compiler available.
+rar = ["dep:unrar"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["util", "bzip2", "ppmd", "deflate"] }
+unrar = { version = "0.5", optional = true }
+# Local time for backup names and log lines (std only knows UTC).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Real on-disk spelling of a path without the Windows \\?\ prefix.
+dunce = "1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile = "3"
+# Writing 7z archives is only needed by the tests.
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["util", "compress"] }

@@ -1,0 +1,95 @@
+// Small display helpers.
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const value = bytes / 1024 ** index;
+  return `${value >= 100 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
+}
+
+export function formatCount(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+  return String(value);
+}
+
+export function formatDate(unixSeconds: number): string {
+  if (!unixSeconds) return "unknown";
+  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function formatDateTime(unixSeconds: number): string {
+  if (!unixSeconds) return "unknown";
+  return new Date(unixSeconds * 1000).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function timeAgo(unixSeconds: number): string {
+  if (!unixSeconds) return "unknown";
+  const seconds = Math.max(0, Date.now() / 1000 - unixSeconds);
+  const steps: [number, string][] = [
+    [60, "second"],
+    [60, "minute"],
+    [24, "hour"],
+    [30, "day"],
+    [12, "month"],
+    [Number.POSITIVE_INFINITY, "year"],
+  ];
+  let value = seconds;
+  for (const [size, unit] of steps) {
+    if (value < size) {
+      const rounded = Math.floor(value);
+      if (unit === "second" && rounded < 45) return "just now";
+      return `${rounded} ${unit}${rounded === 1 ? "" : "s"} ago`;
+    }
+    value /= size;
+  }
+  return "long ago";
+}
+
+export function percent(fraction: number, digits = 1): string {
+  return `${(fraction * 100).toFixed(digits)}%`;
+}
+
+export function plural(count: number, noun: string, pluralForm = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : pluralForm}`;
+}
+
+/** Like `plural`, with the number shortened for display: "1 like", "1.7k views". */
+export function countOf(count: number, noun: string, pluralForm = `${noun}s`): string {
+  return `${formatCount(count)} ${count === 1 ? noun : pluralForm}`;
+}
+
+const KIND_LABELS: Record<string, string> = {
+  skin: "Skin",
+  sound: "Sound",
+  hud: "HUD",
+  map: "Map",
+  effects: "Effects",
+  gameplay: "Gameplay",
+  other: "Other",
+};
+
+export function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? "Other";
+}
+
+/** Same normalisation as `hero_key` on the Rust side. */
+export function heroKey(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^the /, "")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}

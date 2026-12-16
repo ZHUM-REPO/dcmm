@@ -1,0 +1,164 @@
+import { CircleAlert, CircleCheck, Clock, Download, RotateCcw, X } from "lucide-react";
+import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
+import { api } from "../lib/api";
+import { formatBytes, timeAgo } from "../lib/format";
+import type { DownloadItem } from "../lib/types";
+import { useState } from "react";
+import { activeDownloads, useApp } from "../store/app";
+
+type Filter = "all" | "active" | "completed" | "failed";
+
+const ACTIVE = new Set(["queued", "downloading", "installing"]);
+
+function matches(item: DownloadItem, filter: Filter): boolean {
+  if (filter === "all") return true;
+  if (filter === "active") return ACTIVE.has(item.status);
+  if (filter === "completed") return item.status === "done";
+  return item.status === "failed" || item.status === "cancelled";
+}
+
+function eta(item: DownloadItem): string {
+  if (item.speed <= 0 || item.total <= item.received) return "";
+  const seconds = Math.round((item.total - item.received) / item.speed);
+  if (seconds < 60) return `${seconds}s left`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s left`;
+}
+
+export function Downloads() {
+  const downloads = useApp((s) => s.downloads);
+  const run = useApp((s) => s.run);
+  const navigate = useApp((s) => s.navigate);
+  const showInstalled = useApp((s) => s.showInstalled);
+  const active = activeDownloads(downloads);
+  const [filter, setFilter] = useState<Filter>("all");
+  const count = (f: Filter) => downloads.filter((d) => matches(d, f)).length;
+  const shown = downloads.filter((d) => matches(d, filter));
+  const filters: { value: Filter; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "active", label: "Active" },
+    { value: "completed", label: "Completed" },
+    { value: "failed", label: "Failed" },
+  ];
+
+  const act = async (key: string, action: () => Promise<DownloadItem[]>) => {
+    const updated = await run(key, action);
+    if (updated) useApp.setState({ downloads: updated });
+  };
+
+  return (
+    <div className="page-inner">
+      <PageHead
+        title="Downloads"
+        sub={`${count("active")} active, ${count("completed")} completed, ${count("failed")} failed, ${downloads.length} total`}
+        actions={
+          <>
+            <div className="pills" role="group" aria-label="Show downloads">
+              {filters.map((f) => (
+                <button key={f.value} type="button" className={`pill${filter === f.value ? " active" : ""}`} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
+                  {f.label} ({count(f.value)})
+                </button>
+              ))}
+            </div>
+            <Button disabled={downloads.length === active} onClick={() => void act("downloads", () => api.clearDownloads())}>
+              Clear finished
+            </Button>
+          </>
+        }
+      />
+
+      {shown.length === 0 ? (
+        <Empty
+          tall
+          icon={<Download size={34} aria-hidden />}
+          title={downloads.length === 0 ? "No downloads yet" : "No downloads found"}
+          actions={
+            downloads.length === 0 ? (
+              <Button variant="primary" onClick={() => navigate("browse")}>
+                Browse Store
+              </Button>
+            ) : undefined
+          }
+        >
+          {downloads.length === 0
+            ? "Mods you install from GameBanana show up here with their progress."
+            : "There are no downloads matching your current filter."}
+        </Empty>
+      ) : (
+        <ul className="dl-list">
+          {shown.map((item) => {
+            const fraction = item.total > 0 ? item.received / item.total : null;
+            return (
+              <li key={item.id} className={`dl-row dl-${item.status}`}>
+                <Thumb src={item.thumbnail} alt="" className="row-thumb" />
+                <div className="grow dl-main">
+                  <div className="row">
+                    <strong className="truncate">{item.name}</strong>
+                    {item.isUpdate && <Badge tone="info">Update</Badge>}
+                  </div>
+                  <div className="faint small truncate">{item.fileName}</div>
+                  {item.status === "downloading" && (
+                    <>
+                      <Progress value={fraction} />
+                      <div className="faint small">
+                        {formatBytes(item.received)}
+                        {item.total > 0 && ` of ${formatBytes(item.total)}`}
+                        {item.speed > 0 && ` · ${formatBytes(item.speed)}/s`}
+                        {eta(item) && ` · ${eta(item)}`}
+                      </div>
+                    </>
+                  )}
+                  {item.status === "installing" && (
+                    <>
+                      <Progress value={null} />
+                      <div className="faint small">Unpacking and adding to your library…</div>
+                    </>
+                  )}
+                  {item.status === "queued" && (
+                    <div className="faint small row">
+                      <Clock size={12} aria-hidden /> Waiting for a free slot
+                    </div>
+                  )}
+                  {item.status === "failed" && (
+                    <div className="small dl-error">
+                      <CircleAlert size={13} aria-hidden /> {item.error ?? "Failed"}
+                    </div>
+                  )}
+                  {item.status === "cancelled" && <div className="faint small">Cancelled</div>}
+                  {item.status === "done" && (
+                    <div className="small dl-done">
+                      <CircleCheck size={13} aria-hidden /> Installed {item.finishedAt ? timeAgo(item.finishedAt) : ""}
+                    </div>
+                  )}
+                </div>
+                <div className="row">
+                  {(item.status === "queued" || item.status === "downloading") && (
+                    <Button size="sm" variant="ghost" icon={<X size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.cancelDownload(item.id))}>
+                      Cancel
+                    </Button>
+                  )}
+                  {(item.status === "failed" || item.status === "cancelled") && (
+                    <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.retryDownload(item.id))}>
+                      Retry
+                    </Button>
+                  )}
+                  {item.status === "done" && item.modId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        navigate("library");
+                        showInstalled(item.modId);
+                      }}
+                    >
+                      Show mod
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

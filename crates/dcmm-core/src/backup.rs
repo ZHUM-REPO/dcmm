@@ -1,0 +1,419 @@
+//! Backups: previous versions of updated mods, and snapshots of the addons folder.
+//!
+//! ```text
+//! backups/
+//!   gameinfo/gameinfo_<time>.gi          original gameinfo.gi before each edit
+//!   mods/<mod id>/<time>/                files of a mod before it was updated
+//!       mod.json                         its library entry at that time
+//!   snapshots/<time>[_label]/            copy of every pakNN file in addons
+//!       snapshot.json
+//! ```
+
+use crate::deploy::{self, MANIFEST_NAME};
+use crate::error::{Error, IoContext, Result};
+use crate::manager::Manager;
+use crate::model::InstalledMod;
+use crate::util;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const MOD_BACKUPS_KEPT: usize = 2;
+const MOD_RECORD: &str = "mod.json";
+const SNAPSHOT_RECORD: &str = "snapshot.json";
+
+/// A previous version of a mod kept from before an update.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModBackup {
+    /// `<mod id>/<time>`; pass it back to restore or delete.
+    pub id: String,
+    pub mod_id: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub file_name: Option<String>,
+    pub created_at: i64,
+    pub size: u64,
+    /// The mod is still installed (restore replaces the current version).
+    pub installed: bool,
+}
+
+/// A copy of the addons folder at one point in time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub id: String,
+    pub label: String,
+    pub created_at: i64,
+    pub profile: String,
+    /// Every file in the snapshot: the VPKs and DCMM's deploy manifest.
+    pub files: Vec<String>,
+    /// Bytes taken up by the VPK files.
+    pub size: u64,
+}
+
+impl Snapshot {
+    /// How many of the files are mod files (the manifest is not one).
+    pub fn vpk_count(&self) -> usize {
+        self.files.iter().filter(|f| *f != MANIFEST_NAME).count()
+    }
+}
+
+/// Backup ids come back from the UI, so make sure one can never be used to
+/// reach outside the backups folder.
+fn safe_segment(segment: &str) -> Result<&str> {
+    let ok = !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && !segment
+            .chars()
+            .any(|c| matches!(c, '/' | '\\' | ':') || c.is_control());
+    if ok {
+        Ok(segment)
+    } else {
+        Err(Error::invalid(format!("invalid backup id: {segment}")))
+    }
+}
+
+impl Manager {
+    fn mod_backups_dir(&self) -> PathBuf {
+        self.paths.backups_dir().join("mods")
+    }
+
+    fn snapshots_dir(&self) -> PathBuf {
+        self.paths.backups_dir().join("snapshots")
+    }
+
+    // -- per-mod backups -----------------------------------------------------
+
+    /// Moves a mod's storage folder into the backups (used right before the
+    /// new version is moved into place) and prunes older backups.
+    pub(crate) fn archive_mod_dir(&self, old: &InstalledMod) -> Result<()> {
+        let source = self.paths.mod_dir(&old.id);
+        let parent = self.mod_backups_dir().join(util::sanitize_file_name(&old.id));
+        fs::create_dir_all(&parent).ctx("create folder", &parent)?;
+        let mut target = parent.join(util::timestamp_for_filename(util::now_unix()));
+        let mut n = 1;
+        while target.exists() {
+            n += 1;
+            target = parent.join(format!(
+                "{}_{n}",
+                util::timestamp_for_filename(util::now_unix())
+            ));
+        }
+        if fs::rename(&source, &target).is_err() {
+            // Different drive: copy, then delete.
+            util::copy_dir(&source, &target)?;
+            util::remove_dir_if_exists(&source)?;
+        }
+        util::write_json(&target.join(MOD_RECORD), old)?;
+        log::info!(
+            "kept previous version of \"{}\" in {}",
+            old.name,
+            target.display()
+        );
+        prune_dirs(&parent, MOD_BACKUPS_KEPT);
+        Ok(())
+    }
+
+    pub fn list_mod_backups(&self) -> Vec<ModBackup> {
+        let mut out = Vec::new();
+        let Ok(mods) = fs::read_dir(self.mod_backups_dir()) else {
+            return out;
+        };
+        for mod_dir in mods.flatten().filter(|e| e.path().is_dir()) {
+            let Ok(versions) = fs::read_dir(mod_dir.path()) else {
+                continue;
+            };
+            for version in versions.flatten().filter(|e| e.path().is_dir()) {
+                let record = version.path().join(MOD_RECORD);
+                let Ok(Some(m)) = util::read_json::<InstalledMod>(&record) else {
+                    continue;
+                };
+                let created_at = fs::metadata(&record)
+                    .map(|meta| util::mtime_millis(&meta) / 1000)
+                    .unwrap_or(0);
+                out.push(ModBackup {
+                    id: format!(
+                        "{}/{}",
+                        mod_dir.file_name().to_string_lossy(),
+                        version.file_name().to_string_lossy()
+                    ),
+                    installed: self.mods.iter().any(|x| x.id == m.id),
+                    file_name: match &m.source {
+                        crate::model::ModSource::GameBanana { file_name, .. } => {
+                            Some(file_name.clone())
+                        }
+                        crate::model::ModSource::Local { .. } => None,
+                    },
+                    mod_id: m.id,
+                    name: m.name,
+                    version: m.version,
+                    created_at,
+                    size: util::dir_size(&version.path()),
+                });
+            }
+        }
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+        out
+    }
+
+    fn mod_backup_path(&self, backup_id: &str) -> Result<PathBuf> {
+        let (mod_part, time_part) = backup_id
+            .split_once('/')
+            .ok_or_else(|| Error::invalid(format!("invalid backup id: {backup_id}")))?;
+        let path = self
+            .mod_backups_dir()
+            .join(safe_segment(mod_part)?)
+            .join(safe_segment(time_part)?);
+        if !path.join(MOD_RECORD).is_file() {
+            return Err(Error::invalid(format!("backup {backup_id} no longer exists")));
+        }
+        Ok(path)
+    }
+
+    /// Puts a backed-up version of a mod back. The version that is currently
+    /// installed (if any) becomes a backup itself, so this can be undone.
+    pub fn restore_mod_backup(&mut self, backup_id: &str) -> Result<InstalledMod> {
+        let backup_dir = self.mod_backup_path(backup_id)?;
+        let mut restored: InstalledMod = util::read_json_strict(&backup_dir.join(MOD_RECORD))?;
+        restored.update = None;
+        restored.updated_at = util::now_unix();
+
+        let live_dir = self.paths.mod_dir(&restored.id);
+        // Park the backup next to the live folder first so that pruning in
+        // archive_mod_dir can never delete the version being restored.
+        let parked = self
+            .paths
+            .mods_dir()
+            .join(format!(".restoring-{}", util::new_id("r")));
+        if fs::rename(&backup_dir, &parked).is_err() {
+            util::copy_dir(&backup_dir, &parked)?;
+            util::remove_dir_if_exists(&backup_dir)?;
+        }
+        let _ = fs::remove_file(parked.join(MOD_RECORD));
+
+        let swap = || -> Result<()> {
+            if let Some(current) = self.mods.iter().find(|m| m.id == restored.id) {
+                if live_dir.exists() {
+                    self.archive_mod_dir(current)?;
+                }
+            } else {
+                util::remove_dir_if_exists(&live_dir)?;
+            }
+            fs::rename(&parked, &live_dir).ctx("move into place", &live_dir)
+        };
+        if let Err(e) = swap() {
+            // Put the backup back where it was.
+            if parked.exists() {
+                let _ = fs::rename(&parked, &backup_dir);
+                let _ = util::write_json(&backup_dir.join(MOD_RECORD), &restored);
+            }
+            return Err(e);
+        }
+
+        match self.mods.iter_mut().find(|m| m.id == restored.id) {
+            Some(slot) => *slot = restored.clone(),
+            None => {
+                self.mods.push(restored.clone());
+                for profile in &mut self.profiles.profiles {
+                    profile.set_enabled(&restored.id, false);
+                }
+                self.save_profiles()?;
+            }
+        }
+        self.forget_index(&restored.id);
+        self.save_library()?;
+        log::info!("restored backup {backup_id} of \"{}\"", restored.name);
+        Ok(restored)
+    }
+
+    pub fn delete_mod_backup(&mut self, backup_id: &str) -> Result<()> {
+        let path = self.mod_backup_path(backup_id)?;
+        util::remove_dir_if_exists(&path)?;
+        if let Some(parent) = path.parent() {
+            let _ = fs::remove_dir(parent); // only succeeds when empty
+        }
+        Ok(())
+    }
+
+    // -- addons snapshots ----------------------------------------------------
+
+    /// Copies everything DCMM-relevant in the addons folder (all `pak*.vpk`
+    /// files and the deploy manifest) into a new snapshot.
+    pub fn create_snapshot(&mut self, label: &str) -> Result<Snapshot> {
+        let game = self.game()?;
+        let addons = game.addons();
+        let created_at = util::now_unix();
+        let label: String = label.trim().chars().take(40).collect();
+        let slug: String = label
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { '-' })
+            .collect::<String>()
+            .trim_matches('-')
+            .to_string();
+        let mut id = util::timestamp_for_filename(created_at);
+        if !slug.is_empty() {
+            id = format!("{id}_{slug}");
+        }
+        let mut dir = self.snapshots_dir().join(&id);
+        let mut n = 1;
+        while dir.exists() {
+            n += 1;
+            dir = self.snapshots_dir().join(format!("{id}-{n}"));
+        }
+        let id = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or(id);
+        fs::create_dir_all(&dir).ctx("create folder", &dir)?;
+
+        let mut files = Vec::new();
+        let mut size = 0;
+        let mut copy = || -> Result<()> {
+            for name in snapshot_candidates(&addons) {
+                let source = addons.join(&name);
+                util::link_or_copy(&source, &dir.join(&name), true)?;
+                // The size is what the mods take up; the small manifest
+                // that travels with them is not counted.
+                if name != MANIFEST_NAME {
+                    size += fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
+                }
+                files.push(name);
+            }
+            Ok(())
+        };
+        if let Err(e) = copy() {
+            let _ = util::remove_dir_if_exists(&dir);
+            return Err(e);
+        }
+        let snapshot = Snapshot {
+            id,
+            label,
+            created_at,
+            profile: self.profiles.active().name.clone(),
+            files,
+            size,
+        };
+        util::write_json(&dir.join(SNAPSHOT_RECORD), &snapshot)?;
+        log::info!(
+            "created addons snapshot {} ({} VPK file(s), {})",
+            snapshot.id,
+            snapshot.vpk_count(),
+            util::human_size(snapshot.size)
+        );
+        prune_dirs(&self.snapshots_dir(), self.settings.max_snapshots as usize);
+        Ok(snapshot)
+    }
+
+    pub fn list_snapshots(&self) -> Vec<Snapshot> {
+        let mut out: Vec<Snapshot> = fs::read_dir(self.snapshots_dir())
+            .map(|read| {
+                read.flatten()
+                    .filter_map(|e| {
+                        util::read_json::<Snapshot>(&e.path().join(SNAPSHOT_RECORD))
+                            .ok()
+                            .flatten()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
+        out
+    }
+
+    fn snapshot_path(&self, id: &str) -> Result<PathBuf> {
+        let path = self.snapshots_dir().join(safe_segment(id)?);
+        if !path.join(SNAPSHOT_RECORD).is_file() {
+            return Err(Error::invalid(format!("snapshot {id} no longer exists")));
+        }
+        Ok(path)
+    }
+
+    /// Replaces the contents of the addons folder with a snapshot. Other files
+    /// in the folder (anything that is not `pak*.vpk`) are left alone.
+    pub fn restore_snapshot(&mut self, id: &str) -> Result<Snapshot> {
+        let dir = self.snapshot_path(id)?;
+        let snapshot: Snapshot = util::read_json_strict(&dir.join(SNAPSHOT_RECORD))?;
+        let game = self.game()?;
+        let addons = game.addons();
+        fs::create_dir_all(&addons).ctx("create folder", &addons)?;
+
+        for name in snapshot_candidates(&addons) {
+            util::remove_file_if_exists(&addons.join(name))?;
+        }
+        for name in &snapshot.files {
+            let source = dir.join(safe_segment(name)?);
+            util::link_or_copy(&source, &addons.join(name), true)?;
+        }
+        log::info!(
+            "restored addons snapshot {id} ({} VPK file(s))",
+            snapshot.vpk_count()
+        );
+        Ok(snapshot)
+    }
+
+    pub fn delete_snapshot(&mut self, id: &str) -> Result<()> {
+        util::remove_dir_if_exists(&self.snapshot_path(id)?)
+    }
+}
+
+/// Files in the addons folder that belong in a snapshot.
+fn snapshot_candidates(addons: &Path) -> Vec<String> {
+    let mut out: Vec<String> = fs::read_dir(addons)
+        .map(|read| {
+            read.flatten()
+                .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|name| {
+                    let lower = name.to_ascii_lowercase();
+                    name == MANIFEST_NAME
+                        || deploy::slot_of(name).is_some()
+                        || is_chunk_name(&lower)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// `pakNN_NNN.vpk`
+fn is_chunk_name(lower: &str) -> bool {
+    lower
+        .strip_prefix("pak")
+        .and_then(|r| r.strip_suffix(".vpk"))
+        .and_then(|r| r.split_once('_'))
+        .is_some_and(|(slot, chunk)| {
+            slot.len() == 2
+                && chunk.len() == 3
+                && slot.chars().chain(chunk.chars()).all(|c| c.is_ascii_digit())
+        })
+}
+
+/// Keeps the `keep` newest sub-folders (by modification time, then name) and
+/// deletes the rest.
+fn prune_dirs(parent: &Path, keep: usize) {
+    let Ok(read) = fs::read_dir(parent) else {
+        return;
+    };
+    let mut dirs: Vec<(i64, PathBuf)> = read
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .map(|p| {
+            let modified = fs::metadata(&p)
+                .map(|m| util::mtime_millis(&m))
+                .unwrap_or(0);
+            (modified, p)
+        })
+        .collect();
+    dirs.sort();
+    while dirs.len() > keep.max(1) {
+        let (_, oldest) = dirs.remove(0);
+        match util::remove_dir_if_exists(&oldest) {
+            Ok(()) => log::info!("pruned old backup {}", oldest.display()),
+            Err(e) => log::warn!("could not prune {}: {e}", oldest.display()),
+        }
+    }
+}

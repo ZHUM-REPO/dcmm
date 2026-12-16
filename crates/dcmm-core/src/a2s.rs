@@ -1,0 +1,279 @@
+//! Source engine server queries (A2S_INFO) for the server browser.
+//!
+//! Protocol: the client sends `FF FF FF FF 54 "Source Engine Query\0"`. The
+//! server either answers with an info packet (`0x49`) or with a challenge
+//! (`0x41` + 4 bytes), in which case the request is repeated with the
+//! challenge appended. Only packet building and parsing live here; the GUI
+//! layer does the UDP I/O.
+
+use crate::error::{Error, Result};
+use serde::Serialize;
+
+const PREFIX: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
+const REQUEST_PAYLOAD: &[u8] = b"Source Engine Query\0";
+pub const DEFAULT_PORT: u16 = 27015;
+
+/// Builds an A2S_INFO request, optionally answering a challenge.
+pub fn info_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
+    let mut packet = Vec::with_capacity(4 + 1 + REQUEST_PAYLOAD.len() + 4);
+    packet.extend_from_slice(&PREFIX);
+    packet.push(0x54);
+    packet.extend_from_slice(REQUEST_PAYLOAD);
+    if let Some(c) = challenge {
+        packet.extend_from_slice(&c);
+    }
+    packet
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    pub name: String,
+    pub map: String,
+    pub folder: String,
+    pub game: String,
+    pub players: u8,
+    pub max_players: u8,
+    pub bots: u8,
+    pub password: bool,
+    pub vac: bool,
+    pub version: String,
+    pub keywords: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Response {
+    /// Repeat the request with this challenge.
+    Challenge([u8; 4]),
+    Info(ServerInfo),
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn byte(&mut self) -> Result<u8> {
+        let b = *self
+            .data
+            .get(self.pos)
+            .ok_or_else(|| Error::invalid("server reply is truncated"))?;
+        self.pos += 1;
+        Ok(b)
+    }
+
+    fn skip(&mut self, n: usize) -> Result<()> {
+        if self.pos + n > self.data.len() {
+            return Err(Error::invalid("server reply is truncated"));
+        }
+        self.pos += n;
+        Ok(())
+    }
+
+    fn string(&mut self) -> Result<String> {
+        let rest = &self.data[self.pos..];
+        let len = rest
+            .iter()
+            .position(|b| *b == 0)
+            .ok_or_else(|| Error::invalid("server reply is truncated"))?;
+        self.pos += len + 1;
+        Ok(String::from_utf8_lossy(&rest[..len]).trim().to_string())
+    }
+}
+
+/// Parses a reply to [`info_request`].
+pub fn parse_response(packet: &[u8]) -> Result<Response> {
+    if packet.len() < 5 || packet[..4] != PREFIX {
+        return Err(Error::invalid("not a Source engine query reply"));
+    }
+    match packet[4] {
+        0x41 => {
+            let challenge: [u8; 4] = packet
+                .get(5..9)
+                .and_then(|c| c.try_into().ok())
+                .ok_or_else(|| Error::invalid("server reply is truncated"))?;
+            Ok(Response::Challenge(challenge))
+        }
+        0x49 => {
+            let mut r = Reader {
+                data: packet,
+                pos: 5,
+            };
+            r.byte()?; // protocol version
+            let name = r.string()?;
+            let map = r.string()?;
+            let folder = r.string()?;
+            let game = r.string()?;
+            r.skip(2)?; // app id (short)
+            let players = r.byte()?;
+            let max_players = r.byte()?;
+            let bots = r.byte()?;
+            r.skip(2)?; // server type, environment
+            let password = r.byte()? != 0;
+            let vac = r.byte()? != 0;
+            let version = r.string()?;
+            // Optional extra data; a missing or cut-off tail is fine.
+            let mut keywords = None;
+            if let Ok(flags) = r.byte() {
+                let mut tail = || -> Result<()> {
+                    if flags & 0x80 != 0 {
+                        r.skip(2)?; // game port
+                    }
+                    if flags & 0x10 != 0 {
+                        r.skip(8)?; // steam id
+                    }
+                    if flags & 0x40 != 0 {
+                        r.skip(2)?; // spectator port
+                        r.string()?; // spectator name
+                    }
+                    if flags & 0x20 != 0 {
+                        keywords = Some(r.string()?).filter(|k| !k.is_empty());
+                    }
+                    Ok(())
+                };
+                let _ = tail();
+            }
+            Ok(Response::Info(ServerInfo {
+                name,
+                map,
+                folder,
+                game,
+                players,
+                max_players,
+                bots,
+                password,
+                vac,
+                version,
+                keywords,
+            }))
+        }
+        other => Err(Error::invalid(format!(
+            "unexpected server reply type 0x{other:02x}"
+        ))),
+    }
+}
+
+/// Splits `host[:port]` (IPv4, hostname or `[IPv6]:port`), defaulting the port
+/// to 27015. Only characters valid in host names are accepted so the result
+/// is safe to embed in a `steam://connect/` link.
+pub fn parse_address(address: &str) -> Result<(String, u16)> {
+    let address = address.trim();
+    let bad = || Error::invalid(format!("invalid server address: {address}"));
+    let (host, port) = if let Some(rest) = address.strip_prefix('[') {
+        let (host, tail) = rest.split_once(']').ok_or_else(bad)?;
+        let port = match tail.strip_prefix(':') {
+            Some(p) => p.parse::<u16>().map_err(|_| bad())?,
+            None if tail.is_empty() => DEFAULT_PORT,
+            None => return Err(bad()),
+        };
+        if host.is_empty() || !host.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.') {
+            return Err(bad());
+        }
+        (format!("[{host}]"), port)
+    } else {
+        let (host, port) = match address.rsplit_once(':') {
+            Some((h, p)) => (h, p.parse::<u16>().map_err(|_| bad())?),
+            None => (address, DEFAULT_PORT),
+        };
+        let valid = !host.is_empty()
+            && host.len() <= 253
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+            && !host.starts_with(['-', '.']);
+        if !valid {
+            return Err(bad());
+        }
+        (host.to_ascii_lowercase(), port)
+    };
+    if port == 0 {
+        return Err(bad());
+    }
+    Ok((host, port))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info_packet(edf: Option<(u8, &[u8])>) -> Vec<u8> {
+        let mut p = vec![0xff, 0xff, 0xff, 0xff, 0x49, 17];
+        for s in ["Friday Night Lobby", "dl_midtown", "citadel", "Deadlock"] {
+            p.extend_from_slice(s.as_bytes());
+            p.push(0);
+        }
+        p.extend_from_slice(&[0, 0]); // app id
+        p.extend_from_slice(&[7, 12, 1]); // players, max, bots
+        p.extend_from_slice(b"dw"); // dedicated, windows
+        p.extend_from_slice(&[1, 0]); // password, vac
+        p.extend_from_slice(b"6.7.1.1\0");
+        if let Some((flags, tail)) = edf {
+            p.push(flags);
+            p.extend_from_slice(tail);
+        }
+        p
+    }
+
+    #[test]
+    fn builds_requests() {
+        let plain = info_request(None);
+        assert_eq!(&plain[..5], &[0xff, 0xff, 0xff, 0xff, 0x54]);
+        assert_eq!(&plain[5..], b"Source Engine Query\0");
+        let with = info_request(Some([1, 2, 3, 4]));
+        assert_eq!(with.len(), plain.len() + 4);
+        assert_eq!(&with[with.len() - 4..], &[1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn parses_info_reply() {
+        let mut tail = vec![0x87, 0x69]; // port 27015
+        tail.extend_from_slice(b"custom,modded\0");
+        let Response::Info(info) = parse_response(&info_packet(Some((0x80 | 0x20, &tail)))).unwrap()
+        else {
+            panic!("expected info");
+        };
+        assert_eq!(info.name, "Friday Night Lobby");
+        assert_eq!(info.map, "dl_midtown");
+        assert_eq!((info.players, info.max_players, info.bots), (7, 12, 1));
+        assert!(info.password && !info.vac);
+        assert_eq!(info.version, "6.7.1.1");
+        assert_eq!(info.keywords.as_deref(), Some("custom,modded"));
+    }
+
+    #[test]
+    fn tolerates_missing_or_cut_off_extra_data() {
+        let Response::Info(info) = parse_response(&info_packet(None)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(info.keywords, None);
+        // Flags promise keywords that never arrive.
+        let Response::Info(info) = parse_response(&info_packet(Some((0x20, b"abc")))).unwrap() else {
+            panic!()
+        };
+        assert_eq!(info.keywords, None);
+    }
+
+    #[test]
+    fn parses_challenge_and_rejects_garbage() {
+        let challenge = [0xff, 0xff, 0xff, 0xff, 0x41, 9, 8, 7, 6];
+        assert_eq!(parse_response(&challenge).unwrap(), Response::Challenge([9, 8, 7, 6]));
+        assert!(parse_response(&challenge[..7]).is_err());
+        assert!(parse_response(b"hello").is_err());
+        assert!(parse_response(&[0xff, 0xff, 0xff, 0xff, 0x99]).is_err());
+        let truncated = &info_packet(None)[..20];
+        assert!(parse_response(truncated).is_err());
+        assert!(parse_response(&[]).is_err());
+    }
+
+    #[test]
+    fn parses_addresses() {
+        assert_eq!(parse_address("203.0.113.9:27016").unwrap(), ("203.0.113.9".into(), 27016));
+        assert_eq!(parse_address(" Play.Example.com ").unwrap(), ("play.example.com".into(), 27015));
+        assert_eq!(parse_address("[2001:db8::1]:27020").unwrap(), ("[2001:db8::1]".into(), 27020));
+        assert_eq!(parse_address("[2001:db8::1]").unwrap().1, 27015);
+        for bad in ["", "host:port", "host:0", "a b:1", "host/path:1", "host:1 +exec x", "-x.com", "[::1", "[zz]:1"] {
+            assert!(parse_address(bad).is_err(), "{bad}");
+        }
+    }
+}

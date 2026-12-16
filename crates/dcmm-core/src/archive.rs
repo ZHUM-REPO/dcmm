@@ -1,0 +1,545 @@
+//! Pulling `.vpk` files out of downloaded mod archives.
+//!
+//! Only `.vpk` members are ever written to disk, each under a name we choose
+//! ourselves, so path traversal ("zip slip") is impossible by construction and
+//! nothing executable from an archive can land on the user's machine.
+
+use crate::error::{Error, IoContext, Result};
+use crate::util::sanitize_file_name;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveKind {
+    Vpk,
+    Zip,
+    SevenZ,
+    Rar,
+}
+
+impl ArchiveKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ArchiveKind::Vpk => "vpk",
+            ArchiveKind::Zip => "zip",
+            ArchiveKind::SevenZ => "7z",
+            ArchiveKind::Rar => "rar",
+        }
+    }
+}
+
+/// Guards against archive bombs.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Maximum total size of all extracted VPK files.
+    pub max_total_bytes: u64,
+    /// Maximum number of VPK files taken from one archive.
+    pub max_files: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            max_total_bytes: 16 * 1024 * 1024 * 1024,
+            max_files: 512,
+        }
+    }
+}
+
+/// One `.vpk` extracted from an archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtractedVpk {
+    /// Path of the member inside the archive, with forward slashes.
+    pub archive_path: String,
+    /// Where it was written.
+    pub file: PathBuf,
+    pub size: u64,
+}
+
+/// Identifies a file by its magic bytes (the extension is only a fallback,
+/// because GameBanana uploads are sometimes mislabelled).
+pub fn sniff(path: &Path) -> Result<ArchiveKind> {
+    let mut magic = [0u8; 8];
+    let mut file = File::open(path).ctx("open", path)?;
+    let n = file.read(&mut magic).ctx("read", path)?;
+    let magic = &magic[..n];
+
+    if magic.starts_with(&[0x34, 0x12, 0xaa, 0x55]) {
+        return Ok(ArchiveKind::Vpk);
+    }
+    if magic.starts_with(b"PK\x03\x04") || magic.starts_with(b"PK\x05\x06") {
+        return Ok(ArchiveKind::Zip);
+    }
+    if magic.starts_with(&[0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]) {
+        return Ok(ArchiveKind::SevenZ);
+    }
+    if magic.starts_with(b"Rar!\x1a\x07") {
+        return Ok(ArchiveKind::Rar);
+    }
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "zip" => Ok(ArchiveKind::Zip),
+        "7z" => Ok(ArchiveKind::SevenZ),
+        "rar" => Ok(ArchiveKind::Rar),
+        _ => Err(Error::UnsupportedFile(
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string()),
+        )),
+    }
+}
+
+fn is_vpk_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if !lower.ends_with(".vpk") {
+        return false;
+    }
+    // macOS resource forks and metadata folders.
+    let normalized = lower.replace('\\', "/");
+    let base = normalized.rsplit('/').next().unwrap_or("");
+    !(normalized.starts_with("__macosx/") || normalized.contains("/__macosx/") || base.starts_with("._"))
+}
+
+fn normalize_member(name: &str) -> String {
+    name.replace('\\', "/").trim_start_matches('/').to_string()
+}
+
+/// Tracks output names and limits while extracting.
+struct Sink<'a> {
+    dest: &'a Path,
+    limits: Limits,
+    archive: &'a Path,
+    total: u64,
+    out: Vec<ExtractedVpk>,
+}
+
+impl<'a> Sink<'a> {
+    fn new(archive: &'a Path, dest: &'a Path, limits: Limits) -> Result<Self> {
+        fs::create_dir_all(dest).ctx("create folder", dest)?;
+        Ok(Sink {
+            dest,
+            limits,
+            archive,
+            total: 0,
+            out: Vec::new(),
+        })
+    }
+
+    fn err(&self, reason: impl Into<String>) -> Error {
+        Error::Archive {
+            path: self.archive.to_path_buf(),
+            reason: reason.into(),
+        }
+    }
+
+    /// File name for the next member: `<index>_<sanitised base name>`.
+    fn next_path(&self, member: &str) -> Result<PathBuf> {
+        if self.out.len() >= self.limits.max_files {
+            return Err(self.err(format!(
+                "more than {} .vpk files in one archive",
+                self.limits.max_files
+            )));
+        }
+        let base = member.rsplit('/').next().unwrap_or(member);
+        Ok(self
+            .dest
+            .join(format!("{:03}_{}", self.out.len(), sanitize_file_name(base))))
+    }
+
+    /// Streams one member to disk while enforcing the size limit.
+    fn write(&mut self, member: &str, reader: &mut dyn Read) -> Result<()> {
+        let path = self.next_path(member)?;
+        let remaining = self.limits.max_total_bytes.saturating_sub(self.total);
+        let mut file = File::create(&path).ctx("create", &path)?;
+        let written = io::copy(&mut reader.take(remaining.saturating_add(1)), &mut file)
+            .map_err(|e| self.err(format!("could not extract {member}: {e}")))?;
+        if written > remaining {
+            drop(file);
+            let _ = fs::remove_file(&path);
+            return Err(self.err("the archive expands beyond the size limit"));
+        }
+        self.record(member, path, written);
+        Ok(())
+    }
+
+    fn record(&mut self, member: &str, file: PathBuf, size: u64) {
+        self.total += size;
+        self.out.push(ExtractedVpk {
+            archive_path: member.to_string(),
+            file,
+            size,
+        });
+    }
+}
+
+/// Extracts every `.vpk` found in `source` into `dest` (created if missing).
+///
+/// `source` may be a zip, 7z or rar archive, or a bare `.vpk` (in which case
+/// numbered chunk files next to a `*_dir.vpk` are picked up as well).
+pub fn extract_vpks(source: &Path, dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
+    let kind = sniff(source)?;
+    log::info!(
+        "extracting .vpk files from {} ({})",
+        source.display(),
+        kind.label()
+    );
+    let mut sink = Sink::new(source, dest, limits)?;
+    match kind {
+        ArchiveKind::Vpk => take_bare_vpk(source, &mut sink)?,
+        ArchiveKind::Zip => extract_zip(source, &mut sink)?,
+        ArchiveKind::SevenZ => extract_7z(source, &mut sink)?,
+        ArchiveKind::Rar => extract_rar(source, &mut sink)?,
+    }
+    if sink.out.is_empty() {
+        return Err(Error::NoVpkFound(
+            source
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| source.display().to_string()),
+        ));
+    }
+    log::info!(
+        "extracted {} .vpk file(s), {} bytes",
+        sink.out.len(),
+        sink.total
+    );
+    Ok(sink.out)
+}
+
+fn take_bare_vpk(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    let name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "mod.vpk".into());
+    let mut members = vec![(name.clone(), source.to_path_buf())];
+
+    // `foo_dir.vpk` may come with `foo_000.vpk`, `foo_001.vpk`, ...
+    let lower = name.to_ascii_lowercase();
+    if let (Some(stem), Some(parent)) = (lower.strip_suffix("_dir.vpk"), source.parent()) {
+        if let Ok(read) = fs::read_dir(parent) {
+            let mut chunks: Vec<(String, PathBuf)> = read
+                .flatten()
+                .filter_map(|e| {
+                    let file_name = e.file_name().to_string_lossy().into_owned();
+                    let l = file_name.to_ascii_lowercase();
+                    let number = l.strip_prefix(stem)?.strip_prefix('_')?.strip_suffix(".vpk")?;
+                    (number.len() == 3 && number.chars().all(|c| c.is_ascii_digit()))
+                        .then(|| (file_name, e.path()))
+                })
+                .collect();
+            chunks.sort();
+            members.extend(chunks);
+        }
+    }
+
+    for (member, path) in members {
+        let target = sink.next_path(&member)?;
+        let size = fs::copy(&path, &target).ctx("copy", &target)?;
+        if sink.total + size > sink.limits.max_total_bytes {
+            let _ = fs::remove_file(&target);
+            return Err(sink.err("the file is larger than the size limit"));
+        }
+        sink.record(&member, target, size);
+    }
+    Ok(())
+}
+
+fn extract_zip(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    let file = File::open(source).ctx("open", source)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| sink.err(e.to_string()))?;
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).map_err(|e| sink.err(e.to_string()))?;
+        if !entry.is_file() {
+            continue;
+        }
+        let member = match entry.name() {
+            Ok(name) => normalize_member(&name),
+            Err(e) => {
+                log::warn!("skipping zip member with unreadable name: {e}");
+                continue;
+            }
+        };
+        if !is_vpk_name(&member) {
+            continue;
+        }
+        if entry.encrypted() {
+            return Err(sink.err("password-protected archives are not supported"));
+        }
+        sink.write(&member, &mut entry)?;
+    }
+    Ok(())
+}
+
+fn extract_7z(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    // The closure cannot return our error type, so remember it on the side.
+    let mut failure: Option<Error> = None;
+    let result = sevenz_rust2::decompress_file_with_extract_fn(
+        source,
+        sink.dest,
+        |entry, reader, _suggested| {
+            let member = normalize_member(entry.name());
+            if entry.is_directory() || !is_vpk_name(&member) {
+                // Solid archives need skipped members to be read through.
+                io::copy(reader, &mut io::sink())?;
+                return Ok(true);
+            }
+            match sink.write(&member, reader) {
+                Ok(()) => Ok(true),
+                Err(e) => {
+                    failure = Some(e);
+                    Err(sevenz_rust2::Error::Other("extraction aborted".into()))
+                }
+            }
+        },
+    );
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    result.map_err(|e| match e {
+        sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => {
+            sink.err("password-protected archives are not supported")
+        }
+        other => sink.err(other.to_string()),
+    })
+}
+
+#[cfg(feature = "rar")]
+fn extract_rar(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    let mut archive = unrar::Archive::new(source)
+        .open_for_processing()
+        .map_err(|e| sink.err(e.to_string()))?;
+    loop {
+        let header = match archive.read_header().map_err(|e| sink.err(e.to_string()))? {
+            Some(h) => h,
+            None => break,
+        };
+        let entry = header.entry();
+        let member = normalize_member(&entry.filename.to_string_lossy());
+        let size = entry.unpacked_size;
+        archive = if entry.is_file() && is_vpk_name(&member) {
+            if sink.total.saturating_add(size) > sink.limits.max_total_bytes {
+                return Err(sink.err("the archive expands beyond the size limit"));
+            }
+            let target = sink.next_path(&member)?;
+            let next = header
+                .extract_to(&target)
+                .map_err(|e| sink.err(format!("could not extract {member}: {e}")))?;
+            let written = fs::metadata(&target).map(|m| m.len()).unwrap_or(size);
+            sink.record(&member, target, written);
+            next
+        } else {
+            header.skip().map_err(|e| sink.err(e.to_string()))?
+        };
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "rar"))]
+fn extract_rar(_source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    Err(sink.err(
+        "this build was compiled without RAR support; extract the .vpk manually and import it",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{build_vpk, write_zip};
+
+    fn names(list: &[ExtractedVpk]) -> Vec<&str> {
+        list.iter().map(|e| e.archive_path.as_str()).collect()
+    }
+
+    #[test]
+    fn sniffs_by_magic_then_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let vpk = dir.path().join("mod.bin");
+        fs::write(&vpk, build_vpk(&[("a.txt", b"x")])).unwrap();
+        assert_eq!(sniff(&vpk).unwrap(), ArchiveKind::Vpk);
+
+        let zip = dir.path().join("mislabelled.rar");
+        write_zip(&zip, &[("a.txt", b"x")]);
+        assert_eq!(sniff(&zip).unwrap(), ArchiveKind::Zip, "magic beats extension");
+
+        let seven = dir.path().join("x.dat");
+        fs::write(&seven, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4]).unwrap();
+        assert_eq!(sniff(&seven).unwrap(), ArchiveKind::SevenZ);
+
+        let rar = dir.path().join("y.dat");
+        fs::write(&rar, b"Rar!\x1a\x07\x01\x00").unwrap();
+        assert_eq!(sniff(&rar).unwrap(), ArchiveKind::Rar);
+
+        let txt = dir.path().join("readme.txt");
+        fs::write(&txt, b"hello world").unwrap();
+        assert_eq!(sniff(&txt).unwrap_err().code(), "unsupported_file");
+    }
+
+    #[test]
+    fn zip_extraction_takes_only_vpks_and_ignores_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let vpk_a = build_vpk(&[("models/a.vmdl_c", b"aaaa")]);
+        let vpk_b = build_vpk(&[("sounds/b.vsnd_c", b"bb")]);
+        let zip = dir.path().join("mod.zip");
+        write_zip(
+            &zip,
+            &[
+                ("readme.txt", b"install me"),
+                ("Option A/pak01_dir.vpk", &vpk_a),
+                ("Option B/PAK01_DIR.VPK", &vpk_b),
+                ("../../evil.vpk", &vpk_a),
+                ("__MACOSX/Option A/._pak01_dir.vpk", b"junk"),
+                ("tools/run.exe", b"MZ"),
+                ("folder/", b""),
+            ],
+        );
+        let dest = dir.path().join("out");
+        let found = extract_vpks(&zip, &dest, Limits::default()).unwrap();
+        assert_eq!(
+            names(&found),
+            vec!["Option A/pak01_dir.vpk", "Option B/PAK01_DIR.VPK", "../../evil.vpk"]
+        );
+        // Everything landed directly inside `dest`, under names we chose.
+        for item in &found {
+            assert_eq!(item.file.parent().unwrap(), dest);
+            assert!(crate::vpk::is_vpk(&item.file));
+        }
+        assert_eq!(fs::read(&found[0].file).unwrap(), vpk_a);
+        assert_eq!(found[1].size, vpk_b.len() as u64);
+        let written: Vec<_> = fs::read_dir(&dest).unwrap().flatten().collect();
+        assert_eq!(written.len(), 3, "no exe, readme or junk extracted");
+        assert!(!dir.path().join("evil.vpk").exists());
+    }
+
+    #[test]
+    fn archive_without_vpks_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("nothing.zip");
+        write_zip(&zip, &[("readme.txt", b"hi"), ("img.png", b"png")]);
+        let err = extract_vpks(&zip, &dir.path().join("out"), Limits::default()).unwrap_err();
+        assert_eq!(err.code(), "no_vpk_found");
+    }
+
+    #[test]
+    fn size_and_count_limits_are_enforced() {
+        let dir = tempfile::tempdir().unwrap();
+        let vpk = build_vpk(&[("a.bin", &[7u8; 4096])]);
+        let zip = dir.path().join("big.zip");
+        write_zip(&zip, &[("one.vpk", &vpk), ("two.vpk", &vpk)]);
+
+        let tight = Limits {
+            max_total_bytes: vpk.len() as u64 + 10,
+            max_files: 10,
+        };
+        let err = extract_vpks(&zip, &dir.path().join("o1"), tight).unwrap_err();
+        assert_eq!(err.code(), "archive");
+
+        let one_file = Limits {
+            max_total_bytes: u64::MAX,
+            max_files: 1,
+        };
+        assert!(extract_vpks(&zip, &dir.path().join("o2"), one_file).is_err());
+    }
+
+    #[test]
+    fn bare_vpk_brings_its_chunk_files_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("skin_dir.vpk"), build_vpk(&[("a.txt", b"x")])).unwrap();
+        fs::write(src.join("skin_000.vpk"), b"chunk0").unwrap();
+        fs::write(src.join("skin_001.vpk"), b"chunk1").unwrap();
+        fs::write(src.join("other_000.vpk"), b"unrelated").unwrap();
+        fs::write(src.join("skin_notes.vpk"), b"unrelated").unwrap();
+
+        let found = extract_vpks(&src.join("skin_dir.vpk"), &dir.path().join("out"), Limits::default())
+            .unwrap();
+        assert_eq!(names(&found), vec!["skin_dir.vpk", "skin_000.vpk", "skin_001.vpk"]);
+        assert_eq!(fs::read(&found[2].file).unwrap(), b"chunk1");
+    }
+
+    #[test]
+    fn corrupt_archives_fail_with_archive_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad_zip = dir.path().join("bad.zip");
+        fs::write(&bad_zip, b"PK\x03\x04 this is not really a zip").unwrap();
+        assert_eq!(
+            extract_vpks(&bad_zip, &dir.path().join("o"), Limits::default())
+                .unwrap_err()
+                .code(),
+            "archive"
+        );
+        let bad_7z = dir.path().join("bad.7z");
+        fs::write(&bad_7z, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4, 1, 2, 3]).unwrap();
+        assert_eq!(
+            extract_vpks(&bad_7z, &dir.path().join("o"), Limits::default())
+                .unwrap_err()
+                .code(),
+            "archive"
+        );
+    }
+
+    #[test]
+    fn seven_zip_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let payload = dir.path().join("payload");
+        fs::create_dir_all(payload.join("variant")).unwrap();
+        let vpk = build_vpk(&[("models/x.vmdl_c", b"data-data-data")]);
+        fs::write(payload.join("variant/pak07_dir.vpk"), &vpk).unwrap();
+        fs::write(payload.join("readme.txt"), b"read me").unwrap();
+
+        let archive = dir.path().join("mod.7z");
+        sevenz_rust2::compress_to_path(&payload, &archive).unwrap();
+
+        let found = extract_vpks(&archive, &dir.path().join("out"), Limits::default()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].archive_path.ends_with("variant/pak07_dir.vpk"));
+        assert_eq!(fs::read(&found[0].file).unwrap(), vpk);
+    }
+
+    #[cfg(feature = "rar")]
+    #[test]
+    fn rar_extraction_takes_only_vpks() {
+        use crate::testutil::build_rar;
+        let dir = tempfile::tempdir().unwrap();
+        let vpk = build_vpk(&[("models/x.vmdl_c", b"rar-packed-model")]);
+        let archive = dir.path().join("mod.rar");
+        fs::write(
+            &archive,
+            build_rar(&[
+                ("readme.txt", b"hello"),
+                ("Skin/pak03_dir.vpk", &vpk),
+                ("tools/setup.exe", b"MZ"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(sniff(&archive).unwrap(), ArchiveKind::Rar);
+
+        let dest = dir.path().join("out");
+        let found = extract_vpks(&archive, &dest, Limits::default()).unwrap();
+        assert_eq!(names(&found), vec!["Skin/pak03_dir.vpk"]);
+        assert_eq!(fs::read(&found[0].file).unwrap(), vpk);
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 1, "nothing else was written");
+
+        let empty = dir.path().join("docs.rar");
+        fs::write(&empty, build_rar(&[("readme.txt", b"hello")])).unwrap();
+        assert_eq!(
+            extract_vpks(&empty, &dir.path().join("o2"), Limits::default())
+                .unwrap_err()
+                .code(),
+            "no_vpk_found"
+        );
+
+        let corrupt = dir.path().join("corrupt.rar");
+        fs::write(&corrupt, b"Rar!\x1a\x07\x01\x00 garbage garbage garbage").unwrap();
+        // UnRAR stops quietly at unreadable headers, so damage shows up either
+        // as an archive error or as "nothing usable inside".
+        let code = extract_vpks(&corrupt, &dir.path().join("o3"), Limits::default())
+            .unwrap_err()
+            .code();
+        assert!(matches!(code, "archive" | "no_vpk_found"), "{code}");
+    }
+}

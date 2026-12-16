@@ -1,0 +1,177 @@
+//! Deciding whether a newer file exists on GameBanana for an installed mod.
+
+use serde::{Deserialize, Serialize};
+
+/// A downloadable file of a GameBanana submission.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoteFile {
+    pub id: u64,
+    pub name: String,
+    pub size: u64,
+    /// Upload time (Unix seconds).
+    pub date_added: i64,
+    pub download_url: String,
+    pub downloads: u64,
+    pub description: Option<String>,
+    pub md5: Option<String>,
+    /// The author replaced this file with a newer upload.
+    pub archived: bool,
+}
+
+/// Reduces a file name to what identifies "the same download" across
+/// versions: `Cool_Skin_v2_3f2a1.zip` and `cool-skin-v3_9b7c2.zip` both
+/// become `coolskin`.
+pub fn normalized_name(file_name: &str) -> String {
+    let lower = file_name.trim().to_lowercase();
+    let stem = ["zip", "7z", "rar", "vpk"]
+        .iter()
+        .find_map(|ext| lower.strip_suffix(&format!(".{ext}")))
+        .unwrap_or(&lower);
+
+    let mut tokens: Vec<&str> = stem
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+
+    // GameBanana appends a short random suffix to uploaded file names.
+    if tokens.len() > 1 {
+        if let Some(last) = tokens.last() {
+            let hexish = last.len() == 5
+                && last.chars().all(|c| c.is_ascii_hexdigit())
+                && last.chars().any(|c| c.is_ascii_digit());
+            if hexish {
+                tokens.pop();
+            }
+        }
+    }
+
+    let is_version = |t: &str| {
+        t.chars().all(|c| c.is_ascii_digit())
+            || (t.starts_with('v')
+                && t.len() > 1
+                && t[1..].chars().all(|c| c.is_ascii_digit()))
+            || matches!(
+                t,
+                "final" | "fix" | "fixed" | "hotfix" | "update" | "updated" | "new" | "latest"
+            )
+    };
+    let kept: Vec<&str> = tokens.iter().copied().filter(|t| !is_version(t)).collect();
+    // A name made only of version tokens ("v2.zip") still needs an identity.
+    let chosen = if kept.is_empty() { tokens } else { kept };
+    chosen.concat()
+}
+
+/// Picks the file an installed download should be updated to, if any.
+///
+/// * A newer live file with the same normalised name is an update.
+/// * If the installed file is still offered and nothing newer shares its
+///   name, it is up to date (other files are separate downloads).
+/// * If the installed file was archived or removed, the newest live file that
+///   is newer than it is the update.
+pub fn pick_update<'a>(
+    installed_file_id: u64,
+    installed_name: &str,
+    installed_added: i64,
+    files: &'a [RemoteFile],
+) -> Option<&'a RemoteFile> {
+    let live: Vec<&RemoteFile> = files.iter().filter(|f| !f.archived).collect();
+    let wanted = normalized_name(installed_name);
+
+    let same_name_newer = live
+        .iter()
+        .copied()
+        .filter(|f| {
+            f.id != installed_file_id
+                && f.date_added > installed_added
+                && normalized_name(&f.name) == wanted
+        })
+        .max_by_key(|f| f.date_added);
+    if same_name_newer.is_some() {
+        return same_name_newer;
+    }
+
+    if live.iter().any(|f| f.id == installed_file_id) {
+        return None;
+    }
+
+    live.into_iter()
+        .filter(|f| f.date_added > installed_added)
+        .max_by_key(|f| f.date_added)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(id: u64, name: &str, added: i64, archived: bool) -> RemoteFile {
+        RemoteFile {
+            id,
+            name: name.into(),
+            date_added: added,
+            archived,
+            ..RemoteFile::default()
+        }
+    }
+
+    #[test]
+    fn names_are_normalised_across_versions() {
+        assert_eq!(normalized_name("Cool_Skin_v2_3f2a1.zip"), "coolskin");
+        assert_eq!(normalized_name("cool-skin-v3_9b7c2.zip"), "coolskin");
+        assert_eq!(normalized_name("cool skin (final).7z"), "coolskin");
+        assert_eq!(normalized_name("pak01_dir.vpk"), "pak01dir");
+        assert_eq!(normalized_name("v2.zip"), "v2");
+        assert_ne!(normalized_name("skin_red.zip"), normalized_name("skin_blue.zip"));
+        // "faded" is five hex letters but has no digit, so it is kept.
+        assert_eq!(normalized_name("skin_faded.zip"), "skinfaded");
+    }
+
+    #[test]
+    fn up_to_date_when_installed_file_is_still_the_newest() {
+        let files = [file(1, "skin_a1b2c.zip", 100, false)];
+        assert_eq!(pick_update(1, "skin_a1b2c.zip", 100, &files), None);
+    }
+
+    #[test]
+    fn newer_file_with_same_name_is_an_update_even_if_old_one_is_still_listed() {
+        let files = [
+            file(1, "skin_v1_a1b2c.zip", 100, false),
+            file(2, "skin_v2_d4e5f.zip", 200, false),
+        ];
+        assert_eq!(pick_update(1, "skin_v1_a1b2c.zip", 100, &files).unwrap().id, 2);
+    }
+
+    #[test]
+    fn other_downloads_of_the_same_submission_are_not_updates() {
+        let files = [
+            file(1, "skin_red.zip", 100, false),
+            file(2, "skin_blue.zip", 200, false),
+            file(3, "voice_pack.zip", 300, false),
+        ];
+        assert_eq!(pick_update(1, "skin_red.zip", 100, &files), None);
+    }
+
+    #[test]
+    fn archived_or_removed_file_updates_to_the_newest_live_one() {
+        let files = [
+            file(1, "old.zip", 100, true),
+            file(2, "remake.zip", 200, false),
+            file(3, "remake_hotfix.zip", 300, false),
+        ];
+        assert_eq!(pick_update(1, "old.zip", 100, &files).unwrap().id, 3);
+        // Installed file no longer listed at all.
+        assert_eq!(pick_update(9, "gone.zip", 150, &files).unwrap().id, 3);
+        // Nothing newer than what is installed.
+        assert_eq!(pick_update(9, "gone.zip", 999, &files), None);
+    }
+
+    #[test]
+    fn archived_candidates_are_ignored() {
+        let files = [
+            file(1, "skin.zip", 100, false),
+            file(2, "skin.zip", 200, true),
+        ];
+        assert_eq!(pick_update(1, "skin.zip", 100, &files), None);
+        assert_eq!(pick_update(1, "skin.zip", 100, &[]), None);
+    }
+}

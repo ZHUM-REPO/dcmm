@@ -1,0 +1,212 @@
+//! Start-up data, settings, small JSON stores and "open this for me" helpers.
+
+use crate::error::{CmdError, CmdResult};
+use crate::services::links;
+use crate::state::{snapshot, AppState, LibraryState};
+use dcmm_core::gamebanana::OneClick;
+use dcmm_core::manager::GameStatus;
+use dcmm_core::model::Settings;
+use dcmm_core::util;
+use serde::Serialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+
+/// Everything the UI needs to draw its first frame.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bootstrap {
+    pub version: String,
+    pub platform: &'static str,
+    pub data_dir: String,
+    pub log_dir: String,
+    pub rar_supported: bool,
+    pub settings: Settings,
+    pub game: GameStatus,
+    pub library: LibraryState,
+    /// Known hero names (for assigning a hero to a mod by hand).
+    pub hero_names: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn bootstrap(state: State<'_, AppState>) -> CmdResult<Bootstrap> {
+    let data_dir = state.data_dir.display().to_string();
+    let log_dir = state.log_dir.display().to_string();
+    state
+        .run(move |m| {
+            Ok(Bootstrap {
+                version: env!("CARGO_PKG_VERSION").to_string(),
+                platform: std::env::consts::OS,
+                data_dir,
+                log_dir,
+                rar_supported: cfg!(feature = "rar"),
+                settings: m.settings().clone(),
+                game: m.game_status(),
+                hero_names: m.heroes().names(),
+                library: snapshot(m, None),
+            })
+        })
+        .await
+}
+
+/// Settings plus everything that can change as a side effect of saving them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSaved {
+    pub settings: Settings,
+    pub game: GameStatus,
+    pub library: LibraryState,
+}
+
+pub fn apply_log_level(level: &str) {
+    let filter = match level {
+        "error" => log::LevelFilter::Error,
+        "warn" => log::LevelFilter::Warn,
+        "debug" => log::LevelFilter::Debug,
+        "trace" => log::LevelFilter::Trace,
+        _ => log::LevelFilter::Info,
+    };
+    log::set_max_level(filter);
+}
+
+#[tauri::command]
+pub async fn save_settings(
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> CmdResult<SettingsSaved> {
+    let saved = state
+        .run(move |m| {
+            m.update_settings(settings)?;
+            Ok(SettingsSaved {
+                settings: m.settings().clone(),
+                game: m.game_status(),
+                library: snapshot(m, None),
+            })
+        })
+        .await?;
+    apply_log_level(&saved.settings.log_level);
+    state.downloads.set_limit(saved.settings.concurrent_downloads);
+    Ok(saved)
+}
+
+/// Called once the UI has subscribed to events. Returns install links that
+/// arrived earlier and starts installing files passed on the command line.
+#[tauri::command]
+pub fn ui_ready(app: AppHandle) -> Vec<OneClick> {
+    log::debug!("UI is ready");
+    links::install_startup_files(&app);
+    links::take_pending(&app)
+}
+
+/// Opens one of DCMM's or the game's folders in the file manager.
+#[tauri::command]
+pub async fn open_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    kind: String,
+) -> CmdResult<()> {
+    let data_dir = state.data_dir.clone();
+    let log_dir = state.log_dir.clone();
+    let path: PathBuf = state
+        .run(move |m| {
+            Ok(match kind.as_str() {
+                "data" => data_dir,
+                "logs" => log_dir,
+                "mods" => m.paths().mods_dir(),
+                "backups" => m.paths().backups_dir(),
+                "game" => m.game()?.root().to_path_buf(),
+                "addons" => m.game()?.addons(),
+                "cfg" => m.game()?.cfg_dir(),
+                other => match other.strip_prefix("mod:") {
+                    Some(id) => {
+                        let id = m.get_mod(id)?.id.clone();
+                        m.paths().mod_dir(&id)
+                    }
+                    None => return Err(dcmm_core::Error::invalid(format!("unknown folder: {other}"))),
+                },
+            })
+        })
+        .await?;
+    if !path.exists() {
+        std::fs::create_dir_all(&path)
+            .map_err(|e| CmdError::new("io", format!("could not create {}: {e}", path.display())))?;
+    }
+    log::info!("opening folder {}", path.display());
+    app.opener()
+        .open_path(path.display().to_string(), None::<&str>)
+        .map_err(|e| CmdError::new("io", format!("could not open {}: {e}", path.display())))
+}
+
+/// Opens a web page in the default browser. Only `https://` is accepted.
+#[tauri::command]
+pub fn open_external(app: AppHandle, url: String) -> CmdResult<()> {
+    if dcmm_core::gamebanana::https_host(&url).is_none() {
+        return Err(CmdError::invalid("only https:// links can be opened"));
+    }
+    log::info!("opening {url}");
+    app.opener()
+        .open_url(url.clone(), None::<&str>)
+        .map_err(|e| CmdError::new("io", format!("could not open {url}: {e}")))
+}
+
+/// Last lines of the newest log file, for the log viewer in Settings.
+#[tauri::command]
+pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdResult<String> {
+    const MAX_BYTES: u64 = 512 * 1024;
+    let wanted = lines.unwrap_or(400).clamp(1, 5000);
+    let dir = state.log_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let newest = std::fs::read_dir(&dir)
+            .map_err(|e| CmdError::new("io", format!("could not list {}: {e}", dir.display())))?
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "log"))
+            .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+        let Some(entry) = newest else {
+            return Ok(String::new());
+        };
+        let mut file = std::fs::File::open(entry.path())
+            .map_err(|e| CmdError::new("io", format!("could not open the log file: {e}")))?;
+        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        if len > MAX_BYTES {
+            let _ = file.seek(SeekFrom::Start(len - MAX_BYTES));
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|e| CmdError::new("io", format!("could not read the log file: {e}")))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let all: Vec<&str> = text.lines().collect();
+        let start = all.len().saturating_sub(wanted);
+        Ok(all[start..].join("\n"))
+    })
+    .await
+    .map_err(CmdError::internal)?
+}
+
+const STORES: [&str; 4] = ["themes", "crosshairs", "servers", "ui"];
+const MAX_STORE_BYTES: usize = 1024 * 1024;
+
+fn store_path(state: &AppState, name: &str) -> CmdResult<PathBuf> {
+    if !STORES.contains(&name) {
+        return Err(CmdError::invalid(format!("unknown store: {name}")));
+    }
+    Ok(state.data_dir.join("store").join(format!("{name}.json")))
+}
+
+/// Reads one of the small JSON documents owned by the UI.
+#[tauri::command]
+pub fn store_get(state: State<'_, AppState>, name: String) -> CmdResult<Option<Value>> {
+    let path = store_path(&state, &name)?;
+    util::read_json::<Value>(&path).map_err(CmdError::from)
+}
+
+#[tauri::command]
+pub fn store_set(state: State<'_, AppState>, name: String, value: Value) -> CmdResult<()> {
+    let path = store_path(&state, &name)?;
+    let size = serde_json::to_vec(&value).map(|v| v.len()).unwrap_or(usize::MAX);
+    if size > MAX_STORE_BYTES {
+        return Err(CmdError::invalid("that is too much data to save"));
+    }
+    util::write_json(&path, &value).map_err(CmdError::from)
+}

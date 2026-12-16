@@ -1,0 +1,53 @@
+//! Core logic for Deadlock Custom Mod Manager (DCMM).
+//!
+//! This crate has no GUI or network dependencies so that everything that
+//! touches the game folder can be unit tested:
+//!
+//! * [`steam`] / [`game`]  - locating Steam and the Deadlock install
+//! * [`gameinfo`]          - patching `gameinfo.gi` so the game reads `citadel/addons`
+//! * [`vpk`]               - reading the directory of Source 2 `.vpk` files
+//! * [`archive`]           - pulling `.vpk` files out of zip / 7z / rar downloads
+//! * [`manager`]           - the mod library, profiles, load order and deployment
+//! * [`deploy`]            - syncing enabled mods into the addons folder as `pakNN_dir.vpk`
+//! * [`gamebanana`], [`deadlock_api`], [`a2s`] - pure parsers for the online services
+//! * [`crosshair`], [`autoexec`] - crosshair commands and `autoexec.cfg` editing
+
+pub mod a2s;
+pub mod archive;
+pub mod autoexec;
+pub mod backup;
+pub mod conflicts;
+pub mod crosshair;
+pub mod deadlock_api;
+pub mod deploy;
+pub mod error;
+pub mod game;
+pub mod gamebanana;
+pub mod gameinfo;
+pub mod heroes;
+pub mod manager;
+pub mod model;
+pub mod paths;
+pub mod profiles;
+pub mod steam;
+pub mod updates;
+pub mod util;
+pub mod vdf;
+pub mod vpk;
+
+#[cfg(test)]
+mod manager_tests;
+#[cfg(test)]
+pub(crate) mod testutil;
+
+pub use error::{Error, Result};
+pub use game::GamePaths;
+pub use manager::Manager;
+pub use paths::AppPaths;
+
+/// Steam application id of Deadlock.
+pub const DEADLOCK_APP_ID: u32 = 1_422_450;
+/// GameBanana game id of Deadlock.
+pub const GAMEBANANA_GAME_ID: u32 = 20_948;
+/// The engine only mounts `pak01_dir.vpk` .. `pak99_dir.vpk` from a search path.
+pub const MAX_ADDON_SLOTS: usize = 99;

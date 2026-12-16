@@ -1,0 +1,385 @@
+import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Trash2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Badge, Button, Field, Notice, Spinner, Toggle } from "../components/ui";
+import { api, copyText, pickFolder } from "../lib/api";
+import { formatBytes, formatDateTime, plural } from "../lib/format";
+import { useAsync } from "../lib/hooks";
+import type { DeployMethod, LogLevel, NsfwMode } from "../lib/types";
+import { readPref, writePref } from "../lib/prefs";
+import { useApp, type SettingsSection } from "../store/app";
+
+/** One part of the settings. Only the part chosen in the list on the left is drawn. */
+function Section({ id, title, sub, children }: { id: SettingsSection; title: string; sub?: string; children: ReactNode }) {
+  const open = useApp((s) => s.settingsSection);
+  if (open !== id) return null;
+  return (
+    <section className="card settings-section">
+      <div>
+        <h2>{title}</h2>
+        {sub && <p className="muted small">{sub}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** The drawn pattern behind the pages can be switched off. */
+function PatternToggle() {
+  const [on, setOn] = useState(readPref("pattern") !== "off");
+  return (
+    <Field inline label="Background pattern" hint="A faint night-sky pattern behind every page.">
+      <Toggle
+        checked={on}
+        label="Background pattern"
+        onChange={(next) => {
+          setOn(next);
+          writePref("pattern", next ? "on" : "off");
+          document.documentElement.dataset.pattern = next ? "on" : "off";
+        }}
+      />
+    </Field>
+  );
+}
+
+export function SettingsPage() {
+  const boot = useApp((s) => s.boot);
+  const settings = useApp((s) => s.settings);
+  const game = useApp((s) => s.game);
+  const library = useApp((s) => s.library);
+  const busy = useApp((s) => s.busy);
+  const saveSettings = useApp((s) => s.saveSettings);
+  const setModsEnabled = useApp((s) => s.setModsEnabled);
+  const setWelcome = useApp((s) => s.setWelcome);
+  const run = useApp((s) => s.run);
+  const ask = useApp((s) => s.ask);
+  const toast = useApp((s) => s.toast);
+  const setLibrary = useApp((s) => s.setLibrary);
+
+  const [launchOptions, setLaunchOptions] = useState(settings.launchOptions);
+  const [snapshotLabel, setSnapshotLabel] = useState("");
+  const [log, setLog] = useState<string | null>(null);
+
+  useEffect(() => setLaunchOptions(settings.launchOptions), [settings.launchOptions]);
+
+  const backups = useAsync(() => api.listBackups(), [], "backups");
+  const patched = game.gameinfo?.patched ?? false;
+
+  const chooseFolder = async () => {
+    const folder = await pickFolder("Select your Deadlock folder");
+    if (folder && (await saveSettings({ gamePath: folder }))) toast("success", "Game folder saved");
+  };
+  const detect = async () => {
+    const saved = await run("detect", () => api.detectGame());
+    if (!saved) return;
+    useApp.setState({ settings: saved.settings, game: saved.game });
+    setLibrary(saved.library);
+    toast(saved.game.found ? "success" : "warning", saved.game.found ? `Found Deadlock at ${saved.game.path}` : "Deadlock was not found in any Steam library");
+  };
+
+  const createSnapshot = async () => {
+    const result = await run("snapshot", () => api.createSnapshot(snapshotLabel), "Snapshot created");
+    if (result) {
+      backups.setData(result);
+      setSnapshotLabel("");
+    }
+  };
+  const restoreSnapshot = async (id: string, label: string) => {
+    const ok = await ask({
+      title: "Restore this snapshot?",
+      message: `The addons folder is replaced by the snapshot "${label || id}". Your library and profiles are not changed, so DCMM may show pending changes afterwards.`,
+      confirmLabel: "Restore",
+    });
+    if (!ok) return;
+    const updated = await run("snapshot", () => api.restoreSnapshot(id), "Snapshot restored");
+    if (updated) setLibrary(updated);
+  };
+  const deleteSnapshot = async (id: string) => {
+    const result = await run("snapshot", () => api.deleteSnapshot(id));
+    if (result) backups.setData(result);
+  };
+  const restoreModBackup = async (id: string, name: string) => {
+    const ok = await ask({
+      title: `Restore the previous version of "${name}"?`,
+      message: "The version installed now is kept as a backup, so you can switch back.",
+      confirmLabel: "Restore",
+    });
+    if (!ok) return;
+    const updated = await run("mod-backup", () => api.restoreModBackup(id), `Restored "${name}"`);
+    if (updated) {
+      setLibrary(updated);
+      backups.reload();
+    }
+  };
+  const deleteModBackup = async (id: string) => {
+    const result = await run("mod-backup", () => api.deleteModBackup(id));
+    if (result) backups.setData(result);
+  };
+
+  const loadLog = async () => {
+    const text = await run("log", () => api.readLog(500));
+    if (text !== undefined) setLog(text || "(the log is empty)");
+  };
+
+  const removeAll = async () => {
+    const ok = await ask({
+      title: `Remove all ${library.mods.length} mods?`,
+      message: "Every installed mod is deleted from DCMM's storage and from the game's addons folder.",
+      confirmLabel: "Remove everything",
+      danger: true,
+    });
+    if (!ok) return;
+    const updated = await run("bulk", () => api.removeAllMods(), "All mods removed");
+    if (updated) setLibrary(updated);
+  };
+
+  return (
+    <div className="settings">
+
+      <Section id="game" title="Game" sub="Where Deadlock is installed and how it is started. Changes are saved as you make them.">
+        {game.found ? (
+          <Notice tone="success">
+            Deadlock: <span className="mono">{game.path}</span> {game.manual ? <Badge>chosen by hand</Badge> : <Badge>found through Steam</Badge>}
+          </Notice>
+        ) : (
+          <Notice tone="danger">{game.problem ?? "Deadlock was not found."}</Notice>
+        )}
+        <div className="row wrap">
+          <Button icon={<FolderOpen size={15} aria-hidden />} busy={busy.settings} onClick={() => void chooseFolder()}>
+            Choose folder…
+          </Button>
+          <Button variant="ghost" icon={<Search size={15} aria-hidden />} busy={busy.detect} onClick={() => void detect()}>
+            Detect through Steam
+          </Button>
+          <Button variant="ghost" icon={<ExternalLink size={15} aria-hidden />} disabled={!game.found} onClick={() => void api.openFolder("game")}>
+            Open game folder
+          </Button>
+        </div>
+
+        <Field
+          inline
+          label="Load mods (gameinfo.gi)"
+          hint={
+            patched
+              ? game.gameinfo?.manual
+                ? "The addons search path is present (added by hand or another tool)."
+                : "DCMM's lines are in place. Switch off to restore the stock search paths."
+              : "Off: Deadlock ignores the addons folder. Game updates can reset this."
+          }
+        >
+          <Toggle checked={patched} disabled={!game.found || busy.gameinfo} label="Load mods" onChange={(on) => void setModsEnabled(on)} />
+        </Field>
+        {game.gameinfo && (
+          <details className="details">
+            <summary>Current search paths</summary>
+            <pre>{game.gameinfo.searchPaths.map((p) => `${p.key.padEnd(8)} ${p.value}`).join("\n")}</pre>
+          </details>
+        )}
+
+        <Field label="Launch options" hint="Extra arguments passed to Deadlock, for example -novid -fullscreen.">
+          <input
+            className="input mono"
+            value={launchOptions}
+            placeholder="none"
+            onChange={(e) => setLaunchOptions(e.target.value)}
+            onBlur={() => launchOptions.trim() !== settings.launchOptions && void saveSettings({ launchOptions })}
+          />
+        </Field>
+      </Section>
+
+      <Section id="mods" title="Mods" sub="How mods are applied, updated and shown.">
+        <Field inline label="Apply changes automatically" hint="Update the game's addons folder right after you enable, disable, reorder or install a mod.">
+          <Toggle checked={settings.autoApply} label="Apply changes automatically" onChange={(autoApply) => void saveSettings({ autoApply })} />
+        </Field>
+        <Field inline label="Check for mod updates on start">
+          <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
+        </Field>
+        <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back from Backups below. The two most recent versions are kept.">
+          <Toggle checked={settings.backupBeforeUpdate} label="Back up before update" onChange={(backupBeforeUpdate) => void saveSettings({ backupBeforeUpdate })} />
+        </Field>
+        <Field inline label="How mods are placed in the game folder" hint="Hard links are instant and use no extra disk space; DCMM falls back to copying when the drives differ.">
+          <select className="input" value={settings.deployMethod} onChange={(e) => void saveSettings({ deployMethod: e.target.value as DeployMethod })}>
+            <option value="auto">Hard link when possible</option>
+            <option value="copy">Always copy</option>
+          </select>
+        </Field>
+        <Field inline label="Simultaneous downloads">
+          <select className="input" value={settings.concurrentDownloads} onChange={(e) => void saveSettings({ concurrentDownloads: Number(e.target.value) })}>
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field inline label="Mature content (18+)" hint="Applies to GameBanana results and to thumbnails of installed mods.">
+          <select className="input" value={settings.nsfwMode} onChange={(e) => void saveSettings({ nsfwMode: e.target.value as NsfwMode })}>
+            <option value="hide">Hide</option>
+            <option value="blur">Blur until opened</option>
+            <option value="show">Show</option>
+          </select>
+        </Field>
+      </Section>
+
+      <Section id="backups" title="Backups">
+        <h3>Addons folder snapshots</h3>
+        <p className="muted small">
+          A snapshot is a copy of everything currently deployed to the game. Up to {settings.maxSnapshots} are kept.
+        </p>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void createSnapshot();
+          }}
+        >
+          <input className="input grow" placeholder="Label (optional), e.g. before tournament" maxLength={40} value={snapshotLabel} onChange={(e) => setSnapshotLabel(e.target.value)} />
+          <Button type="submit" icon={<Camera size={15} aria-hidden />} busy={busy.snapshot} disabled={!game.found}>
+            Create snapshot
+          </Button>
+        </form>
+        {backups.loading && !backups.data ? (
+          <Spinner />
+        ) : backups.error ? (
+          <Notice tone="danger">{backups.error}</Notice>
+        ) : (
+          <>
+            {(backups.data?.snapshots.length ?? 0) === 0 ? (
+              <p className="faint small">No snapshots yet.</p>
+            ) : (
+              <ul className="backup-list">
+                {backups.data?.snapshots.map((s) => (
+                  <li key={s.id}>
+                    <div className="grow">
+                      <strong>{s.label || "Snapshot"}</strong>
+                      <div className="faint small">
+                        {formatDateTime(s.createdAt)} · profile "{s.profile}" · {plural(s.files.filter((f) => f.toLowerCase().endsWith(".vpk")).length, "VPK file")} · {formatBytes(s.size)}
+                      </div>
+                    </div>
+                    <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} busy={busy.snapshot} onClick={() => void restoreSnapshot(s.id, s.label)}>
+                      Restore
+                    </Button>
+                    <button type="button" className="mini danger" aria-label="Delete snapshot" title="Delete" onClick={() => void deleteSnapshot(s.id)}>
+                      <Trash2 size={14} aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h3>Previous mod versions</h3>
+            {(backups.data?.modBackups.length ?? 0) === 0 ? (
+              <p className="faint small">Nothing yet. A copy is kept here whenever a mod is updated.</p>
+            ) : (
+              <ul className="backup-list">
+                {backups.data?.modBackups.map((b) => (
+                  <li key={b.id}>
+                    <div className="grow">
+                      <strong>{b.name}</strong> {b.version && <Badge>v{b.version}</Badge>} {!b.installed && <Badge tone="warning">mod removed</Badge>}
+                      <div className="faint small">
+                        {b.fileName ?? "local file"} · kept {formatDateTime(b.createdAt)} · {formatBytes(b.size)}
+                      </div>
+                    </div>
+                    <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} busy={busy["mod-backup"]} onClick={() => void restoreModBackup(b.id, b.name)}>
+                      Restore
+                    </Button>
+                    <button type="button" className="mini danger" aria-label="Delete backup" title="Delete" onClick={() => void deleteModBackup(b.id)}>
+                      <Trash2 size={14} aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section id="application" title="Application" sub="Appearance, storage and maintenance.">
+        <PatternToggle />
+        <div className="row wrap">
+          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("mods")}>
+            Mod storage
+          </Button>
+          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("backups")}>
+            Backups
+          </Button>
+          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("data")}>
+            Data folder
+          </Button>
+          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} disabled={!game.found} onClick={() => void api.openFolder("addons")}>
+            Game addons folder
+          </Button>
+        </div>
+        <p className="muted small">
+          {plural(library.mods.length, "mod")} installed, using {formatBytes(library.mods.reduce((n, m) => n + m.size, 0))}. Data
+          folder: <span className="mono">{boot?.dataDir}</span>
+        </p>
+        <div className="row wrap">
+          <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
+          <Button variant="danger" icon={<Trash2 size={15} aria-hidden />} busy={busy.bulk} disabled={library.mods.length === 0} onClick={() => void removeAll()}>
+            Remove all mods
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="logging" title="Logging">
+        <p className="muted small">
+          DCMM writes what it does, and every error, to a log file. Attach it when you report a problem.
+        </p>
+        <Field inline label="Detail level" hint="Debug records every step; use it while reproducing a bug.">
+          <select className="input" value={settings.logLevel} onChange={(e) => void saveSettings({ logLevel: e.target.value as LogLevel })}>
+            <option value="error">Errors only</option>
+            <option value="warn">Warnings</option>
+            <option value="info">Normal</option>
+            <option value="debug">Debug</option>
+            <option value="trace">Everything</option>
+          </select>
+        </Field>
+        <div className="row wrap">
+          <Button icon={<RefreshCw size={15} aria-hidden />} busy={busy.log} onClick={() => void loadLog()}>
+            {log === null ? "Show the log" : "Refresh"}
+          </Button>
+          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("logs")}>
+            Open log folder
+          </Button>
+          {log !== null && (
+            <Button
+              variant="ghost"
+              icon={<Copy size={15} aria-hidden />}
+              onClick={async () => {
+                const ok = await copyText(log);
+                toast(ok ? "success" : "error", ok ? "Log copied" : "Could not copy to the clipboard");
+              }}
+            >
+              Copy
+            </Button>
+          )}
+        </div>
+        {log !== null && <pre className="log-view">{log}</pre>}
+      </Section>
+
+      <Section id="information" title="Information">
+        <p>
+          <strong>Deadlock Custom Mod Manager</strong> {boot && `v${boot.version}`} <span className="faint">({boot?.platform})</span>
+        </p>
+        <p className="muted small">
+          An unofficial, community tool. Not affiliated with or endorsed by Valve, GameBanana or any other mod manager.
+          Deadlock is a trademark of Valve Corporation. Mods are made by their authors and downloaded from GameBanana;
+          hero statistics and patch notes come from the community Deadlock API.
+        </p>
+        <p className="muted small">
+          Mods only change what you see and hear on your own machine. Use them at your own judgement and remove them if
+          the game misbehaves after an update ("Launch vanilla" is the quick test).
+        </p>
+        <div className="row wrap">
+          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal("https://gamebanana.com/games/20948")}>
+            Deadlock on GameBanana
+          </Button>
+          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal("https://deadlock-api.com/")}>
+            deadlock-api.com
+          </Button>
+          {!boot?.rarSupported && <Badge tone="warning">Built without .rar support</Badge>}
+        </div>
+      </Section>
+    </div>
+  );
+}

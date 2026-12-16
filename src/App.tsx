@@ -1,0 +1,127 @@
+import { CircleAlert, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { GbModModal } from "./components/GbModModal";
+import { InstalledModal } from "./components/InstalledModal";
+import { Logo } from "./components/Logo";
+import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
+import { Sidebar } from "./components/Sidebar";
+import { StatusBar } from "./components/StatusBar";
+import { TitleBar } from "./components/TitleBar";
+import { Button, CloseWindowButton, Spinner } from "./components/ui";
+import { onFileDrop } from "./lib/api";
+import { logger } from "./lib/log";
+import { Browse } from "./pages/Browse";
+import { CrosshairPage } from "./pages/Crosshair";
+import { Dashboard } from "./pages/Dashboard";
+import { Downloads } from "./pages/Downloads";
+import { Library } from "./pages/Library";
+import { Servers } from "./pages/Servers";
+import { SettingsShell } from "./pages/SettingsShell";
+import { Skins } from "./pages/Skins";
+import { Stats } from "./pages/Stats";
+import { useApp, type PageId } from "./store/app";
+
+const PAGES: Record<PageId, () => React.JSX.Element> = {
+  dashboard: Dashboard,
+  browse: Browse,
+  library: Library,
+  skins: Skins,
+  downloads: Downloads,
+  crosshair: CrosshairPage,
+  autoexec: SettingsShell,
+  servers: Servers,
+  stats: Stats,
+  themes: SettingsShell,
+  settings: SettingsShell,
+};
+
+export default function App() {
+  const phase = useApp((s) => s.phase);
+  const fatal = useApp((s) => s.fatal);
+  const page = useApp((s) => s.page);
+  const init = useApp((s) => s.init);
+  const importPaths = useApp((s) => s.importPaths);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    void init();
+  }, [init]);
+
+  // Files dropped anywhere on the window are installed as local mods.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    onFileDrop((event) => {
+      if (event.type === "enter") setDragging(true);
+      else if (event.type === "leave") setDragging(false);
+      else {
+        setDragging(false);
+        const mods = event.paths.filter((p) => /\.(vpk|zip|7z|rar)$/i.test(p));
+        if (mods.length > 0) void importPaths(mods);
+        else if (event.paths.length > 0) useApp.getState().toast("warning", "Only .vpk, .zip, .7z and .rar files can be installed.");
+      }
+    })
+      .then((unlisten) => {
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      })
+      .catch((e: unknown) => logger.warn("drag and drop is unavailable", e));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [importPaths]);
+
+  if (phase === "loading") {
+    return (
+      <div className="splash" data-tauri-drag-region>
+        <Logo size={72} />
+        <Spinner label="Starting DCMM…" />
+      </div>
+    );
+  }
+  if (phase === "error") {
+    return (
+      <div className="crash" data-tauri-drag-region>
+        <CircleAlert size={34} aria-hidden />
+        <h2>DCMM could not start</h2>
+        <pre className="crash-detail">{fatal}</pre>
+        <p className="muted">The log file in the app's data folder has the details.</p>
+        <div className="row center">
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+          <CloseWindowButton />
+        </div>
+      </div>
+    );
+  }
+
+  const Page = PAGES[page];
+  return (
+    <div className="app">
+      <TitleBar />
+      <div className="app-body">
+        <Sidebar />
+        <main className="page" key={page === "autoexec" || page === "themes" ? "settings" : page}>
+          <ErrorBoundary>
+            <Page />
+          </ErrorBoundary>
+        </main>
+      </div>
+      <StatusBar />
+      <GbModModal />
+      <InstalledModal />
+      <Welcome />
+      <ConfirmDialog />
+      <Toasts />
+      {dragging && (
+        <div className="drop-overlay">
+          <Upload size={40} aria-hidden />
+          <div>Drop mod files to install</div>
+          <span className="muted">.vpk · .zip · .7z · .rar</span>
+        </div>
+      )}
+    </div>
+  );
+}

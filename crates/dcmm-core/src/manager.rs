@@ -1,0 +1,1067 @@
+//! The mod library: installing, removing, enabling, ordering and deploying.
+//!
+//! [`Manager`] owns everything DCMM persists (`settings.json`, `library.json`,
+//! `profiles.json` and the per-mod storage folders). The GUI holds one
+//! instance behind a mutex and calls these methods from its commands.
+
+use crate::archive::{self, ExtractedVpk, Limits};
+use crate::conflicts::{self, Conflict, IndexEntry, ModIndex};
+use crate::deploy::{self, DeployReport, DeployStatus, DesiredUnit};
+use crate::error::{Error, IoContext, Result};
+use crate::game::GamePaths;
+use crate::gameinfo::{self, GameInfoStatus};
+use crate::heroes::{self, hero_key, HeroTable};
+use crate::model::{
+    DeployMethod, InstalledMod, ModMeta, ModSource, Settings, UpdateInfo, VpkUnit,
+};
+use crate::paths::AppPaths;
+use crate::profiles::ProfilesState;
+use crate::steam::{self, DetectedGame};
+use crate::util;
+use crate::vpk;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const INDEX_FILE: &str = "index.json";
+
+/// Fields of an installed mod the user may edit.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModPatch {
+    pub name: Option<String>,
+    /// `Some("")` clears the hero.
+    pub hero: Option<String>,
+    /// `Some("")` clears the notes.
+    pub notes: Option<String>,
+}
+
+/// Files of one VPK unit, for the file browser.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitFiles {
+    pub label: String,
+    pub enabled: bool,
+    pub total: usize,
+    /// At most `limit` entries: `(path, size)`.
+    pub files: Vec<(String, u64)>,
+}
+
+/// Everything the UI needs to know about the game install.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStatus {
+    pub found: bool,
+    pub path: Option<String>,
+    /// The folder was chosen by hand instead of auto-detected.
+    pub manual: bool,
+    pub addons_path: Option<String>,
+    pub gameinfo: Option<GameInfoStatus>,
+    /// Why the game or its gameinfo.gi could not be used.
+    pub problem: Option<String>,
+}
+
+/// A VPK unit staged in the temp folder while installing.
+struct StagedUnit {
+    label: String,
+    dir_file: PathBuf,
+    chunks: Vec<PathBuf>,
+    entries: Vec<IndexEntry>,
+    size: u64,
+}
+
+pub struct Manager {
+    pub(crate) paths: AppPaths,
+    pub(crate) settings: Settings,
+    pub(crate) mods: Vec<InstalledMod>,
+    pub(crate) profiles: ProfilesState,
+    heroes: HeroTable,
+    detected: Option<DetectedGame>,
+    detect_attempted: bool,
+    index_cache: HashMap<String, ModIndex>,
+}
+
+impl Manager {
+    /// Opens (or initialises) the data folder.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let paths = AppPaths::new(root);
+        for dir in [
+            paths.root().to_path_buf(),
+            paths.mods_dir(),
+            paths.backups_dir(),
+            paths.store_dir(),
+            paths.cache_dir(),
+        ] {
+            fs::create_dir_all(&dir).ctx("create folder", &dir)?;
+        }
+        // Temp folders never survive a restart.
+        let _ = util::remove_dir_if_exists(&paths.tmp_dir());
+
+        let settings = util::read_json::<Settings>(&paths.settings_file())?
+            .unwrap_or_default()
+            .sanitized();
+        let mods = util::read_json::<Vec<InstalledMod>>(&paths.library_file())?.unwrap_or_default();
+        let profiles = util::read_json::<ProfilesState>(&paths.profiles_file())?
+            .unwrap_or_default()
+            .normalized();
+
+        let mut manager = Manager {
+            paths,
+            settings,
+            mods,
+            profiles,
+            heroes: HeroTable::builtin(),
+            detected: None,
+            detect_attempted: false,
+            index_cache: HashMap::new(),
+        };
+        manager.repair()?;
+        log::info!(
+            "library opened at {}: {} mod(s), {} profile(s), active profile \"{}\"",
+            manager.paths.root().display(),
+            manager.mods.len(),
+            manager.profiles.profiles.len(),
+            manager.profiles.active().name
+        );
+        Ok(manager)
+    }
+
+    /// Brings library and profiles back in line with what is on disk.
+    fn repair(&mut self) -> Result<()> {
+        let before = self.mods.len();
+        let paths = self.paths.clone();
+        self.mods.retain(|m| {
+            let dir = paths.mod_dir(&m.id);
+            let ok = !m.units.is_empty() && m.units.iter().all(|u| dir.join(&u.file).is_file());
+            if !ok {
+                log::warn!(
+                    "mod \"{}\" ({}) has missing files in {}; dropping it from the library",
+                    m.name,
+                    m.id,
+                    dir.display()
+                );
+            }
+            ok
+        });
+        let library_changed = self.mods.len() != before;
+
+        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        let mut profiles_changed = false;
+        for profile in &mut self.profiles.profiles {
+            profiles_changed |= profile.reconcile(&ids);
+        }
+        if library_changed {
+            self.save_library()?;
+        }
+        if profiles_changed || !self.paths.profiles_file().exists() {
+            self.save_profiles()?;
+        }
+        Ok(())
+    }
+
+    // -- accessors -----------------------------------------------------------
+
+    pub fn paths(&self) -> &AppPaths {
+        &self.paths
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn mods(&self) -> &[InstalledMod] {
+        &self.mods
+    }
+
+    pub fn profiles(&self) -> &ProfilesState {
+        &self.profiles
+    }
+
+    pub fn heroes(&self) -> &HeroTable {
+        &self.heroes
+    }
+
+    /// Adds hero codenames learned from the Deadlock API.
+    pub fn extend_heroes<I, A, B>(&mut self, heroes: I)
+    where
+        I: IntoIterator<Item = (A, B)>,
+        A: AsRef<str>,
+        B: AsRef<str>,
+    {
+        self.heroes.extend(heroes);
+    }
+
+    pub fn get_mod(&self, id: &str) -> Result<&InstalledMod> {
+        self.mods
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| Error::ModNotFound(id.to_string()))
+    }
+
+    fn get_mod_mut(&mut self, id: &str) -> Result<&mut InstalledMod> {
+        self.mods
+            .iter_mut()
+            .find(|m| m.id == id)
+            .ok_or_else(|| Error::ModNotFound(id.to_string()))
+    }
+
+    pub(crate) fn save_library(&self) -> Result<()> {
+        util::write_json(&self.paths.library_file(), &self.mods)
+    }
+
+    pub(crate) fn save_profiles(&self) -> Result<()> {
+        util::write_json(&self.paths.profiles_file(), &self.profiles)
+    }
+
+    // -- settings ------------------------------------------------------------
+
+    pub fn update_settings(&mut self, settings: Settings) -> Result<()> {
+        let settings = settings.sanitized();
+        if let Some(path) = &settings.game_path {
+            // Store the normalised install folder, or fail loudly now.
+            let game = GamePaths::new(path)?;
+            let normalized = game.root().display().to_string();
+            self.settings = Settings {
+                game_path: Some(normalized),
+                ..settings
+            };
+        } else {
+            self.settings = settings;
+        }
+        util::write_json(&self.paths.settings_file(), &self.settings)?;
+        log::info!("settings saved");
+        Ok(())
+    }
+
+    // -- game ----------------------------------------------------------------
+
+    /// The game install to work on: the manual folder if one is set,
+    /// otherwise whatever Steam detection finds (cached after the first call).
+    pub fn game(&mut self) -> Result<GamePaths> {
+        if let Some(path) = &self.settings.game_path {
+            return GamePaths::new(path);
+        }
+        if !self.detect_attempted {
+            self.redetect();
+        }
+        self.detected
+            .as_ref()
+            .map(|d| d.game.clone())
+            .ok_or(Error::GameNotFound)
+    }
+
+    /// Runs Steam detection again (e.g. after the user installed the game).
+    pub fn redetect(&mut self) -> Option<GamePaths> {
+        self.detect_attempted = true;
+        self.detected = steam::detect_deadlock();
+        self.detected.as_ref().map(|d| d.game.clone())
+    }
+
+    /// Steam root the game was found through, if auto-detected.
+    pub fn steam_root(&self) -> Option<PathBuf> {
+        self.detected.as_ref().map(|d| d.steam_root.clone())
+    }
+
+    pub fn game_status(&mut self) -> GameStatus {
+        let manual = self.settings.game_path.is_some();
+        match self.game() {
+            Ok(game) => {
+                let (gameinfo, problem) = match gameinfo::read_status(&game) {
+                    Ok(status) => (Some(status), None),
+                    Err(e) => {
+                        log::warn!("gameinfo.gi could not be inspected: {e}");
+                        (None, Some(e.to_string()))
+                    }
+                };
+                GameStatus {
+                    found: true,
+                    path: Some(game.root().display().to_string()),
+                    manual,
+                    addons_path: Some(game.addons().display().to_string()),
+                    gameinfo,
+                    problem,
+                }
+            }
+            Err(e) => GameStatus {
+                found: false,
+                path: self.settings.game_path.clone(),
+                manual,
+                addons_path: None,
+                gameinfo: None,
+                problem: Some(e.to_string()),
+            },
+        }
+    }
+
+    fn gameinfo_backup_dir(&self) -> PathBuf {
+        self.paths.backups_dir().join("gameinfo")
+    }
+
+    /// Patches gameinfo.gi so the game loads the addons folder.
+    pub fn enable_mods(&mut self) -> Result<bool> {
+        let game = self.game()?;
+        gameinfo::ensure_patched(&game, &self.gameinfo_backup_dir())
+    }
+
+    /// Restores vanilla search paths (mods stay installed but are not loaded).
+    pub fn disable_mods(&mut self) -> Result<bool> {
+        let game = self.game()?;
+        gameinfo::ensure_unpatched(&game, &self.gameinfo_backup_dir())
+    }
+
+    // -- installing ----------------------------------------------------------
+
+    /// Installs a mod from an archive (`.zip`, `.7z`, `.rar`) or a `.vpk`.
+    ///
+    /// * `replace` updates an existing mod in place (same id, same position in
+    ///   every profile).
+    /// * Installing a GameBanana file that is already installed replaces it.
+    /// * Otherwise a new mod is added on top of the active profile, enabled.
+    pub fn install(
+        &mut self,
+        source: &Path,
+        meta: ModMeta,
+        replace: Option<&str>,
+    ) -> Result<InstalledMod> {
+        let tmp = self.paths.tmp_dir().join(util::new_id("install"));
+        let result = self.install_inner(source, &tmp, meta, replace);
+        if let Err(e) = util::remove_dir_if_exists(&tmp) {
+            log::warn!("could not clean up {}: {e}", tmp.display());
+        }
+        match &result {
+            Ok(m) => log::info!(
+                "installed \"{}\" ({}) with {} VPK unit(s), {} bytes",
+                m.name,
+                m.id,
+                m.units.len(),
+                m.size
+            ),
+            Err(e) => log::error!("installing {} failed: {e}", source.display()),
+        }
+        result
+    }
+
+    fn install_inner(
+        &mut self,
+        source: &Path,
+        tmp: &Path,
+        meta: ModMeta,
+        replace: Option<&str>,
+    ) -> Result<InstalledMod> {
+        let extracted = archive::extract_vpks(source, &tmp.join("extract"), Limits::default())?;
+        let staged = stage_units(extracted, source)?;
+
+        // Which library entry (if any) does this install replace?
+        let existing_id: Option<String> = match replace {
+            Some(id) => Some(self.get_mod(id)?.id.clone()),
+            None => meta
+                .source
+                .as_ref()
+                .and_then(|s| s.file_id())
+                .and_then(|file_id| {
+                    self.mods
+                        .iter()
+                        .find(|m| m.source.file_id() == Some(file_id))
+                        .map(|m| m.id.clone())
+                }),
+        };
+        let previous = existing_id
+            .as_deref()
+            .and_then(|id| self.mods.iter().find(|m| m.id == id).cloned());
+        let id = match &existing_id {
+            Some(id) => id.clone(),
+            None => self.fresh_id(meta.source.as_ref()),
+        };
+
+        // Move the VPKs into a staging folder next to the final one, so a
+        // failure never damages the currently installed version.
+        let final_dir = self.paths.mod_dir(&id);
+        let staging_dir = self
+            .paths
+            .mods_dir()
+            .join(format!(".staging-{}", util::new_id("s")));
+        fs::create_dir_all(&staging_dir).ctx("create folder", &staging_dir)?;
+        let built = build_units(&staged, &staging_dir, previous.as_ref());
+        let (mut units, index) = match built {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = util::remove_dir_if_exists(&staging_dir);
+                return Err(e);
+            }
+        };
+
+        let has_variants = index.units_overlap();
+        if has_variants && previous.is_none() {
+            // "Pick one" variants: enable only the first.
+            for unit in units.iter_mut().skip(1) {
+                unit.enabled = false;
+            }
+        }
+        if !units.iter().any(|u| u.enabled) {
+            units[0].enabled = true;
+        }
+        if let Err(e) = util::write_json(&staging_dir.join(INDEX_FILE), &index) {
+            let _ = util::remove_dir_if_exists(&staging_dir);
+            return Err(e);
+        }
+
+        // Swap the new files in.
+        if final_dir.exists() {
+            let keep = previous.is_some() && self.settings.backup_before_update;
+            let swapped = match (&previous, keep) {
+                (Some(old), true) => self.archive_mod_dir(old),
+                _ => util::remove_dir_if_exists(&final_dir),
+            };
+            if let Err(e) = swapped {
+                let _ = util::remove_dir_if_exists(&staging_dir);
+                return Err(e);
+            }
+        }
+        if let Err(e) = fs::rename(&staging_dir, &final_dir) {
+            let _ = util::remove_dir_if_exists(&staging_dir);
+            return Err(Error::io("move into place", &final_dir, e));
+        }
+
+        // Describe the mod.
+        let all_paths = index.units.iter().flatten().map(|e| e.0.as_str());
+        let detected_hero = self.heroes.detect(all_paths);
+        let mut folders: BTreeMap<String, u32> = BTreeMap::new();
+        for unit in &units {
+            for (folder, count) in &unit.folders {
+                *folders.entry(folder.clone()).or_default() += count;
+            }
+        }
+        let now = util::now_unix();
+        let fallback_name = source
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Mod".into());
+        // A name or hero the user set by hand survives updates.
+        let name_edited = previous.as_ref().is_some_and(|p| p.name_edited);
+        let hero_edited = previous.as_ref().is_some_and(|p| p.hero_edited);
+        let name = previous
+            .as_ref()
+            .filter(|_| name_edited)
+            .map(|p| p.name.clone())
+            .or_else(|| {
+                Some(meta.name.trim())
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+            })
+            .or_else(|| previous.as_ref().map(|p| p.name.clone()))
+            .unwrap_or(fallback_name);
+        let source_info = meta
+            .source
+            .or_else(|| previous.as_ref().map(|p| p.source.clone()))
+            .unwrap_or_else(|| ModSource::Local {
+                original_path: source.display().to_string(),
+            });
+
+        let installed = InstalledMod {
+            id: id.clone(),
+            name,
+            author: meta.author.or_else(|| previous.as_ref().and_then(|p| p.author.clone())),
+            category: meta
+                .category
+                .or_else(|| previous.as_ref().and_then(|p| p.category.clone())),
+            hero: if hero_edited {
+                previous.as_ref().and_then(|p| p.hero.clone())
+            } else {
+                meta.hero
+                    .or_else(|| previous.as_ref().and_then(|p| p.hero.clone()))
+                    .or(detected_hero)
+            },
+            kind: heroes::classify(&folders),
+            thumbnail: meta
+                .thumbnail
+                .or_else(|| previous.as_ref().and_then(|p| p.thumbnail.clone())),
+            images: if meta.images.is_empty() {
+                previous.as_ref().map(|p| p.images.clone()).unwrap_or_default()
+            } else {
+                meta.images
+            },
+            description: meta
+                .description
+                .or_else(|| previous.as_ref().and_then(|p| p.description.clone())),
+            version: meta.version,
+            nsfw: meta.nsfw || previous.as_ref().is_some_and(|p| p.nsfw),
+            source: source_info,
+            installed_at: previous.as_ref().map(|p| p.installed_at).unwrap_or(now),
+            updated_at: now,
+            size: units.iter().map(|u| u.size).sum(),
+            units,
+            has_variants,
+            notes: previous.as_ref().and_then(|p| p.notes.clone()),
+            update: None,
+            name_edited,
+            hero_edited,
+        };
+
+        self.index_cache.insert(id.clone(), index);
+        match self.mods.iter_mut().find(|m| m.id == id) {
+            Some(slot) => *slot = installed.clone(),
+            None => {
+                self.mods.push(installed.clone());
+                let active = self.profiles.active.clone();
+                for profile in &mut self.profiles.profiles {
+                    if profile.id == active {
+                        profile.add_top(&id, true);
+                    } else {
+                        profile.set_enabled(&id, false);
+                    }
+                }
+                self.save_profiles()?;
+            }
+        }
+        self.save_library()?;
+        Ok(installed)
+    }
+
+    fn fresh_id(&self, source: Option<&ModSource>) -> String {
+        let base = match source {
+            Some(ModSource::GameBanana {
+                item_id, file_id, ..
+            }) => format!("gb-{item_id}-{file_id}"),
+            _ => return util::new_id("local"),
+        };
+        if !self.mods.iter().any(|m| m.id == base) {
+            return base;
+        }
+        (2..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|candidate| !self.mods.iter().any(|m| &m.id == candidate))
+            .unwrap_or(base)
+    }
+
+    // -- library edits ---------------------------------------------------------
+
+    /// Deletes a mod's files and forgets it everywhere.
+    pub fn remove_mod(&mut self, id: &str) -> Result<()> {
+        let name = self.get_mod(id)?.name.clone();
+        util::remove_dir_if_exists(&self.paths.mod_dir(id))?;
+        self.mods.retain(|m| m.id != id);
+        self.index_cache.remove(id);
+        for profile in &mut self.profiles.profiles {
+            profile.remove(id);
+        }
+        self.save_library()?;
+        self.save_profiles()?;
+        log::info!("removed mod \"{name}\" ({id})");
+        Ok(())
+    }
+
+    /// Removes every installed mod. Returns how many were removed.
+    pub fn clear_all(&mut self) -> Result<usize> {
+        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        log::info!("removing all {} installed mod(s)", ids.len());
+        for id in &ids {
+            self.remove_mod(id)?;
+        }
+        Ok(ids.len())
+    }
+
+    pub fn patch_mod(&mut self, id: &str, patch: ModPatch) -> Result<InstalledMod> {
+        let m = self.get_mod_mut(id)?;
+        // Remember what the user chose by hand, so an update does not undo it.
+        if let Some(name) = patch.name {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err(Error::invalid("the name cannot be empty"));
+            }
+            let name: String = name.chars().take(120).collect();
+            if name != m.name {
+                m.name = name;
+                m.name_edited = true;
+            }
+        }
+        if let Some(hero) = patch.hero {
+            let hero = hero.trim();
+            let hero = (!hero.is_empty()).then(|| hero.to_string());
+            if hero != m.hero {
+                m.hero = hero;
+                m.hero_edited = true;
+            }
+        }
+        if let Some(notes) = patch.notes {
+            let notes = notes.trim();
+            m.notes = (!notes.is_empty()).then(|| notes.chars().take(2000).collect());
+        }
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!(
+            "mod {id} edited: name \"{}\", hero {}, notes {}",
+            updated.name,
+            updated.hero.as_deref().unwrap_or("none"),
+            if updated.notes.is_some() { "set" } else { "empty" }
+        );
+        Ok(updated)
+    }
+
+    /// Chooses which VPKs of a multi-file mod are deployed.
+    pub fn set_unit_enabled(&mut self, id: &str, unit: usize, enabled: bool) -> Result<InstalledMod> {
+        let m = self.get_mod_mut(id)?;
+        let count = m.units.len();
+        if unit >= count {
+            return Err(Error::invalid(format!(
+                "mod has {count} file(s), there is no file #{}",
+                unit + 1
+            )));
+        }
+        let leaves_none = !enabled
+            && m.units
+                .iter()
+                .enumerate()
+                .all(|(i, u)| i == unit || !u.enabled);
+        if leaves_none {
+            return Err(Error::invalid(
+                "at least one file must stay selected; disable the mod instead",
+            ));
+        }
+        m.units[unit].enabled = enabled;
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!(
+            "mod \"{}\" ({id}): file #{} switched {}",
+            updated.name,
+            unit + 1,
+            if enabled { "on" } else { "off" }
+        );
+        Ok(updated)
+    }
+
+    /// Records (or clears) an available update for a mod.
+    pub fn set_update(&mut self, id: &str, update: Option<UpdateInfo>) -> Result<()> {
+        log::debug!(
+            "mod {id}: {}",
+            if update.is_some() { "an update is available" } else { "no update pending" }
+        );
+        self.get_mod_mut(id)?.update = update;
+        self.save_library()
+    }
+
+    fn index(&mut self, id: &str) -> Result<&ModIndex> {
+        if !self.index_cache.contains_key(id) {
+            let m = self.get_mod(id)?;
+            let dir = self.paths.mod_dir(id);
+            let index = match util::read_json::<ModIndex>(&dir.join(INDEX_FILE))? {
+                Some(index) if index.units.len() == m.units.len() => index,
+                _ => {
+                    // Missing or stale: rebuild from the VPKs themselves.
+                    log::info!("rebuilding file index for mod {id}");
+                    let mut index = ModIndex::default();
+                    for unit in &m.units {
+                        let directory = vpk::read_directory(&dir.join(&unit.file))?;
+                        index
+                            .units
+                            .push(directory.entries.iter().map(IndexEntry::from).collect());
+                    }
+                    util::write_json(&dir.join(INDEX_FILE), &index)?;
+                    index
+                }
+            };
+            self.index_cache.insert(id.to_string(), index);
+        }
+        Ok(&self.index_cache[id])
+    }
+
+    pub(crate) fn forget_index(&mut self, id: &str) {
+        self.index_cache.remove(id);
+    }
+
+    /// Lists the files packed inside a mod (at most `limit` per VPK).
+    pub fn mod_files(&mut self, id: &str, limit: usize) -> Result<Vec<UnitFiles>> {
+        let units: Vec<(String, bool)> = self
+            .get_mod(id)?
+            .units
+            .iter()
+            .map(|u| (u.label.clone(), u.enabled))
+            .collect();
+        let index = self.index(id)?;
+        Ok(units
+            .into_iter()
+            .zip(&index.units)
+            .map(|((label, enabled), entries)| {
+                let mut files: Vec<(String, u64)> =
+                    entries.iter().map(|e| (e.0.clone(), e.2)).collect();
+                files.sort();
+                let total = files.len();
+                files.truncate(limit);
+                UnitFiles {
+                    label,
+                    enabled,
+                    total,
+                    files,
+                }
+            })
+            .collect())
+    }
+
+    // -- profiles ------------------------------------------------------------
+
+    pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<()> {
+        let name = self.get_mod(id)?.name.clone();
+        self.profiles.active_mut().set_enabled(id, enabled);
+        self.save_profiles()?;
+        log::info!(
+            "mod \"{name}\" ({id}) {} in profile \"{}\"",
+            if enabled { "enabled" } else { "disabled" },
+            self.profiles.active().name
+        );
+        Ok(())
+    }
+
+    pub fn set_all_enabled(&mut self, enabled: bool) -> Result<()> {
+        for entry in &mut self.profiles.active_mut().entries {
+            entry.enabled = enabled;
+        }
+        self.save_profiles()?;
+        log::info!(
+            "all mods {} in profile \"{}\"",
+            if enabled { "enabled" } else { "disabled" },
+            self.profiles.active().name
+        );
+        Ok(())
+    }
+
+    /// Sets the load order of the active profile (first = highest priority).
+    pub fn reorder(&mut self, order: &[String]) -> Result<()> {
+        self.profiles.active_mut().reorder(order);
+        self.save_profiles()?;
+        log::info!(
+            "load order of profile \"{}\" changed ({} mod(s))",
+            self.profiles.active().name,
+            self.profiles.active().entries.len()
+        );
+        log::debug!("new load order: {order:?}");
+        Ok(())
+    }
+
+    pub fn create_profile(&mut self, name: &str, copy_from: Option<&str>) -> Result<String> {
+        let id = self.profiles.create(name, copy_from)?;
+        self.save_profiles()?;
+        log::info!("created profile \"{name}\" ({id})");
+        Ok(id)
+    }
+
+    pub fn rename_profile(&mut self, id: &str, name: &str) -> Result<()> {
+        self.profiles.rename(id, name)?;
+        self.save_profiles()?;
+        log::info!("profile {id} renamed to \"{}\"", name.trim());
+        Ok(())
+    }
+
+    pub fn delete_profile(&mut self, id: &str) -> Result<()> {
+        self.profiles.delete(id)?;
+        self.save_profiles()?;
+        log::info!("deleted profile {id}");
+        Ok(())
+    }
+
+    pub fn set_active_profile(&mut self, id: &str) -> Result<()> {
+        self.profiles.set_active(id)?;
+        self.save_profiles()?;
+        log::info!("active profile is now \"{}\"", self.profiles.active().name);
+        Ok(())
+    }
+
+    /// Picks the skin used for a hero: enables `mod_id` and disables every
+    /// other skin mod for that hero. `None` goes back to the default look.
+    pub fn select_hero_skin(&mut self, hero: &str, mod_id: Option<&str>) -> Result<()> {
+        let key = hero_key(hero);
+        if let Some(id) = mod_id {
+            self.get_mod(id)?;
+        }
+        let skins: Vec<String> = self
+            .mods
+            .iter()
+            .filter(|m| m.is_skin() && m.hero.as_deref().map(hero_key).as_ref() == Some(&key))
+            .map(|m| m.id.clone())
+            .collect();
+        let profile = self.profiles.active_mut();
+        for id in &skins {
+            profile.set_enabled(id, Some(id.as_str()) == mod_id);
+        }
+        if let Some(id) = mod_id {
+            profile.set_enabled(id, true);
+        }
+        self.save_profiles()?;
+        log::info!(
+            "skin for {hero}: {} ({} skin mod(s) for this hero)",
+            mod_id.unwrap_or("default look"),
+            skins.len()
+        );
+        Ok(())
+    }
+
+    // -- deployment ----------------------------------------------------------
+
+    /// Enabled VPK units of the active profile, in load order.
+    pub fn desired_units(&self) -> Vec<DesiredUnit> {
+        let mut out = Vec::new();
+        for entry in &self.profiles.active().entries {
+            if !entry.enabled {
+                continue;
+            }
+            let Some(m) = self.mods.iter().find(|m| m.id == entry.mod_id) else {
+                continue;
+            };
+            let dir = self.paths.mod_dir(&m.id);
+            for (index, unit) in m.enabled_units() {
+                out.push(DesiredUnit {
+                    mod_id: m.id.clone(),
+                    unit: index,
+                    dir_file: dir.join(&unit.file),
+                    chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(),
+                });
+            }
+        }
+        out
+    }
+
+    /// Syncs the addons folder with the active profile.
+    pub fn deploy(&mut self) -> Result<DeployReport> {
+        let game = self.game()?;
+        let desired = self.desired_units();
+        let prefer_link = self.settings.deploy_method == DeployMethod::Auto;
+        deploy::deploy(
+            &game.addons(),
+            &self.profiles.active().name,
+            &desired,
+            prefer_link,
+        )
+    }
+
+    /// Would [`Manager::deploy`] change anything? `None` if the game is unknown.
+    pub fn deploy_status(&mut self) -> Option<DeployStatus> {
+        let game = self.game().ok()?;
+        Some(deploy::status(&game.addons(), &self.desired_units()))
+    }
+
+    /// Conflicts between the enabled mods of the active profile.
+    pub fn conflicts(&mut self) -> Result<Vec<Conflict>> {
+        let order: Vec<(String, Vec<usize>)> = self
+            .profiles
+            .active()
+            .entries
+            .iter()
+            .filter(|e| e.enabled)
+            .filter_map(|e| self.mods.iter().find(|m| m.id == e.mod_id))
+            .map(|m| (m.id.clone(), m.enabled_units().map(|(i, _)| i).collect()))
+            .collect();
+        for (id, _) in &order {
+            self.index(id)?;
+        }
+        let lists: Vec<(&str, Vec<&IndexEntry>)> = order
+            .iter()
+            .map(|(id, units)| {
+                let index = &self.index_cache[id];
+                let entries = units
+                    .iter()
+                    .filter_map(|u| index.units.get(*u))
+                    .flatten()
+                    .collect();
+                (id.as_str(), entries)
+            })
+            .collect();
+        Ok(conflicts::find_conflicts(&lists))
+    }
+
+    /// Takes over VPKs that were placed in the addons folder by hand: they
+    /// become regular library mods and the originals are removed.
+    pub fn import_unmanaged(&mut self, file_names: &[String]) -> Result<Vec<InstalledMod>> {
+        let game = self.game()?;
+        let addons = game.addons();
+        let manifest = deploy::load_manifest(&addons);
+        let unmanaged = deploy::unmanaged_files(&addons, &manifest);
+        let mut imported = Vec::new();
+        for name in file_names {
+            if !unmanaged.contains(name) {
+                return Err(Error::invalid(format!(
+                    "{name} is not an unmanaged VPK in the addons folder"
+                )));
+            }
+            let source = addons.join(name);
+            let slot = deploy::slot_of(name).unwrap_or(0);
+            let meta = ModMeta {
+                name: format!("Imported pak{slot:02}"),
+                source: Some(ModSource::Local {
+                    original_path: source.display().to_string(),
+                }),
+                ..ModMeta::default()
+            };
+            let installed = self.install(&source, meta, None)?;
+            // Remove the originals (directory file and its chunks).
+            util::remove_file_if_exists(&source)?;
+            let prefix = format!("pak{slot:02}_");
+            if let Ok(read) = fs::read_dir(&addons) {
+                for entry in read.flatten() {
+                    let file = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    let is_chunk = file
+                        .strip_prefix(&prefix)
+                        .and_then(|rest| rest.strip_suffix(".vpk"))
+                        .is_some_and(|n| n.len() == 3 && n.chars().all(|c| c.is_ascii_digit()));
+                    if is_chunk {
+                        util::remove_file_if_exists(&entry.path())?;
+                    }
+                }
+            }
+            log::info!(
+                "took over {name} from the addons folder as mod \"{}\" ({})",
+                installed.name,
+                installed.id
+            );
+            imported.push(installed);
+        }
+        Ok(imported)
+    }
+
+    /// Bytes used by the mod storage folder.
+    pub fn storage_size(&self) -> u64 {
+        util::dir_size(&self.paths.mods_dir())
+    }
+}
+
+/// Groups extracted `.vpk` files into units: each `*_dir.vpk` with its
+/// numbered chunks, and every other `.vpk` on its own.
+fn stage_units(extracted: Vec<ExtractedVpk>, source: &Path) -> Result<Vec<StagedUnit>> {
+    // (folder, lower-case stem) of every directory VPK
+    let split = |archive_path: &str| -> (String, String) {
+        match archive_path.rsplit_once('/') {
+            Some((folder, file)) => (folder.to_string(), file.to_string()),
+            None => (String::new(), archive_path.to_string()),
+        }
+    };
+    let dir_keys: Vec<(String, String)> = extracted
+        .iter()
+        .filter_map(|e| {
+            let (folder, file) = split(&e.archive_path);
+            let stem = file.to_ascii_lowercase().strip_suffix("_dir.vpk")?.to_string();
+            Some((folder, stem))
+        })
+        .collect();
+
+    // A chunk is `<stem>_NNN.vpk` next to `<stem>_dir.vpk`.
+    let chunk_of = |e: &ExtractedVpk| -> Option<(String, String, u32)> {
+        let (folder, file) = split(&e.archive_path);
+        let lower = file.to_ascii_lowercase();
+        let base = lower.strip_suffix(".vpk")?;
+        let (stem, number) = base.rsplit_once('_')?;
+        if number.len() != 3 || !number.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let key = (folder, stem.to_string());
+        dir_keys
+            .contains(&key)
+            .then(|| (key.0, key.1, number.parse().unwrap_or(0)))
+    };
+
+    let mut chunks: Vec<(String, String, u32, PathBuf, u64)> = Vec::new();
+    let mut mains: Vec<&ExtractedVpk> = Vec::new();
+    for e in &extracted {
+        match chunk_of(e) {
+            Some((folder, stem, number)) => chunks.push((folder, stem, number, e.file.clone(), e.size)),
+            None => mains.push(e),
+        }
+    }
+    chunks.sort();
+
+    let mut units = Vec::new();
+    let mut first_error: Option<Error> = None;
+    for main in mains {
+        let directory = match vpk::read_directory(&main.file) {
+            Ok(d) => d,
+            Err(e) => {
+                log::warn!("skipping {}: {e}", main.archive_path);
+                first_error.get_or_insert(e);
+                continue;
+            }
+        };
+        let (folder, file) = split(&main.archive_path);
+        let stem = file
+            .to_ascii_lowercase()
+            .strip_suffix("_dir.vpk")
+            .map(str::to_string);
+        let own_chunks: Vec<(u32, PathBuf, u64)> = match &stem {
+            Some(stem) => chunks
+                .iter()
+                .filter(|(f, s, ..)| f == &folder && s == stem)
+                .map(|(_, _, n, p, size)| (*n, p.clone(), *size))
+                .collect(),
+            None => Vec::new(),
+        };
+        // Every chunk the directory refers to must be present, in sequence.
+        if let Some(max) = directory.max_chunk_index() {
+            let complete = (0..=max as u32).all(|n| own_chunks.iter().any(|(c, ..)| *c == n));
+            if !complete {
+                let e = Error::Vpk {
+                    path: PathBuf::from(&main.archive_path),
+                    reason: format!(
+                        "it needs chunk files _000 to _{max:03} which are missing from the download"
+                    ),
+                };
+                log::warn!("skipping {}: {e}", main.archive_path);
+                first_error.get_or_insert(e);
+                continue;
+            }
+        }
+        let needed = directory.max_chunk_index().map(|m| m as usize + 1).unwrap_or(0);
+        let used: Vec<&(u32, PathBuf, u64)> = own_chunks.iter().take(needed).collect();
+        units.push(StagedUnit {
+            label: main.archive_path.clone(),
+            dir_file: main.file.clone(),
+            size: main.size + used.iter().map(|(_, _, s)| s).sum::<u64>(),
+            chunks: used.iter().map(|(_, p, _)| p.clone()).collect(),
+            entries: directory.entries.iter().map(IndexEntry::from).collect(),
+        });
+    }
+
+    if units.is_empty() {
+        return Err(first_error.unwrap_or_else(|| {
+            Error::NoVpkFound(
+                source
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+            )
+        }));
+    }
+    Ok(units)
+}
+
+/// Moves staged units into `dir` under collision-free names and describes them.
+fn build_units(
+    staged: &[StagedUnit],
+    dir: &Path,
+    previous: Option<&InstalledMod>,
+) -> Result<(Vec<VpkUnit>, ModIndex)> {
+    let mut units = Vec::with_capacity(staged.len());
+    let mut index = ModIndex::default();
+    for (n, unit) in staged.iter().enumerate() {
+        let base = unit.label.rsplit('/').next().unwrap_or(&unit.label);
+        let file = format!("u{n:02}_{}", util::sanitize_file_name(base));
+        util::move_file(&unit.dir_file, &dir.join(&file))?;
+        let mut chunk_names = Vec::with_capacity(unit.chunks.len());
+        for (c, chunk) in unit.chunks.iter().enumerate() {
+            let name = format!("u{n:02}_chunk_{c:03}.vpk");
+            util::move_file(chunk, &dir.join(&name))?;
+            chunk_names.push(name);
+        }
+        // Keep the user's file selection across updates when labels match.
+        let enabled = previous
+            .and_then(|p| p.units.iter().find(|u| u.label == unit.label))
+            .map(|u| u.enabled)
+            .unwrap_or(true);
+        units.push(VpkUnit {
+            label: unit.label.clone(),
+            file,
+            chunks: chunk_names,
+            enabled,
+            size: unit.size,
+            entry_count: unit.entries.len() as u32,
+            folders: heroes::folder_counts(unit.entries.iter().map(|e| e.0.as_str())),
+        });
+        index.units.push(unit.entries.clone());
+    }
+    Ok((units, index))
+}

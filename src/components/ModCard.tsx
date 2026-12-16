@@ -1,0 +1,110 @@
+import { ArrowUpCircle, Calendar, Download, Eye, EyeOff, Heart, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { formatCount, formatDate } from "../lib/format";
+import type { GbSummary } from "../lib/types";
+import { activeProfile, useApp } from "../store/app";
+import { Thumb, Toggle } from "./ui";
+
+const ACTIVE = ["queued", "downloading", "installing"];
+
+/** A GameBanana submission in the store grid. The picture and the title open
+ *  the details; the button in the corner installs it, or, once it is
+ *  installed, switches it on and off in the active profile. */
+export function ModCard({ mod }: { mod: GbSummary }) {
+  const showMod = useApp((s) => s.showMod);
+  const quickInstall = useApp((s) => s.quickInstall);
+  const toggleMod = useApp((s) => s.toggleMod);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const key = `${mod.model}:${mod.id}`;
+  const installed = useApp((s) => s.library.mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === mod.id));
+  const enabled = useApp((s) =>
+    installed ? activeProfile(s.library).entries.some((e) => e.modId === installed.id && e.enabled) : false,
+  );
+  const fetching = useApp((s) => !!s.busy[`quick:${key}`]);
+  const toggling = useApp((s) => (installed ? !!s.busy[`mod:${installed.id}`] : false));
+  const downloading = useApp((s) => {
+    const fileId = s.quickQueued[key];
+    return fileId !== undefined && s.downloads.some((d) => d.fileId === fileId && ACTIVE.includes(d.status));
+  });
+  const [revealed, setRevealed] = useState(false);
+
+  const hidden = mod.nsfw && nsfwMode !== "show" && !revealed;
+  const open = () => showMod({ model: mod.model, id: mod.id });
+  const working = fetching || downloading;
+  const tag = mod.hero ?? mod.category ?? mod.rootCategory;
+
+  return (
+    <article className="mod-card">
+      <div className="mod-card-media">
+        <button type="button" className="mod-card-open" aria-label={`Open ${mod.name}`} onClick={open}>
+          <Thumb src={mod.thumbnail} alt="" blur={hidden} />
+        </button>
+        <div className="mod-card-flags">
+          {installed && <span className="flag">Installed</span>}
+          {installed?.update && (
+            <span className="flag flag-accent">
+              <ArrowUpCircle size={12} aria-hidden /> Update available
+            </span>
+          )}
+        </div>
+        {hidden && (
+          <div className="mod-card-veil">
+            <span className="flag flag-danger">NSFW</span>
+            <button type="button" className="veil-show" onClick={() => setRevealed(true)}>
+              <Eye size={13} aria-hidden /> Show
+            </button>
+          </div>
+        )}
+        {mod.nsfw && revealed && (
+          <button type="button" className="veil-hide" aria-label="Hide the picture again" title="Hide" onClick={() => setRevealed(false)}>
+            <EyeOff size={13} aria-hidden />
+          </button>
+        )}
+        {tag && !hidden && <span className="mod-card-tag">{tag}</span>}
+      </div>
+
+      <div className="mod-card-body">
+        <button type="button" className="mod-name" title={mod.name} onClick={open}>
+          {mod.name}
+        </button>
+        <div className="mod-meta truncate">{mod.author ? `By ${mod.author}` : "Unknown author"}</div>
+        <div className="mod-card-foot">
+          <div className="mod-card-facts">
+            <div className="mod-stats">
+              <span title="Likes">
+                <Heart size={13} aria-hidden /> {formatCount(mod.likes)}
+              </span>
+              <span title="Views">
+                <Eye size={13} aria-hidden /> {formatCount(mod.views)}
+              </span>
+            </div>
+            <div className="mod-stats" title="Last change on GameBanana">
+              <span>
+                <Calendar size={13} aria-hidden /> {formatDate(mod.dateModified || mod.dateAdded)}
+              </span>
+            </div>
+          </div>
+          {installed ? (
+            <Toggle
+              checked={enabled}
+              disabled={toggling}
+              label={enabled ? `Disable ${mod.name}` : `Enable ${mod.name}`}
+              onChange={(next) => void toggleMod(installed.id, next)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="card-action"
+              aria-label={`Install ${mod.name}`}
+              title={working ? "Working…" : "Install"}
+              disabled={working || !mod.hasFiles}
+              onClick={() => void quickInstall(mod)}
+            >
+              {working ? <Loader2 size={16} className="spin" aria-hidden /> : <Download size={16} aria-hidden />}
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

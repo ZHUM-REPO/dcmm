@@ -1,0 +1,120 @@
+// Shared plumbing for the UI checks and the screenshot script.
+//
+// Both run the *built* UI (dist/) in a normal browser. Outside the desktop
+// shell the UI talks to an in-memory stand-in for the backend
+// (src/lib/mock.ts), so no game, no Steam and no network are needed.
+//
+//   DCMM_BROWSER_PATH   full path of a Chromium-based browser to use
+//   DCMM_BROWSER        Playwright channel instead: chrome (default), msedge, chromium
+//   DCMM_UI_PORT        port for the local preview server (default 4173)
+
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const port = Number(process.env.DCMM_UI_PORT ?? 4173);
+export const base = `http://localhost:${port}`;
+
+/** Serves dist/ with `vite preview`; resolves to a function that stops it. */
+export async function startPreview() {
+  if (!existsSync(join(root, "dist", "index.html"))) {
+    throw new Error("dist/ is missing. Run `npm run build` first.");
+  }
+  const vite = join(root, "node_modules", "vite", "bin", "vite.js");
+  const child = spawn(process.execPath, [vite, "preview", "--port", String(port), "--strictPort"], {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const stop = () => {
+    if (!child.killed) child.kill();
+  };
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    if (child.exitCode !== null) throw new Error(`the preview server stopped early:\n${output}`);
+    try {
+      const response = await fetch(base);
+      if (response.ok) return stop;
+    } catch {
+      // not listening yet
+    }
+    if (Date.now() > deadline) {
+      stop();
+      throw new Error(`the preview server did not answer on ${base}:\n${output}`);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** Starts a browser that cannot reach anything but this machine. */
+export async function launchBrowser() {
+  const args = [
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-sync",
+    "--no-first-run",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+  ];
+  // Containers and CI runners usually run as root, where Chromium refuses its sandbox.
+  if (process.platform === "linux" && process.getuid?.() === 0) args.push("--no-sandbox");
+  const executablePath = process.env.DCMM_BROWSER_PATH;
+  if (executablePath) return chromium.launch({ executablePath, args });
+  const channels = process.env.DCMM_BROWSER ? [process.env.DCMM_BROWSER] : ["chrome", "msedge", "chromium"];
+  let lastError;
+  for (const channel of channels) {
+    try {
+      return await chromium.launch({ channel, args });
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw new Error(
+    `no Chromium-based browser found (tried ${channels.join(", ")}). Set DCMM_BROWSER_PATH to chrome.exe or msedge.exe.\n${lastError}`,
+  );
+}
+
+/**
+ * Opens the app in a fresh browser context. `query` selects a scenario of the
+ * stand-in backend: ?welcome ?nogame ?vanilla ?pending ?unmanaged ?downloads ?theme=<id>
+ */
+export async function openApp(browser, query = "", problems = []) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`[console] ${m.text()}`);
+  });
+  page.on("pageerror", (e) => problems.push(`[page error] ${e.message}`));
+  await page.goto(`${base}/${query}`);
+  await page.waitForSelector(".app", { timeout: 15000 });
+  return page;
+}
+
+/** Pages that live inside Settings, by the name of their entry there. */
+const IN_SETTINGS = { Themes: "Themes", "Autoexec Config": "Autoexec.cfg" };
+
+export async function nav(page, label) {
+  if (IN_SETTINGS[label]) {
+    await page.click('.nav-item:has-text("Settings")');
+    await page.click(`.settings-nav-item:has-text("${IN_SETTINGS[label]}")`);
+  } else {
+    await page.click(`.nav-item:has-text("${label}")`);
+  }
+  await page.waitForTimeout(250);
+}
+
+/** Opens one part of the Settings page. */
+export async function settingsSection(page, label) {
+  await page.click('.nav-item:has-text("Settings")');
+  await page.click(`.settings-nav-item:has-text("${label}")`);
+  await page.waitForTimeout(150);
+}
+
+export function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}

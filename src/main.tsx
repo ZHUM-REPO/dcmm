@@ -1,0 +1,25 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import { ErrorBoundary } from "./components/Overlays";
+import { installGlobalErrorLogging } from "./lib/log";
+import { readPref } from "./lib/prefs";
+import { applyTheme, DEFAULT_THEME } from "./lib/themes";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/fraunces/wght.css";
+import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/pages.css";
+
+installGlobalErrorLogging();
+// Paint with the default theme right away; the saved one is applied after start-up.
+applyTheme(DEFAULT_THEME);
+document.documentElement.dataset.pattern = readPref("pattern") === "off" ? "off" : "on";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </StrictMode>,
+);

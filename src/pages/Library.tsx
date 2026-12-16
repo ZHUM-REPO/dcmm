@@ -1,0 +1,548 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpCircle,
+  Package,
+  FileSearch,
+  GripVertical,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
+  Swords,
+  Trash2,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
+import { api, pickModFiles, pickVpk } from "../lib/api";
+import { formatBytes, kindLabel, plural } from "../lib/format";
+import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
+import { orderedMods, updateCount, useApp } from "../store/app";
+
+type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts";
+
+interface CardProps {
+  mod: InstalledMod;
+  enabled: boolean;
+  priority: number | null;
+  conflict: string | null;
+}
+
+/** One installed mod in the grid view: picture, name, on/off switch, remove.
+ *  The load order is changed in the list view. */
+function Card({ mod, enabled, priority, conflict }: CardProps) {
+  const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const toggleMod = useApp((s) => s.toggleMod);
+  const removeMod = useApp((s) => s.removeMod);
+  const showInstalled = useApp((s) => s.showInstalled);
+
+  return (
+    <li className={`mod-card${enabled ? "" : " off"}`}>
+      <div className="mod-card-media">
+        <button type="button" className="mod-card-open" aria-label={`Open ${mod.name}`} onClick={() => showInstalled(mod.id)}>
+          <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
+        </button>
+        <div className="mod-card-flags">
+          {mod.update && (
+            <span className="flag flag-accent" title={`New file: ${mod.update.fileName}`}>
+              <ArrowUpCircle size={12} aria-hidden /> Update available
+            </span>
+          )}
+          {conflict && (
+            <span className="flag flag-warning" title={conflict}>
+              <Swords size={11} aria-hidden /> Conflict
+            </span>
+          )}
+          {mod.hasVariants && <span className="flag">Variants</span>}
+          {mod.source.type === "local" && <span className="flag">Local</span>}
+        </div>
+        {priority && (
+          <span className="mod-card-order" title="Position in the load order">
+            #{priority}
+          </span>
+        )}
+      </div>
+      <div className="mod-card-body">
+        <button type="button" className="mod-name" title={mod.name} onClick={() => showInstalled(mod.id)}>
+          {mod.name}
+        </button>
+        <div className="mod-meta truncate">
+          {mod.author ? `By ${mod.author}` : kindLabel(mod.kind)}
+          {mod.hero && ` · ${mod.hero}`}
+        </div>
+        <div className="mod-card-foot">
+          <div className="mod-card-toggle">
+            <Toggle
+              checked={enabled}
+              disabled={busy}
+              label={enabled ? `Disable ${mod.name}` : `Enable ${mod.name}`}
+              onChange={(next) => void toggleMod(mod.id, next)}
+            />
+            <span className={enabled ? "" : "faint"}>{enabled ? "Enabled" : "Disabled"}</span>
+          </div>
+          <button
+            type="button"
+            className="card-action danger"
+            aria-label={`Remove ${mod.name}`}
+            title="Remove"
+            disabled={busy}
+            onClick={() => void removeMod(mod)}
+          >
+            <Trash2 size={15} aria-hidden />
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+interface RowProps {
+  mod: InstalledMod;
+  enabled: boolean;
+  /** Position among enabled mods (1 = wins every conflict), or null. */
+  priority: number | null;
+  conflict: string | null;
+  sortable: boolean;
+  first: boolean;
+  last: boolean;
+  onMove: (direction: -1 | 1) => void;
+}
+
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove }: RowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: mod.id,
+    disabled: !sortable,
+  });
+  const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const toggleMod = useApp((s) => s.toggleMod);
+  const removeMod = useApp((s) => s.removeMod);
+  const updateMods = useApp((s) => s.updateMods);
+  const showInstalled = useApp((s) => s.showInstalled);
+
+  const activeUnits = mod.units.filter((u) => u.enabled).length;
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`mod-row${enabled ? "" : " off"}${isDragging ? " dragging" : ""}`}
+    >
+      <button
+        type="button"
+        className="drag-handle"
+        aria-label={`Reorder ${mod.name}`}
+        title={sortable ? "Drag to change the load order" : "Clear the search and filters to reorder"}
+        disabled={!sortable}
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical size={16} aria-hidden />
+      </button>
+      <span className="slot" title={priority ? "Position in the load order" : "Not loaded"}>
+        {priority ? `#${priority}` : "–"}
+      </span>
+      <button type="button" className="row-open" onClick={() => showInstalled(mod.id)}>
+        <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="row-thumb" />
+        <span className="row-main">
+          <span className="row-name truncate">{mod.name}</span>
+          <span className="row-meta truncate">
+            {kindLabel(mod.kind)}
+            {mod.hero && ` · ${mod.hero}`}
+            {mod.author && ` · ${mod.author}`} · {formatBytes(mod.size)}
+            {mod.units.length > 1 && ` · ${activeUnits}/${mod.units.length} VPKs`}
+          </span>
+        </span>
+      </button>
+      <span className="row-badges">
+        {mod.update && (
+          <Badge tone="info" title={`New file: ${mod.update.fileName}`}>
+            Update
+          </Badge>
+        )}
+        {conflict && (
+          <Badge tone="warning" title={conflict}>
+            <Swords size={11} aria-hidden /> Conflict
+          </Badge>
+        )}
+        {mod.hasVariants && (
+          <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
+        )}
+        {mod.source.type === "local" && <Badge>Local</Badge>}
+      </span>
+      <span className="row-actions">
+        {sortable && (
+          <>
+            <button type="button" className="mini" aria-label="Move up" title="Move up (higher priority)" disabled={first} onClick={() => onMove(-1)}>
+              <ArrowUp size={14} aria-hidden />
+            </button>
+            <button type="button" className="mini" aria-label="Move down" title="Move down (lower priority)" disabled={last} onClick={() => onMove(1)}>
+              <ArrowDown size={14} aria-hidden />
+            </button>
+          </>
+        )}
+        {mod.update && (
+          <button type="button" className="mini accent" aria-label="Update" title="Download the newer file" disabled={busy} onClick={() => void updateMods(mod.id)}>
+            <ArrowUpCircle size={15} aria-hidden />
+          </button>
+        )}
+        <button type="button" className="mini danger" aria-label={`Remove ${mod.name}`} title="Remove" onClick={() => void removeMod(mod)}>
+          <Trash2 size={14} aria-hidden />
+        </button>
+        <Toggle checked={enabled} disabled={busy} label={enabled ? `Disable ${mod.name}` : `Enable ${mod.name}`} onChange={(on) => void toggleMod(mod.id, on)} />
+      </span>
+    </li>
+  );
+}
+
+function VpkInspector({ report, onClose }: { report: VpkReport; onClose: () => void }) {
+  const [filter, setFilter] = useState("");
+  const needle = filter.trim().toLowerCase();
+  const shown = needle ? report.files.filter(([p]) => p.includes(needle)) : report.files;
+  return (
+    <Modal size="lg" title={`VPK inspector · ${report.fileName}`} onClose={onClose}>
+      <div className="row wrap">
+        <Badge tone="accent">{kindLabel(report.kind)}</Badge>
+        {report.hero && <Badge>{report.hero}</Badge>}
+        <Badge>VPK v{report.version}</Badge>
+        <Badge>{plural(report.entries, "file")}</Badge>
+        <Badge>{formatBytes(report.totalSize)} unpacked</Badge>
+        {report.chunked && <Badge tone="warning">needs chunk files</Badge>}
+      </div>
+      <h3>Folders</h3>
+      <div className="row wrap">
+        {report.folders.map(([folder, count]) => (
+          <Badge key={folder}>
+            {folder} · {count}
+          </Badge>
+        ))}
+      </div>
+      <h3>Files</h3>
+      <div className="search-box">
+        <Search size={14} aria-hidden />
+        <input className="input" placeholder="Filter paths…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </div>
+      <div className="file-tree">
+        <ul>
+          {shown.slice(0, 1500).map(([path, size]) => (
+            <li key={path}>
+              <span className="truncate">{path}</span>
+              <span className="faint">{formatBytes(size)}</span>
+            </li>
+          ))}
+        </ul>
+        {shown.length > 1500 && <div className="faint small">…and {shown.length - 1500} more.</div>}
+      </div>
+    </Modal>
+  );
+}
+
+export function Library() {
+  const library = useApp((s) => s.library);
+  const game = useApp((s) => s.game);
+  const busy = useApp((s) => s.busy);
+  const navigate = useApp((s) => s.navigate);
+  const reorder = useApp((s) => s.reorder);
+  const run = useApp((s) => s.run);
+  const setLibrary = useApp((s) => s.setLibrary);
+  const importPaths = useApp((s) => s.importPaths);
+  const checkUpdates = useApp((s) => s.checkUpdates);
+  const updateMods = useApp((s) => s.updateMods);
+  const ask = useApp((s) => s.ask);
+  const view = useApp((s) => s.libraryView);
+  const setView = useApp((s) => s.setLibraryView);
+
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [kind, setKind] = useState<ModKind | "all">("all");
+  const [report, setReport] = useState<VpkReport | null>(null);
+
+  const ordered = useMemo(() => orderedMods(library), [library]);
+  const updates = updateCount(library);
+  const unmanaged = library.deploy?.unmanaged ?? [];
+
+  // modId -> human description of its conflicts
+  const conflictText = useMemo(() => {
+    const names = new Map(library.mods.map((m) => [m.id, m.name]));
+    const out = new Map<string, string[]>();
+    for (const c of library.conflicts) {
+      const add = (id: string, line: string) => out.set(id, [...(out.get(id) ?? []), line]);
+      add(c.winner, `Overrides ${plural(c.files, "file")} of "${names.get(c.loser) ?? c.loser}"`);
+      add(c.loser, `${plural(c.files, "file")} overridden by "${names.get(c.winner) ?? c.winner}"`);
+    }
+    return out;
+  }, [library]);
+
+  const priorities = useMemo(() => {
+    const map = new Map<string, number>();
+    let n = 0;
+    for (const item of ordered) if (item.enabled) map.set(item.mod.id, ++n);
+    return map;
+  }, [ordered]);
+
+  const needle = text.trim().toLowerCase();
+  const filtering = needle !== "" || status !== "all" || kind !== "all";
+  const shown = ordered.filter(({ mod, enabled }) => {
+    if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
+    if (kind !== "all" && mod.kind !== kind) return false;
+    if (status === "enabled") return enabled;
+    if (status === "disabled") return !enabled;
+    if (status === "updates") return !!mod.update;
+    if (status === "conflicts") return conflictText.has(mod.id);
+    return true;
+  });
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = ordered.map((o) => o.mod.id);
+
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from >= 0 && to >= 0) void reorder(arrayMove(ids, from, to));
+  };
+  const move = (id: string, direction: -1 | 1) => {
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from >= 0 && to >= 0 && to < ids.length) void reorder(arrayMove(ids, from, to));
+  };
+
+  const setAll = async (enabled: boolean) => {
+    const updated = await run("bulk", () => api.setAllEnabled(enabled));
+    if (updated) setLibrary(updated);
+  };
+  const removeAll = async () => {
+    const ok = await ask({
+      title: `Remove all ${library.mods.length} mods?`,
+      message: "Every installed mod is deleted from DCMM's storage and from the game's addons folder. Profiles stay but become empty.",
+      confirmLabel: "Remove everything",
+      danger: true,
+    });
+    if (!ok) return;
+    const updated = await run("bulk", () => api.removeAllMods(), "All mods removed");
+    if (updated) setLibrary(updated);
+  };
+  const importUnmanaged = async () => {
+    const updated = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Imported ${plural(unmanaged.length, "file")}`);
+    if (updated) setLibrary(updated);
+  };
+  const inspect = async () => {
+    const path = await pickVpk();
+    if (!path) return;
+    const result = await run("inspect", () => api.inspectVpk(path));
+    if (result) setReport(result);
+  };
+
+  const kinds = Array.from(new Set(library.mods.map((m) => m.kind))).sort();
+
+  return (
+    <div className="page-inner">
+      <PageHead
+        title="Mods Library"
+        sub={
+          <>
+            Mods you have downloaded or installed: {plural(library.mods.length, "mod")}, {priorities.size} enabled. When two
+            change the same file, the one earlier in the load order wins.
+          </>
+        }
+        actions={
+          <>
+            <Button variant="ghost" icon={<FileSearch size={15} aria-hidden />} busy={busy.inspect} onClick={() => void inspect()}>
+              Inspect a VPK
+            </Button>
+            <Button icon={<RefreshCw size={15} aria-hidden />} busy={busy.updates} onClick={() => void checkUpdates()}>
+              Check for updates
+            </Button>
+            {updates > 0 && (
+              <Button variant="primary" icon={<ArrowUpCircle size={15} aria-hidden />} busy={busy["update-all"]} onClick={() => void updateMods(null)}>
+                Update all ({updates})
+              </Button>
+            )}
+            <Button variant="primary" icon={<Plus size={15} aria-hidden />} busy={busy.import} onClick={async () => importPaths(await pickModFiles())}>
+              Add mod files
+            </Button>
+          </>
+        }
+      />
+
+      {unmanaged.length > 0 && (
+        <Notice
+          tone="info"
+          actions={
+            <Button size="sm" busy={busy.unmanaged} onClick={() => void importUnmanaged()}>
+              Import {plural(unmanaged.length, "file")}
+            </Button>
+          }
+        >
+          The addons folder contains {plural(unmanaged.length, "VPK")} that DCMM does not manage: {unmanaged.join(", ")}. DCMM
+          leaves them alone and works around their numbers.
+        </Notice>
+      )}
+      {library.applyError && (
+        <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
+      )}
+      {!game.found && library.mods.length > 0 && (
+        <Notice tone="warning">Deadlock has not been located, so mods cannot be applied yet. Set the folder in Settings.</Notice>
+      )}
+
+      {library.mods.length === 0 ? (
+        <Empty
+          tall
+          icon={<Package size={40} aria-hidden />}
+          title="No mods installed"
+          actions={
+            <>
+              <Button variant="primary" icon={<Search size={15} aria-hidden />} onClick={() => navigate("browse")}>
+                Visit Mods Store
+              </Button>
+              <Button icon={<Plus size={15} aria-hidden />} onClick={async () => importPaths(await pickModFiles())}>
+                Add mod files
+              </Button>
+            </>
+          }
+        >
+          You haven't installed any mods yet. Get started by browsing the store, or drop a .vpk, .zip, .7z or .rar onto this window.
+        </Empty>
+      ) : (
+        <>
+          <div className="toolbar">
+            <div className="search-box grow">
+              <Search size={15} aria-hidden />
+              <input
+                className="input"
+                type="search"
+                placeholder="Search by name, author or hero…"
+                aria-label="Search installed mods"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            <Segmented
+              label="Filter"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "all", label: "All" },
+                { value: "enabled", label: "Enabled" },
+                { value: "disabled", label: "Disabled" },
+                { value: "updates", label: `Updates${updates ? ` (${updates})` : ""}` },
+                { value: "conflicts", label: `Conflicts${conflictText.size ? ` (${conflictText.size})` : ""}` },
+              ]}
+            />
+            <select className="input" aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as ModKind | "all")}>
+              <option value="all">All kinds</option>
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {kindLabel(k)}
+                </option>
+              ))}
+            </select>
+            <div className="view-toggle" role="group" aria-label="View">
+              <button
+                type="button"
+                className={view === "grid" ? "active" : ""}
+                aria-pressed={view === "grid"}
+                aria-label="Grid view"
+                title="Grid view"
+                onClick={() => setView("grid")}
+              >
+                <LayoutGrid size={15} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={view === "list" ? "active" : ""}
+                aria-pressed={view === "list"}
+                aria-label="List view"
+                title="List view: shows and changes the load order"
+                onClick={() => setView("list")}
+              >
+                <List size={15} aria-hidden />
+              </button>
+            </div>
+          </div>
+
+          {filtering && (
+            <p className="faint small">
+              Showing {shown.length} of {library.mods.length}.
+              {view === "list" && " Reordering is available when no search or filter is active."}
+            </p>
+          )}
+
+          {shown.length === 0 ? (
+            <Empty title="No mods match">Try a different search or filter.</Empty>
+          ) : view === "grid" ? (
+            <ul className="mod-grid">
+              {shown.map(({ mod, enabled }) => (
+                <Card
+                  key={mod.id}
+                  mod={mod}
+                  enabled={enabled}
+                  priority={priorities.get(mod.id) ?? null}
+                  conflict={conflictText.get(mod.id)?.join("\n") ?? null}
+                />
+              ))}
+            </ul>
+          ) : (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <SortableContext items={shown.map((s) => s.mod.id)} strategy={verticalListSortingStrategy}>
+                <ul className="mod-list">
+                  {shown.map(({ mod, enabled }) => (
+                    <Row
+                      key={mod.id}
+                      mod={mod}
+                      enabled={enabled}
+                      priority={priorities.get(mod.id) ?? null}
+                      conflict={conflictText.get(mod.id)?.join("\n") ?? null}
+                      sortable={!filtering && !busy.reorder}
+                      first={ids[0] === mod.id}
+                      last={ids[ids.length - 1] === mod.id}
+                      onMove={(direction) => move(mod.id, direction)}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+
+          <div className="row wrap bulk">
+            <Button size="sm" variant="ghost" busy={busy.bulk} onClick={() => void setAll(true)}>
+              Enable all
+            </Button>
+            <Button size="sm" variant="ghost" busy={busy.bulk} onClick={() => void setAll(false)}>
+              Disable all
+            </Button>
+            <span className="grow" />
+            <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={() => void removeAll()}>
+              Remove all mods
+            </Button>
+          </div>
+        </>
+      )}
+
+      {report && <VpkInspector report={report} onClose={() => setReport(null)} />}
+    </div>
+  );
+}

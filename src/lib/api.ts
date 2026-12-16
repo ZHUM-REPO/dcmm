@@ -1,0 +1,302 @@
+// Typed access to the Rust commands. Outside of Tauri (plain `npm run dev` in
+// a browser) a mock backend is loaded instead, so the UI can be worked on
+// without building the desktop app.
+
+import type {
+  Autoexec,
+  Backups,
+  Bootstrap,
+  CmdError,
+  Crosshair,
+  DownloadItem,
+  DownloadRequest,
+  GameStatus,
+  GbCategory,
+  GbDetails,
+  GbModel,
+  GbPage,
+  GbQuery,
+  Hero,
+  HeroStat,
+  ImportOutcome,
+  Launched,
+  LibraryState,
+  OneClick,
+  Patch,
+  ServerStatus,
+  Settings,
+  SettingsSaved,
+  UnitFiles,
+  UpdateCheck,
+  VpkReport,
+} from "./types";
+
+export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Error raised by a failed command; `code` is machine readable. */
+export class AppError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "AppError";
+    this.code = code;
+  }
+}
+
+function toAppError(raw: unknown, command: string): AppError {
+  if (raw instanceof AppError) return raw;
+  if (raw && typeof raw === "object" && "message" in raw) {
+    const e = raw as Partial<CmdError>;
+    return new AppError(String(e.code ?? "internal"), String(e.message));
+  }
+  return new AppError("internal", `${command} failed: ${String(raw)}`);
+}
+
+type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<() => void>;
+
+let invokeImpl: Promise<Invoke> | null = null;
+function getInvoke(): Promise<Invoke> {
+  invokeImpl ??= isTauri
+    ? import("@tauri-apps/api/core").then((m) => m.invoke as Invoke)
+    : import("./mock").then((m) => m.mockInvoke as Invoke);
+  return invokeImpl;
+}
+
+let tracing = false;
+
+/**
+ * With the log level on "Debug" (or more), every command the UI sends is
+ * written to the log with how long it took, so a bug report shows the exact
+ * sequence of actions that led to a problem. Arguments are not logged.
+ */
+export function setCommandTracing(on: boolean) {
+  tracing = on;
+}
+
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const invoke = await getInvoke();
+  const started = tracing ? performance.now() : 0;
+  try {
+    const result = await invoke<T>(command, args);
+    if (tracing) void trace(`command ${command} ok (${Math.round(performance.now() - started)} ms)`);
+    return result;
+  } catch (raw) {
+    const error = toAppError(raw, command);
+    if (tracing) void trace(`command ${command} failed after ${Math.round(performance.now() - started)} ms: ${error.code}`);
+    throw error;
+  }
+}
+
+async function trace(line: string) {
+  try {
+    if (isTauri) {
+      const log = await import("@tauri-apps/plugin-log");
+      await log.debug(line); // the log file tags UI lines itself
+    } else {
+      console.debug(`[ui] ${line}`);
+    }
+  } catch {
+    // Tracing must never break the command it describes.
+  }
+}
+
+/** Subscribes to a backend event; resolves to an unsubscribe function. */
+export const on: Listen = async (event, handler) => {
+  if (isTauri) {
+    const { listen } = await import("@tauri-apps/api/event");
+    return listen(event, (e) => handler(e.payload as never));
+  }
+  const { mockListen } = await import("./mock");
+  return mockListen(event, handler as (payload: unknown) => void);
+};
+
+export const EVENTS = {
+  downloads: "downloads://changed",
+  library: "library://changed",
+  installLink: "link://install",
+  toast: "app://toast",
+} as const;
+
+export const api = {
+  // app
+  bootstrap: () => call<Bootstrap>("bootstrap"),
+  saveSettings: (settings: Settings) => call<SettingsSaved>("save_settings", { settings }),
+  uiReady: () => call<OneClick[]>("ui_ready"),
+  openFolder: (kind: string) => call<void>("open_folder", { kind }),
+  openExternal: (url: string) => call<void>("open_external", { url }),
+  readLog: (lines = 400) => call<string>("read_log", { lines }),
+  storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
+  storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
+
+  // game
+  gameStatus: () => call<GameStatus>("game_status"),
+  detectGame: () => call<SettingsSaved>("detect_game"),
+  setModsEnabled: (enabled: boolean) => call<GameStatus>("set_mods_enabled", { enabled }),
+  applyMods: () => call<LibraryState>("apply_mods"),
+  launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
+
+  // library
+  getLibrary: () => call<LibraryState>("get_library"),
+  setModEnabled: (id: string, enabled: boolean) =>
+    call<LibraryState>("set_mod_enabled", { id, enabled }),
+  setAllEnabled: (enabled: boolean) => call<LibraryState>("set_all_enabled", { enabled }),
+  setUnitEnabled: (id: string, unit: number, enabled: boolean) =>
+    call<LibraryState>("set_unit_enabled", { id, unit, enabled }),
+  reorderMods: (order: string[]) => call<LibraryState>("reorder_mods", { order }),
+  removeMod: (id: string) => call<LibraryState>("remove_mod", { id }),
+  removeAllMods: () => call<LibraryState>("remove_all_mods"),
+  patchMod: (id: string, patch: { name?: string; hero?: string; notes?: string }) =>
+    call<LibraryState>("patch_mod", { id, patch }),
+  selectHeroSkin: (hero: string, modId: string | null) =>
+    call<LibraryState>("select_hero_skin", { hero, modId }),
+  modFiles: (id: string) => call<UnitFiles[]>("mod_files", { id }),
+  importFiles: (paths: string[]) => call<ImportOutcome>("import_files", { paths }),
+  importUnmanaged: (files: string[]) => call<LibraryState>("import_unmanaged", { files }),
+  inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
+
+  // profiles
+  createProfile: (name: string, copyFrom: string | null, activate: boolean) =>
+    call<LibraryState>("create_profile", { name, copyFrom, activate }),
+  renameProfile: (id: string, name: string) => call<LibraryState>("rename_profile", { id, name }),
+  deleteProfile: (id: string) => call<LibraryState>("delete_profile", { id }),
+  setActiveProfile: (id: string) => call<LibraryState>("set_active_profile", { id }),
+
+  // GameBanana
+  gbList: (query: GbQuery) => call<GbPage>("gb_list", { query }),
+  gbDetails: (model: string, id: number) => call<GbDetails>("gb_details", { model, id }),
+  gbCategories: (model: GbModel) => call<GbCategory[]>("gb_categories", { model }),
+
+  // downloads and updates
+  listDownloads: () => call<DownloadItem[]>("list_downloads"),
+  downloadMod: (request: DownloadRequest) => call<DownloadItem[]>("download_mod", { request }),
+  cancelDownload: (id: string) => call<DownloadItem[]>("cancel_download", { id }),
+  retryDownload: (id: string) => call<DownloadItem[]>("retry_download", { id }),
+  clearDownloads: () => call<DownloadItem[]>("clear_downloads"),
+  checkUpdates: () => call<UpdateCheck>("check_updates"),
+  updateMods: (id: string | null) => call<DownloadItem[]>("update_mods", { id }),
+
+  // backups
+  listBackups: () => call<Backups>("list_backups"),
+  createSnapshot: (label: string) => call<Backups>("create_snapshot", { label }),
+  restoreSnapshot: (id: string) => call<LibraryState>("restore_snapshot", { id }),
+  deleteSnapshot: (id: string) => call<Backups>("delete_snapshot", { id }),
+  restoreModBackup: (id: string) => call<LibraryState>("restore_mod_backup", { id }),
+  deleteModBackup: (id: string) => call<Backups>("delete_mod_backup", { id }),
+
+  // crosshair and autoexec
+  readAutoexec: () => call<Autoexec>("read_autoexec"),
+  saveAutoexec: (content: string) => call<Autoexec>("save_autoexec", { content }),
+  applyCrosshair: (crosshair: Crosshair) => call<Autoexec>("apply_crosshair", { crosshair }),
+  removeCrosshair: () => call<Autoexec>("remove_crosshair"),
+  crosshairCode: (crosshair: Crosshair) => call<string>("crosshair_code", { crosshair }),
+  parseCrosshair: (code: string) => call<Crosshair>("parse_crosshair", { code }),
+
+  // servers and stats
+  queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
+  connectServer: (address: string, password: string | null) =>
+    call<void>("connect_server", { address, password }),
+  getHeroes: () => call<Hero[]>("get_heroes"),
+  getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
+    call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),
+  getPatches: () => call<Patch[]>("get_patches"),
+};
+
+// -- native dialogs ---------------------------------------------------------
+
+/** Folder picker; `null` when cancelled. */
+export async function pickFolder(title: string): Promise<string | null> {
+  if (!isTauri) {
+    return window.prompt(`${title} (browser preview: type a path)`) || null;
+  }
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ directory: true, multiple: false, title });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** File picker for mod archives; empty when cancelled. */
+export async function pickModFiles(): Promise<string[]> {
+  if (!isTauri) return ["/preview/My Local Skin.vpk"];
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({
+    multiple: true,
+    title: "Choose mod files",
+    filters: [{ name: "Mods (.vpk, .zip, .7z, .rar)", extensions: ["vpk", "zip", "7z", "rar"] }],
+  });
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
+
+/** File picker for a single .vpk; `null` when cancelled. */
+export async function pickVpk(): Promise<string | null> {
+  if (!isTauri) return "/preview/sample_dir.vpk";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({
+    multiple: false,
+    title: "Choose a .vpk file",
+    filters: [{ name: "Valve pak", extensions: ["vpk"] }],
+  });
+  return typeof picked === "string" ? picked : null;
+}
+
+export type DropHandler = (event: { type: "enter" | "leave" | "drop"; paths: string[] }) => void;
+
+/** Reports files dragged onto the window (Tauri only). */
+export async function onFileDrop(handler: DropHandler): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === "enter") handler({ type: "enter", paths: payload.paths });
+    else if (payload.type === "drop") handler({ type: "drop", paths: payload.paths });
+    else if (payload.type === "leave") handler({ type: "leave", paths: [] });
+  });
+}
+
+// ---- the window itself ------------------------------------------------------
+// The window has no native frame; the title bar in components/TitleBar.tsx
+// draws its own buttons and calls these. In the browser preview they do
+// nothing.
+
+export type WindowAction = "minimize" | "toggleMaximize" | "close";
+
+export async function windowAction(action: WindowAction): Promise<void> {
+  if (!isTauri) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  if (action === "minimize") await win.minimize();
+  else if (action === "toggleMaximize") await win.toggleMaximize();
+  else await win.close();
+}
+
+/** Reports whether the window is maximized, now and after every resize. */
+export async function onMaximizedChange(handler: (maximized: boolean) => void): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  const report = () =>
+    win
+      .isMaximized()
+      .then(handler)
+      .catch(() => {});
+  report();
+  return win.onResized(report);
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Fallback for webviews without clipboard permission.
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}

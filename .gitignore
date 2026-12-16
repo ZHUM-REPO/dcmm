@@ -1,0 +1,24 @@
+# dependencies and build output
+node_modules/
+dist/
+target/
+
+# Tauri: generated schemas
+src-tauri/gen/
+
+# screenshots of failed UI checks
+tests/ui/failures/
+
+# local data used while developing (DCMM_DATA_DIR=./.dcmm-data)
+.dcmm-data/
+
+# editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+npm-debug.log*

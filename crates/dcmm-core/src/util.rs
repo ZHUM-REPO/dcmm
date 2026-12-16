@@ -1,0 +1,439 @@
+//! Small filesystem and time helpers shared by the rest of the crate.
+
+use crate::error::{Error, IoContext, Result};
+use serde::{de::DeserializeOwned, Serialize};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Seconds since the Unix epoch.
+pub fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn now_millis() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+/// Process-unique id such as `local-18c2f0a1b3e-0003`.
+pub fn new_id(prefix: &str) -> String {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}-{:x}-{:04x}", now_millis(), n & 0xffff)
+}
+
+/// Seconds the local time zone is ahead of UTC at the given moment
+/// (daylight saving included); 0 when the system cannot tell.
+pub fn local_offset_seconds(unix: i64) -> i64 {
+    use chrono::{Offset, TimeZone};
+    chrono::Local
+        .timestamp_opt(unix, 0)
+        .single()
+        .map(|t| i64::from(t.offset().fix().local_minus_utc()))
+        .unwrap_or(0)
+}
+
+/// `2026-12-14_21-30-05` in the user's local time. Used for the names of
+/// backups and snapshots, so they match the clock the user was looking at.
+pub fn timestamp_for_filename(unix: i64) -> String {
+    filename_stamp(unix + local_offset_seconds(unix))
+}
+
+fn filename_stamp(local_unix: i64) -> String {
+    let (y, mo, d, h, mi, s) = civil_from_unix(local_unix);
+    format!("{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}-{s:02}")
+}
+
+/// `[2026-12-14][21:30:05]` in local time: the prefix of every log line.
+pub fn log_stamp() -> String {
+    let now = now_unix();
+    let (y, mo, d, h, mi, s) = civil_from_unix(now + local_offset_seconds(now));
+    format!("[{y:04}-{mo:02}-{d:02}][{h:02}:{mi:02}:{s:02}]")
+}
+
+/// The path as it is really spelled on disk, with links resolved.
+///
+/// Steam's registry entry is all lower case (`c:/program files (x86)/steam`);
+/// this turns it back into `C:\Program Files (x86)\Steam`. A path that does
+/// not exist is returned unchanged.
+pub fn real_path(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Converts Unix seconds to a UTC calendar date/time
+/// (Howard Hinnant's `civil_from_days` algorithm).
+pub fn civil_from_unix(unix: i64) -> (i64, u32, u32, u32, u32, u32) {
+    let days = unix.div_euclid(86_400);
+    let secs = unix.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = if m <= 2 { y + 1 } else { y };
+    (
+        y,
+        m,
+        d,
+        (secs / 3600) as u32,
+        ((secs % 3600) / 60) as u32,
+        (secs % 60) as u32,
+    )
+}
+
+/// Modification time of a file in milliseconds since the epoch (0 if unknown).
+pub fn mtime_millis(meta: &fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Writes a file by first writing a sibling temp file and renaming it over the
+/// target, so a crash can never leave a half-written JSON or config file.
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).ctx("create folder", parent)?;
+    }
+    let tmp = tmp_sibling(path);
+    {
+        let mut f = fs::File::create(&tmp).ctx("create", &tmp)?;
+        f.write_all(bytes).ctx("write", &tmp)?;
+        f.sync_all().ctx("flush", &tmp)?;
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(Error::io("replace", path, e));
+    }
+    Ok(())
+}
+
+fn tmp_sibling(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
+    path.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+}
+
+/// Reads a JSON file. A missing file yields `None`. A corrupt file is moved
+/// aside (`name.corrupt-<time>`) and also yields `None`, so one bad write can
+/// never make the app unusable; the event is logged.
+pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(Error::io("read", path, e)),
+    };
+    match serde_json::from_slice::<T>(&bytes) {
+        Ok(v) => Ok(Some(v)),
+        Err(err) => {
+            let aside = path.with_extension(format!("corrupt-{}", now_unix()));
+            log::error!(
+                "{} could not be parsed ({err}); moving it to {} and starting fresh",
+                path.display(),
+                aside.display()
+            );
+            if let Err(e) = fs::rename(path, &aside) {
+                log::error!("could not move corrupt file aside: {e}");
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// Like [`read_json`] but a parse failure is an error (used for user-supplied files).
+pub fn read_json_strict<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    let bytes = fs::read(path).ctx("read", path)?;
+    serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(value).map_err(|source| Error::Json {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    atomic_write(path, &bytes)
+}
+
+/// Makes a string safe to use as a single file name on Windows and Linux.
+pub fn sanitize_file_name(name: &str) -> String {
+    let mut out: String = name
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    out = out.trim().trim_matches('.').to_string();
+    if out.is_empty() {
+        out = "file".into();
+    }
+    // Windows reserved device names.
+    let stem = out.split('.').next().unwrap_or("").to_ascii_uppercase();
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+        "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    if RESERVED.contains(&stem.as_str()) {
+        out.insert(0, '_');
+    }
+    if out.len() > 120 {
+        let mut cut = 120;
+        while !out.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.truncate(cut);
+    }
+    out
+}
+
+pub fn remove_file_if_exists(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(Error::io("delete", path, e)),
+    }
+}
+
+pub fn remove_dir_if_exists(path: &Path) -> Result<()> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(Error::io("delete folder", path, e)),
+    }
+}
+
+/// Total size in bytes of all files below `path` (0 if it does not exist).
+pub fn dir_size(path: &Path) -> u64 {
+    let mut total = 0;
+    let Ok(read) = fs::read_dir(path) else {
+        return 0;
+    };
+    for entry in read.flatten() {
+        match entry.metadata() {
+            Ok(m) if m.is_dir() => total += dir_size(&entry.path()),
+            Ok(m) => total += m.len(),
+            Err(_) => {}
+        }
+    }
+    total
+}
+
+/// How a file ended up at its destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placed {
+    Linked,
+    Copied,
+}
+
+/// Places `src` at `dst`. With `prefer_link` a hard link is tried first (free
+/// and instant when both are on the same drive) and a copy is the fallback.
+pub fn link_or_copy(src: &Path, dst: &Path, prefer_link: bool) -> Result<Placed> {
+    remove_file_if_exists(dst)?;
+    if prefer_link {
+        match fs::hard_link(src, dst) {
+            Ok(()) => return Ok(Placed::Linked),
+            Err(e) => log::debug!(
+                "hard link {} -> {} not possible ({e}); copying instead",
+                src.display(),
+                dst.display()
+            ),
+        }
+    }
+    fs::copy(src, dst).ctx("copy", dst)?;
+    Ok(Placed::Copied)
+}
+
+/// Moves a file, falling back to copy + delete across drives.
+pub fn move_file(src: &Path, dst: &Path) -> Result<()> {
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent).ctx("create folder", parent)?;
+    }
+    remove_file_if_exists(dst)?;
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    fs::copy(src, dst).ctx("copy", dst)?;
+    fs::remove_file(src).ctx("delete", src)?;
+    Ok(())
+}
+
+/// Recursively copies a directory.
+pub fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).ctx("create folder", dst)?;
+    for entry in fs::read_dir(src).ctx("list", src)? {
+        let entry = entry.ctx("list", src)?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if entry.file_type().ctx("inspect", &from)?.is_dir() {
+            copy_dir(&from, &to)?;
+        } else {
+            fs::copy(&from, &to).ctx("copy", &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// A byte count for messages people read: `1.5 MB`, `812 KB`, `37 bytes`.
+pub fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} bytes");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if value >= 100.0 {
+        format!("{value:.0} {}", UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// Percent-encodes everything except unreserved URL characters and the
+/// characters listed in `keep`.
+pub fn percent_encode(value: &str, keep: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let c = byte as char;
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~') || keep.contains(c) {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_size_picks_a_readable_unit() {
+        assert_eq!(human_size(0), "0 bytes");
+        assert_eq!(human_size(1023), "1023 bytes");
+        assert_eq!(human_size(1024), "1.0 KB");
+        assert_eq!(human_size(41_000_000), "39.1 MB");
+        assert_eq!(human_size(150 * 1024 * 1024), "150 MB");
+        assert_eq!(human_size(3 * 1024 * 1024 * 1024), "3.0 GB");
+        assert_eq!(human_size(u64::MAX), "16777216 TB");
+    }
+
+    #[test]
+    fn civil_conversion_matches_known_dates() {
+        assert_eq!(civil_from_unix(0), (1970, 1, 1, 0, 0, 0));
+        // 2026-12-14 10:30:05 UTC
+        assert_eq!(civil_from_unix(1_797_244_205), (2026, 12, 14, 10, 30, 5));
+        // leap day
+        assert_eq!(civil_from_unix(1_709_208_000), (2024, 2, 29, 12, 0, 0));
+        assert_eq!(filename_stamp(1_797_244_205), "2026-12-14_10-30-05");
+    }
+
+    #[test]
+    fn file_and_log_stamps_use_local_time() {
+        let unix = 1_797_244_205; // 2026-12-14 10:30:05 UTC
+        let offset = local_offset_seconds(unix);
+        assert!(offset.abs() <= 14 * 3600, "a real UTC offset, got {offset}");
+        assert_eq!(timestamp_for_filename(unix), filename_stamp(unix + offset));
+        // Three hours east of UTC the name reads 13:30, not 10:30.
+        assert_eq!(filename_stamp(unix + 3 * 3600), "2026-12-14_13-30-05");
+        // A zone behind UTC can land on the previous day.
+        assert_eq!(filename_stamp(unix - 11 * 3600), "2026-12-13_23-30-05");
+
+        let stamp = log_stamp();
+        assert_eq!(stamp.len(), "[2026-12-14][21:30:05]".len());
+        assert!(stamp.starts_with('[') && stamp.ends_with(']') && stamp.contains("]["));
+    }
+
+    #[test]
+    fn real_path_resolves_spelling_and_tolerates_missing_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("Steam Library").join("steamapps");
+        fs::create_dir_all(&nested).unwrap();
+        // `..` segments are resolved, and the result never carries the
+        // Windows verbatim prefix.
+        let roundabout = nested.join("..").join("steamapps");
+        let real = real_path(&roundabout);
+        assert_eq!(real, real_path(&nested));
+        assert!(real.ends_with("Steam Library/steamapps"));
+        assert!(!real.to_string_lossy().starts_with(r"\\?\"));
+        // On a case-insensitive file system the stored spelling comes back.
+        let shouting = dir.path().join("STEAM LIBRARY");
+        if shouting.is_dir() {
+            assert!(real_path(&shouting).ends_with("Steam Library"));
+        }
+        let missing = dir.path().join("nope").join("x");
+        assert_eq!(real_path(&missing), missing);
+    }
+
+    #[test]
+    fn sanitizes_awkward_names() {
+        assert_eq!(sanitize_file_name("a/b\\c:d*e?.vpk"), "a_b_c_d_e_.vpk");
+        assert_eq!(sanitize_file_name("  ..  "), "file");
+        assert_eq!(sanitize_file_name("CON.vpk"), "_CON.vpk");
+        assert_eq!(sanitize_file_name("pak01_dir.vpk"), "pak01_dir.vpk");
+    }
+
+    #[test]
+    fn json_round_trip_and_corrupt_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("nested/data.json");
+        write_json(&file, &vec![1, 2, 3]).unwrap();
+        assert_eq!(read_json::<Vec<i32>>(&file).unwrap(), Some(vec![1, 2, 3]));
+
+        fs::write(&file, b"{ not json").unwrap();
+        assert_eq!(read_json::<Vec<i32>>(&file).unwrap(), None);
+        assert!(!file.exists(), "corrupt file should have been moved aside");
+        assert_eq!(read_json::<Vec<i32>>(&file).unwrap(), None);
+    }
+
+    #[test]
+    fn link_or_copy_places_identical_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.bin");
+        fs::write(&src, b"hello").unwrap();
+        let dst = dir.path().join("b.bin");
+        link_or_copy(&src, &dst, true).unwrap();
+        assert_eq!(fs::read(&dst).unwrap(), b"hello");
+        let dst2 = dir.path().join("c.bin");
+        assert_eq!(link_or_copy(&src, &dst2, false).unwrap(), Placed::Copied);
+        assert_eq!(fs::read(&dst2).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn percent_encoding() {
+        assert_eq!(percent_encode("a b&c/d", ""), "a%20b%26c%2Fd");
+        assert_eq!(percent_encode("-novid +exec x", "+"), "-novid%20+exec%20x");
+        assert_eq!(percent_encode("\u{e9}", ""), "%C3%A9");
+    }
+
+    #[test]
+    fn ids_are_unique() {
+        let a = new_id("local");
+        let b = new_id("local");
+        assert_ne!(a, b);
+        assert!(a.starts_with("local-"));
+    }
+}

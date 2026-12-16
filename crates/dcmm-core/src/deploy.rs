@@ -1,0 +1,814 @@
+//! Syncing enabled mods into `game/citadel/addons`.
+//!
+//! The engine mounts `pak01_dir.vpk` .. `pak99_dir.vpk` from the addons folder
+//! and the lowest number wins when two archives contain the same file. A
+//! deployment therefore assigns consecutive `pakNN` slots to the enabled VPK
+//! units in load order (top of the list = lowest number).
+//!
+//! DCMM records what it placed in a manifest inside the addons folder and only
+//! ever touches files listed there. VPKs put there by hand ("unmanaged") keep
+//! their slot and are never modified.
+//!
+//! Re-deploying is incremental: units that only changed position are renamed
+//! instead of copied again, and units that are already in place are kept.
+
+use crate::error::{Error, IoContext, Result};
+use crate::util::{self, Placed};
+use crate::MAX_ADDON_SLOTS;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const MANIFEST_NAME: &str = ".dcmm-deploy.json";
+const TMP_PREFIX: &str = ".dcmm-moving-";
+
+/// A VPK unit that should be present in the addons folder.
+#[derive(Debug, Clone)]
+pub struct DesiredUnit {
+    pub mod_id: String,
+    pub unit: usize,
+    /// The `*_dir.vpk` (or single-file VPK) in the mod's storage folder.
+    pub dir_file: PathBuf,
+    /// Numbered chunk files, in order.
+    pub chunk_files: Vec<PathBuf>,
+}
+
+/// One unit as recorded in the manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployedUnit {
+    pub slot: u8,
+    pub mod_id: String,
+    pub unit: usize,
+    /// File names inside the addons folder (`pakNN_dir.vpk`, `pakNN_000.vpk`, ...).
+    pub files: Vec<String>,
+    /// Size and modification time of the source directory file when it was
+    /// deployed; a mismatch means the mod was updated and must be re-placed.
+    pub src_size: u64,
+    pub src_mtime: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Manifest {
+    pub version: u32,
+    pub profile: String,
+    pub deployed_at: i64,
+    pub units: Vec<DeployedUnit>,
+}
+
+/// Summary of what a deployment did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployReport {
+    /// Units present after the deployment.
+    pub deployed: usize,
+    pub kept: usize,
+    pub renamed: usize,
+    pub linked: usize,
+    pub copied: usize,
+    pub removed: usize,
+    /// VPKs in the addons folder that DCMM does not manage.
+    pub unmanaged: Vec<String>,
+}
+
+/// Whether the addons folder matches what the active profile wants.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployStatus {
+    pub in_sync: bool,
+    /// Number of units that would be placed, moved or removed.
+    pub pending: usize,
+    pub deployed: usize,
+    pub unmanaged: Vec<String>,
+}
+
+pub fn dir_name(slot: u8) -> String {
+    format!("pak{slot:02}_dir.vpk")
+}
+
+pub fn chunk_name(slot: u8, chunk: usize) -> String {
+    format!("pak{slot:02}_{chunk:03}.vpk")
+}
+
+/// `pakNN_dir.vpk` -> `NN` (case-insensitive).
+pub fn slot_of(file_name: &str) -> Option<u8> {
+    let lower = file_name.to_ascii_lowercase();
+    let digits = lower.strip_prefix("pak")?.strip_suffix("_dir.vpk")?;
+    if digits.len() == 2 && digits.chars().all(|c| c.is_ascii_digit()) {
+        digits.parse().ok().filter(|n| *n >= 1)
+    } else {
+        None
+    }
+}
+
+pub fn load_manifest(addons: &Path) -> Manifest {
+    match util::read_json::<Manifest>(&addons.join(MANIFEST_NAME)) {
+        Ok(Some(m)) => m,
+        Ok(None) => Manifest::default(),
+        Err(e) => {
+            log::warn!("could not read deploy manifest: {e}");
+            Manifest::default()
+        }
+    }
+}
+
+/// Writes the manifest, or removes it when nothing is deployed any more: an
+/// empty manifest says the same as none, and removing the last mod should
+/// leave nothing of DCMM in the game folder.
+fn save_manifest(addons: &Path, manifest: &Manifest) -> Result<()> {
+    let path = addons.join(MANIFEST_NAME);
+    if manifest.units.is_empty() {
+        return util::remove_file_if_exists(&path);
+    }
+    util::write_json(&path, manifest)
+}
+
+/// `pakNN_dir.vpk` files in the addons folder that are not in the manifest.
+pub fn unmanaged_files(addons: &Path, manifest: &Manifest) -> Vec<String> {
+    let owned: BTreeSet<String> = manifest
+        .units
+        .iter()
+        .flat_map(|u| u.files.iter().map(|f| f.to_ascii_lowercase()))
+        .collect();
+    let mut out: Vec<String> = match fs::read_dir(addons) {
+        Ok(read) => read
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| slot_of(name).is_some() && !owned.contains(&name.to_ascii_lowercase()))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    out.sort();
+    out
+}
+
+/// A manifest unit is trusted only if all its files are still there and the
+/// directory file still has the recorded size.
+fn is_intact(addons: &Path, unit: &DeployedUnit) -> bool {
+    let Some(first) = unit.files.first() else {
+        return false;
+    };
+    let size_ok = fs::metadata(addons.join(first))
+        .map(|m| m.len() == unit.src_size)
+        .unwrap_or(false);
+    size_ok && unit.files.iter().all(|f| addons.join(f).is_file())
+}
+
+struct Target<'a> {
+    slot: u8,
+    unit: &'a DesiredUnit,
+    src_size: u64,
+    src_mtime: i64,
+}
+
+impl Target<'_> {
+    fn matches(&self, deployed: &DeployedUnit) -> bool {
+        deployed.mod_id == self.unit.mod_id
+            && deployed.unit == self.unit.unit
+            && deployed.src_size == self.src_size
+            && deployed.src_mtime == self.src_mtime
+            && deployed.files.len() == 1 + self.unit.chunk_files.len()
+    }
+
+    fn file_names(&self) -> Vec<String> {
+        let mut names = vec![dir_name(self.slot)];
+        names.extend((0..self.unit.chunk_files.len()).map(|i| chunk_name(self.slot, i)));
+        names
+    }
+}
+
+fn plan_targets<'a>(
+    desired: &'a [DesiredUnit],
+    unmanaged: &[String],
+) -> Result<Vec<Target<'a>>> {
+    let taken: BTreeSet<u8> = unmanaged.iter().filter_map(|f| slot_of(f)).collect();
+    let free: Vec<u8> = (1..=MAX_ADDON_SLOTS as u8)
+        .filter(|n| !taken.contains(n))
+        .collect();
+    if desired.len() > free.len() {
+        return Err(Error::TooManyMods {
+            needed: desired.len(),
+            available: free.len(),
+        });
+    }
+    desired
+        .iter()
+        .zip(free)
+        .map(|(unit, slot)| {
+            let meta = fs::metadata(&unit.dir_file).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    Error::invalid(format!(
+                        "files of mod {} are missing from DCMM's storage ({}); reinstall it",
+                        unit.mod_id,
+                        unit.dir_file.display()
+                    ))
+                } else {
+                    Error::io("inspect", &unit.dir_file, e)
+                }
+            })?;
+            Ok(Target {
+                slot,
+                unit,
+                src_size: meta.len(),
+                src_mtime: util::mtime_millis(&meta),
+            })
+        })
+        .collect()
+}
+
+/// Reports whether a deployment would change anything, without touching files.
+pub fn status(addons: &Path, desired: &[DesiredUnit]) -> DeployStatus {
+    let manifest = load_manifest(addons);
+    let unmanaged = unmanaged_files(addons, &manifest);
+    let intact: Vec<&DeployedUnit> = manifest
+        .units
+        .iter()
+        .filter(|u| is_intact(addons, u))
+        .collect();
+    let targets = match plan_targets(desired, &unmanaged) {
+        Ok(t) => t,
+        Err(_) => {
+            return DeployStatus {
+                in_sync: false,
+                pending: desired.len().max(1),
+                deployed: intact.len(),
+                unmanaged,
+            }
+        }
+    };
+    // Units that still have to be placed or moved...
+    let not_in_place = targets
+        .iter()
+        .filter(|t| !intact.iter().any(|d| d.slot == t.slot && t.matches(d)))
+        .count();
+    // ...plus deployed units nobody wants any more.
+    let orphaned = manifest
+        .units
+        .iter()
+        .filter(|d| !targets.iter().any(|t| t.matches(d)))
+        .count();
+    let pending = not_in_place + orphaned;
+    DeployStatus {
+        in_sync: pending == 0,
+        pending,
+        deployed: intact.len(),
+        unmanaged,
+    }
+}
+
+/// Makes the addons folder contain exactly `desired` (in that priority order)
+/// next to any unmanaged files.
+pub fn deploy(
+    addons: &Path,
+    profile: &str,
+    desired: &[DesiredUnit],
+    prefer_link: bool,
+) -> Result<DeployReport> {
+    if desired.is_empty() && !addons.exists() {
+        // Nothing to place and nothing to tidy: do not create the folder.
+        return Ok(DeployReport::default());
+    }
+    fs::create_dir_all(addons).ctx("create folder", addons)?;
+    let manifest = load_manifest(addons);
+    let unmanaged = unmanaged_files(addons, &manifest);
+    let targets = plan_targets(desired, &unmanaged)?;
+
+    let mut report = DeployReport {
+        unmanaged: unmanaged.clone(),
+        ..DeployReport::default()
+    };
+
+    // What is on disk right now, kept up to date as we go so that the
+    // manifest can be written truthfully even if a later step fails.
+    let mut current: Vec<DeployedUnit> = Vec::new();
+    let mut broken: Vec<DeployedUnit> = Vec::new();
+    for unit in manifest.units {
+        if is_intact(addons, &unit) {
+            current.push(unit);
+        } else {
+            broken.push(unit);
+        }
+    }
+
+    let result = run(addons, &targets, &mut current, &broken, prefer_link, &mut report);
+
+    current.sort_by_key(|u| u.slot);
+    let new_manifest = Manifest {
+        version: 1,
+        profile: profile.to_string(),
+        deployed_at: util::now_unix(),
+        units: current,
+    };
+    report.deployed = new_manifest.units.len();
+    let saved = save_manifest(addons, &new_manifest);
+    result?;
+    saved?;
+
+    log::info!(
+        "deployed {} unit(s) to {}: kept {}, renamed {}, linked {}, copied {}, removed {}, unmanaged {}",
+        report.deployed,
+        addons.display(),
+        report.kept,
+        report.renamed,
+        report.linked,
+        report.copied,
+        report.removed,
+        report.unmanaged.len()
+    );
+    Ok(report)
+}
+
+fn remove_files(addons: &Path, files: &[String]) -> Result<()> {
+    for file in files {
+        util::remove_file_if_exists(&addons.join(file))?;
+    }
+    Ok(())
+}
+
+/// A unit that only changes slot.
+struct Move {
+    from: DeployedUnit,
+    temp: Vec<String>,
+    to: DeployedUnit,
+}
+
+fn run(
+    addons: &Path,
+    targets: &[Target<'_>],
+    current: &mut Vec<DeployedUnit>,
+    broken: &[DeployedUnit],
+    prefer_link: bool,
+    report: &mut DeployReport,
+) -> Result<()> {
+    // Leftovers of units whose files were tampered with, and of interrupted runs.
+    for unit in broken {
+        remove_files(addons, &unit.files)?;
+        report.removed += 1;
+    }
+    clean_temp_files(addons);
+
+    // Match every target with the deployed unit that already holds its
+    // content (same mod, unit, source size and time), wherever it sits.
+    let mut claimed = vec![false; current.len()];
+    let reuse: Vec<Option<DeployedUnit>> = targets
+        .iter()
+        .map(|target| {
+            let index = (0..current.len()).find(|&i| !claimed[i] && target.matches(&current[i]))?;
+            claimed[index] = true;
+            Some(current[index].clone())
+        })
+        .collect();
+
+    // 1. Delete what is no longer wanted. `current` is updated after every
+    //    successful step so it always mirrors the disk.
+    let obsolete: Vec<DeployedUnit> = current
+        .iter()
+        .zip(&claimed)
+        .filter(|(_, claimed)| !**claimed)
+        .map(|(unit, _)| unit.clone())
+        .collect();
+    for unit in &obsolete {
+        remove_files(addons, &unit.files)?;
+        current.retain(|u| u != unit);
+        report.removed += 1;
+    }
+
+    // 2. Units that only change slot are renamed. Going through temporary
+    //    names first makes swaps (1 <-> 2) work.
+    let mut moves: Vec<Move> = Vec::new();
+    for (target, reused) in targets.iter().zip(&reuse) {
+        match reused {
+            Some(existing) if existing.slot == target.slot => report.kept += 1,
+            Some(existing) => moves.push(Move {
+                from: existing.clone(),
+                temp: (0..existing.files.len())
+                    .map(|i| format!("{TMP_PREFIX}{:02}-{i}.tmp", target.slot))
+                    .collect(),
+                to: DeployedUnit {
+                    slot: target.slot,
+                    files: target.file_names(),
+                    ..existing.clone()
+                },
+            }),
+            None => {}
+        }
+    }
+
+    let mut first_error: Option<Error> = None;
+    let mut in_temp: Vec<&Move> = Vec::new();
+    for mv in &moves {
+        match rename_all(addons, &mv.from.files, &mv.temp) {
+            Ok(()) => {
+                current.retain(|u| u != &mv.from);
+                in_temp.push(mv);
+            }
+            Err(e) => {
+                // Put back whatever part of this unit already moved.
+                for (from, temp) in mv.from.files.iter().zip(&mv.temp) {
+                    let (original, moved) = (addons.join(from), addons.join(temp));
+                    if moved.exists() && !original.exists() {
+                        let _ = fs::rename(&moved, &original);
+                    }
+                }
+                first_error = Some(e);
+                break;
+            }
+        }
+    }
+    // Always finish the units that are parked under temporary names, even
+    // after a failure, so no deployed file is lost.
+    for mv in in_temp {
+        match rename_all(addons, &mv.temp, &mv.to.files) {
+            Ok(()) => {
+                current.push(mv.to.clone());
+                report.renamed += 1;
+            }
+            Err(e) => {
+                for temp in &mv.temp {
+                    let _ = fs::remove_file(addons.join(temp));
+                }
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    if let Some(e) = first_error {
+        return Err(e);
+    }
+
+    // 3. Place everything that is new or changed.
+    for (target, reused) in targets.iter().zip(&reuse) {
+        if reused.is_some() {
+            continue;
+        }
+        let names = target.file_names();
+        let sources =
+            std::iter::once(&target.unit.dir_file).chain(target.unit.chunk_files.iter());
+        let mut placed: Vec<&String> = Vec::new();
+        let mut any_copied = false;
+        for (source, name) in sources.zip(&names) {
+            match util::link_or_copy(source, &addons.join(name), prefer_link) {
+                Ok(how) => {
+                    any_copied |= how == Placed::Copied;
+                    placed.push(name);
+                }
+                Err(e) => {
+                    for name in placed {
+                        let _ = fs::remove_file(addons.join(name));
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        if any_copied {
+            report.copied += 1;
+        } else {
+            report.linked += 1;
+        }
+        current.push(DeployedUnit {
+            slot: target.slot,
+            mod_id: target.unit.mod_id.clone(),
+            unit: target.unit.unit,
+            files: names,
+            src_size: target.src_size,
+            src_mtime: target.src_mtime,
+        });
+    }
+    Ok(())
+}
+
+fn rename_all(addons: &Path, from: &[String], to: &[String]) -> Result<()> {
+    for (from, to) in from.iter().zip(to) {
+        let (a, b) = (addons.join(from), addons.join(to));
+        util::remove_file_if_exists(&b)?;
+        fs::rename(&a, &b).ctx("rename", &a)?;
+    }
+    Ok(())
+}
+
+fn clean_temp_files(addons: &Path) {
+    if let Ok(read) = fs::read_dir(addons) {
+        for entry in read.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(TMP_PREFIX) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+/// Removes every file DCMM deployed (unmanaged files stay). Returns the
+/// number of units removed.
+pub fn undeploy(addons: &Path) -> Result<usize> {
+    let manifest = load_manifest(addons);
+    let count = manifest.units.len();
+    for unit in &manifest.units {
+        remove_files(addons, &unit.files)?;
+    }
+    util::remove_file_if_exists(&addons.join(MANIFEST_NAME))?;
+    clean_temp_files(addons);
+    if count > 0 {
+        log::info!("removed {count} deployed unit(s) from {}", addons.display());
+    }
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::build_vpk;
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        store: PathBuf,
+        addons: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let store = dir.path().join("store");
+            let addons = dir.path().join("game/citadel/addons");
+            fs::create_dir_all(&store).unwrap();
+            Fixture {
+                _dir: dir,
+                store,
+                addons,
+            }
+        }
+
+        /// Creates a stored unit whose content is unique to `id`.
+        fn unit(&self, id: &str) -> DesiredUnit {
+            let file = self.store.join(format!("{id}.vpk"));
+            if !file.exists() {
+                fs::write(&file, build_vpk(&[("id.txt", id.as_bytes())])).unwrap();
+            }
+            DesiredUnit {
+                mod_id: id.to_string(),
+                unit: 0,
+                dir_file: file,
+                chunk_files: Vec::new(),
+            }
+        }
+
+        fn units(&self, ids: &[&str]) -> Vec<DesiredUnit> {
+            ids.iter().map(|id| self.unit(id)).collect()
+        }
+
+        /// Which mod id each deployed slot contains, read back from the files.
+        fn slots(&self) -> Vec<(String, String)> {
+            let mut out: Vec<(String, String)> = fs::read_dir(&self.addons)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| slot_of(n).is_some())
+                .map(|n| {
+                    let dir = crate::vpk::read_directory(&self.addons.join(&n)).unwrap();
+                    assert_eq!(dir.entries.len(), 1);
+                    let bytes = fs::read(self.addons.join(&n)).unwrap();
+                    let size = dir.entries[0].size as usize;
+                    let id = String::from_utf8(bytes[bytes.len() - size..].to_vec()).unwrap();
+                    (n, id)
+                })
+                .collect();
+            out.sort();
+            out
+        }
+
+        fn deploy(&self, ids: &[&str]) -> DeployReport {
+            deploy(&self.addons, "default", &self.units(ids), true).unwrap()
+        }
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn slot_names_round_trip() {
+        assert_eq!(dir_name(7), "pak07_dir.vpk");
+        assert_eq!(chunk_name(12, 3), "pak12_003.vpk");
+        assert_eq!(slot_of("pak07_dir.vpk"), Some(7));
+        assert_eq!(slot_of("PAK99_DIR.VPK"), Some(99));
+        assert_eq!(slot_of("pak00_dir.vpk"), None);
+        assert_eq!(slot_of("pak7_dir.vpk"), None);
+        assert_eq!(slot_of("pak07_000.vpk"), None);
+        assert_eq!(slot_of("skin_dir.vpk"), None);
+    }
+
+    #[test]
+    fn first_deploy_assigns_slots_in_priority_order() {
+        let fx = Fixture::new();
+        let report = fx.deploy(&["a", "b", "c"]);
+        assert_eq!(report.deployed, 3);
+        assert_eq!(report.linked + report.copied, 3);
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "b"), ("pak03_dir.vpk", "c")])
+        );
+        assert!(status(&fx.addons, &fx.units(&["a", "b", "c"])).in_sync);
+    }
+
+    #[test]
+    fn redeploy_is_a_noop_when_nothing_changed() {
+        let fx = Fixture::new();
+        fx.deploy(&["a", "b"]);
+        let report = fx.deploy(&["a", "b"]);
+        assert_eq!(
+            (report.kept, report.renamed, report.linked, report.copied, report.removed),
+            (2, 0, 0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn reordering_renames_instead_of_copying() {
+        let fx = Fixture::new();
+        fx.deploy(&["a", "b", "c"]);
+        let wanted = fx.units(&["c", "a", "b"]);
+        let st = status(&fx.addons, &wanted);
+        assert!(!st.in_sync);
+        assert_eq!(st.pending, 3);
+
+        let report = deploy(&fx.addons, "default", &wanted, true).unwrap();
+        assert_eq!((report.renamed, report.linked, report.copied), (3, 0, 0));
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("pak01_dir.vpk", "c"), ("pak02_dir.vpk", "a"), ("pak03_dir.vpk", "b")])
+        );
+        // A plain swap.
+        let report = fx.deploy(&["a", "c", "b"]);
+        assert_eq!((report.kept, report.renamed), (1, 2));
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "c"), ("pak03_dir.vpk", "b")])
+        );
+    }
+
+    #[test]
+    fn disabling_and_adding_mods_shifts_slots() {
+        let fx = Fixture::new();
+        fx.deploy(&["a", "b", "c"]);
+        let report = fx.deploy(&["a", "c", "d"]);
+        assert_eq!(report.removed, 1);
+        assert_eq!(report.renamed, 1, "c moves from slot 3 to 2");
+        assert_eq!(report.linked + report.copied, 1, "d is new");
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "c"), ("pak03_dir.vpk", "d")])
+        );
+        let report = fx.deploy(&[]);
+        assert_eq!(report.removed, 3);
+        assert!(fx.slots().is_empty());
+        assert!(status(&fx.addons, &[]).in_sync);
+    }
+
+    #[test]
+    fn unmanaged_files_keep_their_slot_and_are_never_touched() {
+        let fx = Fixture::new();
+        fs::create_dir_all(&fx.addons).unwrap();
+        fs::write(fx.addons.join("pak01_dir.vpk"), build_vpk(&[("id.txt", b"manual")])).unwrap();
+        fs::write(fx.addons.join("PAK03_DIR.VPK"), build_vpk(&[("id.txt", b"manual3")])).unwrap();
+        fs::write(fx.addons.join("notes.txt"), b"keep me").unwrap();
+
+        let report = fx.deploy(&["a", "b", "c"]);
+        assert_eq!(report.unmanaged, vec!["PAK03_DIR.VPK", "pak01_dir.vpk"]);
+        assert_eq!(
+            fx.slots(),
+            pairs(&[
+                ("PAK03_DIR.VPK", "manual3"),
+                ("pak01_dir.vpk", "manual"),
+                ("pak02_dir.vpk", "a"),
+                ("pak04_dir.vpk", "b"),
+                ("pak05_dir.vpk", "c"),
+            ])
+        );
+        fx.deploy(&[]);
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("PAK03_DIR.VPK", "manual3"), ("pak01_dir.vpk", "manual")])
+        );
+        assert_eq!(fs::read(fx.addons.join("notes.txt")).unwrap(), b"keep me");
+    }
+
+    #[test]
+    fn updated_source_file_is_replaced() {
+        let fx = Fixture::new();
+        fx.deploy(&["a"]);
+        // Simulate a mod update: new content (different size) in the store.
+        let unit = fx.unit("a");
+        fs::remove_file(&unit.dir_file).unwrap();
+        fs::write(&unit.dir_file, build_vpk(&[("id.txt", b"a-version-2")])).unwrap();
+
+        assert!(!status(&fx.addons, std::slice::from_ref(&unit)).in_sync);
+        let report = deploy(&fx.addons, "default", &[unit], true).unwrap();
+        assert_eq!(report.removed, 1);
+        assert_eq!(report.linked + report.copied, 1);
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "a-version-2")]));
+    }
+
+    #[test]
+    fn deleted_or_tampered_deployed_files_are_repaired() {
+        let fx = Fixture::new();
+        fx.deploy(&["a", "b"]);
+        fs::remove_file(fx.addons.join("pak01_dir.vpk")).unwrap();
+        let wanted = fx.units(&["a", "b"]);
+        assert!(!status(&fx.addons, &wanted).in_sync);
+        let report = deploy(&fx.addons, "default", &wanted, true).unwrap();
+        assert_eq!(report.kept, 1);
+        assert_eq!(report.linked + report.copied, 1);
+        assert_eq!(
+            fx.slots(),
+            pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "b")])
+        );
+    }
+
+    #[test]
+    fn chunked_units_are_deployed_and_renamed_together() {
+        let fx = Fixture::new();
+        let mut big = fx.unit("big");
+        let c0 = fx.store.join("big_000.vpk");
+        let c1 = fx.store.join("big_001.vpk");
+        fs::write(&c0, b"chunk-zero").unwrap();
+        fs::write(&c1, b"chunk-one").unwrap();
+        big.chunk_files = vec![c0, c1];
+
+        deploy(&fx.addons, "default", &[big.clone()], false).unwrap();
+        assert_eq!(fs::read(fx.addons.join("pak01_000.vpk")).unwrap(), b"chunk-zero");
+        assert_eq!(fs::read(fx.addons.join("pak01_001.vpk")).unwrap(), b"chunk-one");
+
+        let report = deploy(&fx.addons, "default", &[fx.unit("first"), big], false).unwrap();
+        assert_eq!(report.renamed, 1);
+        assert!(!fx.addons.join("pak01_000.vpk").exists());
+        assert_eq!(fs::read(fx.addons.join("pak02_001.vpk")).unwrap(), b"chunk-one");
+        assert_eq!(fx.slots()[1], ("pak02_dir.vpk".to_string(), "big".to_string()));
+    }
+
+    #[test]
+    fn copy_mode_produces_independent_files() {
+        let fx = Fixture::new();
+        let units = fx.units(&["a"]);
+        let report = deploy(&fx.addons, "default", &units, false).unwrap();
+        assert_eq!((report.copied, report.linked), (1, 0));
+        // Deleting the stored file must not affect the deployed copy.
+        fs::remove_file(&units[0].dir_file).unwrap();
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "a")]));
+    }
+
+    #[test]
+    fn too_many_units_is_rejected_before_touching_anything() {
+        let fx = Fixture::new();
+        fx.deploy(&["keep"]);
+        let ids: Vec<String> = (0..100).map(|i| format!("m{i}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let err = deploy(&fx.addons, "default", &fx.units(&refs), true).unwrap_err();
+        assert_eq!(err.code(), "too_many_mods");
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "keep")]));
+    }
+
+    #[test]
+    fn exactly_99_units_fit() {
+        let fx = Fixture::new();
+        let ids: Vec<String> = (0..99).map(|i| format!("m{i:02}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let report = fx.deploy(&refs);
+        assert_eq!(report.deployed, 99);
+        assert!(fx.addons.join("pak99_dir.vpk").exists());
+    }
+
+    #[test]
+    fn missing_source_reports_a_clear_error() {
+        let fx = Fixture::new();
+        let mut unit = fx.unit("a");
+        unit.dir_file = fx.store.join("nope.vpk");
+        let err = deploy(&fx.addons, "default", &[unit], true).unwrap_err();
+        assert!(err.to_string().contains("reinstall"));
+    }
+
+    #[test]
+    fn undeploy_removes_only_managed_files() {
+        let fx = Fixture::new();
+        fs::create_dir_all(&fx.addons).unwrap();
+        fs::write(fx.addons.join("pak05_dir.vpk"), build_vpk(&[("id.txt", b"manual")])).unwrap();
+        fx.deploy(&["a", "b"]);
+        assert_eq!(undeploy(&fx.addons).unwrap(), 2);
+        assert_eq!(fx.slots(), pairs(&[("pak05_dir.vpk", "manual")]));
+        assert!(!fx.addons.join(MANIFEST_NAME).exists());
+    }
+
+    #[test]
+    fn stray_temp_files_from_an_interrupted_run_are_cleaned_up() {
+        let fx = Fixture::new();
+        fx.deploy(&["a"]);
+        fs::write(fx.addons.join(format!("{TMP_PREFIX}02-0.tmp")), b"leftover").unwrap();
+        fx.deploy(&["a", "b"]);
+        let leftovers = fs::read_dir(&fx.addons)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(TMP_PREFIX))
+            .count();
+        assert_eq!(leftovers, 0);
+    }
+}
