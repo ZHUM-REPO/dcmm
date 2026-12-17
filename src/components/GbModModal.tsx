@@ -1,12 +1,12 @@
-import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, Heart, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, HandCoins, Heart, PlayCircle, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
-import { sanitizeHtml } from "../lib/sanitize";
-import type { GbDetails, RemoteFile } from "../lib/types";
-import { useApp } from "../store/app";
+import type { GbDetails, GbRequirement, RemoteFile } from "../lib/types";
+import { activeProfile, useApp } from "../store/app";
+import { ModPageTabs } from "./ModPageTabs";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
 
 /** Details of a GameBanana submission with its files. Nothing is downloaded
@@ -50,8 +50,6 @@ export function GbModModal() {
     };
   }, [target, attempt]);
 
-  const description = useMemo(() => (details ? sanitizeHtml(details.descriptionHtml) : ""), [details]);
-
   if (!target) return null;
 
   const installedFor = (file: RemoteFile) =>
@@ -66,13 +64,12 @@ export function GbModModal() {
     void queueDownload(request);
   };
 
-  // Links inside the description must never navigate the app window.
-  const onDescriptionClick = (event: MouseEvent<HTMLDivElement>) => {
-    const anchor = (event.target as HTMLElement).closest("a");
-    if (!anchor) return;
-    event.preventDefault();
-    const href = anchor.getAttribute("href");
-    if (href) void api.openExternal(href).catch((e: Error) => logger.warn("could not open link", e));
+  /** Whether something this mod needs is installed, and switched on in the active profile. */
+  const requirementState = (need: GbRequirement): "on" | "off" | "missing" | "unknown" => {
+    if (need.itemId === null) return "unknown";
+    const mod = library.mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === need.itemId);
+    if (!mod) return "missing";
+    return activeProfile(library).entries.some((e) => e.modId === mod.id && e.enabled) ? "on" : "off";
   };
 
   const live = details?.files.filter((f) => !f.archived) ?? [];
@@ -234,7 +231,60 @@ export function GbModModal() {
               </Button>
             </div>
 
+            {(details.videos.length > 0 || details.support.length > 0) && (
+              <div className="row wrap mod-page-links">
+                {details.videos.map((url, index) => (
+                  <Button key={url} size="sm" icon={<PlayCircle size={14} aria-hidden />} title={`Opens in your browser: ${url}`} onClick={() => void api.openExternal(url)}>
+                    {details.videos.length > 1 ? `Video ${index + 1}` : "Watch the video"}
+                  </Button>
+                ))}
+                {details.support.map((way) => (
+                  <Button key={way.url} size="sm" icon={<HandCoins size={14} aria-hidden />} title={`Support the author. Opens in your browser: ${way.url}`} onClick={() => void api.openExternal(way.url)}>
+                    Support the author: {way.description}
+                  </Button>
+                ))}
+              </div>
+            )}
+
             {details.removed && <Notice tone="warning">This submission was removed or hidden on GameBanana.</Notice>}
+
+            {details.requirements.length > 0 && (
+              <>
+                <h3>Requirements</h3>
+                <ul className="requirement-list">
+                  {details.requirements.map((need) => {
+                    const state = requirementState(need);
+                    return (
+                      <li key={`${need.name}|${need.url ?? ""}`} className="requirement">
+                        <span className="grow truncate" title={need.name}>
+                          {need.name}
+                        </span>
+                        {state === "on" && (
+                          <Badge tone="success">
+                            <CircleCheck size={12} aria-hidden /> Installed and on
+                          </Badge>
+                        )}
+                        {state === "off" && <Badge tone="warning">Installed, switched off</Badge>}
+                        {state === "missing" && <Badge tone="danger">Not installed</Badge>}
+                        {need.itemId !== null && need.model ? (
+                          <Button size="sm" variant="ghost" onClick={() => close({ model: need.model as GbDetails["model"], id: need.itemId as number })}>
+                            Show
+                          </Button>
+                        ) : need.url ? (
+                          <Button size="sm" variant="ghost" icon={<ExternalLink size={13} aria-hidden />} title={`Opens in your browser: ${need.url}`} onClick={() => void api.openExternal(need.url as string)}>
+                            Open
+                          </Button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="faint small">
+                  What the author says this needs. DCMM checks the ones that are on GameBanana against your active profile; it does not
+                  install them for you.
+                </p>
+              </>
+            )}
 
             <h3>Files</h3>
             {live.length === 0 ? (
@@ -271,21 +321,7 @@ export function GbModModal() {
               </>
             )}
 
-            <h3>Description</h3>
-            {description ? (
-              // The HTML was sanitised above (see lib/sanitize.ts).
-              <div className="rich" onClick={onDescriptionClick} dangerouslySetInnerHTML={{ __html: description }} />
-            ) : (
-              <p className="muted">{details.shortDescription ?? "No description."}</p>
-            )}
-
-            {details.credits.length > 0 && (
-              <>
-                <h3>Credits</h3>
-                <p className="muted">{details.credits.join(" · ")}</p>
-              </>
-            )}
-            {details.license && <p className="faint small">License: {details.license}</p>}
+            <ModPageTabs details={details} />
           </div>
         </div>
       )}

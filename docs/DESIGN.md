@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.10.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.11.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 196 tests pass (195 without RAR support) |
+| `cargo test -p dcmm-core` | 198 tests pass (197 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 65 interface checks pass |
+| `npm run test:ui` | 66 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -506,6 +506,25 @@ not read the whole list unasked. The default order (`storeDefaultSort`) is
 what Reset returns to; the store's remembered order is written down only
 when it differs from the default, so changing the default shows in the
 store at once and after a restart.
+
+**0.11.0: the mod page.** Everything comes from GameBanana's own API
+(checked live on 17 December 2026 for mods, sounds and works in progress):
+the profile page carries `_aEmbeddedMedia` (video links), `_aRequirements`
+(pairs of a name and a link), `_aSubmitter._aDonationMethods`,
+`_aLicenseChecklist` (yes / ask / no) and `_nUpdatesCount`;
+`<Model>/<id>/Updates` lists the author's update notes and
+`<Model>/<id>/Posts` the comments, always 15 to a page. The core keeps a
+link only when it is `https` (`parse_details`, test
+`the_mod_page_extras_are_read_and_only_https_links_are_kept`), and a
+requirement is checked against the profile only when its link is a
+GameBanana mod, sound or work in progress (`parse_item_url`); anything else
+is linked, not judged. Changelog and comments are requested when their tab
+is first opened, so opening a mod's page costs no more requests than
+before. Their HTML goes through the same sanitiser as the description; the
+interface check plants a script in a comment and asserts that it is gone.
+Videos are not embedded: an embedded player would load third-party pages
+inside the app, so the button opens the browser. Requirements are not
+installed automatically, because a file still has to be chosen.
 
 **A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
 the drag library gives the keyboard focus back to the drag handle a moment

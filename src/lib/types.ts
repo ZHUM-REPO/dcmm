@@ -285,6 +285,53 @@ export interface GbDetails extends GbSummary {
   externalLinks: { url: string; description: string }[];
   credits: string[];
   removed: boolean;
+  /** Videos the author attached: links, opened in the browser. */
+  videos: string[];
+  requirements: GbRequirement[];
+  /** Ways to support the author that are links. */
+  support: { url: string; description: string }[];
+  licenseTerms: { allowed: string[]; ask: string[]; forbidden: string[] };
+  /** How many update notes the author has posted. */
+  updateCount: number;
+}
+
+/** Something a mod needs, as its author listed it. */
+export interface GbRequirement {
+  name: string;
+  url: string | null;
+  /** Set when the link is a GameBanana mod, sound or work in progress. */
+  model: string | null;
+  itemId: number | null;
+}
+
+export interface GbUpdateNote {
+  id: number;
+  name: string;
+  version: string | null;
+  date: number;
+  textHtml: string;
+  changes: { kind: string | null; text: string }[];
+}
+
+export interface GbUpdateNotes {
+  total: number;
+  records: GbUpdateNote[];
+}
+
+export interface GbPost {
+  id: number;
+  author: string | null;
+  date: number;
+  textHtml: string;
+  replies: number;
+  pinned: boolean;
+}
+
+export interface GbPostPage {
+  total: number;
+  page: number;
+  isComplete: boolean;
+  records: GbPost[];
 }
 
 export interface GbCategory {

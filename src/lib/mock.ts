@@ -35,6 +35,8 @@ import type {
   UnitFiles,
   Verdict,
   VpkReport,
+  GbUpdateNotes,
+  GbPostPage,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -411,6 +413,10 @@ function gbList(query: GbQuery): GbPage {
   return { records: list.slice(start, start + query.perPage), total: list.length, page: query.page, perPage: query.perPage, isComplete: start + query.perPage >= list.length, fullText };
 }
 
+/** What every fourth preview mod says it needs: one mod that is installed, one that is not. */
+const REQUIRED_INSTALLED = { id: 7003, name: "Brass Automaton Abrams" };
+const REQUIRED_MISSING = { id: 5001, name: "A mod that is not installed" };
+
 function gbDetails(id: number): GbDetails {
   const wip = WIPS.find((m) => m.id === id);
   if (wip) {
@@ -427,6 +433,11 @@ function gbDetails(id: number): GbDetails {
       externalLinks: [],
       credits: [`${wip.author} (Author)`],
       removed: false,
+      videos: [],
+      requirements: [],
+      support: [],
+      licenseTerms: { allowed: [], ask: [], forbidden: [] },
+      updateCount: 0,
     };
   }
   const summary = CATALOGUE.find((m) => m.id === id);
@@ -449,7 +460,43 @@ function gbDetails(id: number): GbDetails {
     externalLinks: id % 5 === 0 ? [{ url: "https://example.com/mirror", description: "Mirror (example)" }] : [],
     credits: [`${summary.author} (Author)`],
     removed: false,
+    // Every fourth mod needs two others and something from elsewhere.
+    videos: id % 4 === 0 ? ["https://www.youtube.com/watch?v=preview"] : [],
+    requirements:
+      id % 4 === 0
+        ? [
+            { name: REQUIRED_INSTALLED.name, url: `https://gamebanana.com/mods/${REQUIRED_INSTALLED.id}`, model: "Mod", itemId: REQUIRED_INSTALLED.id },
+            { name: REQUIRED_MISSING.name, url: `https://gamebanana.com/mods/${REQUIRED_MISSING.id}`, model: "Mod", itemId: REQUIRED_MISSING.id },
+            { name: "A tool from elsewhere", url: "https://example.com/tool", model: null, itemId: null },
+          ]
+        : [],
+    support: id % 4 === 0 ? [{ url: "https://ko-fi.com/preview", description: "Ko-fi Profile" }] : [],
+    licenseTerms: { allowed: ["Share it unchanged"], ask: ["Modify it", "Convert it to another game"], forbidden: id % 2 === 0 ? ["Sell it"] : [] },
+    updateCount: id % 2 === 0 ? 2 : 0,
   };
+}
+
+/** Preview data for a mod page's changelog. */
+function gbUpdates(id: number): GbUpdateNotes {
+  if (id % 2 !== 0) return { total: 0, records: [] };
+  return {
+    total: 2,
+    records: [
+      { id: id * 10 + 2, name: "Second release", version: "1.2", date: now() - 2 * DAY, textHtml: "<p>Fixed the <b>hair physics</b>.</p>", changes: [{ kind: "Bugfix", text: "Hair no longer clips" }, { kind: "Addition", text: "A second colour" }] },
+      { id: id * 10 + 1, name: "First release", version: "1.0", date: now() - 30 * DAY, textHtml: "", changes: [] },
+    ],
+  };
+}
+
+/** Preview data for a mod page's comments: 32 of them, 15 to a page. */
+function gbPosts(id: number, page: number): GbPostPage {
+  const total = 32;
+  const start = (page - 1) * 15;
+  const records = Array.from({ length: Math.max(0, Math.min(15, total - start)) }, (_, i) => {
+    const n = start + i + 1;
+    return { id: id * 100 + n, author: n % 7 === 0 ? null : `commenter${n}`, date: now() - n * 3600, textHtml: `<p>Comment ${n} on this mod. <script>window.__hacked = true</script><a href="https://example.com/c${n}">a link</a></p>`, replies: n % 3, pinned: n === 1 };
+  });
+  return { total, page, isComplete: start + 15 >= total, records };
 }
 
 // -- downloads ---------------------------------------------------------------
@@ -905,6 +952,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   gb_details: async (a: { id: number }) => {
     await delay(200);
     return gbDetails(a.id);
+  },
+  gb_updates: async (a: { id: number }) => {
+    await delay(150);
+    return gbUpdates(a.id);
+  },
+  gb_posts: async (a: { id: number; page: number }) => {
+    await delay(150);
+    return gbPosts(a.id, a.page);
   },
   gb_categories: (a: { model: string }) => (a.model === "Mod" ? CATEGORIES : a.model === "Wip" ? WIP_CATEGORIES : []),
 

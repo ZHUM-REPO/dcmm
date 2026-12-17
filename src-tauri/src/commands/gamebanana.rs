@@ -84,6 +84,26 @@ pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> C
     details(&state, &model, id).await
 }
 
+/// The author's update notes (changelog) of one submission.
+#[tauri::command]
+pub async fn gb_updates(state: State<'_, AppState>, model: String, id: u64) -> CmdResult<gamebanana::UpdateNotes> {
+    let url = gamebanana::updates_url(&model, id)?;
+    let json = state.http.json(&url, DETAILS_TTL).await?;
+    let notes = gamebanana::parse_updates(&json);
+    log::debug!("{model} {id}: {} of {} update note(s) read", notes.records.len(), notes.total);
+    Ok(notes)
+}
+
+/// One page of the comments on a submission, the most popular first.
+#[tauri::command]
+pub async fn gb_posts(state: State<'_, AppState>, model: String, id: u64, page: u32) -> CmdResult<gamebanana::PostPage> {
+    let url = gamebanana::posts_url(&model, id, page)?;
+    let json = state.http.json(&url, DETAILS_TTL).await?;
+    let posts = gamebanana::parse_posts(&json, page.max(1));
+    log::debug!("{model} {id}: comments page {page}: {} of {}", posts.records.len(), posts.total);
+    Ok(posts)
+}
+
 /// Category tree of a section (Skins > hero, HUD, ...).
 #[tauri::command]
 pub async fn gb_categories(state: State<'_, AppState>, model: String) -> CmdResult<Vec<Category>> {

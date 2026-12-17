@@ -1177,6 +1177,57 @@ try {
     expect((await page.locator(".mod-grid.as-list").count()) === 0, "the grid is back");
   });
 
+  await check("mod page: requirements checked against the profile, video and support links, changelog, comments, licence", async () => {
+    // Preview data: every fourth mod lists what it needs. Open cards until one does.
+    let found = false;
+    for (let i = 0; i < 12 && !found; i++) {
+      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+      await page.waitForSelector(".gb-details");
+      found = (await page.locator(".gb-details .requirement").count()) > 0;
+      if (!found) {
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".gb-details", { state: "detached" });
+      }
+    }
+    expect(found, "no mod with requirements among the first cards");
+    const needs = (await page.locator(".gb-details .requirement").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    expect(needs.length === 3, `three requirements are listed: ${needs.join(" | ")}`);
+    expect(/Brass Automaton Abrams.*Installed and on/.test(needs[0]), `an installed, enabled requirement says so: ${needs[0]}`);
+    expect(/Not installed/.test(needs[1]) && /Show/.test(needs[1]), `a missing one says so and can be shown: ${needs[1]}`);
+    expect(!/nstalled/.test(needs[2]) && /Open/.test(needs[2]), `one from elsewhere is not judged, only linked: ${needs[2]}`);
+    expect((await page.locator('.gb-details button:has-text("Watch the video")').count()) === 1, "the video has a button");
+    expect((await page.locator('.gb-details button:has-text("Support the author: Ko-fi Profile")').count()) === 1, "supporting the author has a button");
+
+    const tab = (name) => page.locator(".mod-page-tabs .tab").filter({ hasText: name });
+    expect((await tab("Changelog").innerText()).includes("(2)"), "the Changelog tab says how many notes there are");
+    await tab("Changelog").click();
+    await page.waitForSelector('.note:has-text("Second release")');
+    expect((await page.locator(".note").count()) === 2, "both update notes are listed");
+    expect((await page.locator(".note").first().innerText()).includes("Bugfix"), "single changes show their kind");
+
+    await tab("Comments").click();
+    await page.waitForSelector(".post");
+    expect((await page.locator(".post").count()) === 15, "the first 15 comments are listed");
+    expect((await page.locator(".post script").count()) === 0 && (await page.evaluate(() => window.__hacked)) !== true, "a script inside a comment is removed and does not run");
+    await page.click('.mod-page-tabs button:has-text("More comments")');
+    await page.waitForFunction(() => document.querySelectorAll(".post").length === 30);
+    await page.click('.mod-page-tabs button:has-text("More comments")');
+    await page.waitForFunction(() => document.querySelectorAll(".post").length === 32);
+    await page.waitForSelector('.mod-page-tabs:has-text("32 of 32 comments shown")');
+    expect((await page.locator('.mod-page-tabs button:has-text("More comments")').count()) === 0, "after the last comment there is nothing more to load");
+
+    await tab("License").click();
+    await page.waitForSelector('.license-terms:has-text("Ask the author first")');
+    expect((await page.locator(".license-terms").innerText()).includes("Share it unchanged"), "what is allowed is listed");
+
+    // "Show" opens the needed mod in the same dialog, starting at its description.
+    await page.locator(".gb-details .requirement").nth(1).locator('button:has-text("Show")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".gb-details .requirement").length === 0 && !!document.querySelector(".gb-details"));
+    await page.waitForFunction(() => document.querySelector(".mod-page-tabs .tab.active")?.textContent?.trim() === "Description");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+  });
+
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {
     await page.click(".toolbar button.narrow-button");
     await page.waitForSelector(".narrow-panel");

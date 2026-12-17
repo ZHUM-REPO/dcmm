@@ -202,6 +202,19 @@ features DCMM does not have are listed under
   out, and "Hide outdated", are remembered; the date filters last until DCMM
   is closed. To show only one category or hero, the category lists in the
   toolbar are still the way.
+- **A mod's page (since 0.11.0).** Besides pictures, files and the
+  description it shows:
+  - **Requirements**: what the author says the mod needs. For the ones that
+    are on GameBanana, DCMM says whether you have them ("Installed and on",
+    "Installed, switched off", "Not installed") in the active profile, and
+    **Show** opens that mod's page. DCMM does not install them for you.
+  - **Watch the video** and **Support the author** buttons, when the author
+    attached a video or a donation link. Both open in your browser.
+  - Tabs: **Description**, **Changelog** (the author's update notes, the
+    newest ten), **Comments** (the most popular first, 15 at a time; replies
+    are counted, not listed, and you write comments on GameBanana) and
+    **License** (the licence text, and what the author allows, wants to be
+    asked about, or forbids).
 - **Favorites.** Every card has a bookmark (it appears when the pointer is
   on the card, and stays while the mod is saved); a mod's page has "Add to
   favorites". The **Favorites (n)** button in the toolbar shows only the
@@ -717,9 +730,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 196 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 198 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 65 interface checks in a real browser
+npm run test:ui             # 66 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -738,7 +751,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.10.0. The test suites above pass, and the real application was run in
+Version 0.11.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

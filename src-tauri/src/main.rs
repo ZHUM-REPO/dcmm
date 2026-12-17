@@ -409,6 +409,8 @@ fn main() {
             commands::linking::unlink_mod,
             commands::gamebanana::gb_list,
             commands::gamebanana::gb_details,
+            commands::gamebanana::gb_updates,
+            commands::gamebanana::gb_posts,
             commands::gamebanana::gb_categories,
             commands::downloads::list_downloads,
             commands::downloads::download_mod,

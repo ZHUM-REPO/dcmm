@@ -221,6 +221,24 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     ))
 }
 
+/// How many comments one request returns. GameBanana answers with 15 per
+/// page whatever is asked for (checked against the live API, 17 December 2026).
+pub const POSTS_PER_PAGE: u32 = 15;
+
+/// URL of the author's update notes (changelog) of one submission, newest first.
+pub fn updates_url(model: &str, id: u64) -> Result<String> {
+    Ok(format!("{API_BASE}/{}/{id}/Updates?_nPage=1&_nPerpage=10", check_model(model)?))
+}
+
+/// URL of one page of the comments on a submission, the most popular first.
+pub fn posts_url(model: &str, id: u64, page: u32) -> Result<String> {
+    Ok(format!(
+        "{API_BASE}/{}/{id}/Posts?_nPage={}&_nPerpage={POSTS_PER_PAGE}&_sSort=popular",
+        check_model(model)?,
+        page.clamp(1, 500)
+    ))
+}
+
 /// URL of the category tree of a section.
 pub fn categories_url(model: &str) -> Result<String> {
     Ok(format!(
@@ -338,6 +356,86 @@ pub struct ModDetails {
     pub credits: Vec<String>,
     /// Trashed, withheld or private on GameBanana.
     pub removed: bool,
+    /// Videos the author attached (links, opened in the browser).
+    pub videos: Vec<String>,
+    /// What the author says this needs.
+    pub requirements: Vec<Requirement>,
+    /// Ways to support the author that are links.
+    pub support: Vec<ExternalLink>,
+    /// The licence as the author ticked it: what is allowed, what to ask
+    /// for, what is not allowed.
+    pub license_terms: LicenseTerms,
+    /// How many update notes the author has posted.
+    pub update_count: u64,
+}
+
+/// One thing a submission needs, as its author listed it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Requirement {
+    pub name: String,
+    pub url: Option<String>,
+    /// Set when the link is a GameBanana mod, sound or work in progress.
+    pub model: Option<String>,
+    pub item_id: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LicenseTerms {
+    pub allowed: Vec<String>,
+    pub ask: Vec<String>,
+    pub forbidden: Vec<String>,
+}
+
+/// One update note (changelog entry) of a submission.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateNote {
+    pub id: u64,
+    pub name: String,
+    pub version: Option<String>,
+    pub date: i64,
+    /// (Untrusted) HTML; the UI sanitises it before display.
+    pub text_html: String,
+    /// Single changes with their kind ("Addition", "Bugfix", ...), when the author listed them.
+    pub changes: Vec<Change>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub kind: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateNotes {
+    pub total: u64,
+    pub records: Vec<UpdateNote>,
+}
+
+/// One comment on a submission (replies are counted, not listed).
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Post {
+    pub id: u64,
+    pub author: Option<String>,
+    pub date: i64,
+    /// (Untrusted) HTML; the UI sanitises it before display.
+    pub text_html: String,
+    pub replies: u64,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostPage {
+    pub total: u64,
+    pub page: u32,
+    pub is_complete: bool,
+    pub records: Vec<Post>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
@@ -585,6 +683,82 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         0 => files.iter().map(|f| f.downloads).sum(),
         n => n,
     };
+
+    // Videos: only links to an https page; they open in the browser.
+    let videos = v
+        .get("_aEmbeddedMedia")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| m.as_str().map(str::trim).map(str::to_string))
+        .filter(|url| https_host(url).is_some())
+        .take(8)
+        .collect();
+
+    // Requirements are pairs of a name and, usually, a link.
+    let requirements = v
+        .get("_aRequirements")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|pair| {
+            let pair = pair.as_array()?;
+            let name = pair.first()?.as_str()?.trim().to_string();
+            if name.is_empty() {
+                return None;
+            }
+            let url = pair
+                .get(1)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|u| https_host(u).is_some())
+                .map(str::to_string);
+            let item = url.as_deref().and_then(parse_item_url);
+            Some(Requirement {
+                name,
+                model: item.map(|(model, _)| model.to_string()),
+                item_id: item.map(|(_, id)| id),
+                url,
+            })
+        })
+        .take(20)
+        .collect();
+
+    let support = v
+        .get("_aSubmitter")
+        .and_then(|s| s.get("_aDonationMethods"))
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| {
+            let url = text(m, "_sValue")?;
+            if !flag(m, "_bIsUrl") {
+                return None;
+            }
+            https_host(&url)?;
+            Some(ExternalLink {
+                description: text(m, "_sTitle").unwrap_or_else(|| url.clone()),
+                url,
+            })
+        })
+        .take(8)
+        .collect();
+
+    let terms = |key: &str| -> Vec<String> {
+        v.get("_aLicenseChecklist")
+            .and_then(|c| c.get(key))
+            .map(items)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|t| t.as_str().map(crate::deadlock_api::strip_html))
+            .filter(|t| !t.is_empty())
+            .collect()
+    };
+    let license_terms = LicenseTerms {
+        allowed: terms("yes"),
+        ask: terms("ask"),
+        forbidden: terms("no"),
+    };
     Ok(ModDetails {
         description_html: text(v, "_sText").unwrap_or_default(),
         short_description: text(v, "_sDescription"),
@@ -598,8 +772,80 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         external_links,
         credits,
         removed: is_removed(v),
+        videos,
+        requirements,
+        support,
+        license_terms,
+        update_count: uint(v, "_nUpdatesCount"),
         summary,
     })
+}
+
+/// Parses the update notes of a submission (`<Model>/<id>/Updates`).
+pub fn parse_updates(v: &Value) -> UpdateNotes {
+    let records: Vec<UpdateNote> = v
+        .get("_aRecords")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| !flag(r, "_bIsTrashed") && !flag(r, "_bIsPrivate"))
+        .map(|r| UpdateNote {
+            id: uint(r, "_idRow"),
+            name: text(r, "_sName").unwrap_or_else(|| "Update".into()),
+            version: text(r, "_sVersion"),
+            date: int(r, "_tsDateAdded"),
+            text_html: text(r, "_sText").unwrap_or_default(),
+            changes: r
+                .get("_aChangeLog")
+                .map(items)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|c| {
+                    Some(Change {
+                        text: text(c, "text")?,
+                        kind: text(c, "cat"),
+                    })
+                })
+                .collect(),
+        })
+        .collect();
+    let total = v.get("_aMetadata").map(|m| uint(m, "_nRecordCount")).unwrap_or(0);
+    UpdateNotes {
+        total: total.max(records.len() as u64),
+        records,
+    }
+}
+
+/// Parses one page of comments (`<Model>/<id>/Posts`).
+pub fn parse_posts(v: &Value, page: u32) -> PostPage {
+    let records: Vec<Post> = v
+        .get("_aRecords")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| {
+            let text_html = text(r, "_sText")?;
+            Some(Post {
+                id: uint(r, "_idRow"),
+                author: r.get("_aPoster").and_then(|p| text(p, "_sName")),
+                date: int(r, "_tsDateAdded"),
+                text_html,
+                replies: uint(r, "_nReplyCount"),
+                pinned: uint(r, "_iPinLevel") > 0,
+            })
+        })
+        .collect();
+    let meta = v.get("_aMetadata");
+    PostPage {
+        total: meta.map(|m| uint(m, "_nRecordCount")).unwrap_or(0).max(records.len() as u64),
+        page,
+        // Without the flag, a short page is the last one.
+        is_complete: match meta.and_then(|m| m.get("_bIsComplete")) {
+            Some(_) => meta.is_some_and(|m| flag(m, "_bIsComplete")),
+            None => (records.len() as u32) < POSTS_PER_PAGE,
+        },
+        records,
+    }
 }
 
 /// Parses a category tree (`NestedStructure`).
@@ -996,6 +1242,90 @@ mod tests {
         assert_eq!(m.profile_url, "https://gamebanana.com/mods/12");
         assert!(parse_page(&json!({"_sErrorCode": "X"}), "Mod", 1).records.is_empty());
         assert!(parse_page(&Value::Null, "Mod", 1).records.is_empty());
+    }
+
+    #[test]
+    fn the_mod_page_extras_are_read_and_only_https_links_are_kept() {
+        let v = json!({
+            "_idRow": 7, "_sName": "Skin", "_tsDateAdded": 1, "_nUpdatesCount": 3,
+            "_aEmbeddedMedia": ["https://www.youtube.com/watch?v=abc", "javascript:alert(1)", "http://plain.example/v", 5],
+            "_aRequirements": [
+                ["Base pack", "https://gamebanana.com/mods/703045"],
+                ["A sound", "https://gamebanana.com/sounds/12"],
+                ["Somewhere else", "https://example.com/tool"],
+                ["No link"],
+                ["Bad link", "javascript:alert(1)"],
+                ["", "https://gamebanana.com/mods/1"],
+                "not a pair"
+            ],
+            "_aSubmitter": {"_sName": "author", "_aDonationMethods": [
+                {"_sTitle": "Ko-fi Profile", "_sValue": "https://ko-fi.com/someone", "_bIsUrl": true},
+                {"_sTitle": "A handle", "_sValue": "someone", "_bIsUrl": false},
+                {"_sTitle": "Not https", "_sValue": "http://pay.example/x", "_bIsUrl": true}
+            ]},
+            "_aLicenseChecklist": {"yes": ["<b>Share</b> it"], "ask": ["Modify it", "Convert it"], "no": []}
+        });
+        let d = parse_details(&v, "Mod").unwrap();
+        assert_eq!(d.videos, vec!["https://www.youtube.com/watch?v=abc"]);
+        assert_eq!(d.update_count, 3);
+        let req: Vec<_> = d.requirements.iter().map(|r| (r.name.as_str(), r.model.as_deref(), r.item_id, r.url.is_some())).collect();
+        assert_eq!(
+            req,
+            vec![
+                ("Base pack", Some("Mod"), Some(703045), true),
+                ("A sound", Some("Sound"), Some(12), true),
+                ("Somewhere else", None, None, true),
+                ("No link", None, None, false),
+                ("Bad link", None, None, false),
+            ]
+        );
+        assert_eq!(d.support.len(), 1);
+        assert_eq!((d.support[0].description.as_str(), d.support[0].url.as_str()), ("Ko-fi Profile", "https://ko-fi.com/someone"));
+        assert_eq!(d.license_terms.allowed, vec!["Share it"]);
+        assert_eq!(d.license_terms.ask.len(), 2);
+        assert!(d.license_terms.forbidden.is_empty());
+        // A page without any of this parses to empty lists.
+        let plain = parse_details(&json!({"_idRow": 8, "_sName": "Plain", "_tsDateAdded": 1}), "Mod").unwrap();
+        assert!(plain.videos.is_empty() && plain.requirements.is_empty() && plain.support.is_empty());
+    }
+
+    #[test]
+    fn update_notes_and_comments_are_parsed() {
+        assert_eq!(updates_url("Mod", 7).unwrap(), format!("{API_BASE}/Mod/7/Updates?_nPage=1&_nPerpage=10"));
+        assert_eq!(posts_url("Wip", 7, 0).unwrap(), format!("{API_BASE}/Wip/7/Posts?_nPage=1&_nPerpage=15&_sSort=popular"));
+        assert!(posts_url("Tool", 7, 1).is_err());
+        let notes = parse_updates(&json!({
+            "_aMetadata": {"_nRecordCount": 12, "_nPerpage": 10, "_bIsComplete": false},
+            "_aRecords": [
+                {"_idRow": 2, "_sName": "Second release", "_sVersion": "4.2", "_tsDateAdded": 200, "_sText": "<p>Fixes</p>",
+                 "_aChangeLog": [{"text": "Fixed the hat", "cat": "Bugfix"}, {"text": "New colours"}, {"cat": "Addition"}]},
+                {"_idRow": 1, "_tsDateAdded": 100, "_bIsTrashed": true},
+                {"_idRow": 3, "_tsDateAdded": 50}
+            ]
+        }));
+        assert_eq!(notes.total, 12);
+        assert_eq!(notes.records.len(), 2);
+        assert_eq!((notes.records[0].name.as_str(), notes.records[0].version.as_deref(), notes.records[0].date), ("Second release", Some("4.2"), 200));
+        assert_eq!(notes.records[0].changes.len(), 2);
+        assert_eq!(notes.records[0].changes[0].kind.as_deref(), Some("Bugfix"));
+        assert_eq!(notes.records[1].name, "Update");
+
+        let posts = parse_posts(
+            &json!({
+                "_aMetadata": {"_nRecordCount": 242, "_nPerpage": 15, "_bIsComplete": false},
+                "_aRecords": [
+                    {"_idRow": 9, "_tsDateAdded": 5, "_sText": "<p>Nice</p>", "_nReplyCount": 3, "_iPinLevel": 1, "_aPoster": {"_sName": "fan"}},
+                    {"_idRow": 10, "_tsDateAdded": 6, "_sText": "  "},
+                    {"_idRow": 11, "_tsDateAdded": 7, "_sText": "Thanks"}
+                ]
+            }),
+            2,
+        );
+        assert_eq!((posts.total, posts.page, posts.is_complete, posts.records.len()), (242, 2, false, 2));
+        assert_eq!((posts.records[0].author.as_deref(), posts.records[0].replies, posts.records[0].pinned), (Some("fan"), 3, true));
+        assert_eq!(posts.records[1].author, None);
+        // No flag: a short page is the last one.
+        assert!(parse_posts(&json!({"_aRecords": []}), 1).is_complete);
     }
 
     #[test]
