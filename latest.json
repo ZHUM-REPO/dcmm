@@ -1,12 +1,12 @@
 {
-  "version": "0.20.0",
-  "notes": "New on the dashboard: a Latest mods card, a Random hero button, and See all now opens the store on that row's category and order.",
+  "version": "0.21.0",
+  "notes": "New: a What's new window. After DCMM updates, it lists what was added, changed and fixed in every version since the one you had; Settings > Application > What's new shows them all.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.20.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.20.0-setup.exe",
-    "size": 3278271,
-    "sha256": "91533d277a841e6f51f81fb17959f3431c9838bc6091ac77e36352d42b814fb7"
+    "name": "DCMM-0.21.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.21.0-setup.exe",
+    "size": 3279944,
+    "sha256": "ce0cf82dcad8d2df856efeeea9c7fabb547b82a4967869390f830212acd70438"
   },
-  "signature": "Ed8jDGAHqG74nA0nAM0UISDxBJOK/DzOx7YSMCng68pP11MY05As228DhiBUbh2kiGOOSKzXluU5fBKNUK+IAw=="
+  "signature": "O7XVUXMG9skPXg4KJ2HLFZC2b4WOPEI5nlZLNdOT2Y1UjQ9206H+/AGjK7Ut13Jv0Cg7FmVKjcVNSVwHv2ExAw=="
 }
