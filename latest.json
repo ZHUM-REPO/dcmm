@@ -1,12 +1,12 @@
 {
-  "version": "0.8.0",
-  "notes": "New: a Filters panel in the Mods Store. Leave out categories and heroes, hide outdated mods, and show only what was added or updated in a period.",
+  "version": "0.9.0",
+  "notes": "New: more ways to order the Mods Store: by name (A to Z, Z to A), oldest first, most commented and latest comment.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.8.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.8.0-setup.exe",
-    "size": 3227157,
-    "sha256": "368a73942bed0a2ef834083b35c1b4dec652c90fa7013ff6964d44e6fd560726"
+    "name": "DCMM-0.9.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.9.0-setup.exe",
+    "size": 3227651,
+    "sha256": "c53032cf98c83cc30b6e424fcdd44c289a081e78b29c03b2c71f79f1ca58a06d"
   },
-  "signature": "35v1GWXPxLDxQet1t4dQevRnh2isrgppvbBs/KW27d6LvTJl+6WZNiWHTWpEo2ck26+ifazAYLD2+r8RTBjpCg=="
+  "signature": "82sRYDCkTJCkRsHWtjyjtLcWeuOL9K6Y7hB0yIbyS2j4BrITzZdTcKT0uCgVuErlaLRDG0Dd6w34rl2Q5phmAQ=="
 }
