@@ -1,4 +1,4 @@
-import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Music, Package, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
@@ -53,7 +53,10 @@ export function Browse() {
   const defaultNsfw = useApp((s) => s.settings.nsfwMode);
   const favorites = useApp((s) => s.favorites);
   const refreshFavorites = useApp((s) => s.refreshFavorites);
-  const { model, searchText, sort, rootId, subId, page } = filters;
+  const mapsTab = useApp((s) => s.settings.storeMapsTab);
+  const { model, searchText, sort, page } = filters;
+  // The Maps tab exists only while its setting is on.
+  const maps = filters.maps && mapsTab && model === "Mod";
 
   // Typing waits for a pause. An emptied field (Reset, the clear button, a
   // hero's category) counts at once, or the old text would be searched once
@@ -63,13 +66,17 @@ export function Browse() {
   const search = searchText.trim() === "" ? "" : typed.length >= 2 ? typed : "";
 
   const categories = useAsync<GbCategory[]>(() => api.gbCategories(model), [model], "categories");
+  // Maps are GameBanana's "Maps" category of the Mods section.
+  const mapsCategory = useMemo(() => categories.data?.find((c) => c.name.trim().toLowerCase() === "maps") ?? null, [categories.data]);
+  const rootId = maps ? (mapsCategory?.id ?? null) : filters.rootId;
+  const subId = maps ? null : filters.subId;
   const root = useMemo(() => categories.data?.find((c) => c.id === rootId) ?? null, [categories.data, rootId]);
   const categoryId = subId ?? rootId;
 
   // A remembered category that GameBanana no longer has would filter
   // everything away without showing why.
   useEffect(() => {
-    if (!categories.data || rootId === null) return;
+    if (!categories.data || rootId === null || maps) return;
     const found = categories.data.find((c) => c.id === rootId);
     if (!found) setFilters({ rootId: null, subId: null, page: 1 });
     else if (subId !== null && !found.children.some((c) => c.id === subId)) setFilters({ subId: null, page: 1 });
@@ -78,8 +85,12 @@ export function Browse() {
   const onlyFavorites = filters.favorites;
   const live = useAsync(
     // Favorites are already here: nothing is asked from GameBanana for them.
-    () => (onlyFavorites ? Promise.resolve(null) : api.gbList({ model, page, perPage: PER_PAGE, sort, categoryId, search: search || null })),
-    [model, page, sort, categoryId, search, onlyFavorites],
+    // The Maps tab waits until the Maps category is known.
+    () =>
+      onlyFavorites || (maps && categoryId === null)
+        ? Promise.resolve(null)
+        : api.gbList({ model, page, perPage: PER_PAGE, sort, categoryId, search: search || null }),
+    [model, page, sort, categoryId, search, onlyFavorites, maps],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
@@ -88,7 +99,8 @@ export function Browse() {
     [onlyFavorites, favorites, model, search, root, subName, sort, page],
   );
   const results = onlyFavorites ? { ...live, data: saved, loading: false, error: null } : live;
-  const favoriteCount = favorites.filter((f) => f.model === model).length;
+  // In the Maps tab only saved maps count; elsewhere everything of the section.
+  const favoriteCount = favorites.filter((f) => f.model === model && (!maps || f.rootCategory === mapsCategory?.name)).length;
 
   // What GameBanana just listed is newer than the copy saved with a favorite.
   useEffect(() => {
@@ -117,9 +129,19 @@ export function Browse() {
   const fullText = !!results.data?.fullText && search !== "";
   // The page number is not a filter: turning pages offers no "Reset".
   const changed =
-    searchText !== "" || sort !== DEFAULT_STORE_FILTERS.sort || rootId !== null || subId !== null || filters.nsfw !== null || onlyFavorites;
+    searchText !== "" ||
+    sort !== DEFAULT_STORE_FILTERS.sort ||
+    (!maps && (rootId !== null || subId !== null)) ||
+    filters.nsfw !== null ||
+    onlyFavorites;
   const nsfwLabel = nsfwMode === "hide" ? "NSFW hidden" : nsfwMode === "blur" ? "NSFW blurred" : "NSFW shown";
-  const noun = model === "Mod" ? "mod" : "sound";
+  const noun = maps ? "map" : model === "Mod" ? "mod" : model === "Sound" ? "sound" : "work in progress";
+  const tabs = [
+    { key: "mods", model: "Mod", maps: false, label: "Mods", icon: <Package size={15} aria-hidden /> },
+    { key: "sounds", model: "Sound", maps: false, label: "Sounds", icon: <Music size={15} aria-hidden /> },
+    { key: "wips", model: "Wip", maps: false, label: "Works in progress", icon: <Hammer size={15} aria-hidden /> },
+    ...(mapsTab ? [{ key: "maps", model: "Mod", maps: true, label: "Maps", icon: <MapIcon size={15} aria-hidden /> } as const] : []),
+  ] as const;
 
   return (
     <div className="page-inner">
@@ -128,24 +150,22 @@ export function Browse() {
         sub="Browse everything the Deadlock community has published on GameBanana."
         actions={
           <div className="tabs" role="tablist" aria-label="Section">
-            {(
-              [
-                { value: "Mod", label: "Mods", icon: <Package size={15} aria-hidden /> },
-                { value: "Sound", label: "Sounds", icon: <Music size={15} aria-hidden /> },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={model === tab.value}
-                className={`tab${model === tab.value ? " active" : ""}`}
-                onClick={() => change({ model: tab.value, rootId: null, subId: null })}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
+            {tabs.map((tab) => {
+              const selected = model === tab.model && maps === tab.maps;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  className={`tab${selected ? " active" : ""}`}
+                  onClick={() => change({ model: tab.model, maps: tab.maps, rootId: null, subId: null })}
+                >
+                  {tab.icon}
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         }
       />
@@ -167,6 +187,7 @@ export function Browse() {
             </button>
           )}
         </div>
+        {!maps && (
         <select
           className="input"
           aria-label="Category"
@@ -181,7 +202,8 @@ export function Browse() {
             </option>
           ))}
         </select>
-        {root && root.children.length > 0 && (
+        )}
+        {!maps && root && root.children.length > 0 && (
           <select
             className="input"
             aria-label={`${root.name} sub-category`}
@@ -238,7 +260,15 @@ export function Browse() {
         </div>
       </div>
 
-      {results.loading && !results.data ? (
+      {model === "Wip" && (
+        <p className="faint small">
+          Works in progress are unfinished mods their authors show early. Only some have a file to download; the card says how far
+          along each one is.
+        </p>
+      )}
+      {maps && categories.data && !mapsCategory ? (
+        <Empty title="No Maps category">GameBanana lists no "Maps" category for Deadlock right now, so there is nothing to show here.</Empty>
+      ) : results.loading && !results.data ? (
         <Spinner label="Loading from GameBanana…" />
       ) : results.error ? (
         <Empty title="GameBanana could not be reached" actions={<Button onClick={results.reload}>Try again</Button>}>

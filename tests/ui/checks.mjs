@@ -1041,6 +1041,54 @@ try {
     expect((await page.locator('.toolbar button:has-text("Reset")').count()) === 0, "nothing is filtered any more");
   });
 
+  await check("store: works in progress have their own tab, show their state, and say when there is no file", async () => {
+    await page.click('.tabs button:has-text("Works in progress")');
+    const wips = await storeShows("the works in progress", (cards) => cards.length === 14 && named(cards, /\(WIP\)$/));
+    const flags = await page.locator(".mod-grid .mod-card .mod-card-flags").allInnerTexts();
+    expect(flags.every((f) => /In Development · \d+%|On Hold · \d+%|Completed/.test(f)), `every card says how far along it is: ${flags.slice(0, 3).join(" / ")}`);
+    expect((await page.locator('select[aria-label="Category"] option').allInnerTexts()).join("|").includes("Audio"), "the categories are those of works in progress");
+    // Most have nothing to download yet, and the page says so.
+    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[1].name }).locator(".mod-card-open").click();
+    await page.waitForSelector('.modal:has-text("has no file to download yet")');
+    expect((await page.locator(".modal .file-row").count()) === 0, "no file is offered");
+    await page.keyboard.press("Escape");
+    // One with a test build can be installed like a mod.
+    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[0].name }).locator(".mod-card-open").click();
+    await page.waitForSelector(".modal .file-row button.btn-primary");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // The tab is remembered like the other filters.
+    await nav(page, "Mods Library");
+    await nav(page, "Mods Store");
+    await storeShows("the works in progress again", (cards) => cards.length === 14 && named(cards, /\(WIP\)$/));
+  });
+
+  await check("store: the Maps tab is switched on in Settings and lists only custom maps", async () => {
+    expect((await page.locator('.tabs button:has-text("Maps")').count()) === 0, "there is no Maps tab unless it is switched on");
+    await nav(page, "Settings");
+    await page.locator('input[aria-label="Search settings"]').fill("maps");
+    await page.click('.settings-nav-item:has-text("Mods Store")');
+    await page.click('.toggle[aria-label="Maps tab in the Mods Store"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Maps tab in the Mods Store"]')?.getAttribute("aria-checked") === "true");
+    await nav(page, "Mods Store");
+    await page.click('.tabs button:has-text("Maps")');
+    await storeShows("only maps", (cards) => cards.length > 0 && named(cards, /^Rooftop Practice Map/));
+    expect((await page.locator('select[aria-label="Category"]').count()) === 0, "the Maps tab has no category to choose");
+    expect((await page.locator('.toolbar button:has-text("Reset")').count()) === 0, "being on the Maps tab is not a filter to reset");
+    // Search and order work inside it.
+    await storeSort().selectOption("likes");
+    await storeShows("maps by likes", (cards) => cards.length > 1 && named(cards, /^Rooftop Practice Map/) && byLikes(cards));
+    await page.click('.toolbar button:has-text("Reset")');
+    // Switched off again, the tab is gone and the store shows mods.
+    await nav(page, "Settings");
+    await page.click('.toggle[aria-label="Maps tab in the Mods Store"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Maps tab in the Mods Store"]')?.getAttribute("aria-checked") === "false");
+    await nav(page, "Mods Store");
+    await storeShows("the full first page of mods", (cards) => cards.length === 24);
+    expect((await page.locator('.tabs button:has-text("Maps")').count()) === 0, "the Maps tab is gone");
+    expect((await page.locator('.tabs button[aria-selected="true"]').innerText()).trim() === "Mods", "the Mods tab is selected");
+  });
+
   await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has its own switch", async () => {
     const nsfwButton = page.locator('.toolbar button:has-text("NSFW")');
     await storeShows("the full first page", (cards) => cards.length === 24);

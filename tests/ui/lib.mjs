@@ -111,7 +111,10 @@ export async function nav(page, label) {
 /** Opens one part of the Settings page. */
 export async function settingsSection(page, label) {
   await page.click('.nav-item:has-text("Settings")');
-  await page.click(`.settings-nav-item:has-text("${label}")`);
+  // The exact entry: "Mods" must not open "Mods Store".
+  const escaped = label.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+  const exact = new RegExp("^\\s*" + escaped + "\\s*$");
+  await page.locator(".settings-nav-item").filter({ hasText: exact }).click();
   await page.waitForTimeout(150);
 }
 

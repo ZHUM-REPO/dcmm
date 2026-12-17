@@ -254,6 +254,8 @@ pub struct Settings {
     /// A newly installed mod is switched on. Off: it stays switched off in
     /// the library until the user enables it.
     pub enable_new_mods: bool,
+    /// The Mods Store shows a tab of its own for custom maps.
+    pub store_maps_tab: bool,
 }
 
 impl Default for Settings {
@@ -275,6 +277,7 @@ impl Default for Settings {
             hold_while_game_runs: true,
             release_held_mods: true,
             enable_new_mods: true,
+            store_maps_tab: false,
         }
     }
 }

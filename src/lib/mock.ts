@@ -103,6 +103,7 @@ let settings: Settings = {
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
+  storeMapsTab: params.has("mapstab"),
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
@@ -291,7 +292,8 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
   const skin = i % 4 !== 3;
   const hero = HEROES[i % HEROES.length];
   const name = skin ? `${ADJECTIVES[(i * 7) % ADJECTIVES.length]} ${NOUNS[(i * 5) % NOUNS.length]} ${hero}` : `${OTHER[i % OTHER.length]}${i >= OTHER.length * 4 ? ` ${Math.floor(i / 40) + 1}` : ""}`;
-  const root = skin ? "Skins" : ["HUD", "Sounds", "Maps", "Other/Misc"][i % 4];
+  // A few of the other mods are custom maps (for the store's Maps tab).
+  const root = skin ? "Skins" : name.startsWith("Rooftop Practice Map") ? "Maps" : "Other/Misc";
   return {
     id: 5000 + i,
     model: "Mod",
@@ -315,6 +317,40 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
   };
 });
 
+/** Made-up works in progress: unfinished, most without a file. */
+const WIPS: GbSummary[] = Array.from({ length: 14 }, (_, i) => {
+  const hero = HEROES[(i * 3) % HEROES.length];
+  const name = `${ADJECTIVES[(i * 4 + 2) % ADJECTIVES.length]} ${hero} (WIP)`;
+  const state = i % 5 === 4 ? "On Hold" : i % 7 === 6 ? "Completed" : "In Development";
+  return {
+    id: 9000 + i,
+    model: "Wip",
+    name,
+    profileUrl: `https://gamebanana.com/wips/${9000 + i}`,
+    thumbnail: art(i * 11 + 9, name),
+    images: [art(i * 11 + 9, name)],
+    audioUrl: null,
+    author: ["nightowl", "brassworks", "velvetfox"][i % 3],
+    authorAvatar: null,
+    likes: Math.floor(rand(i + 300) * 150),
+    views: Math.floor(rand(i + 400) * 9000),
+    dateAdded: now() - (i + 2) * DAY * 3,
+    dateModified: now() - i * DAY,
+    dateUpdated: now() - i * DAY,
+    nsfw: false,
+    hasFiles: true,
+    rootCategory: "Skins",
+    category: null,
+    hero: null,
+    devState: state,
+    progress: state === "Completed" ? 100 : 10 + ((i * 17) % 85),
+  };
+});
+const WIP_CATEGORIES: GbCategory[] = [
+  { id: 201, name: "Audio", count: 0, icon: null, children: [] },
+  { id: 202, name: "Skins", count: WIPS.length, icon: null, children: [] },
+];
+
 const CATEGORIES: GbCategory[] = [
   { id: 1, name: "HUD", count: 38, icon: null, children: [] },
   { id: 2, name: "Maps", count: 12, icon: null, children: [] },
@@ -327,7 +363,8 @@ const CATEGORIES: GbCategory[] = [
  *  then category and sort order apply; the full-text search matches words in
  *  any order (also the author), ignores the category and sorts coarsely. */
 function gbList(query: GbQuery): GbPage {
-  const section = CATALOGUE.filter((m) => query.model === "Mod" || m.rootCategory === "Sounds");
+  const section = query.model === "Wip" ? WIPS : CATALOGUE.filter((m) => query.model === "Mod" || m.rootCategory === "Sounds");
+  const categories = query.model === "Wip" ? WIP_CATEGORIES : CATEGORIES;
   const text = (query.search ?? "").split(",")[0].trim().toLowerCase();
   const fullTextMatches = () => {
     const words = (query.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -340,8 +377,8 @@ function gbList(query: GbQuery): GbPage {
   } else {
     if (text) list = list.filter((m) => m.name.toLowerCase().includes(text));
     if (query.categoryId) {
-      const root = CATEGORIES.find((c) => c.id === query.categoryId);
-      const sub = CATEGORIES.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
+      const root = categories.find((c) => c.id === query.categoryId);
+      const sub = categories.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
       if (root) list = list.filter((m) => m.rootCategory === root.name);
       if (sub) list = list.filter((m) => m.hero === sub.name);
     }
@@ -364,6 +401,23 @@ function gbList(query: GbQuery): GbPage {
 }
 
 function gbDetails(id: number): GbDetails {
+  const wip = WIPS.find((m) => m.id === id);
+  if (wip) {
+    // Like on GameBanana: only some works in progress carry a file.
+    const hasFile = id % 3 === 0;
+    return {
+      ...wip,
+      descriptionHtml: `<p><b>${wip.name}</b> is an unfinished mod (preview data).</p>`,
+      shortDescription: "A made-up work in progress.",
+      version: null,
+      license: null,
+      downloads: hasFile ? 40 : 0,
+      files: hasFile ? [{ id: 60_000 + id, name: `wip_${id}_test_build.zip`, size: 3_400_000, dateAdded: wip.dateModified, downloadUrl: "", downloads: 40, description: "Test build", md5: null, archived: false }] : [],
+      externalLinks: [],
+      credits: [`${wip.author} (Author)`],
+      removed: false,
+    };
+  }
   const summary = CATALOGUE.find((m) => m.id === id);
   if (!summary) throw { code: "gamebanana", message: "GameBanana: this mod does not exist (preview data)." };
   const slug = summary.name.toLowerCase().replace(/\W+/g, "_");
@@ -841,7 +895,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(200);
     return gbDetails(a.id);
   },
-  gb_categories: (a: { model: string }) => (a.model === "Mod" ? CATEGORIES : []),
+  gb_categories: (a: { model: string }) => (a.model === "Mod" ? CATEGORIES : a.model === "Wip" ? WIP_CATEGORIES : []),
 
   // -- giving a local mod its GameBanana page (made-up results) ---------------
   link_suggest: (a: { id: string }): LinkSuggestion => {

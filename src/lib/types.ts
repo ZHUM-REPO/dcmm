@@ -156,6 +156,8 @@ export interface Settings {
   releaseHeldMods: boolean;
   /** A newly installed mod is switched on. */
   enableNewMods: boolean;
+  /** The Mods Store has a tab for custom maps. */
+  storeMapsTab: boolean;
 }
 
 export interface Bootstrap {
@@ -183,7 +185,8 @@ export interface Launched {
 
 // -- GameBanana -------------------------------------------------------------
 
-export type GbModel = "Mod" | "Sound";
+/** GameBanana's sections: mods, sounds, works in progress. */
+export type GbModel = "Mod" | "Sound" | "Wip";
 export type GbSort = "default" | "newest" | "updated" | "likes" | "views" | "downloads";
 
 export interface GbQuery {
@@ -218,6 +221,10 @@ export interface GbSummary {
   rootCategory: string | null;
   category: string | null;
   hero: string | null;
+  /** Works in progress: "In Development", "On Hold" or "Completed". */
+  devState?: string | null;
+  /** Works in progress: how far along the author says it is, 0 to 100. */
+  progress?: number | null;
 }
 
 export interface GbPage {

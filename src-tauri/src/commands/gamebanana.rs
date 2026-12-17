@@ -59,9 +59,23 @@ pub async fn gb_list(state: State<'_, AppState>, query: ListQuery) -> CmdResult<
 
 /// Full details of one submission, including its files.
 pub(crate) async fn details(state: &AppState, model: &str, id: u64) -> CmdResult<ModDetails> {
+    let model = gamebanana::check_model(model)?;
     let url = gamebanana::details_url(model, id)?;
     let json = state.http.json(&url, DETAILS_TTL).await?;
-    Ok(gamebanana::parse_details(&json, gamebanana::check_model(model)?)?)
+    let mut details = gamebanana::parse_details(&json, model)?;
+    if model == "Wip" && details.files.is_empty() {
+        // The profile page of a work in progress lists no files; they come
+        // from a second request. Many works in progress have none at all.
+        let url = gamebanana::files_url(model, id)?;
+        match state.http.json(&url, DETAILS_TTL).await {
+            Ok(json) => {
+                details.files = gamebanana::parse_files(&json);
+                log::debug!("work in progress {id}: {} file(s)", details.files.len());
+            }
+            Err(e) => log::warn!("the files of work in progress {id} could not be read: {}", e.message),
+        }
+    }
+    Ok(details)
 }
 
 /// Full details of one submission, including its files.

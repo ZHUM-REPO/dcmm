@@ -306,6 +306,20 @@ export function SettingsPage() {
         </Field>
       </Section>
 
+      <Section id="store" title="Mods Store" sub="What the store shows.">
+        <Field
+          inline
+          label="Maps tab"
+          hint={'Adds a "Maps" tab to the Mods Store that lists custom maps (GameBanana\'s Maps category). Maps are also listed under Mods either way.'}
+        >
+          <Toggle checked={settings.storeMapsTab} label="Maps tab in the Mods Store" onChange={(storeMapsTab) => void saveSettings({ storeMapsTab })} />
+        </Field>
+        <p className="muted small">
+          The store always has tabs for Mods, Sounds and Works in progress. Favorites, the NSFW button and the filters are in the
+          store's own toolbar.
+        </p>
+      </Section>
+
       <Section id="content" title="Privacy & Content" sub="What DCMM shows of NSFW mods, and what it sends about you: nothing.">
         <Field
           label="NSFW mods"

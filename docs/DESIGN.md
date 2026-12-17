@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.6.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.7.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 194 tests pass (193 without RAR support) |
+| `cargo test -p dcmm-core` | 195 tests pass (194 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 59 interface checks pass |
+| `npm run test:ui` | 61 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -450,6 +450,20 @@ mod that GameBanana no longer lists; whenever the store shows a saved mod
 again, the copy is refreshed. `storeFilters.favorites` switches the store to
 that list; search, category and order are applied to it in the page
 (`favoritesPage`), with the same meaning as for the live list.
+
+**0.7.0: works in progress and maps.** GameBanana's third section for
+Deadlock is `Wip` (checked live on 17 December 2026: `Wip/Index` takes the
+same sort, category and name filters; 120 entries; categories Audio, Maps,
+Other/Misc, Skins; every entry carries `_sDevelopmentState` and
+`_iCompletionPercentage`). It is now a model next to `Mod` and `Sound`
+(`gamebanana::MODELS`). Two differences are handled: the profile page of a
+work in progress has no file list, so `commands/gamebanana.rs::details` reads
+the files with a second request (most have none, and the list's `_bHasFiles`
+is true regardless); and that request must not ask for `_sVersion`, which is
+an error for this section. Maps are not a section on GameBanana but the
+"Maps" category of mods (56 entries), so the Maps tab is the Mods section
+narrowed to the category of that name; the setting `storeMapsTab` (off by
+default) shows the tab.
 
 ## Not verified
 

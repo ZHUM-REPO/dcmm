@@ -191,6 +191,12 @@ export function GbModModal() {
               {details.hero ? <Badge tone="accent">{details.hero}</Badge> : details.category && <Badge>{details.category}</Badge>}
               {details.version && <Badge>{versionLabel(details.version)}</Badge>}
               {details.nsfw && <Badge tone="danger">NSFW</Badge>}
+              {details.model === "Wip" && details.devState && (
+                <Badge tone="info">
+                  {details.devState}
+                  {typeof details.progress === "number" && details.devState !== "Completed" ? ` · ${details.progress}%` : ""}
+                </Badge>
+              )}
             </div>
             <div className="muted">
               {details.author ? `by ${details.author}` : "Unknown author"} · added {formatDate(details.dateAdded)}
@@ -232,7 +238,11 @@ export function GbModModal() {
 
             <h3>Files</h3>
             {live.length === 0 ? (
-              <p className="muted">This submission has no downloadable files right now.</p>
+              <p className="muted">
+                {details.model === "Wip"
+                  ? "This work in progress has no file to download yet. Its page on GameBanana shows what the author has posted so far."
+                  : "This submission has no downloadable files right now."}
+              </p>
             ) : (
               <ul className="file-list">{live.map(fileRow)}</ul>
             )}

@@ -14,7 +14,8 @@ use serde_json::Value;
 pub const API_BASE: &str = "https://gamebanana.com/apiv11";
 
 /// Sections of GameBanana that hold installable Deadlock content.
-pub const MODELS: [&str; 2] = ["Mod", "Sound"];
+/// GameBanana's sections DCMM lists: mods, sounds and works in progress.
+pub const MODELS: [&str; 3] = ["Mod", "Sound", "Wip"];
 
 /// Fields requested for list views.
 const LIST_FIELDS: &str = "_idRow,_sName,_sProfileUrl,_tsDateAdded,_tsDateModified,_tsDateUpdated,\
@@ -191,11 +192,15 @@ pub fn details_url(model: &str, id: u64) -> Result<String> {
     Ok(format!("{API_BASE}/{}/{id}/ProfilePage", check_model(model)?))
 }
 
-/// URL returning just the file list (used by the update checker).
+/// URL returning just the file list (used by the update checker, and for
+/// works in progress, whose profile page carries no files).
 pub fn files_url(model: &str, id: u64) -> Result<String> {
+    let model = check_model(model)?;
+    // A work in progress has no version of its own; asking for one is an
+    // error there (checked against the live API on 17 December 2026).
+    let version = if model == "Wip" { "" } else { "_sVersion," };
     Ok(format!(
-        "{API_BASE}/{}/{id}?_csvProperties=_idRow,_sName,_sVersion,_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate",
-        check_model(model)?
+        "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
     ))
 }
 
@@ -214,6 +219,8 @@ pub fn download_url(file_id: u64) -> String {
 pub fn profile_url(model: &str, id: u64) -> String {
     let section = if model.eq_ignore_ascii_case("Sound") {
         "sounds"
+    } else if model.eq_ignore_ascii_case("Wip") {
+        "wips"
     } else {
         "mods"
     };
@@ -269,6 +276,10 @@ pub struct ModSummary {
     pub category: Option<String>,
     /// Hero name when the mod is filed under Skins > <hero>.
     pub hero: Option<String>,
+    /// Works in progress: "In Development", "On Hold", "Completed".
+    pub dev_state: Option<String>,
+    /// Works in progress: how far along the author says it is, 0 to 100.
+    pub progress: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
@@ -438,6 +449,11 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
         root_category,
         category,
         hero,
+        dev_state: text(v, "_sDevelopmentState"),
+        progress: v
+            .get("_iCompletionPercentage")
+            .and_then(Value::as_u64)
+            .map(|p| p.min(100) as u8),
     })
 }
 
@@ -622,6 +638,7 @@ pub fn parse_item_url(text: &str) -> Option<(&'static str, u64)> {
     let model = match segments.next()? {
         "mods" => "Mod",
         "sounds" => "Sound",
+        "wips" => "Wip",
         _ => return None,
     };
     let id = segments.next()?;
@@ -719,6 +736,7 @@ mod tests {
     fn pasted_addresses_name_their_submission() {
         assert_eq!(parse_item_url("https://gamebanana.com/mods/123456"), Some(("Mod", 123456)));
         assert_eq!(parse_item_url("  https://gamebanana.com/sounds/77  "), Some(("Sound", 77)));
+        assert_eq!(parse_item_url("gamebanana.com/wips/100671"), Some(("Wip", 100671)));
         assert_eq!(parse_item_url("gamebanana.com/mods/5/"), Some(("Mod", 5)));
         assert_eq!(parse_item_url("http://www.gamebanana.com/mods/42?tab=files#x"), Some(("Mod", 42)));
         assert_eq!(parse_item_url("HTTPS://GameBanana.com/Mods/9"), Some(("Mod", 9)));
@@ -1081,5 +1099,53 @@ mod tests {
         ] {
             assert!(parse_one_click(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn works_in_progress_are_a_section_with_a_state_and_no_version() {
+        assert_eq!(check_model("wip").unwrap(), "Wip");
+        assert_eq!(profile_url("Wip", 100671), "https://gamebanana.com/wips/100671");
+        assert_eq!(
+            categories_url("Wip").unwrap(),
+            "https://gamebanana.com/apiv11/Util/WipCategory/NestedStructure?_idGameRow=20948"
+        );
+        // The profile page of a work in progress has no files; this request has.
+        let files = files_url("Wip", 9).unwrap();
+        assert!(files.starts_with("https://gamebanana.com/apiv11/Wip/9?"), "{files}");
+        assert!(files.contains("_aFiles") && !files.contains("_sVersion"), "{files}");
+        assert!(files_url("Mod", 9).unwrap().contains("_sVersion"));
+        let url = list_url(&ListQuery {
+            model: "Wip".into(),
+            sort: Sort::Likes,
+            category_id: Some(2976),
+            ..ListQuery::default()
+        })
+        .unwrap();
+        assert!(url.starts_with("https://gamebanana.com/apiv11/Wip/Index?"), "{url}");
+
+        let page = parse_page(
+            &serde_json::json!({
+                "_aMetadata": { "_nRecordCount": 1 },
+                "_aRecords": [{
+                    "_idRow": 100671,
+                    "_sModelName": "Wip",
+                    "_sName": "Unfinished skin",
+                    "_sDevelopmentState": "In Development",
+                    "_iCompletionPercentage": 44,
+                    "_bHasFiles": true,
+                    "_aRootCategory": { "_sName": "Skins" }
+                }]
+            }),
+            "Wip",
+            1,
+        );
+        let wip = &page.records[0];
+        assert_eq!(wip.model, "Wip");
+        assert_eq!(wip.dev_state.as_deref(), Some("In Development"));
+        assert_eq!(wip.progress, Some(44));
+        assert_eq!(wip.profile_url, "https://gamebanana.com/wips/100671");
+        // A mod has neither.
+        let page = parse_page(&serde_json::json!({ "_aRecords": [{ "_idRow": 5, "_sName": "Mod" }] }), "Mod", 1);
+        assert_eq!((page.records[0].dev_state.clone(), page.records[0].progress), (None, None));
     }
 }

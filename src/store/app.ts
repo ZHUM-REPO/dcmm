@@ -39,7 +39,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "mods" | "content" | "application" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "mods" | "store" | "content" | "application" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
@@ -56,6 +56,8 @@ export interface StoreFilters {
   nsfw: "hide" | "show" | null;
   /** Show only the mods saved as favorites. */
   favorites: boolean;
+  /** The Maps tab: mods of GameBanana's "Maps" category. */
+  maps: boolean;
 }
 
 export const DEFAULT_STORE_FILTERS: StoreFilters = {
@@ -67,6 +69,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   page: 1,
   nsfw: null,
   favorites: false,
+  maps: false,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads"];
@@ -79,10 +82,13 @@ function rememberedStoreFilters(): StoreFilters {
   if (!raw) return filters;
   try {
     const saved = JSON.parse(raw) as Partial<StoreFilters>;
-    if (saved.model === "Mod" || saved.model === "Sound") filters.model = saved.model;
+    if (saved.model === "Mod" || saved.model === "Sound" || saved.model === "Wip") filters.model = saved.model;
+    // The Maps tab is the Mods section narrowed to one category, found by name when the store opens.
+    if (saved.maps === true && filters.model === "Mod") filters.maps = true;
     if (saved.sort && STORE_SORTS.includes(saved.sort)) filters.sort = saved.sort;
     if (typeof saved.rootId === "number" && saved.rootId > 0) filters.rootId = saved.rootId;
     if (filters.rootId !== null && typeof saved.subId === "number" && saved.subId > 0) filters.subId = saved.subId;
+    if (filters.maps) Object.assign(filters, { rootId: null, subId: null });
   } catch (error) {
     logger.debug("the remembered store filters could not be read", error);
   }
@@ -127,6 +133,8 @@ function parseFavorites(stored: unknown): Favorite[] {
       rootCategory: typeof f.rootCategory === "string" ? f.rootCategory : null,
       category: typeof f.category === "string" ? f.category : null,
       hero: typeof f.hero === "string" ? f.hero : null,
+      devState: typeof f.devState === "string" ? f.devState : null,
+      progress: typeof f.progress === "number" ? f.progress : null,
       savedAt: Number(f.savedAt) || 0,
     });
   }
@@ -155,6 +163,8 @@ function asFavorite(mod: GbSummary, savedAt: number): Favorite {
     rootCategory: mod.rootCategory,
     category: mod.category,
     hero: mod.hero,
+    devState: mod.devState ?? null,
+    progress: mod.progress ?? null,
     savedAt,
   };
 }
@@ -255,6 +265,7 @@ const DEFAULT_SETTINGS: Settings = {
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
+  storeMapsTab: false,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -562,7 +573,7 @@ export const useApp = create<AppStore>((set, get) => ({
   // Another page asks the store to search for something (e.g. a hero's skins):
   // the text replaces the search, the category is cleared, the order stays.
   browseFor: (search, model = "Mod") => {
-    get().setStoreFilters({ model, searchText: search, rootId: null, subId: null, page: 1 });
+    get().setStoreFilters({ model, searchText: search, rootId: null, subId: null, page: 1, maps: false });
     set({ page: "browse" });
   },
 
@@ -583,7 +594,7 @@ export const useApp = create<AppStore>((set, get) => ({
     } catch (error) {
       logger.warn(`the categories could not be loaded; searching mod names for "${hero}" instead`, error);
     }
-    get().setStoreFilters({ ...target, model: "Mod", page: 1 });
+    get().setStoreFilters({ ...target, model: "Mod", page: 1, maps: false });
     set({ page: "browse" });
   },
 
@@ -623,12 +634,14 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setStoreFilters: (patch) => {
     const storeFilters = { ...get().storeFilters, ...patch };
-    const { model, sort, rootId, subId } = storeFilters;
-    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId }));
+    const { model, sort, rootId, subId, maps } = storeFilters;
+    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId, maps }));
     set({ storeFilters });
   },
 
-  resetStoreFilters: () => get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, model: get().storeFilters.model }),
+  // Reset keeps the tab: the section, and whether it is the Maps tab.
+  resetStoreFilters: () =>
+    get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, model: get().storeFilters.model, maps: get().storeFilters.maps }),
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
   // The finder takes the place of the mod's own dialog and gives it back when closed.

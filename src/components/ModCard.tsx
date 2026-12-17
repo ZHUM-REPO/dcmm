@@ -45,6 +45,12 @@ export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** I
         <div className="mod-card-flags">
           {installed && <span className="flag">Installed</span>}
           {mod.nsfw && !hidden && <span className="flag flag-danger">NSFW</span>}
+          {mod.model === "Wip" && mod.devState && (
+            <span className="flag" title="How far along the author says this work in progress is">
+              {mod.devState}
+              {typeof mod.progress === "number" && mod.devState !== "Completed" ? ` · ${mod.progress}%` : ""}
+            </span>
+          )}
           {installed?.update && (
             <span className="flag flag-accent">
               <ArrowUpCircle size={12} aria-hidden /> Update available

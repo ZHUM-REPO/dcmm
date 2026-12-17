@@ -46,6 +46,8 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   likes, views or downloads. Search, category and order work together, and the
   store remembers them (see
   [The Mods Store](#the-mods-store-search-order-and-filters)).
+- The store has tabs for mods, sounds and works in progress, and an optional
+  Maps tab for custom maps.
 - Favorites: the bookmark on a mod's card (or "Add to favorites" on its
   page) saves it, and the store's **Favorites** button shows only what you
   saved.
@@ -132,8 +134,8 @@ compared with side by side on Windows:
   (a switch once the mod is installed).
 - **Mods Library** as cards or as a list (the list is where you drag to
   reorder), **Downloads** with All / Active / Completed / Failed.
-- **Settings** has its own list on the left: Game, Autoexec.cfg, Mods,
-  Application, Privacy & Content, Themes, Backups, Logging, Information. The
+- **Settings** has its own list on the left: Game, Autoexec.cfg, Mods Store,
+  Mods, Application, Privacy & Content, Themes, Backups, Logging, Information. The
   autoexec editor and the theme builder live there, as in DMM. The search
   above the list also finds a part by what is in it ("nsfw" finds Privacy &
   Content).
@@ -170,6 +172,13 @@ features DCMM does not have are listed under
 - **Browse by Hero** on the dashboard and "Find more" on the Hero Skins page
   open the hero's own GameBanana category (Skins > hero). That also lists
   skins whose name does not mention the hero; the order you chose stays.
+- **Tabs.** *Mods*, *Sounds* and *Works in progress* are GameBanana's three
+  sections for Deadlock. A work in progress is an unfinished mod its author
+  shows early: its card says "In Development", "On Hold" or "Completed" and
+  how far along it is, and only some have a file to install (the page says
+  so when there is none). **Settings > Mods Store > Maps tab** adds a *Maps*
+  tab that lists GameBanana's Maps category on its own; maps stay listed
+  under Mods as well.
 - **Favorites.** Every card has a bookmark (it appears when the pointer is
   on the card, and stays while the mod is saved); a mod's page has "Add to
   favorites". The **Favorites (n)** button in the toolbar shows only the
@@ -685,9 +694,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 194 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 195 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 59 interface checks in a real browser
+npm run test:ui             # 61 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -706,7 +715,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.6.0. The test suites above pass, and the real application was run in
+Version 0.7.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
