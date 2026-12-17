@@ -193,6 +193,9 @@ features DCMM does not have are listed under
   end of the list, in place of page numbers; a "Load more" button is there
   as well) and a **Default order**: the order the store uses until you
   choose another one there, and the one **Reset** goes back to.
+- **Where you left off (since 0.17.0).** Coming back to the store, for
+  example from the library or Settings, puts the list at the place you had
+  scrolled to, as long as it is still the same list.
 - **Filters panel.** The *Filters* button opens a panel with what
   GameBanana's list cannot filter itself: categories and heroes to leave out
   (tick as many as you like), "Hide outdated" (not updated since the day set
@@ -761,7 +764,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 202 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 73 interface checks in a real browser
+npm run test:ui             # 74 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -780,7 +783,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.16.0. The test suites above pass, and the real application was run in
+Version 0.17.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

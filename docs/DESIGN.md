@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.16.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.17.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 73 interface checks pass |
+| `npm run test:ui` | 74 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -596,6 +596,15 @@ this form over a full local copy of GameBanana's list. Also in 0.16.0: the
 banner's picture of the week's top mod was the small one from the top list,
 blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
 that mod's own pictures.
+
+**0.17.0: the store's scroll position.** The page element is remounted for
+every page of the app, so the store always opened at its top. `Browse`
+now remembers the last scroll position together with a key of the list it
+belonged to (section, order, category, search, page, author, filters) and
+puts it back after the cards are laid out; a different list opens at its
+top. With this the last item of DMM's store rows that needs no server is
+there; what remains in section 1 is marked **S** or was decided against
+(announcements).
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

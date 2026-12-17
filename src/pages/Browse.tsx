@@ -20,6 +20,10 @@ const SCAN_PER_PAGE = 50;
 const SCAN_PAGES_PER_STEP = 6;
 
 /** A page of results, with how far DCMM looked when it filtered the list itself. */
+/** Where the store's list was scrolled to, and for which list, so that
+ *  coming back to the store puts it there again. */
+let leftAt = { key: "", top: 0 };
+
 type StorePage = GbPage & { scan?: { looked: number; done: boolean }; more?: boolean };
 
 /** Continuous scrolling: the list from its start through page `upTo`, as one
@@ -239,6 +243,34 @@ export function Browse() {
   // How many were shown when more were last asked for. A step that added
   // nothing (filters that match rarely) is not repeated by itself.
   const askedAt = useRef(-1);
+
+  // Coming back to the store (from a mod's author, the library, Settings ...)
+  // puts the list where it was left, as long as it is still the same list.
+  const listKey = [model, sort, categoryId ?? "", searchText, scrolling ? "" : page, author?.id ?? "", filters.featured, maps, onlyFavorites, narrowKey, filters.collections, useApp.getState().collectionsView.open ?? ""].join("|");
+  const putBack = useRef(leftAt.key === listKey ? leftAt.top : 0);
+  useEffect(() => {
+    const scroller = document.querySelector<HTMLElement>("main.page");
+    if (!scroller) return;
+    const remember = () => {
+      // Only once the list is in place: an empty page reports 0.
+      if (putBack.current === 0) leftAt = { key: listKey, top: scroller.scrollTop };
+    };
+    scroller.addEventListener("scroll", remember, { passive: true });
+    return () => scroller.removeEventListener("scroll", remember);
+  }, [listKey]);
+  useEffect(() => {
+    if (putBack.current === 0 || !results.data) return;
+    const top = putBack.current;
+    const scroller = document.querySelector<HTMLElement>("main.page");
+    // After the cards are laid out, so that the page is tall enough.
+    const frame = requestAnimationFrame(() => {
+      if (scroller) scroller.scrollTop = top;
+      putBack.current = 0;
+      leftAt = { key: listKey, top };
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results.data]);
   const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
   const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
   const heroNames = model === "Mod" ? (categories.data?.find((c) => c.name.trim().toLowerCase() === "skins")?.children.map((c) => c.name) ?? []) : [];

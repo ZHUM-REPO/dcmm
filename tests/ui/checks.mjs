@@ -1296,6 +1296,27 @@ try {
     expect(after === requests.length, "switching them back on shows the remembered counts without asking again");
   });
 
+  await check("store: coming back to the store puts the list where it was left", async () => {
+    await storeShows("the first page", (cards) => cards.length === 24);
+    await page.locator(".mod-grid .mod-card").nth(14).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(250);
+    const left = await page.evaluate(() => document.querySelector("main.page").scrollTop);
+    expect(left > 300, `the list was scrolled down before leaving (${left})`);
+    await nav(page, "Mods Library");
+    await nav(page, "Mods Store");
+    await page.waitForFunction((top) => Math.abs(document.querySelector("main.page").scrollTop - top) <= 4, left).catch(() => {});
+    const back = await page.evaluate(() => document.querySelector("main.page").scrollTop);
+    expect(Math.abs(back - left) <= 4, `left at ${left}, came back to ${back}`);
+    // Another list starts at its top: the position belongs to the list it was left in.
+    await nav(page, "Dashboard");
+    await page.locator(".hero-chip").first().click();
+    await page.waitForSelector('h1:has-text("Mods Store")');
+    await storeShows("a hero's mods", (cards) => cards.length > 0);
+    expect((await page.evaluate(() => document.querySelector("main.page").scrollTop)) === 0, "a different list opens at its top");
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
   await check("mod page: opening another mod never shows the previous mod's page, not even for a moment", async () => {
     const names = (await page.locator(".mod-grid .mod-card .mod-name").allInnerTexts()).map((n) => n.trim());
     await page.locator(".mod-grid .mod-card .mod-card-open").nth(0).click();
