@@ -1,12 +1,12 @@
 {
-  "version": "0.4.0",
-  "notes": "New: mods that arrive while Deadlock is running are added switched off, and updates wait until the game is closed. A local mod can be given its GameBanana page (Find on GameBanana). In the Mods Store, search, category and sort order now work together and are remembered; Most downloaded is new. Launching shows each step in a dialog. NSFW mods have their own setting under Privacy & Content.",
-  "published": "2026-12-16",
+  "version": "0.5.0",
+  "notes": "Mods that were added switched off because Deadlock was running are now switched on by themselves when you close the game (Settings > Mods can turn this off). The launch popup has a Cancel button.",
+  "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.4.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.4.0-setup.exe",
-    "size": 3201627,
-    "sha256": "6a3c299777683f0803619a5c4b6653cd19da2b20064307d6fcfdab0ea9eeed5b"
+    "name": "DCMM-0.5.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.5.0-setup.exe",
+    "size": 3220109,
+    "sha256": "94e300814545a3436ade9284194810d19dd068ceb6006b3c509afaaa6046b214"
   },
-  "signature": "1/CpbGYf9EbaWpe8Z9BPZ04pGyVpNP4DwVTabZIsQc37glMb0cJ9bpwSi9NRfF7GslUMW7JfiStfmBg4QwwLCw=="
+  "signature": "wGVtUlfya6BQr7SjNN0txVQuXGIrIS9hoe8uxbkQLQrivuouWa6+NN5XjdK1WS/alOS8PNop4j/Z4I+Dniq+AA=="
 }
