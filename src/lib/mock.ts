@@ -318,6 +318,7 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
     dateModified: now() - i * DAY * 0.9,
     dateUpdated: now() - i * DAY * 0.9,
     nsfw: i % 23 === 11,
+    obsolete: i % 19 === 6,
     hasFiles: true,
     rootCategory: root,
     category: skin ? hero : null,
@@ -433,6 +434,7 @@ function gbDetails(id: number): GbDetails {
       externalLinks: [],
       credits: [`${wip.author} (Author)`],
       removed: false,
+      withheld: false,
       videos: [],
       requirements: [],
       support: [],
@@ -459,7 +461,8 @@ function gbDetails(id: number): GbDetails {
     ],
     externalLinks: id % 5 === 0 ? [{ url: "https://example.com/mirror", description: "Mirror (example)" }] : [],
     credits: [`${summary.author} (Author)`],
-    removed: false,
+    removed: id % 29 === 13,
+    withheld: id % 29 === 13,
     // Every fourth mod needs two others and something from elsewhere.
     videos: id % 4 === 0 ? ["https://www.youtube.com/watch?v=preview"] : [],
     requirements:

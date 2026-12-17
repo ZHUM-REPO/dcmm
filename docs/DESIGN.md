@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.11.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.12.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 66 interface checks pass |
+| `npm run test:ui` | 67 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -525,6 +525,18 @@ interface check plants a script in a comment and asserts that it is gone.
 Videos are not embedded: an embedded player would load third-party pages
 inside the app, so the button opens the browser. Requirements are not
 installed automatically, because a file still has to be chosen.
+
+**0.12.0: notices on a mod.** `lib/notices.ts::modNotices` builds them from
+what GameBanana already sends: `_bIsObsolete` (in list records and on the
+profile page), `_bIsWithheld`, and the update time against the "outdated"
+day from 0.8.0. "Updated recently" means a change within 7 days that came
+at least a day after the upload, so a new mod is not called updated. Cards
+carry only the two that warn (obsolete, outdated); the page lists all, the
+most serious first. DMM's "stale" notice counts reports sent to its own
+server, which DCMM has no equivalent for. Also in 0.12.0: a licence text
+longer than 400 characters (some authors paste a whole licence) is folded
+away under the author's terms; seen with a real mod on the Windows test
+copy of 0.11.0.
 
 **A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
 the drag library gives the keyboard focus back to the drag handle a moment

@@ -1,6 +1,8 @@
 import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { formatCount, formatDate } from "../lib/format";
+import { modNotices } from "../lib/notices";
+import { dayStart } from "../lib/storeFilter";
 import type { GbSummary, NsfwMode } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { Thumb, Toggle } from "./ui";
@@ -45,6 +47,9 @@ export function ModCard({
   const open = () => showMod({ model: mod.model, id: mod.id });
   const working = fetching || downloading;
   const tag = mod.hero ?? mod.category ?? mod.rootCategory;
+  const outdatedDay = useApp((s) => s.settings.outdatedBefore);
+  // On a card only what warns: obsolete and outdated. The rest is on the mod's page.
+  const warnings = modNotices(mod, dayStart(outdatedDay), Math.floor(Date.now() / 1000)).filter((n) => n.kind === "obsolete" || n.kind === "outdated");
 
   return (
     <article className="mod-card">
@@ -61,6 +66,11 @@ export function ModCard({
               {typeof mod.progress === "number" && mod.devState !== "Completed" ? ` · ${mod.progress}%` : ""}
             </span>
           )}
+          {warnings.map((n) => (
+            <span key={n.kind} className="flag flag-warning" title={n.text}>
+              {n.label}
+            </span>
+          ))}
           {installed?.update && (
             <span className="flag flag-accent">
               <ArrowUpCircle size={12} aria-hidden /> Update available

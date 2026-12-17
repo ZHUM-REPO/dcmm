@@ -215,6 +215,11 @@ features DCMM does not have are listed under
     are counted, not listed, and you write comments on GameBanana) and
     **License** (the licence text, and what the author allows, wants to be
     asked about, or forbids).
+- **Notices (since 0.12.0).** A card is flagged **Obsolete** when its author
+  marked it so, and **Outdated** when it was not updated since the game's
+  last big update (the day in **Settings > Mods Store**). The mod's page
+  says the same in words, and also when GameBanana's staff are withholding
+  the mod and when it was updated in the last 7 days.
 - **Favorites.** Every card has a bookmark (it appears when the pointer is
   on the card, and stays while the mod is saved); a mod's page has "Add to
   favorites". The **Favorites (n)** button in the toolbar shows only the
@@ -732,7 +737,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 198 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 66 interface checks in a real browser
+npm run test:ui             # 67 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -751,7 +756,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.11.0. The test suites above pass, and the real application was run in
+Version 0.12.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

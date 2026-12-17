@@ -2352,3 +2352,21 @@ button.mod-name:hover {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+
+/* ---- notices on a mod ------------------------------------------------------ */
+
+.flag-warning {
+  border-color: transparent;
+  background: var(--warning);
+  color: #1a1206;
+}
+
+.license-text summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.license-text p {
+  font-size: 13px;
+}

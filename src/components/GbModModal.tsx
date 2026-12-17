@@ -4,6 +4,8 @@ import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
+import { modNotices } from "../lib/notices";
+import { dayStart } from "../lib/storeFilter";
 import type { GbDetails, GbRequirement, RemoteFile } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { ModPageTabs } from "./ModPageTabs";
@@ -17,6 +19,7 @@ export function GbModModal() {
   const library = useApp((s) => s.library);
   const downloads = useApp((s) => s.downloads);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const outdatedDay = useApp((s) => s.settings.outdatedBefore);
   const toggleFavorite = useApp((s) => s.toggleFavorite);
   const favorite = useApp((s) => !!target && s.favorites.some((f) => f.model === target.model && f.id === target.id));
   const queueDownload = useApp((s) => s.queueDownload);
@@ -246,7 +249,11 @@ export function GbModModal() {
               </div>
             )}
 
-            {details.removed && <Notice tone="warning">This submission was removed or hidden on GameBanana.</Notice>}
+            {modNotices(details, dayStart(outdatedDay), Math.floor(Date.now() / 1000)).map((n) => (
+              <div key={n.kind} className="mod-notice" data-kind={n.kind}>
+                <Notice tone={n.tone}>{n.text}</Notice>
+              </div>
+            ))}
 
             {details.requirements.length > 0 && (
               <>

@@ -304,6 +304,8 @@ pub struct ModSummary {
     pub date_modified: i64,
     pub date_updated: i64,
     pub nsfw: bool,
+    /// The author marked it as obsolete (replaced, or no longer working).
+    pub obsolete: bool,
     pub has_files: bool,
     /// Top-level category, e.g. `Skins`.
     pub root_category: Option<String>,
@@ -356,6 +358,8 @@ pub struct ModDetails {
     pub credits: Vec<String>,
     /// Trashed, withheld or private on GameBanana.
     pub removed: bool,
+    /// GameBanana's staff are withholding it until the author fixes something.
+    pub withheld: bool,
     /// Videos the author attached (links, opened in the browser).
     pub videos: Vec<String>,
     /// What the author says this needs.
@@ -563,6 +567,7 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
         nsfw: flag(v, "_bIsNsfw")
             || flag(v, "_bHasContentRatings")
             || matches!(visibility.as_str(), "hide" | "warn"),
+        obsolete: flag(v, "_bIsObsolete"),
         has_files: v.get("_bHasFiles").is_none() || flag(v, "_bHasFiles"),
         root_category,
         category,
@@ -772,6 +777,7 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         external_links,
         credits,
         removed: is_removed(v),
+        withheld: flag(v, "_bIsWithheld"),
         videos,
         requirements,
         support,
@@ -1286,6 +1292,10 @@ mod tests {
         assert!(d.license_terms.forbidden.is_empty());
         // A page without any of this parses to empty lists.
         let plain = parse_details(&json!({"_idRow": 8, "_sName": "Plain", "_tsDateAdded": 1}), "Mod").unwrap();
+        assert!(!plain.summary.obsolete && !plain.withheld && !plain.removed);
+        // What the notices on a mod's page are built from.
+        let flagged = parse_details(&json!({"_idRow": 9, "_sName": "Old", "_tsDateAdded": 1, "_bIsObsolete": true, "_bIsWithheld": true}), "Mod").unwrap();
+        assert!(flagged.summary.obsolete && flagged.withheld && flagged.removed);
         assert!(plain.videos.is_empty() && plain.requirements.is_empty() && plain.support.is_empty());
     }
 

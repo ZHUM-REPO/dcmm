@@ -1228,6 +1228,48 @@ try {
     await page.waitForSelector(".gb-details", { state: "detached" });
   });
 
+  await check("notices: cards flag obsolete and outdated mods, and a mod's page says what is wrong with it", async () => {
+    const openUntil = async (kind, limit) => {
+      for (let i = 0; i < limit; i++) {
+        await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+        await page.waitForSelector(".gb-details");
+        const notice = page.locator(`.gb-details .mod-notice[data-kind="${kind}"]`);
+        if ((await notice.count()) > 0) return (await notice.innerText()).trim();
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".gb-details", { state: "detached" });
+      }
+      throw new Error(`none of the first ${limit} mods has a "${kind}" notice`);
+    };
+    const closePage = async () => {
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".gb-details", { state: "detached" });
+    };
+    // The newest mods: nothing is outdated, one was updated a few days ago, one is withheld.
+    await storeShows("the first page", (cards) => cards.length === 24);
+    expect((await page.locator('.mod-grid .mod-card .flag-warning:has-text("Outdated")').count()) === 0, "recent mods are not flagged as outdated");
+    const withheld = await openUntil("withheld", 6);
+    expect(withheld.includes("withholding"), `the page says the staff are withholding it: ${withheld}`);
+    await closePage();
+    const recent = await openUntil("recent", 6);
+    expect(/Updated (today|\d+ days? ago)\./.test(recent), `the page says when it was updated: ${recent}`);
+    await closePage();
+
+    // The oldest mods were last updated before the game's last big update.
+    await storeSort().selectOption("oldest");
+    await storeShows("the oldest first", (cards) => cards.length === 24 && cards.every((c, i) => i === 0 || cards[i - 1].added <= c.added));
+    expect((await page.locator('.mod-grid .mod-card .flag-warning:has-text("Outdated")').count()) === 24, "every old mod is flagged as outdated");
+    const obsoleteCards = page.locator(".mod-grid .mod-card").filter({ has: page.locator('.flag-warning:has-text("Obsolete")') });
+    expect((await obsoleteCards.count()) >= 1, "a mod its author marked obsolete is flagged");
+    await obsoleteCards.first().locator(".mod-card-open").click();
+    await page.waitForSelector('.gb-details .mod-notice[data-kind="obsolete"]');
+    const kinds = await page.locator(".gb-details .mod-notice").evaluateAll((list) => list.map((n) => n.getAttribute("data-kind")));
+    expect(kinds.join(",") === "obsolete,outdated", `the page lists both, the more serious first: ${kinds.join(",")}`);
+    expect((await page.locator('.gb-details .mod-notice[data-kind="outdated"]').innerText()).includes("last big update"), "the outdated notice names the game update");
+    await closePage();
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {
     await page.click(".toolbar button.narrow-button");
     await page.waitForSelector(".narrow-panel");

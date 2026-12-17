@@ -234,6 +234,8 @@ export interface GbSummary {
   dateModified: number;
   dateUpdated: number;
   nsfw: boolean;
+  /** The author marked it as obsolete. Absent in favorites saved before 0.12.0. */
+  obsolete?: boolean;
   hasFiles: boolean;
   rootCategory: string | null;
   category: string | null;
@@ -285,6 +287,8 @@ export interface GbDetails extends GbSummary {
   externalLinks: { url: string; description: string }[];
   credits: string[];
   removed: boolean;
+  /** GameBanana's staff are withholding it until the author fixes something. */
+  withheld: boolean;
   /** Videos the author attached: links, opened in the browser. */
   videos: string[];
   requirements: GbRequirement[];

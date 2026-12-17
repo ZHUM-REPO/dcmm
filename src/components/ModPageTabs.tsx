@@ -225,7 +225,7 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
 
       {tab === "license" && (
         <div role="tabpanel" aria-label="License">
-          {details.license && <p className="muted">{details.license}</p>}
+          {details.license && details.license.length <= 400 && <p className="muted">{details.license}</p>}
           {hasTerms && (
             <div className="license-terms">
               {terms.allowed.length > 0 && (
@@ -259,6 +259,13 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
                 </div>
               )}
             </div>
+          )}
+          {details.license && details.license.length > 400 && (
+            // A whole licence text (some authors paste one in) stays folded away.
+            <details className="license-text">
+              <summary>The full licence text ({Math.round(details.license.length / 1000)}k characters)</summary>
+              <p className="muted">{details.license}</p>
+            </details>
           )}
           {!details.license && !hasTerms && <p className="muted">The author has set no licence for this {details.model === "Sound" ? "sound" : "mod"}.</p>}
         </div>
