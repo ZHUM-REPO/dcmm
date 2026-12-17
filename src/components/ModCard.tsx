@@ -48,6 +48,7 @@ export function ModCard({
   const open = () => showMod({ model: mod.model, id: mod.id });
   const working = fetching || downloading;
   const tag = mod.hero ?? mod.category ?? mod.rootCategory;
+  const dated = (mod.dateModified || mod.dateAdded) > 0;
   const outdatedDay = useApp((s) => s.settings.outdatedBefore);
   // On a card only what warns: obsolete and outdated. The rest is on the mod's page.
   const warnings = modNotices(mod, dayStart(outdatedDay), Math.floor(Date.now() / 1000)).filter((n) => n.kind === "obsolete" || n.kind === "outdated");
@@ -124,20 +125,25 @@ export function ModCard({
               <span title="Likes">
                 <Heart size={13} aria-hidden /> {formatCount(mod.likes)}
               </span>
-              <span title="Views">
-                <Eye size={13} aria-hidden /> {formatCount(mod.views)}
-              </span>
+              {/* GameBanana's top lists carry neither views nor dates: nothing is shown in their place. */}
+              {(mod.views > 0 || dated) && (
+                <span title="Views">
+                  <Eye size={13} aria-hidden /> {formatCount(mod.views)}
+                </span>
+              )}
               {showComments && (
                 <span title="Comments">
                   <MessageSquare size={13} aria-hidden /> {formatCount(mod.comments ?? 0)}
                 </span>
               )}
             </div>
-            <div className="mod-stats" title="Last change on GameBanana" hidden={!(mod.dateModified || mod.dateAdded)}>
-              <span className="mod-date" data-time={mod.dateUpdated || mod.dateModified || mod.dateAdded} data-added={mod.dateAdded}>
-                <Calendar size={13} aria-hidden /> {formatDate(mod.dateModified || mod.dateAdded)}
-              </span>
-            </div>
+            {dated && (
+              <div className="mod-stats" title="Last change on GameBanana">
+                <span className="mod-date" data-time={mod.dateUpdated || mod.dateModified || mod.dateAdded} data-added={mod.dateAdded}>
+                  <Calendar size={13} aria-hidden /> {formatDate(mod.dateModified || mod.dateAdded)}
+                </span>
+              </div>
+            )}
           </div>
           {installed ? (
             <Toggle

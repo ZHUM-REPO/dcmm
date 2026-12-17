@@ -1018,7 +1018,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const best = [...CATALOGUE].filter((m) => !m.nsfw).sort((a, b) => b.likes - a.likes);
     const periods = ["today", "week", "month", "3month", "6month", "year", "alltime"] as const;
     return periods.flatMap((period, p) =>
-      best.slice(p, p + 3).map((m) => ({ period, description: `A favourite of the ${period}.`, mod: { ...m, dateAdded: 0, dateModified: 0, dateUpdated: 0 } })),
+      best.slice(p, p + 3).map((m) => ({ period, description: `A favourite of the ${period}.`, mod: { ...m, views: 0, dateAdded: 0, dateModified: 0, dateUpdated: 0 } })),
     );
   },
   gb_collections: async (a: { query: { page: number; perPage?: number; sort: GbSort; search: string | null } }) => {

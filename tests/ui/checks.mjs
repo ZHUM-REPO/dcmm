@@ -637,7 +637,9 @@ try {
     const trending = await shelf("Trending on").locator(".mod-card .mod-name").allInnerTexts();
     expect(trending.length >= 3 && trending.length <= 9, `the trending row lists the top mods of today, the week and the month: ${trending.length}`);
     // These records have no dates: the card shows none instead of 1970.
-    expect((await shelf("Trending on").locator(".mod-card .mod-stats[hidden]").count()) === trending.length, "a trending card shows no made-up date");
+    expect((await shelf("Trending on").locator(".mod-card .mod-date").count()) === 0, "a trending card shows no made-up date");
+    expect((await shelf("Trending on").locator('.mod-card [title="Views"]').count()) === 0, "nor a view count of 0, which these records do not carry");
+    expect((await page.locator(".featured-tab").first().innerText()).trim().toLowerCase() === "this week", "the banner's first tab is the week's top mod");
     const picks = await shelf("Featured by").locator(".mod-card").count();
     expect(picks >= 1 && picks <= 12, `the featured row lists up to 12 mods: ${picks}`);
     await shelf("Featured by").locator('button:has-text("See all")').click();

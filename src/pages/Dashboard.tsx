@@ -98,9 +98,11 @@ function Featured({ picks }: { picks: Pick[] }) {
             <span className="row-tight" title="Likes">
               <Heart size={13} aria-hidden /> {formatCount(current.likes)}
             </span>
-            <span className="row-tight" title="Views">
-              <Eye size={13} aria-hidden /> {formatCount(current.views)}
-            </span>
+            {current.views > 0 && (
+              <span className="row-tight" title="Views">
+                <Eye size={13} aria-hidden /> {formatCount(current.views)}
+              </span>
+            )}
           </div>
         </div>
         <button type="button" className="featured-view" onClick={open}>
@@ -119,7 +121,7 @@ function Featured({ picks }: { picks: Pick[] }) {
               title={mod.name}
               onClick={() => setIndex(i)}
             >
-              {mod.rootCategory ?? mod.category ?? "Mod"}
+              {picks[i].kicker.startsWith("Top mod of the week") ? "This week" : (mod.rootCategory ?? mod.category ?? "Mod")}
             </button>
           ))}
         </div>
