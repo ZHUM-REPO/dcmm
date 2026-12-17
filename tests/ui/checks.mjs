@@ -1445,10 +1445,78 @@ try {
     expect(withoutAbrams.some((c) => c.tag === "Bebop"), "other heroes are still listed");
     // What is left out is remembered for the next start; Reset clears it.
     const savedNarrow = await page.evaluate(() => JSON.parse(localStorage.getItem("dcmm.store-filters")).narrow);
-    expect(savedNarrow.hideHeroes.join() === "Abrams" && savedNarrow.hideCategories.length === 0, `saved: ${JSON.stringify(savedNarrow)}`);
+    expect(savedNarrow.heroes.join() === "Abrams" && savedNarrow.categories.length === 0 && savedNarrow.mode === "exclude", `saved: ${JSON.stringify(savedNarrow)}`);
     await page.click('.toolbar button:has-text("Reset")');
     await storeShows("the usual first page", (cards) => cards.length === 24 && cards.some((c) => c.tag === "Abrams"));
     await page.waitForSelector('.pager:has-text("Page 1 of")');
+  });
+
+  await check("store filters: \"Show only them\" shows just the ticked categories and heroes, asking GameBanana for one category when it can", async () => {
+    if ((await page.locator(".narrow-panel").count()) === 0) await page.click(".toolbar button.narrow-button");
+    await page.waitForSelector(".narrow-panel");
+    const pick = (group, name) => page.locator(".narrow-group").filter({ hasText: group }).locator(".pick").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
+    // A blurred (NSFW) card shows no category tag: it counts as any.
+    const is = (...tags) => (c) => c.tag === null || tags.includes(c.tag);
+    const lastFullPage = async () => (await page.evaluate(() => window.__dcmmPreview.listQueries)).filter((q) => q.perPage === 24 || q.perPage === 50).at(-1);
+    await page.click('.pick-mode button:has-text("Show only them")');
+    await page.waitForSelector('.narrow-group h3:has-text("Only these categories")');
+
+    // One category: GameBanana's own category filter does it, with page numbers as usual.
+    // (Preview data: "Other/Misc" holds a little more than one page.)
+    await pick("Only these categories", "Other/Misc").click();
+    await storeShows("only Other/Misc mods", (cards) => cards.length === 24 && cards.every(is("Other/Misc")));
+    await page.waitForSelector('.pager:has-text("Page 1 of 2")');
+    let asked = await lastFullPage();
+    expect(asked.categoryId === 3 && asked.perPage === 24, `Other/Misc was asked for directly: ${JSON.stringify(asked)}`);
+
+    // A category and a hero from another one: DCMM reads the list and keeps both kinds.
+    await pick("Only these heroes", "Abrams").click();
+    await storeShows("Other/Misc mods and Abrams skins", (cards) => cards.length === 24 && cards.every(is("Other/Misc", "Abrams")) && cards.some((c) => c.tag === "Abrams") && cards.some((c) => c.tag === "Other/Misc"));
+    await page.waitForSelector('.pager:has-text("looked at")');
+
+    // One hero alone: its own category on GameBanana.
+    await pick("Only these categories", "Other/Misc").click();
+    await storeShows("only Abrams skins", (cards) => cards.length > 0 && cards.every(is("Abrams")));
+    asked = await lastFullPage();
+    expect(asked.categoryId === 100 && asked.perPage === 24, `Abrams' category was asked for directly: ${JSON.stringify(asked)}`);
+
+    // Two heroes: GameBanana is asked for Skins, DCMM keeps the two.
+    await pick("Only these heroes", "Bebop").click();
+    await storeShows("Abrams and Bebop skins", (cards) => cards.length > 0 && cards.every(is("Abrams", "Bebop")) && cards.some((c) => c.tag === "Bebop"));
+    asked = await lastFullPage();
+    expect(asked.categoryId === 4 && asked.perPage === 50, `Skins was read page by page: ${JSON.stringify(asked)}`);
+    await page.waitForSelector('.toolbar button.narrow-button:has-text("Filters (2)")');
+
+    // The same ticks, left out instead.
+    await page.click('.pick-mode button:has-text("Leave them out")');
+    await storeShows("everything but Abrams and Bebop skins", (cards) => cards.length === 24 && cards.every((c) => c.tag !== "Abrams" && c.tag !== "Bebop"));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("dcmm.store-filters")).narrow);
+    expect(saved.mode === "exclude" && saved.heroes.join() === "Abrams,Bebop", `the ticks and the mode are remembered: ${JSON.stringify(saved)}`);
+
+    // Works in progress have no heroes: ticked heroes do not empty that tab, even in "Show only them".
+    await page.click('.pick-mode button:has-text("Show only them")');
+    await page.click('.tabs[aria-label="Section"] .tab:has-text("Works in progress")');
+    await storeShows("the works in progress", (cards) => cards.length > 0);
+    await page.click('.tabs[aria-label="Section"] .tab:has-text("Mods")');
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24 && new Set(cards.map((c) => c.tag)).size > 2);
+  });
+
+  await check("store filters: NSFW only lists the mature mods, and shows them even when NSFW is hidden", async () => {
+    if ((await page.locator(".narrow-panel").count()) === 0) await page.click(".toolbar button.narrow-button");
+    await page.waitForSelector(".narrow-panel");
+    // Hidden by the store's own switch first.
+    if ((await page.locator('.toolbar button:has-text("NSFW hidden")').count()) === 0) await page.click('.toolbar button:has-text("NSFW")');
+    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await page.locator('.narrow-panel .pick:has-text("NSFW only") input').check();
+    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+    await storeShows("only mature mods", (cards) => cards.length > 0 && cards.length <= 24);
+    const flags = await page.locator(".mod-grid .mod-card").evaluateAll((cards) => cards.map((c) => !!c.querySelector(".mod-card-veil, .flag-danger")));
+    expect(flags.length > 0 && flags.every(Boolean), `every card is a mature mod: ${flags.join(",")}`);
+    await page.waitForSelector('.pager:has-text("looked at")');
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+    expect(!(await page.locator('.narrow-panel .pick:has-text("NSFW only") input').isChecked()), "Reset switches NSFW only off");
   });
 
   await check("store filters: by the day a mod was added, and without outdated mods", async () => {

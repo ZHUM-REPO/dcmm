@@ -132,12 +132,16 @@ function rememberedStoreFilters(): StoreFilters {
     if (typeof saved.rootId === "number" && saved.rootId > 0) filters.rootId = saved.rootId;
     if (filters.rootId !== null && typeof saved.subId === "number" && saved.subId > 0) filters.subId = saved.subId;
     if (filters.maps) Object.assign(filters, { rootId: null, subId: null });
-    // What to leave out is a lasting choice; the date filters are for the session.
+    // The ticked categories and heroes are a lasting choice; "NSFW only" and
+    // the date filters are for the session.
     const names = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").slice(0, 100) : []);
+    // Until 0.17.0 the ticks could only leave out, under other names.
+    const old = (saved.narrow ?? {}) as { hideCategories?: unknown; hideHeroes?: unknown };
     filters.narrow = {
       ...NO_NARROWING,
-      hideCategories: names(saved.narrow?.hideCategories),
-      hideHeroes: names(saved.narrow?.hideHeroes),
+      categories: names(saved.narrow?.categories ?? old.hideCategories),
+      heroes: names(saved.narrow?.heroes ?? old.hideHeroes),
+      mode: saved.narrow?.mode === "include" ? "include" : "exclude",
       hideOutdated: saved.narrow?.hideOutdated === true,
     };
   } catch (error) {
@@ -736,11 +740,11 @@ export const useApp = create<AppStore>((set, get) => ({
   setStoreFilters: (patch) => {
     const storeFilters = { ...get().storeFilters, ...patch };
     const { model, sort, rootId, subId, maps, narrow } = storeFilters;
-    const { hideCategories, hideHeroes, hideOutdated } = narrow;
+    const { categories, heroes, mode, hideOutdated } = narrow;
     // The default order is not written down, so the store follows the
     // setting when that changes; any other order is remembered.
     const kept = sort === get().settings.storeDefaultSort ? undefined : sort;
-    writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
+    writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { categories, heroes, mode, hideOutdated } }));
     set({ storeFilters });
   },
 

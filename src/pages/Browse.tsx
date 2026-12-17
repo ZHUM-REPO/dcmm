@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
 import { SORTS } from "../lib/storeSorts";
-import { DATE_PERIODS, dateActive, dateRange, dayStart, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
+import { DATE_PERIODS, NO_NARROWING, dateActive, dateRange, dayStart, effectiveNarrowing, includedCategory, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
 import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
 import { useApp, type Favorite } from "../store/app";
 
@@ -205,28 +205,46 @@ export function Browse() {
   const onlyFavorites = filters.favorites;
   // Filters GameBanana's list does not have: DCMM applies them itself.
   const narrow = filters.narrow;
-  const narrowKey = JSON.stringify(narrow);
-  const narrowing = narrowingCount(narrow) > 0;
+  const heroNames = useMemo(
+    () => (model === "Mod" ? (categories.data?.find((c) => c.name.trim().toLowerCase() === "skins")?.children.map((c) => c.name) ?? []) : []),
+    [model, categories.data],
+  );
+  // Only the ticks that exist in this section count (see effectiveNarrowing).
+  const effective = useMemo(
+    () => effectiveNarrowing(narrow, categories.data ? categories.data.map((c) => c.name) : null, heroNames, maps),
+    [narrow, categories.data, heroNames, maps],
+  );
+  const narrowKey = JSON.stringify(effective);
+  const narrowing = narrowingCount(effective) > 0;
+  const ticks = effective.categories.length + effective.heroes.length;
+  // "Show only" needs the section's categories to ask GameBanana for the right one.
+  const waitForCategories = narrow.mode === "include" && narrow.categories.length + narrow.heroes.length > 0 && !categories.data && !categories.error;
+  // "Show only" ticks inside one category: GameBanana's list does that part.
+  const included = useMemo(() => includedCategory(effective, categories.data ?? []), [effective, categories.data]);
+  const apiCategoryId = categoryId ?? included?.id ?? null;
+  // Nothing left for DCMM to filter: GameBanana's pages can be used as they are.
+  const exactInclude = !!included?.exact && categoryId === null && narrowingCount(effective) === ticks;
+  const scanning = narrowing && !exactInclude;
   const outdatedDay = useApp((s) => s.settings.outdatedBefore);
   const outdatedBefore = dayStart(outdatedDay);
   const keep = useMemo(() => {
     const now = Math.floor(Date.now() / 1000);
-    return (mod: GbSummary) => keeps(mod, narrow, outdatedBefore, now);
+    return (mod: GbSummary) => keeps(mod, effective, outdatedBefore, now);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrowKey, outdatedBefore]);
   const live = useAsync<StorePage | null>(
     // Favorites are already here: nothing is asked from GameBanana for them.
     // The Maps tab waits until the Maps category is known.
     () => {
-      if (onlyFavorites || (maps && categoryId === null)) return Promise.resolve(null);
-      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null, authorId: author?.id ?? null, featured: filters.featured };
-      if (!narrowing) return scrolling ? readThrough(query, page) : api.gbList(query);
+      if (onlyFavorites || (maps && categoryId === null) || waitForCategories) return Promise.resolve(null);
+      const query = { model, page, perPage: PER_PAGE, sort, categoryId: apiCategoryId, search: search || null, authorId: author?.id ?? null, featured: filters.featured };
+      if (!scanning) return scrolling ? readThrough(query, page) : api.gbList(query);
       // Newest first and "added since": the list can stop at the first older mod.
-      const [addedFrom] = dateActive(narrow.added) ? dateRange(narrow.added, Math.floor(Date.now() / 1000)) : [null];
+      const [addedFrom] = dateActive(effective.added) ? dateRange(effective.added, Math.floor(Date.now() / 1000)) : [null];
       const pastTheEnd = sort === "newest" && addedFrom !== null && !search ? (mod: GbSummary) => mod.dateAdded < addedFrom : null;
       return scanList(query, page * PER_PAGE, page * SCAN_PAGES_PER_STEP, keep, pastTheEnd);
     },
-    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling, author?.id, filters.featured],
+    [model, page, sort, apiCategoryId, search, onlyFavorites, maps, narrowKey, scanning, waitForCategories, outdatedBefore, scrolling, author?.id, filters.featured],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
@@ -273,7 +291,6 @@ export function Browse() {
   }, [results.data]);
   const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
   const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
-  const heroNames = model === "Mod" ? (categories.data?.find((c) => c.name.trim().toLowerCase() === "skins")?.children.map((c) => c.name) ?? []) : [];
   // In the Maps tab only saved maps count; elsewhere everything of the section.
   const favoriteCount = favorites.filter((f) => f.model === model && (!maps || f.rootCategory === mapsCategory?.name)).length;
 
@@ -438,7 +455,7 @@ export function Browse() {
             title="Leave out categories or heroes, hide outdated mods, or show only what was added or updated in a period"
             onClick={() => setFilters({ narrowOpen: !filters.narrowOpen })}
           >
-            Filters{narrowing || filters.featured ? ` (${narrowingCount(narrow) + (filters.featured ? 1 : 0)})` : ""}
+            Filters{narrowing || filters.featured ? ` (${narrowingCount(effective) + (filters.featured ? 1 : 0)})` : ""}
           </Button>
           <Button
             className="favorites-filter"
@@ -486,24 +503,44 @@ export function Browse() {
         <section className="narrow-panel" aria-label="More filters">
           <div className="narrow-group">
             <h3>Show only</h3>
-            <div className="narrow-picks">
+            <div className="narrow-picks pick-list">
               <label className={`pick${filters.featured ? " on" : ""}`} title="What GameBanana's staff picked as a featured submission">
                 <input type="checkbox" checked={filters.featured} onChange={() => change({ featured: !filters.featured })} />
                 Featured by GameBanana
               </label>
+              <label className={`pick${narrow.nsfwOnly ? " on" : ""}`} title="What GameBanana marks as mature (it has a content rating)">
+                <input
+                  type="checkbox"
+                  checked={narrow.nsfwOnly}
+                  onChange={() =>
+                    // Asking for mature mods only while they are hidden would show nothing: they show (blurred, if the setting says so).
+                    change({ narrow: { ...narrow, nsfwOnly: !narrow.nsfwOnly }, ...(!narrow.nsfwOnly && nsfwMode === "hide" ? { nsfw: "show" as const } : {}) })
+                  }
+                />
+                NSFW only
+              </label>
             </div>
           </div>
+          {!maps && ((categories.data?.length ?? 0) > 0 || heroNames.length > 0) && (
+            <div className="narrow-group">
+              <h3>Ticked categories and heroes</h3>
+              <div className="pick-mode" role="radiogroup" aria-label="What the ticked categories and heroes do">
+                <button type="button" role="radio" aria-checked={narrow.mode === "exclude"} className={narrow.mode === "exclude" ? "active" : ""} onClick={() => setNarrow({ mode: "exclude" })}>
+                  Leave them out
+                </button>
+                <button type="button" role="radio" aria-checked={narrow.mode === "include"} className={narrow.mode === "include" ? "active" : ""} onClick={() => setNarrow({ mode: "include" })}>
+                  Show only them
+                </button>
+              </div>
+            </div>
+          )}
           {!maps && (categories.data?.length ?? 0) > 0 && (
             <div className="narrow-group">
-              <h3>Leave out categories</h3>
+              <h3>{narrow.mode === "include" ? "Only these categories" : "Leave out categories"}</h3>
               <div className="pick-list">
                 {(categories.data ?? []).map((c) => (
-                  <label key={c.id} className={`pick${narrow.hideCategories.includes(c.name) ? " on" : ""}`}>
-                    <input
-                      type="checkbox"
-                      checked={narrow.hideCategories.includes(c.name)}
-                      onChange={() => setNarrow({ hideCategories: toggleName(narrow.hideCategories, c.name) })}
-                    />
+                  <label key={c.id} className={`pick${narrow.categories.includes(c.name) ? " on" : ""}`}>
+                    <input type="checkbox" checked={narrow.categories.includes(c.name)} onChange={() => setNarrow({ categories: toggleName(narrow.categories, c.name) })} />
                     {c.name}
                   </label>
                 ))}
@@ -512,11 +549,11 @@ export function Browse() {
           )}
           {heroNames.length > 0 && !maps && (
             <div className="narrow-group">
-              <h3>Leave out heroes</h3>
+              <h3>{narrow.mode === "include" ? "Only these heroes" : "Leave out heroes"}</h3>
               <div className="pick-list pick-scroll">
                 {heroNames.map((name) => (
-                  <label key={name} className={`pick${narrow.hideHeroes.includes(name) ? " on" : ""}`}>
-                    <input type="checkbox" checked={narrow.hideHeroes.includes(name)} onChange={() => setNarrow({ hideHeroes: toggleName(narrow.hideHeroes, name) })} />
+                  <label key={name} className={`pick${narrow.heroes.includes(name) ? " on" : ""}`}>
+                    <input type="checkbox" checked={narrow.heroes.includes(name)} onChange={() => setNarrow({ heroes: toggleName(narrow.heroes, name) })} />
                     {name}
                   </label>
                 ))}
@@ -532,9 +569,11 @@ export function Browse() {
             </label>
           </div>
           <p className="faint small">
-            To show only one category or hero, use the category lists above. GameBanana cannot filter by what is in this panel, so
-            DCMM reads its list page by page and leaves out what does not match; with these filters the store shows "Load more"
-            instead of page numbers.
+            {narrow.mode === "include"
+              ? "With \"Show only them\", a mod shows when its category or its hero is ticked. "
+              : "With \"Leave them out\", a mod is left out when its category or its hero is ticked. "}
+            GameBanana's list can filter by one category only, so for the rest DCMM reads the list page by page and leaves out what
+            does not match; then the store shows "Load more" instead of page numbers.
           </p>
         </section>
       )}
@@ -559,7 +598,7 @@ export function Browse() {
             scan ? (
               <>
                 {!scan.done && <Button onClick={() => setFilters({ page: page + 1 })}>Look further</Button>}
-                <Button onClick={() => change({ narrow: { ...narrow, hideCategories: [], hideHeroes: [], hideOutdated: false, added: { period: "any", from: "", to: "" }, updated: { period: "any", from: "", to: "" } } })}>
+                <Button onClick={() => change({ narrow: { ...NO_NARROWING, mode: narrow.mode } })}>
                   Clear these filters
                 </Button>
               </>

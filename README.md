@@ -197,17 +197,23 @@ features DCMM does not have are listed under
   example from the library or Settings, puts the list at the place you had
   scrolled to, as long as it is still the same list.
 - **Filters panel.** The *Filters* button opens a panel with what
-  GameBanana's list cannot filter itself: categories and heroes to leave out
-  (tick as many as you like), "Hide outdated" (not updated since the day set
-  in **Settings > Mods Store**, by default 16 October 2026, the game's last
-  big update), and when a mod was **added** or **updated** (last 24 hours, 7,
-  30, 90 days, 12 months, or between two days). DCMM applies these while it
-  reads GameBanana's list page by page, 50 mods at a time, so with any of
-  them on the store shows "Load more" and how far it has looked ("24 results
-  shown · looked at 150 of 7903") instead of page numbers. What you leave
-  out, and "Hide outdated", are remembered; the date filters last until DCMM
-  is closed. To show only one category or hero, the category lists in the
-  toolbar are still the way.
+  GameBanana's list cannot filter itself: categories and heroes (tick as
+  many as you like), and whether the ticked ones are **left out** or are
+  **the only ones shown** (since 0.18.0); "Show only: Featured by
+  GameBanana" and "NSFW only" (since 0.18.0; it also shows mature mods while
+  they are hidden, blurred if the setting says so); "Hide outdated" (not
+  updated since the day set in **Settings > Mods Store**, by default 16
+  October 2026, the game's last big update); and when a mod was **added** or
+  **updated** (last 24 hours, 7, 30, 90 days, 12 months, or between two
+  days). When the ticks fit in one GameBanana category (one category, one
+  hero, or several heroes, which are all skins), DCMM asks GameBanana for
+  that category; everything else DCMM applies while it reads GameBanana's
+  list page by page, 50 mods at a time, so then the store shows "Load more"
+  and how far it has looked ("24 results shown · looked at 150 of 7903")
+  instead of page numbers. The ticks and their mode, and "Hide outdated",
+  are remembered; "NSFW only" and the date filters last until DCMM is
+  closed. Ticks for categories a tab does not have (heroes in Sounds, say)
+  do not apply there.
 - **A mod's page (since 0.11.0).** Besides pictures, files and the
   description it shows:
   - **Requirements**: what the author says the mod needs. For the ones that
@@ -764,7 +770,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 202 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 74 interface checks in a real browser
+npm run test:ui             # 76 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -783,7 +789,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.17.0. The test suites above pass, and the real application was run in
+Version 0.18.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.17.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.18.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 74 interface checks pass |
+| `npm run test:ui` | 76 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -596,6 +596,25 @@ this form over a full local copy of GameBanana's list. Also in 0.16.0: the
 banner's picture of the week's top mod was the small one from the top list,
 blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
 that mod's own pictures.
+
+**0.18.0: "Show only them" and NSFW only.** DMM's filter panel has a mode,
+Include or Exclude, for the categories and heroes ticked in it (read from its
+interface text, `filters.mode`). DCMM's `Narrowing` now keeps the ticks as
+`categories` and `heroes` with a `mode`; the names saved by 0.8.0 to 0.17.0
+(`hideCategories`, `hideHeroes`) are read as "exclude". A mod passes "Show
+only them" when its top-level category or its hero is ticked, so a category
+and a hero from another category add up instead of excluding each other.
+GameBanana's list filters by one category only, so `includedCategory` finds
+the one category that holds every tick: one category, one hero (its own
+sub-category), several heroes (Skins), or Skins with heroes (Skins). When
+that category holds nothing else and no other filter is on, the store asks
+GameBanana for it and keeps its page numbers; otherwise it reads the list
+page by page as before, starting from that category when there is one.
+Ticks for categories a tab does not have are not applied there
+(`effectiveNarrowing`): with "Show only them" they would otherwise empty the
+tab. "NSFW only" is applied by DCMM too, because GameBanana's content-rating
+filter takes one rating at a time (checked live, 17 December 2026); ticking
+it while NSFW is hidden also switches the store's NSFW button to visible.
 
 **0.17.0: the store's scroll position.** The page element is remounted for
 every page of the app, so the store always opened at its top. `Browse`
