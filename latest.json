@@ -1,12 +1,12 @@
 {
-  "version": "0.19.0",
-  "notes": "New on a mod's page: YouTube and Vimeo videos play in the gallery (nothing loads until you press play), Reply on GameBanana for each comment, and a clear note when the author turned comments off.",
+  "version": "0.20.0",
+  "notes": "New on the dashboard: a Latest mods card, a Random hero button, and See all now opens the store on that row's category and order.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.19.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.19.0-setup.exe",
-    "size": 3276631,
-    "sha256": "e05f88d07e25923dabd667b89e3e2cbebac8baa16eb426eec386df7b3f88c122"
+    "name": "DCMM-0.20.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.20.0-setup.exe",
+    "size": 3278271,
+    "sha256": "91533d277a841e6f51f81fb17959f3431c9838bc6091ac77e36352d42b814fb7"
   },
-  "signature": "wVHWMNuooln/P+j7tEdV4LtfMj4rYR3Sf89x+uA4W1Jpo5Eyn3PIkkZafkr2rapXO79h//pfO7/WcLD5l0w+Bg=="
+  "signature": "Ed8jDGAHqG74nA0nAM0UISDxBJOK/DzOx7YSMCng68pP11MY05As228DhiBUbh2kiGOOSKzXluU5fBKNUK+IAw=="
 }
