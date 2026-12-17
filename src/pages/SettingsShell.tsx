@@ -41,7 +41,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Application",
     entries: [
-      { label: "Application", keywords: "dcmm update version storage maintenance welcome", icon: <AppWindow size={15} />, section: "application" },
+      { label: "Application", keywords: "dcmm update version storage maintenance welcome what's new whats new changelog release notes changes", icon: <AppWindow size={15} />, section: "application" },
       { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
       { label: "Themes", keywords: "colours colors appearance look dark", icon: <Palette size={15} />, page: "themes" },
     ],

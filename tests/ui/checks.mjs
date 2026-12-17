@@ -5,9 +5,20 @@
 //
 //   npm run test:ui
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, launchBrowser, nav, openApp, root, settingsSection, startPreview } from "./lib.mjs";
+
+// The preview runs as the version in package.json; the update it "finds" is the
+// next one, and ?updated starts it as the first run after the version before.
+const VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+const minorStep = (version, by) => {
+  const [major, minor] = version.split(".").map(Number);
+  return `${major}.${Math.max(0, minor + by)}.0`;
+};
+const NEXT = minorStep(VERSION, 1);
+const PREVIOUS = minorStep(VERSION, -1);
+const RELEASES = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
 
 const failures = join(root, "tests", "ui", "failures");
 
@@ -63,6 +74,11 @@ try {
     await page.click('.modal button:has-text("Set up Deadlock for mods")');
     await page.waitForSelector(".modal", { state: "detached" });
     await page.waitForFunction(() => document.querySelector(".statusbar")?.textContent?.includes("Mods on"));
+  });
+  await check("first run: no What's new window, and this version counts as seen", async () => {
+    await page.waitForTimeout(300);
+    expect((await page.locator('[role="dialog"]').count()) === 0, "a new user gets the welcome guide only");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the running version should be remembered");
   });
   await page.context().close();
 
@@ -675,9 +691,9 @@ try {
     await settingsSection(page, "Application");
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("will be installed the next time you start DCMM")');
-    await page.waitForSelector('.app-update-notes:has-text("New in 0.5.0")');
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.5.0 installs at next start")');
-    await page.waitForSelector('.toast:has-text("DCMM 0.5.0 was downloaded")');
+    await page.waitForSelector(`.app-update-notes:has-text("New in ${NEXT}")`);
+    await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} installs at next start")`);
+    await page.waitForSelector(`.toast:has-text("DCMM ${NEXT} was downloaded")`);
     await page.waitForSelector('button:has-text("Restart and install now")');
   });
 
@@ -691,13 +707,101 @@ try {
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('.app-updates [role="status"]:has-text("Switch automatic updates on")');
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "nothing is downloaded, so nothing can be installed");
-    await page.waitForSelector('.statusbar button:has-text("DCMM 0.5.0 is available")');
+    await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} is available")`);
   });
   await page.context().close();
 
+  // ---- what's new ------------------------------------------------------------------
+  await check("what's new: every version has notes, newest first, and this version is the newest", async () => {
+    expect(RELEASES.length > 0 && RELEASES[0].version === VERSION, `changelog.json should start with ${VERSION}, starts with ${RELEASES[0]?.version}`);
+    const seen = new Set();
+    for (const [i, r] of RELEASES.entries()) {
+      expect(/^\d+\.\d+\.\d+$/.test(r.version) && !seen.has(r.version), `version ${r.version} should be unique and look like 1.2.3`);
+      seen.add(r.version);
+      expect(/^\d{4}-\d{2}-\d{2}$/.test(r.date), `${r.version} needs a date like 2026-12-17`);
+      const lines = [...r.added, ...r.changed, ...r.fixed];
+      expect(lines.length > 0 && lines.every((l) => typeof l === "string" && l.trim().length > 0), `${r.version} needs at least one line`);
+      if (i > 0) expect(r.version.localeCompare(RELEASES[i - 1].version, undefined, { numeric: true }) < 0, `${r.version} should come after ${RELEASES[i - 1].version}`);
+    }
+  });
+
   page = await openApp(browser, "?updated", problems);
-  await check("app update: the first start after an update says so", async () => {
-    await page.waitForSelector('.toast:has-text("DCMM was updated from 0.3.0 to 0.4.0")');
+  await check("what's new: the first start after an update shows what the new version brought", async () => {
+    const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
+    await dialog.waitFor();
+    await dialog.locator(`text=DCMM was updated from ${PREVIOUS} to ${VERSION}.`).waitFor();
+    expect((await dialog.locator(".release").count()) === 1, "only the version that was just installed should be listed");
+    const current = dialog.locator(`.release[data-version="${VERSION}"]`);
+    await current.locator(".release-current:has-text(\"Your version\")").waitFor();
+    const expected = RELEASES[0];
+    for (const [group, lines] of [["added", expected.added], ["changed", expected.changed], ["fixed", expected.fixed]]) {
+      const shown = await current.locator(`.release-${group} li`).allInnerTexts();
+      expect(JSON.stringify(shown) === JSON.stringify(lines), `${group}: ${JSON.stringify(shown)}`);
+    }
+    expect((await page.locator('.toast:has-text("DCMM was updated")').count()) === 0, "the window says it; no toast as well");
+  });
+
+  await check("what's new: one click closes it, and it does not come back for the same version", async () => {
+    await page.click('[role="dialog"] button:has-text("Got it")');
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the version should be remembered as seen");
+    // The next start is an ordinary one (the update is no longer "just finished").
+    await page.goto(page.url().replace(/\?.*$/, ""));
+    await page.waitForSelector(".app");
+    await page.waitForTimeout(800);
+    expect((await page.locator('[role="dialog"]:has-text("What\'s new")').count()) === 0, "nothing new since the last start");
+  });
+
+  await check("what's new: Settings > Application shows every version, and Show all versions is not needed there", async () => {
+    await settingsSection(page, "Application");
+    await page.click('button:has-text("What\'s new")');
+    const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
+    await dialog.locator("text=What every version of DCMM added, changed and fixed").waitFor();
+    expect((await dialog.locator(".release").count()) === RELEASES.length, `all ${RELEASES.length} versions should be listed`);
+    const order = await dialog.locator(".release").evaluateAll((els) => els.map((e) => e.getAttribute("data-version")));
+    expect(order[0] === VERSION && order.at(-1) === "0.1.0", `newest first: ${order[0]} ... ${order.at(-1)}`);
+    expect((await dialog.locator('button:has-text("Show all versions")').count()) === 0, "everything is already shown");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+  });
+  await page.context().close();
+
+  const older = minorStep(VERSION, -3);
+  page = await openApp(browser, `?updated=${older}`, problems);
+  await check("what's new: after skipping versions, each one since is listed, newest first; Show all versions adds the rest", async () => {
+    const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
+    await dialog.locator(`text=DCMM was updated from ${older} to ${VERSION}.`).waitFor();
+    const order = await dialog.locator(".release").evaluateAll((els) => els.map((e) => e.getAttribute("data-version")));
+    const wanted = RELEASES.map((r) => r.version).filter((v) => v.localeCompare(older, undefined, { numeric: true }) > 0);
+    expect(JSON.stringify(order) === JSON.stringify(wanted), `listed ${JSON.stringify(order)}, expected ${JSON.stringify(wanted)}`);
+    await dialog.locator('button:has-text("Show all versions")').click();
+    await dialog.locator('.release[data-version="0.1.0"]').waitFor();
+    expect((await dialog.locator(".release").count()) === RELEASES.length, "every version after Show all versions");
+    await dialog.locator('button:has-text("Got it")').click();
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "", problems);
+  await check("what's new: a newer version installed by hand shows what changed since the one used before", async () => {
+    // As if the version before had been the last one opened (no update just finished).
+    await page.evaluate((v) => localStorage.setItem("dcmm.whats-new-seen", v), PREVIOUS);
+    await page.reload();
+    const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
+    await dialog.locator(`text=You are now on DCMM ${VERSION}; the version you used before was ${PREVIOUS}.`).waitFor();
+    expect((await dialog.locator(".release").count()) === 1, "one version since then");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "closing with Escape counts as seen too");
+  });
+
+  await check("what's new: a copy older than the newest notes seen shows nothing and keeps the newer mark", async () => {
+    await page.evaluate((v) => localStorage.setItem("dcmm.whats-new-seen", v), NEXT);
+    await page.reload();
+    await page.waitForSelector(".app");
+    await page.waitForTimeout(800);
+    expect((await page.locator('[role="dialog"]:has-text("What\'s new")').count()) === 0, "nothing should open");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === NEXT, "the newer version stays remembered");
   });
   await page.context().close();
 

@@ -1,0 +1,227 @@
+[
+  {
+    "version": "0.21.0",
+    "date": "2026-12-17",
+    "added": [
+      "This window: after DCMM updates, it lists what was added, changed and fixed in every version since the one you had. Settings > Application > What's new shows all versions."
+    ],
+    "changed": [],
+    "fixed": [
+      "A mod's download count is no longer asked for twice when its card is shown again before the first answer arrives."
+    ]
+  },
+  {
+    "version": "0.20.0",
+    "date": "2026-12-17",
+    "added": [
+      "A Latest mods card on the dashboard with the five newest mods on GameBanana.",
+      "A Random button at the start of Browse by Hero."
+    ],
+    "changed": [
+      "See all on a dashboard row opens the Mods Store on that row's category and order, not on the store as you left it."
+    ],
+    "fixed": []
+  },
+  {
+    "version": "0.19.0",
+    "date": "2026-12-17",
+    "added": [
+      "YouTube and Vimeo videos play in a mod's gallery. Nothing is loaded from those sites until you press play.",
+      "Reply on GameBanana under each comment, with the number of replies it has."
+    ],
+    "changed": [],
+    "fixed": [
+      "When an author turned comments off, the mod's page says so instead of saying the comments could not be loaded."
+    ]
+  },
+  {
+    "version": "0.18.0",
+    "date": "2026-12-17",
+    "added": [
+      "The Filters panel can show only the categories and heroes you tick, or leave them out as before.",
+      "NSFW only, in the Filters panel."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.17.0",
+    "date": "2026-12-17",
+    "added": [
+      "Coming back to the Mods Store puts the list where you left it."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.16.0",
+    "date": "2026-12-17",
+    "added": [
+      "Cards show how often a mod was downloaded. Settings > Mods Store can switch this off."
+    ],
+    "changed": [],
+    "fixed": [
+      "The dashboard's picture of the week's top mod is sharp instead of blurry."
+    ]
+  },
+  {
+    "version": "0.15.0",
+    "date": "2026-12-17",
+    "added": [
+      "On the dashboard: GameBanana's top mod of the week, a Trending row and a Featured by GameBanana row.",
+      "The Filters panel can show only mods that GameBanana featured."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.14.0",
+    "date": "2026-12-17",
+    "added": [
+      "A Collections tab in the Mods Store: browse GameBanana's collections for Deadlock and download a whole collection, or the mods you tick, in one go."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.13.0",
+    "date": "2026-12-17",
+    "added": [
+      "Author pages: click an author's name on a card or a mod's page to see who they are and everything they made for Deadlock."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.12.0",
+    "date": "2026-12-17",
+    "added": [
+      "Mods are flagged when the author marked them obsolete, or when they were not updated since the game's last big update.",
+      "A mod's page says when GameBanana is withholding the mod and when it was updated in the last 7 days."
+    ],
+    "changed": [
+      "A long licence text is folded away under the author's terms."
+    ],
+    "fixed": []
+  },
+  {
+    "version": "0.11.0",
+    "date": "2026-12-17",
+    "added": [
+      "A mod's page shows what the mod needs and whether you have it, the author's changelog, the comments and the licence terms.",
+      "Buttons on a mod's page for the author's video and donation links."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.10.0",
+    "date": "2026-12-17",
+    "added": [
+      "A list view in the Mods Store, beside the grid.",
+      "Settings > Mods Store: continuous scrolling, and the order the store starts with."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.9.0",
+    "date": "2026-12-17",
+    "added": [
+      "More ways to order the Mods Store: name (A to Z and Z to A), oldest first, most commented and latest comment."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-12-17",
+    "added": [
+      "A Filters panel in the Mods Store: leave out categories and heroes, hide outdated mods, and show only what was added or updated in a period."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-12-17",
+    "added": [
+      "A Works in progress tab in the Mods Store, with how far along each mod is.",
+      "An optional Maps tab for custom maps (Settings > Mods Store)."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-12-17",
+    "added": [
+      "Favorites: save a mod with the bookmark on its card or Add to favorites on its page. The Favorites button in the Mods Store shows only the mods you saved."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-17",
+    "added": [
+      "Mods that were added switched off because Deadlock was running are switched on when you close the game. Settings > Mods can turn this off.",
+      "A Cancel button in the launch window."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-16",
+    "added": [
+      "A mod that arrives while Deadlock is running is added switched off, and mod updates wait until the game is closed.",
+      "A mod you added from a file can be linked to its GameBanana page. DCMM suggests matches and compares the files.",
+      "A launch window that shows each step of starting Deadlock.",
+      "Settings > Privacy & Content: choose whether NSFW mods are shown.",
+      "Most downloaded order and a Reset button in the Mods Store."
+    ],
+    "changed": [
+      "The Mods Store remembers its search, category and order, and all three work together.",
+      "Browse by Hero opens that hero's mods."
+    ],
+    "fixed": [
+      "Removing the last mod also removes the empty addons folder.",
+      "A version number that starts with v was shown as vv."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-16",
+    "added": [],
+    "changed": [
+      "The welcome guide and Settings call the plain start button Launch without mods."
+    ],
+    "fixed": [
+      "A warning on the first start when the hero list was saved twice at the same moment."
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-16",
+    "added": [
+      "DCMM updates itself: a new version is downloaded in the background, checked, and installed the next time DCMM starts.",
+      "Settings > Application shows whether an update is waiting, and the status bar tells you when one is ready."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-16",
+    "added": [
+      "The Mods Store: browse GameBanana's Deadlock mods and install them with one click.",
+      "Your mods in a library, with profiles and a load order.",
+      "DCMM sets Deadlock up for mods and puts the switched-on mods into the game.",
+      "Editors for the crosshair and autoexec.cfg.",
+      "Themes, and a setup program for Windows."
+    ],
+    "changed": [],
+    "fixed": []
+  }
+]

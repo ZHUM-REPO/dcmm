@@ -323,11 +323,15 @@ program on Windows:
 2. downloads the new setup program in the background and checks it (see
    below); the status bar then says "DCMM x.y.z installs at next start";
 3. installs it the next time you start DCMM. The start takes a second or two
-   longer, DCMM opens in the new version and says "DCMM was updated from ...".
+   longer, and DCMM opens in the new version with a **What's new** window:
+   what was added, changed and fixed in every version since the one you had,
+   newest first. "Got it" (or Escape) closes it, and it does not come back
+   for the same version. A newer version installed by hand shows it too.
 
 Settings > Application has the switch ("Update DCMM automatically", on by
 default), the current state, "Check for a new version", and "Restart and
-install now" for when you do not want to wait.
+install now" for when you do not want to wait. Its **What's new** button
+lists every version's notes.
 
 Copies that were not installed by the setup program (a
 [portable copy](#portable-mode), a development build, Linux, macOS) only
@@ -780,7 +784,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 204 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 78 interface checks in a real browser
+npm run test:ui             # 85 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -799,7 +803,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.20.0. The test suites above pass, and the real application was run in
+Version 0.21.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

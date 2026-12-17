@@ -7,6 +7,7 @@ import { formatBytes, plural } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { gameWatch, launchTiming } from "../lib/launchTiming";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
+import { newerOf, planWhatsNew, releasesUpTo, type Release } from "../lib/changelog";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -372,6 +373,12 @@ interface AppStore {
   /** Local mod whose GameBanana page is being looked for. */
   openLink: string | null;
   welcomeOpen: boolean;
+  /** The "What's new" window, when open. */
+  whatsNew: WhatsNewView | null;
+  /** Opens "What's new" with every version (Settings > Application). */
+  openWhatsNew: () => void;
+  /** Closes it and remembers that this version's notes were seen. */
+  closeWhatsNew: () => void;
   /** Store item ("Mod:123") -> file id queued through its card. */
   quickQueued: Record<string, number>;
   toasts: Toast[];
@@ -471,8 +478,25 @@ const COUNT_MAX_AGE = 24 * 3600;
 const COUNT_ENTRIES = 4000;
 /** Cards ask one by one; the asks of a moment go out as one request per section. */
 const countQueue = new Map<string, { model: string; id: number }>();
+/** Counts asked for and not answered yet: a card shown again meanwhile waits for that answer. */
+const countAsked = new Set<string>();
 let countTimer: number | null = null;
 let countSaveTimer: number | null = null;
+
+/** What the "What's new" window lists. */
+export interface WhatsNewView {
+  /** "update": opened by itself at start; "all": opened from Settings. */
+  reason: "update" | "all";
+  /** Newest first. */
+  releases: Release[];
+  /** The version the notes start after (for "update"). */
+  from: string | null;
+  /** Set when this start finished an update: the version before it. */
+  updatedFrom: string | null;
+}
+
+/** The newest version whose notes were shown ("What's new"). */
+const WHATS_NEW_SEEN = "whats-new-seen";
 
 export interface DownloadCount {
   n: number;
@@ -524,6 +548,7 @@ export const useApp = create<AppStore>((set, get) => ({
   openInstalled: null,
   openLink: null,
   welcomeOpen: false,
+  whatsNew: null,
   toasts: [],
   confirm: null,
   busy: {},
@@ -649,14 +674,24 @@ export const useApp = create<AppStore>((set, get) => ({
         logger.warn("could not read the update state", error);
         return null;
       });
+      const updatedFrom = appUpdate?.updatedFrom ?? null;
       if (appUpdate) {
         // An event may already have delivered something newer.
         if (!get().appUpdate) set({ appUpdate });
-        if (appUpdate.updatedFrom) {
-          logger.info(`DCMM was updated from ${appUpdate.updatedFrom} to ${appUpdate.current}`);
-          get().toast("success", `DCMM was updated from ${appUpdate.updatedFrom} to ${appUpdate.current}`);
-        }
+        if (updatedFrom) logger.info(`DCMM was updated from ${updatedFrom} to ${appUpdate.current}`);
         if (appUpdate.startProblem) get().toast("error", appUpdate.startProblem);
+      }
+
+      // What changed since the version this person had, once per version.
+      const seen = readPref(WHATS_NEW_SEEN);
+      const plan = planWhatsNew({ current: boot.version, lastSeen: seen, updatedFrom, firstRun: !boot.settings.onboarded });
+      if (plan.releases.length > 0) {
+        logger.info(`what's new: showing ${plan.releases.map((r) => r.version).join(", ")} (since ${plan.from})`);
+        set({ whatsNew: { reason: "update", releases: plan.releases, from: plan.from, updatedFrom } });
+      } else {
+        writePref(WHATS_NEW_SEEN, newerOf(seen, boot.version));
+        // No notes for this step (or none known): the plain message instead.
+        if (updatedFrom) get().toast("success", `DCMM was updated from ${updatedFrom} to ${boot.version}`);
       }
     } catch (error) {
       logger.error("start-up failed", error);
@@ -754,19 +789,22 @@ export const useApp = create<AppStore>((set, get) => ({
     const key = `${model}:${id}`;
     const known = get().downloadCounts[key];
     if (known && known.at >= Math.floor(Date.now() / 1000) - COUNT_MAX_AGE) return;
-    if (countQueue.has(key)) return;
+    if (countQueue.has(key) || countAsked.has(key)) return;
     countQueue.set(key, { model, id });
     if (countTimer !== null) return;
     countTimer = window.setTimeout(async () => {
       countTimer = null;
       const wanted = [...countQueue.values()];
       countQueue.clear();
+      // Marked at once, also for the parts sent later, so no card asks again meanwhile.
+      for (const w of wanted) countAsked.add(`${w.model}:${w.id}`);
       const bySection = new Map<string, number[]>();
       for (const w of wanted) bySection.set(w.model, [...(bySection.get(w.model) ?? []), w.id]);
       const at = Math.floor(Date.now() / 1000);
       for (const [section, ids] of bySection) {
         for (let start = 0; start < ids.length; start += 200) {
           const part = ids.slice(start, start + 200);
+          const keys = part.map((one) => `${section}:${one}`);
           try {
             const counts = await api.gbDownloadCounts(section, part);
             const fresh: Record<string, DownloadCount> = {};
@@ -775,6 +813,8 @@ export const useApp = create<AppStore>((set, get) => ({
             set((s) => ({ downloadCounts: { ...s.downloadCounts, ...fresh } }));
           } catch (error) {
             logger.warn(`download counts for ${part.length} ${section} item(s) could not be loaded`, error);
+          } finally {
+            for (const k of keys) countAsked.delete(k);
           }
         }
       }
@@ -858,6 +898,18 @@ export const useApp = create<AppStore>((set, get) => ({
   // The finder takes the place of the mod's own dialog and gives it back when closed.
   showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),
   setWelcome: (welcomeOpen) => set({ welcomeOpen }),
+  openWhatsNew: () => {
+    const version = get().boot?.version;
+    if (!version) return;
+    logger.info("what's new: opened with every version");
+    set({ whatsNew: { reason: "all", releases: releasesUpTo(version), from: null, updatedFrom: null } });
+  },
+  closeWhatsNew: () => {
+    const version = get().boot?.version;
+    if (version) writePref(WHATS_NEW_SEEN, newerOf(readPref(WHATS_NEW_SEEN), version));
+    logger.info("what's new: closed");
+    set({ whatsNew: null });
+  },
 
   setAppUpdate: (status) => {
     const before = get().appUpdate;

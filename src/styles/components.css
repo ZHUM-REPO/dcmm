@@ -1063,3 +1063,90 @@ input[type="color"] {
 .nsfw-explained {
   margin: -4px 0 0;
 }
+
+/* ---- what's new ---------------------------------------------------------- */
+
+.whats-new-icon {
+  color: var(--accent);
+}
+
+.whats-new {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.whats-new-intro {
+  color: var(--text-muted);
+}
+
+.release {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.release-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.release-head h3 {
+  color: var(--text);
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.release-current {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.release-date {
+  margin-left: auto;
+}
+
+.release-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 4px;
+}
+
+.release-added h4 {
+  color: var(--success);
+}
+
+.release-changed h4 {
+  color: var(--info);
+}
+
+.release-fixed h4 {
+  color: var(--warning);
+}
+
+.release-group ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text);
+  line-height: 1.45;
+}

@@ -784,10 +784,20 @@ const findings = new Map<string, { verdict: Verdict; file: RemoteFile }>();
 // biome-ignore lint/suspicious/noExplicitAny: mock dispatch table
 type Args = any;
 
+/** The preview runs as the version in package.json. */
+const VERSION = __DCMM_VERSION__;
+/** The same version with its middle number moved by `by` (0.21.0 and -1 give 0.20.0). */
+function minorStep(version: string, by: number): string {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  return `${major}.${Math.max(0, minor + by)}.0`;
+}
+
 // DCMM's own updates: the preview pretends to be an installed copy. With
-// ?appupdate in the address a newer version is "found" on the first check.
+// ?appupdate in the address a newer version is "found" on the first check;
+// ?updated makes this start the first after an update from the version before
+// (or from the one given: ?updated=0.18.0).
 const appUpdate: AppUpdateStatus = {
-  current: "0.4.0",
+  current: VERSION,
   canInstall: true,
   cannotInstallReason: null,
   phase: "idle",
@@ -795,7 +805,7 @@ const appUpdate: AppUpdateStatus = {
   notes: null,
   error: null,
   checkedAt: null,
-  updatedFrom: params.has("updated") ? "0.3.0" : null,
+  updatedFrom: params.has("updated") ? params.get("updated") || minorStep(VERSION, -1) : null,
   startProblem: null,
 };
 
@@ -806,7 +816,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     emit("app-update", { ...appUpdate });
     await delay(300);
     if (params.has("appupdate")) {
-      const found = { version: "0.5.0", notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
+      const found = { version: minorStep(VERSION, 1), notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
       if (settings.autoUpdateApp) {
         Object.assign(appUpdate, found, { phase: "downloading" });
         emit("app-update", { ...appUpdate });
@@ -825,7 +835,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.phase !== "ready") throw { code: "update", message: "No downloaded update is waiting." };
     emit("app://toast", { level: "info", message: "The preview cannot restart; the desktop app would close and install now." });
   },
-  bootstrap: (): Bootstrap => ({ version: "0.4.0", platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
+  bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
   save_settings: (a: { settings: Settings }) => {
     settings = { ...a.settings };
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });

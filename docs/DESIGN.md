@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.20.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.21.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 78 interface checks pass |
+| `npm run test:ui` | 85 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -597,16 +597,33 @@ banner's picture of the week's top mod was the small one from the top list,
 blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
 that mod's own pictures.
 
-**0.20.0: the dashboard's latest mods, Random hero and See all.** DMM's
-dashboard has a "Latest mods" card (the five newest), a "Random" button in
-Browse by Hero, and "See all" on each row that opens the store with that
-row's filters (read from its dashboard components and interface text).
-DCMM's "See all" of a "Popular in ..." row opened the store as it was; it
-now opens it as the store starts, plus the row's category and "Most liked"
-(`browseStore`, which "Featured by GameBanana" uses too). The Latest mods
-card asks GameBanana for the eight newest mods and shows five, so that
-mature mods left out while NSFW is hidden do not shorten it; its "See all"
-is the store, newest first.
+**0.17.0: the store's scroll position.** The page element is remounted for
+every page of the app, so the store always opened at its top. `Browse`
+now remembers the last scroll position together with a key of the list it
+belonged to (section, order, category, search, page, author, filters) and
+puts it back after the cards are laid out; a different list opens at its
+top. With this the last item of DMM's store rows that needs no server is
+there; what remains in section 1 is marked **S** or was decided against
+(announcements).
+
+**0.18.0: "Show only them" and NSFW only.** DMM's filter panel has a mode,
+Include or Exclude, for the categories and heroes ticked in it (read from its
+interface text, `filters.mode`). DCMM's `Narrowing` now keeps the ticks as
+`categories` and `heroes` with a `mode`; the names saved by 0.8.0 to 0.17.0
+(`hideCategories`, `hideHeroes`) are read as "exclude". A mod passes "Show
+only them" when its top-level category or its hero is ticked, so a category
+and a hero from another category add up instead of excluding each other.
+GameBanana's list filters by one category only, so `includedCategory` finds
+the one category that holds every tick: one category, one hero (its own
+sub-category), several heroes (Skins), or Skins with heroes (Skins). When
+that category holds nothing else and no other filter is on, the store asks
+GameBanana for it and keeps its page numbers; otherwise it reads the list
+page by page as before, starting from that category when there is one.
+Ticks for categories a tab does not have are not applied there
+(`effectiveNarrowing`): with "Show only them" they would otherwise empty the
+tab. "NSFW only" is applied by DCMM too, because GameBanana's content-rating
+filter takes one rating at a time (checked live, 17 December 2026); ticking
+it while NSFW is hidden also switches the store's NSFW button to visible.
 
 **0.19.0: videos in the gallery; Reply on GameBanana; comments off.** DMM
 plays YouTube and Vimeo videos in its gallery, click to play (read from its
@@ -632,33 +649,37 @@ turned off and asks for nothing. The interface checks answer YouTube's and
 Vimeo's addresses themselves (`openApp` in `tests/ui/lib.mjs`), so they never
 reach the internet.
 
-**0.18.0: "Show only them" and NSFW only.** DMM's filter panel has a mode,
-Include or Exclude, for the categories and heroes ticked in it (read from its
-interface text, `filters.mode`). DCMM's `Narrowing` now keeps the ticks as
-`categories` and `heroes` with a `mode`; the names saved by 0.8.0 to 0.17.0
-(`hideCategories`, `hideHeroes`) are read as "exclude". A mod passes "Show
-only them" when its top-level category or its hero is ticked, so a category
-and a hero from another category add up instead of excluding each other.
-GameBanana's list filters by one category only, so `includedCategory` finds
-the one category that holds every tick: one category, one hero (its own
-sub-category), several heroes (Skins), or Skins with heroes (Skins). When
-that category holds nothing else and no other filter is on, the store asks
-GameBanana for it and keeps its page numbers; otherwise it reads the list
-page by page as before, starting from that category when there is one.
-Ticks for categories a tab does not have are not applied there
-(`effectiveNarrowing`): with "Show only them" they would otherwise empty the
-tab. "NSFW only" is applied by DCMM too, because GameBanana's content-rating
-filter takes one rating at a time (checked live, 17 December 2026); ticking
-it while NSFW is hidden also switches the store's NSFW button to visible.
+**0.20.0: the dashboard's latest mods, Random hero and See all.** DMM's
+dashboard has a "Latest mods" card (the five newest), a "Random" button in
+Browse by Hero, and "See all" on each row that opens the store with that
+row's filters (read from its dashboard components and interface text).
+DCMM's "See all" of a "Popular in ..." row opened the store as it was; it
+now opens it as the store starts, plus the row's category and "Most liked"
+(`browseStore`, which "Featured by GameBanana" uses too). The Latest mods
+card asks GameBanana for the eight newest mods and shows five, so that
+mature mods left out while NSFW is hidden do not shorten it; its "See all"
+is the store, newest first.
 
-**0.17.0: the store's scroll position.** The page element is remounted for
-every page of the app, so the store always opened at its top. `Browse`
-now remembers the last scroll position together with a key of the list it
-belonged to (section, order, category, search, page, author, filters) and
-puts it back after the cards are laid out; a different list opens at its
-top. With this the last item of DMM's store rows that needs no server is
-there; what remains in section 1 is marked **S** or was decided against
-(announcements).
+**0.21.0: What's new.** Asked for directly ("a popup announcement that
+says what has changed, updated or added"); DMM has the same idea, a dialog
+after an update that also lists skipped versions, plus a menu entry (read
+from its `whats-new-dialog.tsx` and `whats-new-versions.ts`; nothing of it
+is used). DCMM's notes live in `src/lib/changelog.json`, newest first, one
+entry per version with added, changed and fixed lines in DCMM's own words;
+every release adds its entry, and an interface check fails when the newest
+entry is not the version in `package.json`. `planWhatsNew` decides at start:
+when the start finished an update, the notes since the version before it
+are shown; otherwise the newest version whose notes were seen (interface
+preference `whats-new-seen`) counts, which covers a newer version installed
+by hand; a first run, or no known earlier version, shows nothing and
+records the running version. The update counts first because another copy
+(a portable one, which shares the WebView's storage) may already have
+marked the version as seen. Closing the window in any way marks it seen;
+an older copy never lowers the mark. Settings > Application > What's new
+lists every version. The browser preview now runs as the version in
+`package.json` (Vite `define`), so the update checks use real numbers.
+Also: a download count asked for while an earlier request for it was still
+on its way was asked for again; such counts now wait for that answer.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

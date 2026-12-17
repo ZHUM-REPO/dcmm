@@ -1,4 +1,4 @@
-import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { api, copyText, pickFolder } from "../lib/api";
@@ -125,6 +125,7 @@ export function SettingsPage() {
   const saveSettings = useApp((s) => s.saveSettings);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
   const setWelcome = useApp((s) => s.setWelcome);
+  const openWhatsNew = useApp((s) => s.openWhatsNew);
   const run = useApp((s) => s.run);
   const ask = useApp((s) => s.ask);
   const toast = useApp((s) => s.toast);
@@ -496,6 +497,9 @@ export function SettingsPage() {
         </p>
         <div className="row wrap">
           <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
+          <Button icon={<Sparkles size={15} aria-hidden />} onClick={openWhatsNew}>
+            What's new
+          </Button>
           <Button variant="danger" icon={<Trash2 size={15} aria-hidden />} busy={busy.bulk} disabled={library.mods.length === 0} onClick={() => void removeAll()}>
             Remove all mods
           </Button>

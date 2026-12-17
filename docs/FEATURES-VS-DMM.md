@@ -112,7 +112,7 @@ Marks used below:
 | Network: proxy, download-server choice, connection test and diagnostics | system proxy only |
 | Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings: NSFW mods hidden, blurred or shown, plus a switch in the store; no likely-NSFW guess, blur strength or per-item choices |
 | Logging: bundle for troubleshooting, game crash dumps | log viewer and folder |
-| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates, notes in Settings |
+| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window after an update (every version since the one you had, added / changed / fixed) and in Settings > Application; no channels, no About page |
 
 ## 8. Separate features
 

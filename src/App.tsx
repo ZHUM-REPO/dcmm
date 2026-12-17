@@ -6,6 +6,7 @@ import { LaunchModal } from "./components/LaunchModal";
 import { LinkModal } from "./components/LinkModal";
 import { Logo } from "./components/Logo";
 import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
+import { WhatsNew } from "./components/WhatsNew";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
@@ -117,6 +118,7 @@ export default function App() {
       <LinkModal />
       <LaunchModal />
       <Welcome />
+      <WhatsNew />
       <ConfirmDialog />
       <Toasts />
       {dragging && (
