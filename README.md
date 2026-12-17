@@ -215,6 +215,14 @@ features DCMM does not have are listed under
     are counted, not listed, and you write comments on GameBanana) and
     **License** (the licence text, and what the author allows, wants to be
     asked about, or forbids).
+- **Collections (since 0.14.0).** The **Collections** tab lists the
+  collections GameBanana members put together for Deadlock, with a search by
+  name, an order and a size filter (10, 25, 50 or 100 mods and more). A
+  collection's page lists its mods, with a search inside it. **Download N
+  mods** queues every mod that is not in your library yet, or only the ones
+  you ticked; DCMM asks first and says how many are skipped or outdated. A
+  mod with several files is not guessed at: after the download the page
+  lists those mods with a button to each one's own page.
 - **Author pages (since 0.13.0).** The author's name on a card or on a mod's
   page opens the store on that author alone: their picture, when they
   joined GameBanana, their subscribers and submissions, a link to their
@@ -741,9 +749,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 199 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 200 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 68 interface checks in a real browser
+npm run test:ui             # 70 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -762,7 +770,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.13.0. The test suites above pass, and the real application was run in
+Version 0.14.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

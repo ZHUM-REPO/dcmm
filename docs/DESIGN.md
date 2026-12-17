@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.13.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.14.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 199 tests pass (198 without RAR support) |
+| `cargo test -p dcmm-core` | 200 tests pass (199 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 68 interface checks pass |
+| `npm run test:ui` | 70 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -550,6 +550,23 @@ search knows no author. Submission counts in the header are for all of
 GameBanana (the header says so); the count for Deadlock is the size of the
 list. DMM's verified-author badge and Commission button belong to DMM's own
 service and are not copied.
+
+**0.14.0: collections.** GameBanana's API has them (checked live on 17
+December 2026): `Collection/Index` with the game filter, a name filter and
+ten orders (no views or downloads), `Collection/<id>/ProfilePage`, and
+`Collection/<id>/Items`, always 15 to a page. About 1,550 collections
+exist for Deadlock, most of them small, and the API cannot filter by size:
+with a size filter DCMM reads the list 50 at a time and drops the small
+ones, as the store's Filters panel does. A collection can hold requests,
+tutorials and items for other games; only mods, sounds and works in
+progress for Deadlock are listed and the rest is counted
+(`parse_collection_items`). The bulk download (`downloadCollection`) asks
+for each mod's files one after the other and queues a mod only when it has
+exactly one file; a mod with several files, a mature mod while NSFW is not
+set to "show", a removed one and a RAR without RAR support are left for
+their own page and listed afterwards. Nothing is switched on differently
+from a single download: the same queue and the same hold-while-the-game-runs
+rule apply.
 
 **A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
 the drag library gives the keyboard focus back to the drag handle a moment

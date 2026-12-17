@@ -38,6 +38,10 @@ import type {
   GbUpdateNotes,
   GbPostPage,
   GbAuthor,
+  GbCollection,
+  GbCollectionPage,
+  GbCollectionItems,
+  GbSort,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -126,6 +130,7 @@ const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed rig
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
+const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
     gameRunning = on;
@@ -133,6 +138,7 @@ const listQueries: GbQuery[] = [];
     if (!on) window.setTimeout(releaseHeld, 600);
   },
   listQueries,
+  collectionQueries,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
 };
@@ -481,6 +487,49 @@ function gbDetails(id: number): GbDetails {
     licenseTerms: { allowed: ["Share it unchanged"], ask: ["Modify it", "Convert it to another game"], forbidden: id % 2 === 0 ? ["Sell it"] : [] },
     updateCount: id % 2 === 0 ? 2 : 0,
   };
+}
+
+/** Preview collections: 60 of them, in six sizes. */
+const COLLECTION_SIZES = [5, 8, 12, 30, 81, 120];
+const COLLECTIONS: GbCollection[] = Array.from({ length: 60 }, (_, i) => {
+  const author = ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][i % 5];
+  const theme = ["Winter", "Neon", "Classic", "Arcade"][i % 4];
+  return {
+    id: 8000 + i,
+    name: `${theme} pack ${i + 1}`,
+    profileUrl: `https://gamebanana.com/collections/${8000 + i}`,
+    thumbnail: art(300 + i, `${theme} ${i + 1}`),
+    author,
+    authorId: 900 + (i % 5),
+    items: COLLECTION_SIZES[i % 6],
+    likes: (i * 7) % 23,
+    dateAdded: now() - (i + 2) * DAY,
+    dateUpdated: now() - i * DAY,
+    nsfw: i % 13 === 7,
+    descriptionHtml: "",
+  };
+});
+
+function gbCollections(query: { page: number; perPage?: number; sort: GbSort; search: string | null }): GbCollectionPage {
+  const text = (query.search ?? "").split(",")[0].trim().toLowerCase();
+  let list = text ? COLLECTIONS.filter((c) => c.name.toLowerCase().includes(text)) : COLLECTIONS;
+  if (query.sort === "likes") list = [...list].sort((a, b) => b.likes - a.likes);
+  if (query.sort === "name") list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  if (query.sort === "newest") list = [...list].sort((a, b) => b.dateAdded - a.dateAdded);
+  const perPage = query.perPage || 24;
+  const start = (Math.max(1, query.page) - 1) * perPage;
+  return { records: list.slice(start, start + perPage), total: list.length, page: query.page, isComplete: start + perPage >= list.length };
+}
+
+/** A preview collection holds the first mods of the catalogue, and one request DCMM cannot install. */
+function gbCollectionItems(id: number, page: number): GbCollectionItems {
+  const collection = COLLECTIONS.find((c) => c.id === id);
+  if (!collection) throw { code: "gamebanana", message: "GameBanana: this collection does not exist (preview data)." };
+  const mods = CATALOGUE.slice(0, Math.min(collection.items - 1, CATALOGUE.length));
+  const start = (page - 1) * 15;
+  const records = mods.slice(start, start + 15);
+  const last = start + 15 >= mods.length;
+  return { records, other: last ? 1 : 0, total: collection.items, page, isComplete: last };
 }
 
 /** Preview data for a mod page's changelog. */
@@ -959,6 +1008,21 @@ const commands: Record<string, (args: Args) => unknown> = {
   gb_details: async (a: { id: number }) => {
     await delay(200);
     return gbDetails(a.id);
+  },
+  gb_collections: async (a: { query: { page: number; perPage?: number; sort: GbSort; search: string | null } }) => {
+    await delay(150);
+    collectionQueries.push(a.query);
+    return gbCollections(a.query);
+  },
+  gb_collection: async (a: { id: number }) => {
+    await delay(100);
+    const collection = COLLECTIONS.find((c) => c.id === a.id);
+    if (!collection) throw { code: "gamebanana", message: "GameBanana: this collection does not exist (preview data)." };
+    return { ...collection, descriptionHtml: `<p>Everything for a <b>${collection.name}</b> evening.</p>` };
+  },
+  gb_collection_items: async (a: { id: number; page: number }) => {
+    await delay(100);
+    return gbCollectionItems(a.id, a.page);
   },
   gb_author: async (a: { id: number }): Promise<GbAuthor> => {
     await delay(150);

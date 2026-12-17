@@ -220,6 +220,40 @@ export interface GbQuery {
   authorId?: number | null;
 }
 
+/** A collection: a list of submissions a GameBanana member put together. */
+export interface GbCollection {
+  id: number;
+  name: string;
+  profileUrl: string;
+  thumbnail: string | null;
+  author: string | null;
+  authorId: number | null;
+  /** How many items it holds, of any kind. */
+  items: number;
+  likes: number;
+  dateAdded: number;
+  dateUpdated: number;
+  nsfw: boolean;
+  /** Only on the collection's own page. */
+  descriptionHtml: string;
+}
+
+export interface GbCollectionPage {
+  records: GbCollection[];
+  total: number;
+  page: number;
+  isComplete: boolean;
+}
+
+export interface GbCollectionItems {
+  records: GbSummary[];
+  /** Items on this page that DCMM cannot install (requests, tutorials, ...). */
+  other: number;
+  total: number;
+  page: number;
+  isComplete: boolean;
+}
+
 /** A GameBanana member, as shown on an author's page. */
 export interface GbAuthor {
   id: number;

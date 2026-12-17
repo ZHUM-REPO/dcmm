@@ -86,6 +86,32 @@ pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> C
     details(&state, &model, id).await
 }
 
+/// One page of the collections made for Deadlock.
+#[tauri::command]
+pub async fn gb_collections(state: State<'_, AppState>, query: gamebanana::CollectionQuery) -> CmdResult<gamebanana::CollectionPage> {
+    let url = gamebanana::collections_url(&query);
+    let json = state.http.json(&url, LIST_TTL).await?;
+    let page = gamebanana::parse_collections(&json, query.page.max(1));
+    log::debug!("collections page {}: {} of {}", page.page, page.records.len(), page.total);
+    Ok(page)
+}
+
+/// One collection's own page: name, description, author.
+#[tauri::command]
+pub async fn gb_collection(state: State<'_, AppState>, id: u64) -> CmdResult<gamebanana::Collection> {
+    let json = state.http.json(&gamebanana::collection_url(id), DETAILS_TTL).await?;
+    Ok(gamebanana::parse_collection_details(&json)?)
+}
+
+/// One page of a collection's items (15 to a page).
+#[tauri::command]
+pub async fn gb_collection_items(state: State<'_, AppState>, id: u64, page: u32) -> CmdResult<gamebanana::CollectionItems> {
+    let json = state.http.json(&gamebanana::collection_items_url(id, page), DETAILS_TTL).await?;
+    let items = gamebanana::parse_collection_items(&json, page.max(1));
+    log::debug!("collection {id} page {page}: {} usable, {} other, {} in all", items.records.len(), items.other, items.total);
+    Ok(items)
+}
+
 /// A GameBanana member's profile, for an author's page.
 #[tauri::command]
 pub async fn gb_author(state: State<'_, AppState>, id: u64) -> CmdResult<gamebanana::Author> {

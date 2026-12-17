@@ -227,6 +227,56 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     ))
 }
 
+/// How many collections one page of the Collections tab holds.
+pub const COLLECTIONS_PER_PAGE: u32 = 24;
+/// A collection's items come 15 to a page whatever is asked for (checked
+/// against the live API, 17 December 2026).
+pub const COLLECTION_ITEMS_PER_PAGE: u32 = 15;
+
+/// What the Collections tab asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CollectionQuery {
+    pub page: u32,
+    /// 0 means [`COLLECTIONS_PER_PAGE`].
+    pub per_page: u32,
+    pub sort: Sort,
+    /// Matched against collection names.
+    pub search: Option<String>,
+}
+
+/// URL of one page of the collections made for Deadlock. Collections know
+/// fewer orders than mods: views and downloads fall back to GameBanana's own.
+pub fn collections_url(q: &CollectionQuery) -> String {
+    let game = GAMEBANANA_GAME_ID.to_string();
+    let per_page = if q.per_page == 0 { COLLECTIONS_PER_PAGE } else { q.per_page.clamp(1, 50) };
+    let mut pairs: Vec<(&str, String)> = vec![
+        ("_aFilters[Generic_Game]", game),
+        ("_nPerpage", per_page.to_string()),
+        ("_nPage", q.page.max(1).to_string()),
+    ];
+    if let Some(text) = q.search.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        pairs.push(("_aFilters[Generic_Name]", name_filter(text)));
+    }
+    if let Some(token) = q.sort.token().filter(|_| !matches!(q.sort, Sort::Views | Sort::Downloads)) {
+        pairs.push(("_sSort", token.to_string()));
+    }
+    format!("{API_BASE}/Collection/Index?{}", query(&pairs))
+}
+
+/// URL of one collection's own page (name, description, author).
+pub fn collection_url(id: u64) -> String {
+    format!("{API_BASE}/Collection/{id}/ProfilePage")
+}
+
+/// URL of one page of a collection's items.
+pub fn collection_items_url(id: u64, page: u32) -> String {
+    format!(
+        "{API_BASE}/Collection/{id}/Items?_nPage={}&_nPerpage={COLLECTION_ITEMS_PER_PAGE}",
+        page.clamp(1, 500)
+    )
+}
+
 /// URL of a member's profile (an author's page).
 pub fn member_url(id: u64) -> String {
     format!("{API_BASE}/Member/{id}/ProfilePage")
@@ -403,6 +453,49 @@ pub struct LicenseTerms {
     pub allowed: Vec<String>,
     pub ask: Vec<String>,
     pub forbidden: Vec<String>,
+}
+
+/// A collection: a list of submissions a GameBanana member put together.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: u64,
+    pub name: String,
+    pub profile_url: String,
+    pub thumbnail: Option<String>,
+    pub author: Option<String>,
+    pub author_id: Option<u64>,
+    /// How many items it holds, of any kind.
+    pub items: u64,
+    pub likes: u64,
+    pub date_added: i64,
+    pub date_updated: i64,
+    pub nsfw: bool,
+    /// (Untrusted) HTML of the description; only on the collection's own page.
+    pub description_html: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionPage {
+    pub records: Vec<Collection>,
+    pub total: u64,
+    pub page: u32,
+    pub is_complete: bool,
+}
+
+/// One page of a collection's items.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionItems {
+    /// The mods, sounds and works in progress on this page.
+    pub records: Vec<ModSummary>,
+    /// Items on this page that DCMM cannot install (requests, tutorials, ...).
+    pub other: u64,
+    /// All items of the collection, of any kind.
+    pub total: u64,
+    pub page: u32,
+    pub is_complete: bool,
 }
 
 /// A GameBanana member, as shown on an author's page.
@@ -804,6 +897,89 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         update_count: uint(v, "_nUpdatesCount"),
         summary,
     })
+}
+
+fn parse_collection(v: &Value) -> Option<Collection> {
+    let id = uint(v, "_idRow");
+    if id == 0 || flag(v, "_bIsPrivate") {
+        return None;
+    }
+    let media = v.get("_aPreviewMedia").unwrap_or(&Value::Null);
+    let thumbnail = media.get("_aImages").map(items).unwrap_or_default().into_iter().find_map(|image| {
+        let base = text(image, "_sBaseUrl").filter(|b| is_gamebanana_url(b))?;
+        let file = text(image, "_sFile220").or_else(|| text(image, "_sFile530")).or_else(|| text(image, "_sFile"))?;
+        Some(format!("{base}/{file}"))
+    });
+    let submitter = v.get("_aSubmitter").unwrap_or(&Value::Null);
+    let added = int(v, "_tsDateAdded");
+    Some(Collection {
+        id,
+        name: text(v, "_sName").unwrap_or_else(|| format!("Collection #{id}")),
+        profile_url: text(v, "_sProfileUrl")
+            .filter(|u| is_gamebanana_url(u))
+            .unwrap_or_else(|| format!("https://gamebanana.com/collections/{id}")),
+        thumbnail,
+        author: text(submitter, "_sName"),
+        author_id: Some(uint(submitter, "_idRow")).filter(|a| *a > 0),
+        items: uint(v, "_nItemCount"),
+        likes: uint(v, "_nLikeCount"),
+        date_added: added,
+        date_updated: int(v, "_tsDateUpdated").max(int(v, "_tsDateModified")).max(added),
+        nsfw: flag(v, "_bHasContentRatings"),
+        description_html: text(v, "_sText").unwrap_or_default(),
+    })
+}
+
+/// Parses one page of `Collection/Index`. Private collections are left out.
+pub fn parse_collections(v: &Value, page: u32) -> CollectionPage {
+    let records: Vec<Collection> = v.get("_aRecords").map(items).unwrap_or_default().into_iter().filter_map(parse_collection).collect();
+    let meta = v.get("_aMetadata").unwrap_or(&Value::Null);
+    CollectionPage {
+        total: uint(meta, "_nRecordCount").max(records.len() as u64),
+        is_complete: meta.get("_bIsComplete").is_none() || flag(meta, "_bIsComplete"),
+        page,
+        records,
+    }
+}
+
+/// Parses a collection's own page.
+pub fn parse_collection_details(v: &Value) -> Result<Collection> {
+    if let Some(code) = text(v, "_sErrorCode") {
+        let message = text(v, "_sErrorMessage").unwrap_or(code);
+        return Err(Error::invalid(format!("GameBanana: {message}")));
+    }
+    if is_removed(v) {
+        return Err(Error::invalid("This collection was removed from GameBanana or made private."));
+    }
+    parse_collection(v).ok_or_else(|| Error::invalid("GameBanana returned no data for this collection"))
+}
+
+/// Parses one page of a collection's items. Only what DCMM can install is
+/// kept; a collection can also hold requests, tutorials and the like, and
+/// items for other games.
+pub fn parse_collection_items(v: &Value, page: u32) -> CollectionItems {
+    let all = v.get("_aRecords").map(items).unwrap_or_default();
+    let records: Vec<ModSummary> = all
+        .iter()
+        .filter(|r| {
+            let known = text(r, "_sModelName").is_some_and(|m| check_model(&m).is_ok());
+            let deadlock = u64::from(GAMEBANANA_GAME_ID);
+            let game = r.get("_aGame").map(|g| uint(g, "_idRow")).unwrap_or(deadlock);
+            known && game == deadlock
+        })
+        .filter_map(|r| parse_summary(r, "Mod"))
+        .collect();
+    let meta = v.get("_aMetadata").unwrap_or(&Value::Null);
+    CollectionItems {
+        other: (all.len() - records.len()) as u64,
+        total: uint(meta, "_nRecordCount").max(all.len() as u64),
+        is_complete: match meta.get("_bIsComplete") {
+            Some(_) => flag(meta, "_bIsComplete"),
+            None => (all.len() as u32) < COLLECTION_ITEMS_PER_PAGE,
+        },
+        page,
+        records,
+    }
 }
 
 /// The donation methods of a member that are `https` links.
@@ -1401,6 +1577,61 @@ mod tests {
         assert!(!author.banned);
         assert!(parse_author(&json!({"_sErrorCode": "NOT_FOUND", "_sErrorMessage": "no such member"})).is_err());
         assert!(parse_author(&json!({"_idRow": 9})).is_err());
+    }
+
+    #[test]
+    fn collections_are_listed_searched_and_opened() {
+        let url = collections_url(&CollectionQuery { page: 2, sort: Sort::Likes, search: Some(" skin pack, extra ".into()), ..CollectionQuery::default() });
+        assert!(url.starts_with(&format!("{API_BASE}/Collection/Index?")), "{url}");
+        assert!(url.contains("_aFilters%5BGeneric_Game%5D=20948") && url.contains("_nPerpage=24") && url.contains("_nPage=2"), "{url}");
+        assert!(url.contains("_aFilters%5BGeneric_Name%5D=contains%2Cskin%20pack") && url.contains("_sSort=Generic_MostLiked"), "{url}");
+        // Collections cannot be ordered by views or downloads.
+        assert!(!collections_url(&CollectionQuery { sort: Sort::Downloads, ..CollectionQuery::default() }).contains("_sSort"));
+        assert_eq!(collection_url(9), format!("{API_BASE}/Collection/9/ProfilePage"));
+        assert_eq!(collection_items_url(9, 0), format!("{API_BASE}/Collection/9/Items?_nPage=1&_nPerpage=15"));
+
+        let page = parse_collections(
+            &json!({
+                "_aMetadata": {"_nRecordCount": 1551, "_bIsComplete": false, "_nPerpage": 24},
+                "_aRecords": [
+                    {"_idRow": 3, "_sName": "Winter pack", "_nItemCount": 81, "_nLikeCount": 5, "_tsDateAdded": 10, "_tsDateUpdated": 30,
+                     "_aSubmitter": {"_idRow": 42, "_sName": "maker"}, "_bHasContentRatings": true,
+                     "_aPreviewMedia": {"_aImages": [{"_sBaseUrl": "https://images.gamebanana.com/img/ss/collections", "_sFile": "a.jpg", "_sFile220": "220_a.jpg"}]}},
+                    {"_idRow": 4, "_sName": "Hidden", "_bIsPrivate": true},
+                    {"_idRow": 5, "_tsDateAdded": 7, "_aPreviewMedia": {"_aImages": [{"_sBaseUrl": "https://evil.example/x", "_sFile": "a.jpg"}]}}
+                ]
+            }),
+            2,
+        );
+        assert_eq!((page.total, page.page, page.is_complete, page.records.len()), (1551, 2, false, 2));
+        let first = &page.records[0];
+        assert_eq!((first.name.as_str(), first.items, first.likes, first.author_id, first.nsfw), ("Winter pack", 81, 5, Some(42), true));
+        assert_eq!(first.thumbnail.as_deref(), Some("https://images.gamebanana.com/img/ss/collections/220_a.jpg"));
+        assert_eq!(first.date_updated, 30);
+        assert_eq!((page.records[1].name.as_str(), page.records[1].thumbnail.as_deref(), page.records[1].date_updated), ("Collection #5", None, 7));
+
+        let details = parse_collection_details(&json!({"_idRow": 3, "_sName": "Winter pack", "_sText": "<p>Cold</p>", "_nItemCount": 81})).unwrap();
+        assert_eq!(details.description_html, "<p>Cold</p>");
+        assert!(parse_collection_details(&json!({"_idRow": 3, "_sName": "Gone", "_bIsTrashed": true})).is_err());
+        assert!(parse_collection_details(&json!({"_sErrorCode": "NOT_FOUND"})).is_err());
+
+        // Only mods, sounds and works in progress for Deadlock are kept.
+        let items = parse_collection_items(
+            &json!({
+                "_aMetadata": {"_nRecordCount": 81, "_nPerpage": 15, "_bIsComplete": false},
+                "_aRecords": [
+                    {"_idRow": 100, "_sModelName": "Mod", "_sName": "A skin", "_tsDateAdded": 1, "_aGame": {"_idRow": 20948}},
+                    {"_idRow": 101, "_sModelName": "Request", "_sName": "Please make", "_tsDateAdded": 1, "_aGame": {"_idRow": 20948}},
+                    {"_idRow": 102, "_sModelName": "Sound", "_sName": "A sound", "_tsDateAdded": 1},
+                    {"_idRow": 103, "_sModelName": "Mod", "_sName": "For another game", "_tsDateAdded": 1, "_aGame": {"_idRow": 1}}
+                ]
+            }),
+            1,
+        );
+        assert_eq!((items.total, items.other, items.is_complete), (81, 2, false));
+        let kept: Vec<_> = items.records.iter().map(|m| (m.model.as_str(), m.id)).collect();
+        assert_eq!(kept, vec![("Mod", 100), ("Sound", 102)]);
+        assert!(parse_collection_items(&json!({"_aRecords": []}), 3).is_complete);
     }
 
     #[test]

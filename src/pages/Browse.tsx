@@ -1,6 +1,7 @@
-import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Layers, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { AuthorHeader } from "../components/AuthorHeader";
+import { Collections } from "./Collections";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -294,7 +295,7 @@ export function Browse() {
         actions={
           <div className="tabs" role="tablist" aria-label="Section">
             {tabs.map((tab) => {
-              const selected = model === tab.model && maps === tab.maps;
+              const selected = !filters.collections && model === tab.model && maps === tab.maps;
               return (
                 <button
                   key={tab.key}
@@ -302,17 +303,35 @@ export function Browse() {
                   role="tab"
                   aria-selected={selected}
                   className={`tab${selected ? " active" : ""}`}
-                  onClick={() => change({ model: tab.model, maps: tab.maps, rootId: null, subId: null })}
+                  onClick={() => change({ model: tab.model, maps: tab.maps, rootId: null, subId: null, collections: false })}
                 >
                   {tab.icon}
                   {tab.label}
                 </button>
               );
             })}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filters.collections}
+              className={`tab${filters.collections ? " active" : ""}`}
+              onClick={() => {
+                // A second click on the tab goes back from a collection to the list.
+                if (filters.collections) useApp.getState().setCollectionsView({ open: null });
+                change({ collections: true, author: null });
+              }}
+            >
+              <Layers size={15} aria-hidden />
+              Collections
+            </button>
           </div>
         }
       />
 
+      {filters.collections ? (
+        <Collections nsfwMode={nsfwMode} />
+      ) : (
+        <>
       {author && (
         <AuthorHeader
           author={author}
@@ -593,6 +612,8 @@ export function Browse() {
               }}
             />
           )}
+        </>
+      )}
         </>
       )}
     </div>

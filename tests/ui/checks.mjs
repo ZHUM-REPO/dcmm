@@ -1543,6 +1543,92 @@ try {
     await page.waitForSelector(".launch-steps", { state: "detached" });
   });
   await page.context().close();
+
+  // ---- collections (last: the bulk download adds mods to the preview library) --------
+  page = await openApp(browser, "", problems);
+  await check("collections: the tab lists GameBanana's collections with search, order and a size filter", async () => {
+    await nav(page, "Mods Store");
+    await page.click('.tabs[aria-label="Section"] .tab:has-text("Collections")');
+    await page.waitForSelector(".collection-grid .collection-card");
+    const cards = () =>
+      page.locator(".collection-grid:not(.loading) .collection-card").evaluateAll((list) =>
+        list.map((c) => ({ name: c.querySelector(".mod-name").textContent.trim(), items: Number(c.querySelector(".collection-size").textContent.replace(/\D+/g, "")) })),
+      );
+    const until = async (what, test) => {
+      const end = Date.now() + 5000;
+      let last = [];
+      while (Date.now() < end) {
+        last = await cards();
+        if (test(last)) return last;
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`the collections never showed ${what}: ${JSON.stringify(last.slice(0, 4))}`);
+    };
+    // Preview data: 60 collections; the mature ones are flagged and show no picture.
+    await until("the first page", (list) => list.length === 24);
+    await page.waitForSelector('.pager:has-text("Page 1 of 3")');
+    const mature = page.locator(".collection-grid .collection-card").filter({ has: page.locator('.flag:has-text("NSFW")') });
+    expect((await mature.count()) >= 1 && (await mature.locator("img").count()) === 0, "a mature collection is flagged and its picture is not shown");
+
+    await page.fill('input[aria-label="Search collections"]', "winter");
+    await until("only the Winter packs", (list) => list.length > 0 && list.every((c) => c.name.startsWith("Winter")));
+    await page.fill('input[aria-label="Search collections"]', "");
+    await page.selectOption('select[aria-label="Order of collections"]', "name");
+    await until("names in order", (list) => list.length >= 20 && list.every((c, i) => i === 0 || list[i - 1].name.localeCompare(c.name) <= 0));
+    await page.selectOption('select[aria-label="Order of collections"]', "default");
+
+    // GameBanana cannot filter by size: DCMM reads on and drops the small ones.
+    await page.selectOption('select[aria-label="Collection size"]', "25");
+    await until("only large collections", (list) => list.length >= 20 && list.every((c) => c.items >= 25));
+    await page.waitForSelector('.pager:has-text("looked at")');
+    const asked = (await page.evaluate(() => window.__dcmmPreview.collectionQueries)).at(-1);
+    expect(asked.perPage === 50, `with a size filter the list is read 50 at a time: ${JSON.stringify(asked)}`);
+    await page.selectOption('select[aria-label="Collection size"]', "0");
+    await until("every size again", (list) => list.some((c) => c.items < 10));
+  });
+
+  await check("collections: a collection lists its mods and downloads the ones with a single file together", async () => {
+    // "Classic pack 3" holds 12 items: 11 mods and one request DCMM cannot install.
+    await page.fill('input[aria-label="Search collections"]', "Classic pack 3");
+    await page.waitForFunction(() => document.querySelectorAll(".collection-grid:not(.loading) .collection-card").length >= 1 && [...document.querySelectorAll(".collection-card .mod-name")].every((n) => n.textContent.includes("Classic pack 3")));
+    await page.locator('.collection-card:has(.mod-name:text-is("Classic pack 3"))').click();
+    await page.waitForSelector('.collection-title:has-text("Classic pack 3")');
+    await page.waitForFunction(() => /^11 mods · \d+ in your library/.test(document.querySelector(".collection-count")?.textContent?.trim() ?? ""));
+    expect((await page.locator(".collection-page .mod-grid .mod-card").count()) === 11, "the 11 mods are listed");
+    await page.waitForSelector('.collection-page:has-text("1 item of this collection is not listed")');
+    expect((await page.locator(".collection-description").innerText()).includes("Classic pack 3"), "the description is shown");
+    const have = Number((await page.locator(".collection-count").innerText()).match(/· (\d+) in your library/)[1]);
+    expect(have >= 1, "some of its mods are already installed in the preview");
+
+    // The search narrows the list; the selection decides what is downloaded.
+    const firstName = (await page.locator(".collection-page .mod-card .mod-name").first().innerText()).trim();
+    await page.fill('input[aria-label="Search this collection"]', firstName);
+    await page.waitForFunction((n) => document.querySelectorAll(".collection-page .mod-grid .mod-card").length >= 1 && document.querySelectorAll(".collection-page .mod-grid .mod-card").length < 11, firstName);
+    await page.fill('input[aria-label="Search this collection"]', "");
+    await page.waitForFunction(() => document.querySelectorAll(".collection-page .mod-grid .mod-card").length === 11);
+
+    const button = page.locator('.collection-page .toolbar button:has-text("Download")');
+    expect((await button.innerText()).trim() === `Download ${11 - have} mods`, `the button counts what is not installed: ${await button.innerText()}`);
+    await button.click();
+    await page.waitForSelector(".modal .modal-foot");
+    const question = (await page.locator(".modal").innerText()).replace(/\s+/g, " ");
+    expect(question.includes(`${11 - have} mods will be downloaded into your active profile`) && question.includes("already in your library"), `the question says what will happen: ${question}`);
+    await page.click(`.modal-foot button:has-text("Download ${11 - have} mods")`);
+    await page.waitForSelector(".collection-outcome", { timeout: 15_000 });
+    const outcome = (await page.locator(".collection-outcome").innerText()).replace(/\s+/g, " ");
+    const queued = Number(outcome.match(/(\d+) mods? queued for download/)?.[1] ?? -1);
+    const left = Number(outcome.match(/(\d+) mods? left for you to decide/)?.[1] ?? 0);
+    expect(queued >= 1 && queued + left === 11 - have, `every mod is either queued or left for its own page: ${outcome}`);
+    expect(left >= 1 && (await page.locator(".collection-outcome button").count()) === left, "the mods with several files have a button to their page");
+    const downloads = await page.evaluate(() => window.__dcmmPreview.stored?.("downloads") ?? null);
+    void downloads;
+
+    // Back to the list, which is as it was left.
+    await page.click('.collection-header button:has-text("Back to Collections")');
+    await page.waitForSelector(".collection-grid .collection-card");
+    expect((await page.inputValue('input[aria-label="Search collections"]')) === "Classic pack 3", "the collection search is still there");
+  });
+  await page.context().close();
 } finally {
   await browser.close();
   stopPreview();

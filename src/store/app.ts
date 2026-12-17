@@ -65,6 +65,26 @@ export interface StoreFilters {
   narrowOpen: boolean;
   /** An author's page: only this GameBanana member's submissions. */
   author: { id: number; name: string } | null;
+  /** The Collections tab. */
+  collections: boolean;
+}
+
+/** What the Collections tab shows: the list, or one collection. */
+export interface CollectionsView {
+  open: number | null;
+  search: string;
+  sort: GbSort;
+  /** Only collections with at least this many items; 0 for any size. */
+  minItems: number;
+  page: number;
+}
+
+/** What a bulk download of a collection did. */
+export interface CollectionDownload {
+  queued: number;
+  /** Several files, a RAR without RAR support, mature or removed: decided on the mod's own page. */
+  needChoice: GbSummary[];
+  failed: GbSummary[];
 }
 
 export const DEFAULT_STORE_FILTERS: StoreFilters = {
@@ -80,6 +100,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   narrow: NO_NARROWING,
   narrowOpen: false,
   author: null,
+  collections: false,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads", "oldest", "name", "nameReverse", "comments", "latestComment"];
@@ -402,6 +423,10 @@ interface AppStore {
   /** Brings saved favorites up to date with what a list just showed. */
   refreshFavorites: (seen: GbSummary[]) => void;
   resetStoreFilters: () => void;
+  collectionsView: CollectionsView;
+  setCollectionsView: (patch: Partial<CollectionsView>) => void;
+  /** Queues every mod of a collection that has exactly one file to install. */
+  downloadCollection: (mods: GbSummary[], progress: (done: number) => void) => Promise<CollectionDownload>;
   /** Opens the Mods Store on one author's submissions. */
   showAuthor: (author: { id: number; name: string }) => void;
   storeView: StoreView;
@@ -447,6 +472,7 @@ export const useApp = create<AppStore>((set, get) => ({
   sidebarCollapsed: readPref("sidebar") === "collapsed",
   libraryView: readPref("library-view") === "list" ? "list" : "grid",
   storeView: readPref("store-view") === "list" ? "list" : "grid",
+  collectionsView: { open: null, search: "", sort: "default", minItems: 0, page: 1 },
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
   launching: null,
@@ -612,7 +638,7 @@ export const useApp = create<AppStore>((set, get) => ({
   // Another page asks the store to search for something (e.g. a hero's skins):
   // the text replaces the search, the category is cleared, the order stays.
   browseFor: (search, model = "Mod") => {
-    get().setStoreFilters({ model, searchText: search, rootId: null, subId: null, page: 1, maps: false });
+    get().setStoreFilters({ model, searchText: search, rootId: null, subId: null, page: 1, maps: false, collections: false, author: null });
     set({ page: "browse" });
   },
 
@@ -633,7 +659,7 @@ export const useApp = create<AppStore>((set, get) => ({
     } catch (error) {
       logger.warn(`the categories could not be loaded; searching mod names for "${hero}" instead`, error);
     }
-    get().setStoreFilters({ ...target, model: "Mod", page: 1, maps: false });
+    get().setStoreFilters({ ...target, model: "Mod", page: 1, maps: false, collections: false, author: null });
     set({ page: "browse" });
   },
 
@@ -682,11 +708,41 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ storeFilters });
   },
 
+  setCollectionsView: (patch) => set((s) => ({ collectionsView: { ...s.collectionsView, ...patch } })),
+
+  downloadCollection: async (mods, progress) => {
+    const result: CollectionDownload = { queued: 0, needChoice: [], failed: [] };
+    const rarSupported = get().boot?.rarSupported ?? true;
+    const mature = get().settings.nsfwMode !== "show";
+    let done = 0;
+    for (const mod of mods) {
+      try {
+        const details = await api.gbDetails(mod.model, mod.id);
+        const files = details.files.filter((f) => !f.archived);
+        const only = files.length === 1 ? files[0] : null;
+        if (!only || details.removed || (mod.nsfw && mature) || (/\.rar$/i.test(only.name) && !rarSupported)) {
+          logger.info(`collection download: "${mod.name}" is left for its own page (${files.length} file(s))`);
+          result.needChoice.push(mod);
+        } else {
+          set({ downloads: await api.downloadMod(buildDownloadRequest(details, only, null)) });
+          result.queued += 1;
+        }
+      } catch (error) {
+        logger.warn(`collection download: "${mod.name}" failed`, error);
+        result.failed.push(mod);
+      }
+      done += 1;
+      progress(done);
+    }
+    logger.info(`collection download: ${result.queued} queued, ${result.needChoice.length} need a choice, ${result.failed.length} failed`);
+    return result;
+  },
+
   // An author's page is the store narrowed to one member, with that member's
   // details on top. It starts without search and category.
   showAuthor: (author) => {
     logger.debug(`author page: ${author.name} (#${author.id})`);
-    get().setStoreFilters({ author, page: 1, searchText: "", rootId: null, subId: null, favorites: false, maps: false });
+    get().setStoreFilters({ author, page: 1, searchText: "", rootId: null, subId: null, favorites: false, maps: false, collections: false });
     set({ openMod: null, page: "browse" });
   },
 
