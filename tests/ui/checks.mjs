@@ -898,6 +898,9 @@ try {
         name: card.querySelector(".mod-name")?.textContent?.trim() ?? "",
         by: card.querySelector(".mod-meta")?.textContent?.trim() ?? "",
         likes: Number(card.querySelector('.mod-stats span[title="Likes"]')?.textContent?.trim()),
+        tag: card.querySelector(".mod-card-tag")?.textContent?.trim() ?? null,
+        updated: Number(card.querySelector(".mod-date")?.getAttribute("data-time")),
+        added: Number(card.querySelector(".mod-date")?.getAttribute("data-added")),
       }));
     });
   /** Waits until the store shows a loaded list that `test` accepts. */
@@ -1087,6 +1090,74 @@ try {
     await storeShows("the full first page of mods", (cards) => cards.length === 24);
     expect((await page.locator('.tabs button:has-text("Maps")').count()) === 0, "the Maps tab is gone");
     expect((await page.locator('.tabs button[aria-selected="true"]').innerText()).trim() === "Mods", "the Mods tab is selected");
+  });
+
+  await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {
+    await page.click(".toolbar button.narrow-button");
+    await page.waitForSelector(".narrow-panel");
+    const pick = (group, name) => page.locator(".narrow-group").filter({ hasText: group }).locator(".pick").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
+    const heroes = (await page.locator(".narrow-group").filter({ hasText: "Leave out heroes" }).locator(".pick").allInnerTexts()).map((t) => t.trim());
+    expect(heroes.includes("Abrams") && heroes.length > 10, `the heroes to leave out are listed: ${heroes.slice(0, 4).join(", ")}`);
+    const noSkin = (cards) => cards.every((c) => !heroes.includes(c.tag));
+    // Without skins, 37 mods are left of 150: more than one page of GameBanana's list has to be read.
+    await pick("Leave out categories", "Skins").click();
+    await storeShows("no skins", (cards) => cards.length === 24 && noSkin(cards));
+    await page.waitForSelector('.pager:has-text("24 results shown · looked at")');
+    await page.waitForSelector('.toolbar button.narrow-button:has-text("Filters (1)")');
+    await page.click('.pager button:has-text("Load more")');
+    await storeShows("all mods that are not skins", (cards) => cards.length === 37 && noSkin(cards));
+    await page.waitForSelector('.pager:has-text("looked at 150 of 150 · that is all of them")');
+    expect((await page.locator('.pager button:has-text("Load more")').count()) === 0, "nothing more to load at the end");
+    // A hero instead: its skins are gone, everything else stays.
+    await pick("Leave out categories", "Skins").click();
+    await pick("Leave out heroes", "Abrams").click();
+    const withoutAbrams = await storeShows("no Abrams skins", (cards) => cards.length === 24 && cards.every((c) => c.tag !== "Abrams"));
+    expect(withoutAbrams.some((c) => c.tag === "Bebop"), "other heroes are still listed");
+    // What is left out is remembered for the next start; Reset clears it.
+    const savedNarrow = await page.evaluate(() => JSON.parse(localStorage.getItem("dcmm.store-filters")).narrow);
+    expect(savedNarrow.hideHeroes.join() === "Abrams" && savedNarrow.hideCategories.length === 0, `saved: ${JSON.stringify(savedNarrow)}`);
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24 && cards.some((c) => c.tag === "Abrams"));
+    await page.waitForSelector('.pager:has-text("Page 1 of")');
+  });
+
+  await check("store filters: by the day a mod was added, and without outdated mods", async () => {
+    const day = 86_400;
+    const now = Math.floor(Date.now() / 1000);
+    // Added in the last 7 days, newest first: the list stops at the first older mod.
+    await storeSort().selectOption("newest");
+    const asked = await page.evaluate(() => window.__dcmmPreview.listQueries.length);
+    await page.selectOption("#date-added", "week");
+    const recent = await storeShows("mods added this week", (cards) => cards.length > 0 && cards.length < 24 && cards.every((c) => c.added >= now - 7 * day - 60));
+    await page.waitForSelector('.pager:has-text("that is all of them")');
+    // Pages of 50 are how DCMM reads the list while it filters; the page of 24 before them is the plain list.
+    const scans = (await page.evaluate((from) => window.__dcmmPreview.listQueries.slice(from), asked)).filter((q) => q.perPage === 50);
+    expect(scans.length === 1 && scans[0].page === 1, `one page of 50 was enough: ${JSON.stringify(scans)}`);
+    // Between two days: only the newest of those is left.
+    const iso = (t) => new Date(t * 1000).toLocaleDateString("sv-SE");
+    await page.selectOption("#date-added", "custom");
+    await page.fill('input[aria-label="Added from"]', iso(recent[0].added));
+    await storeShows("the mod added on that day or later", (cards) => cards.length >= 1 && cards.length <= recent.length && cards[0].name === recent[0].name);
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+
+    // Outdated: not updated since the day chosen in Settings > Mods Store.
+    const cutoff = now - 30 * day;
+    await nav(page, "Settings");
+    await page.click('.settings-nav-item:has-text("Mods Store")');
+    await page.fill('input[aria-label="Outdated means not updated since"]', iso(cutoff));
+    await page.waitForFunction((value) => document.querySelector('input[aria-label="Outdated means not updated since"]')?.value === value, iso(cutoff));
+    await nav(page, "Mods Store");
+    await page.locator(".narrow-panel .pick").filter({ hasText: "Hide outdated" }).click();
+    await storeShows("only mods updated since then", (cards) => cards.length === 24 && cards.every((c) => c.updated >= cutoff - day));
+    await page.click('.pager button:has-text("Load more")');
+    const fresh = await storeShows("all mods updated since then", (cards) => cards.length > 24 && cards.length < 40 && cards.every((c) => c.updated >= cutoff - day));
+    await page.waitForSelector('.pager:has-text("that is all of them")');
+    expect(fresh.length >= 30, `about a month of the preview's mods, got ${fresh.length}`);
+    await page.click('.toolbar button:has-text("Reset")');
+    await page.click(".toolbar button.narrow-button");
+    await page.waitForSelector(".narrow-panel", { state: "detached" });
+    await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
   await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has its own switch", async () => {

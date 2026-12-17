@@ -6,6 +6,7 @@ import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
 import { formatBytes, plural } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { gameWatch, launchTiming } from "../lib/launchTiming";
+import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -58,6 +59,10 @@ export interface StoreFilters {
   favorites: boolean;
   /** The Maps tab: mods of GameBanana's "Maps" category. */
   maps: boolean;
+  /** Filters DCMM applies itself: hidden categories and heroes, outdated mods, dates. */
+  narrow: Narrowing;
+  /** The panel with those filters is open. */
+  narrowOpen: boolean;
 }
 
 export const DEFAULT_STORE_FILTERS: StoreFilters = {
@@ -70,6 +75,8 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   nsfw: null,
   favorites: false,
   maps: false,
+  narrow: NO_NARROWING,
+  narrowOpen: false,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads"];
@@ -89,6 +96,14 @@ function rememberedStoreFilters(): StoreFilters {
     if (typeof saved.rootId === "number" && saved.rootId > 0) filters.rootId = saved.rootId;
     if (filters.rootId !== null && typeof saved.subId === "number" && saved.subId > 0) filters.subId = saved.subId;
     if (filters.maps) Object.assign(filters, { rootId: null, subId: null });
+    // What to leave out is a lasting choice; the date filters are for the session.
+    const names = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").slice(0, 100) : []);
+    filters.narrow = {
+      ...NO_NARROWING,
+      hideCategories: names(saved.narrow?.hideCategories),
+      hideHeroes: names(saved.narrow?.hideHeroes),
+      hideOutdated: saved.narrow?.hideOutdated === true,
+    };
   } catch (error) {
     logger.debug("the remembered store filters could not be read", error);
   }
@@ -266,6 +281,7 @@ const DEFAULT_SETTINGS: Settings = {
   releaseHeldMods: true,
   enableNewMods: true,
   storeMapsTab: false,
+  outdatedBefore: "2026-10-16",
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -634,14 +650,20 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setStoreFilters: (patch) => {
     const storeFilters = { ...get().storeFilters, ...patch };
-    const { model, sort, rootId, subId, maps } = storeFilters;
-    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId, maps }));
+    const { model, sort, rootId, subId, maps, narrow } = storeFilters;
+    const { hideCategories, hideHeroes, hideOutdated } = narrow;
+    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
     set({ storeFilters });
   },
 
   // Reset keeps the tab: the section, and whether it is the Maps tab.
   resetStoreFilters: () =>
-    get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, model: get().storeFilters.model, maps: get().storeFilters.maps }),
+    get().setStoreFilters({
+      ...DEFAULT_STORE_FILTERS,
+      model: get().storeFilters.model,
+      maps: get().storeFilters.maps,
+      narrowOpen: get().storeFilters.narrowOpen,
+    }),
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
   // The finder takes the place of the mod's own dialog and gives it back when closed.

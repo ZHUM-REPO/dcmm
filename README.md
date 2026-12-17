@@ -179,6 +179,18 @@ features DCMM does not have are listed under
   so when there is none). **Settings > Mods Store > Maps tab** adds a *Maps*
   tab that lists GameBanana's Maps category on its own; maps stay listed
   under Mods as well.
+- **Filters panel.** The *Filters* button opens a panel with what
+  GameBanana's list cannot filter itself: categories and heroes to leave out
+  (tick as many as you like), "Hide outdated" (not updated since the day set
+  in **Settings > Mods Store**, by default 16 October 2026, the game's last
+  big update), and when a mod was **added** or **updated** (last 24 hours, 7,
+  30, 90 days, 12 months, or between two days). DCMM applies these while it
+  reads GameBanana's list page by page, 50 mods at a time, so with any of
+  them on the store shows "Load more" and how far it has looked ("24 results
+  shown · looked at 150 of 7903") instead of page numbers. What you leave
+  out, and "Hide outdated", are remembered; the date filters last until DCMM
+  is closed. To show only one category or hero, the category lists in the
+  toolbar are still the way.
 - **Favorites.** Every card has a bookmark (it appears when the pointer is
   on the card, and stays while the mod is saved); a mod's page has "Add to
   favorites". The **Favorites (n)** button in the toolbar shows only the
@@ -696,7 +708,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 195 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 61 interface checks in a real browser
+npm run test:ui             # 63 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -715,7 +727,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.7.0. The test suites above pass, and the real application was run in
+Version 0.8.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

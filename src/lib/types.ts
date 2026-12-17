@@ -158,6 +158,8 @@ export interface Settings {
   enableNewMods: boolean;
   /** The Mods Store has a tab for custom maps. */
   storeMapsTab: boolean;
+  /** "Hide outdated mods" leaves out what was not updated since this day (YYYY-MM-DD). */
+  outdatedBefore: string;
 }
 
 export interface Bootstrap {

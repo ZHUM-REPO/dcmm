@@ -99,7 +99,7 @@ export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** I
               </span>
             </div>
             <div className="mod-stats" title="Last change on GameBanana">
-              <span>
+              <span className="mod-date" data-time={mod.dateUpdated || mod.dateModified || mod.dateAdded} data-added={mod.dateAdded}>
                 <Calendar size={13} aria-hidden /> {formatDate(mod.dateModified || mod.dateAdded)}
               </span>
             </div>

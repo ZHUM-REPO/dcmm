@@ -1,11 +1,12 @@
-import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
-import { plural } from "../lib/format";
+import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
-import type { GbCategory, GbPage, GbSort, NsfwMode } from "../lib/types";
+import { DATE_PERIODS, dateActive, dateRange, dayStart, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
+import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
 import { DEFAULT_STORE_FILTERS, useApp, type Favorite } from "../store/app";
 
 const PER_PAGE = 24;
@@ -19,15 +20,60 @@ const SORTS: { value: GbSort; label: string }[] = [
   { value: "downloads", label: "Most downloaded" },
 ];
 
+/** GameBanana's list is read in pages of this size while DCMM filters it. */
+const SCAN_PER_PAGE = 50;
+/** How many of those pages one step ("Load more") may read. */
+const SCAN_PAGES_PER_STEP = 6;
+
+/** A page of results, with how far DCMM looked when it filtered the list itself. */
+type StorePage = GbPage & { scan?: { looked: number; done: boolean } };
+
+/** Reads GameBanana's list page by page and keeps what the filters let through,
+ *  until `wanted` mods are found, `maxPages` pages were read, or the list ends. */
+async function scanList(
+  query: GbQuery,
+  wanted: number,
+  maxPages: number,
+  keep: (mod: GbSummary) => boolean,
+  pastTheEnd: ((mod: GbSummary) => boolean) | null,
+): Promise<StorePage> {
+  const found: GbSummary[] = [];
+  let looked = 0;
+  let total = 0;
+  let fullText = false;
+  let done = false;
+  for (let apiPage = 1; apiPage <= maxPages && found.length < wanted; apiPage++) {
+    const part = await api.gbList({ ...query, page: apiPage, perPage: SCAN_PER_PAGE });
+    total = part.total;
+    fullText = part.fullText;
+    for (const mod of part.records) {
+      // In an order by date, nothing after this mod can match any more.
+      if (pastTheEnd?.(mod)) {
+        done = true;
+        break;
+      }
+      looked += 1;
+      if (keep(mod)) found.push(mod);
+    }
+    if (done || part.records.length === 0 || apiPage * SCAN_PER_PAGE >= part.total) {
+      done = true;
+      break;
+    }
+  }
+  // More were found than asked for: the rest shows with the next step.
+  if (found.length > wanted) done = false;
+  return { records: found.slice(0, wanted), total, page: 1, perPage: wanted, isComplete: done, fullText, scan: { looked, done } };
+}
+
 /** The saved favorites as a page of the store: same search, category and
  *  order as the live list, worked out here because nothing has to be fetched. */
 function favoritesPage(
   favorites: Favorite[],
-  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number },
+  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number; keep: (mod: GbSummary) => boolean },
 ): GbPage {
   const needle = q.search.toLowerCase();
   const list = favorites.filter((f) => {
-    if (f.model !== q.model) return false;
+    if (f.model !== q.model || !q.keep(f)) return false;
     if (needle && !f.name.toLowerCase().includes(needle)) return false;
     if (q.root && f.rootCategory !== q.root.name) return false;
     if (q.subName && f.category !== q.subName && f.hero !== q.subName) return false;
@@ -42,6 +88,29 @@ function favoritesPage(
   else by((f) => f.savedAt);
   const start = (q.page - 1) * PER_PAGE;
   return { records: list.slice(start, start + PER_PAGE), total: list.length, page: q.page, perPage: PER_PAGE, isComplete: start + PER_PAGE >= list.length, fullText: false };
+}
+
+/** One date filter: a period, or two days to pick. */
+function DateChoice({ id, label, value, onChange }: { id: string; label: string; value: DateFilter; onChange: (value: DateFilter) => void }) {
+  return (
+    <div className="date-choice">
+      <label htmlFor={`date-${id}`}>{label}</label>
+      <select id={`date-${id}`} className="input" value={value.period} onChange={(e) => onChange({ ...value, period: e.target.value as DatePeriod })}>
+        {DATE_PERIODS.map((p) => (
+          <option key={p.value} value={p.value}>
+            {p.label}
+          </option>
+        ))}
+      </select>
+      {value.period === "custom" && (
+        <>
+          <input type="date" className="input" aria-label={`${label} from`} value={value.from} max={value.to || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+          <span className="faint">to</span>
+          <input type="date" className="input" aria-label={`${label} to`} value={value.to} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+        </>
+      )}
+    </div>
+  );
 }
 
 export function Browse() {
@@ -83,22 +152,44 @@ export function Browse() {
   }, [categories.data, rootId, subId, setFilters]);
 
   const onlyFavorites = filters.favorites;
-  const live = useAsync(
+  // Filters GameBanana's list does not have: DCMM applies them itself.
+  const narrow = filters.narrow;
+  const narrowKey = JSON.stringify(narrow);
+  const narrowing = narrowingCount(narrow) > 0;
+  const outdatedDay = useApp((s) => s.settings.outdatedBefore);
+  const outdatedBefore = dayStart(outdatedDay);
+  const keep = useMemo(() => {
+    const now = Math.floor(Date.now() / 1000);
+    return (mod: GbSummary) => keeps(mod, narrow, outdatedBefore, now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrowKey, outdatedBefore]);
+  const live = useAsync<StorePage | null>(
     // Favorites are already here: nothing is asked from GameBanana for them.
     // The Maps tab waits until the Maps category is known.
-    () =>
-      onlyFavorites || (maps && categoryId === null)
-        ? Promise.resolve(null)
-        : api.gbList({ model, page, perPage: PER_PAGE, sort, categoryId, search: search || null }),
-    [model, page, sort, categoryId, search, onlyFavorites, maps],
+    () => {
+      if (onlyFavorites || (maps && categoryId === null)) return Promise.resolve(null);
+      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null };
+      if (!narrowing) return api.gbList(query);
+      // Newest first and "added since": the list can stop at the first older mod.
+      const [addedFrom] = dateActive(narrow.added) ? dateRange(narrow.added, Math.floor(Date.now() / 1000)) : [null];
+      const pastTheEnd = sort === "newest" && addedFrom !== null && !search ? (mod: GbSummary) => mod.dateAdded < addedFrom : null;
+      return scanList(query, page * PER_PAGE, page * SCAN_PAGES_PER_STEP, keep, pastTheEnd);
+    },
+    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
   const saved = useMemo(
-    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page }) : null),
-    [onlyFavorites, favorites, model, search, root, subName, sort, page],
+    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page, keep }) : null),
+    [onlyFavorites, favorites, model, search, root, subName, sort, page, keep],
   );
-  const results = onlyFavorites ? { ...live, data: saved, loading: false, error: null } : live;
+  const results: { data: StorePage | null; loading: boolean; error: string | null; reload: () => void } = onlyFavorites
+    ? { ...live, data: saved, loading: false, error: null }
+    : live;
+  const scan = !onlyFavorites ? (results.data?.scan ?? null) : null;
+  const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
+  const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
+  const heroNames = model === "Mod" ? (categories.data?.find((c) => c.name.trim().toLowerCase() === "skins")?.children.map((c) => c.name) ?? []) : [];
   // In the Maps tab only saved maps count; elsewhere everything of the section.
   const favoriteCount = favorites.filter((f) => f.model === model && (!maps || f.rootCategory === mapsCategory?.name)).length;
 
@@ -133,7 +224,8 @@ export function Browse() {
     sort !== DEFAULT_STORE_FILTERS.sort ||
     (!maps && (rootId !== null || subId !== null)) ||
     filters.nsfw !== null ||
-    onlyFavorites;
+    onlyFavorites ||
+    narrowing;
   const nsfwLabel = nsfwMode === "hide" ? "NSFW hidden" : nsfwMode === "blur" ? "NSFW blurred" : "NSFW shown";
   const noun = maps ? "map" : model === "Mod" ? "mod" : model === "Sound" ? "sound" : "work in progress";
   const tabs = [
@@ -227,6 +319,16 @@ export function Browse() {
             ))}
           </select>
           <Button
+            className="narrow-button"
+            icon={<SlidersHorizontal size={15} aria-hidden />}
+            aria-expanded={filters.narrowOpen}
+            aria-pressed={narrowing}
+            title="Leave out categories or heroes, hide outdated mods, or show only what was added or updated in a period"
+            onClick={() => setFilters({ narrowOpen: !filters.narrowOpen })}
+          >
+            Filters{narrowing ? ` (${narrowingCount(narrow)})` : ""}
+          </Button>
+          <Button
             className="favorites-filter"
             icon={<Bookmark size={15} aria-hidden fill={onlyFavorites ? "currentColor" : "none"} />}
             aria-pressed={onlyFavorites}
@@ -260,6 +362,53 @@ export function Browse() {
         </div>
       </div>
 
+      {filters.narrowOpen && (
+        <section className="narrow-panel" aria-label="More filters">
+          {!maps && (categories.data?.length ?? 0) > 0 && (
+            <div className="narrow-group">
+              <h3>Leave out categories</h3>
+              <div className="pick-list">
+                {(categories.data ?? []).map((c) => (
+                  <label key={c.id} className={`pick${narrow.hideCategories.includes(c.name) ? " on" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={narrow.hideCategories.includes(c.name)}
+                      onChange={() => setNarrow({ hideCategories: toggleName(narrow.hideCategories, c.name) })}
+                    />
+                    {c.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {heroNames.length > 0 && !maps && (
+            <div className="narrow-group">
+              <h3>Leave out heroes</h3>
+              <div className="pick-list pick-scroll">
+                {heroNames.map((name) => (
+                  <label key={name} className={`pick${narrow.hideHeroes.includes(name) ? " on" : ""}`}>
+                    <input type="checkbox" checked={narrow.hideHeroes.includes(name)} onChange={() => setNarrow({ hideHeroes: toggleName(narrow.hideHeroes, name) })} />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="narrow-group narrow-dates">
+            <DateChoice id="added" label="Added" value={narrow.added} onChange={(added) => setNarrow({ added })} />
+            <DateChoice id="updated" label="Updated" value={narrow.updated} onChange={(updated) => setNarrow({ updated })} />
+            <label className={`pick${narrow.hideOutdated ? " on" : ""}`} title={`Not updated since ${outdatedDay}, the day of the last big game update (Settings > Mods Store).`}>
+              <input type="checkbox" checked={narrow.hideOutdated} onChange={() => setNarrow({ hideOutdated: !narrow.hideOutdated })} />
+              Hide outdated {noun === "work in progress" ? "works in progress" : `${noun}s`} (not updated since {formatDate(outdatedBefore ?? 0)})
+            </label>
+          </div>
+          <p className="faint small">
+            To show only one category or hero, use the category lists above. GameBanana cannot filter by what is in this panel, so
+            DCMM reads its list page by page and leaves out what does not match; with these filters the store shows "Load more"
+            instead of page numbers.
+          </p>
+        </section>
+      )}
       {model === "Wip" && (
         <p className="faint small">
           Works in progress are unfinished mods their authors show early. Only some have a file to download; the card says how far
@@ -278,7 +427,14 @@ export function Browse() {
         <Empty
           title={onlyFavorites && favoriteCount === 0 ? "No favorites yet" : "Nothing found"}
           actions={
-            onlyFavorites ? (
+            scan ? (
+              <>
+                {!scan.done && <Button onClick={() => setFilters({ page: page + 1 })}>Look further</Button>}
+                <Button onClick={() => change({ narrow: { ...narrow, hideCategories: [], hideHeroes: [], hideOutdated: false, added: { period: "any", from: "", to: "" }, updated: { period: "any", from: "", to: "" } } })}>
+                  Clear these filters
+                </Button>
+              </>
+            ) : onlyFavorites ? (
               <Button onClick={() => change({ favorites: false })}>Show the whole store</Button>
             ) : search && categoryId !== null ? (
               <Button onClick={() => change({ rootId: null, subId: null })}>Search all categories</Button>
@@ -289,7 +445,11 @@ export function Browse() {
             ) : undefined
           }
         >
-          {onlyFavorites && total === 0 && hiddenCount === 0
+          {scan
+            ? scan.done
+              ? `None of the ${plural(scan.looked, noun === "work in progress" ? "work" : noun)} DCMM looked at passes the filters in the Filters panel.`
+              : `Nothing among the first ${scan.looked} passes the filters in the Filters panel. There are ${total} in this list.`
+            : onlyFavorites && total === 0 && hiddenCount === 0
             ? favoriteCount === 0
               ? `No favorites yet. The bookmark on a ${noun}'s card, or "Add to favorites" on its page, saves it here.`
               : "None of your favorites match this search, category or section."
@@ -316,6 +476,20 @@ export function Browse() {
               <ModCard key={`${mod.model}-${mod.id}`} mod={mod} nsfwMode={nsfwMode} />
             ))}
           </div>
+          {scan ? (
+            <div className="pager">
+              <span className="muted">
+                {plural(records.length, "result")} shown · looked at {scan.looked} of {total}
+                {hiddenCount > 0 && ` · ${hiddenCount} hidden (NSFW)`}
+                {scan.done && " · that is all of them"}
+              </span>
+              {!scan.done && (
+                <Button size="sm" busy={results.loading} onClick={() => setFilters({ page: page + 1 })}>
+                  Load more
+                </Button>
+              )}
+            </div>
+          ) : (
           <div className="pager">
             <Button size="sm" icon={<ChevronLeft size={15} aria-hidden />} disabled={page <= 1 || results.loading} onClick={() => setFilters({ page: page - 1 })}>
               Previous
@@ -328,6 +502,7 @@ export function Browse() {
               Next <ChevronRight size={15} aria-hidden />
             </Button>
           </div>
+          )}
         </>
       )}
     </div>

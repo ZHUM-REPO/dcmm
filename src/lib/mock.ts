@@ -104,6 +104,7 @@ let settings: Settings = {
   releaseHeldMods: true,
   enableNewMods: true,
   storeMapsTab: params.has("mapstab"),
+  outdatedBefore: "2026-10-16",
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves

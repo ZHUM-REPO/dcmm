@@ -256,6 +256,9 @@ pub struct Settings {
     pub enable_new_mods: bool,
     /// The Mods Store shows a tab of its own for custom maps.
     pub store_maps_tab: bool,
+    /// "Hide outdated mods" in the store leaves out what was not updated
+    /// since this day (YYYY-MM-DD): the day of the last big game update.
+    pub outdated_before: String,
 }
 
 impl Default for Settings {
@@ -278,6 +281,8 @@ impl Default for Settings {
             release_held_mods: true,
             enable_new_mods: true,
             store_maps_tab: false,
+            // The "Paint the Town" update of 16 October 2026.
+            outdated_before: "2026-10-16".into(),
         }
     }
 }

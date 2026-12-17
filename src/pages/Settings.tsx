@@ -314,6 +314,22 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.storeMapsTab} label="Maps tab in the Mods Store" onChange={(storeMapsTab) => void saveSettings({ storeMapsTab })} />
         </Field>
+        <Field
+          inline
+          label="Outdated means not updated since"
+          hint={'Used by "Hide outdated" in the store\'s Filters panel. The default is 16 October 2026, the day of the game\'s last big update ("Paint the Town"); set a later day after the next one.'}
+        >
+          <input
+            type="date"
+            className="input"
+            aria-label="Outdated means not updated since"
+            value={settings.outdatedBefore}
+            onChange={(e) => {
+              // An emptied field would make every mod count as up to date.
+              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) void saveSettings({ outdatedBefore: e.target.value });
+            }}
+          />
+        </Field>
         <p className="muted small">
           The store always has tabs for Mods, Sounds and Works in progress. Favorites, the NSFW button and the filters are in the
           store's own toolbar.
