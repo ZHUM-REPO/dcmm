@@ -19,11 +19,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpCircle,
-  Package,
   FileSearch,
   GripVertical,
+  Hourglass,
   LayoutGrid,
   List,
+  Package,
   Plus,
   RefreshCw,
   Search,
@@ -36,6 +37,9 @@ import { api, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural } from "../lib/format";
 import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
+
+const HELD_TITLE =
+  "Added switched off because Deadlock was running. DCMM switches it on when the game is closed; switching it yourself cancels that.";
 
 type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local";
 
@@ -74,6 +78,11 @@ function Card({ mod, enabled, priority, conflict }: CardProps) {
           )}
           {mod.hasVariants && <span className="flag">Variants</span>}
           {mod.source.type === "local" && <span className="flag">Local</span>}
+          {mod.held && (
+            <span className="flag flag-accent" title={HELD_TITLE}>
+              <Hourglass size={11} aria-hidden /> Waits for the game to close
+            </span>
+          )}
         </div>
         {priority && (
           <span className="mod-card-order" title="Position in the load order">
@@ -188,6 +197,11 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove }
           <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
         )}
         {mod.source.type === "local" && <Badge>Local</Badge>}
+        {mod.held && (
+          <Badge tone="info" title={HELD_TITLE}>
+            <Hourglass size={11} aria-hidden /> Waits for the game to close
+          </Badge>
+        )}
       </span>
       <span className="row-actions">
         {sortable && (

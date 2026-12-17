@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.4.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.5.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 192 tests pass (191 without RAR support) |
+| `cargo test -p dcmm-core` | 194 tests pass (193 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 55 interface checks pass |
+| `npm run test:ui` | 58 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -411,6 +411,35 @@ The installed 0.3.0 on the test PC found 0.4.0 by itself, downloaded it and,
 after "Restart and install now", was 0.4.0 and reported itself as the newest
 version. `gameinfo.gi` kept its size and modification time through all of
 the 0.4.0 testing.
+
+## One feature per version (from 0.5.0)
+
+Requested on 17 December 2026: add everything Deadlock Mod Manager has, one
+feature per version, each released as soon as it is finished, the next one
+started while the release builds. The order is the list in
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md) from the top. Each version is run
+once on the Windows test PC (portable copy, the new feature looked at) before
+it goes to the `updates` branch.
+
+**0.5.0: held mods switch on by themselves; Cancel in the launch dialog.**
+
+- A mod that is added switched off because the game runs is marked
+  (`InstalledMod.held`, saved with the library). `services/hold.rs` runs one
+  watch while anything is held: every four seconds it looks for the game, and
+  once it is gone `Manager::release_held` switches the held mods on in the
+  active profile, the change is applied like any other, and the UI gets the
+  library and a message. The watch is started after a held install, at start
+  (mods held in an earlier run) and after a settings change. Switching a mod
+  by hand (also "enable all", a bulk change, picking a hero's skin) clears
+  its mark. Setting `releaseHeldMods`, on by default.
+- `launch_game` looks at a cancel flag before `gameinfo`, `apply` and `steam`
+  and stops with the code `cancelled`; `cancel_launch` sets the flag. After
+  Steam was asked the interface only stops waiting and says that the game
+  may still open (DMM's cancel does the same: "Once Steam has the launch
+  request the game may still start; this only stops waiting for it").
+- Already in the code but not shown yet, for the versions that add them:
+  closing the game (`stop_game`), switching and removing several mods at once,
+  reinstalling a mod, a setting that leaves new mods switched off.
 
 ## Not verified
 

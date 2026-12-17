@@ -147,6 +147,12 @@ export const api = {
   launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
   /** Whether Deadlock's process is running right now. */
   gameRunning: () => call<boolean>("game_running"),
+  /** Stops the launch in progress before Steam is asked. */
+  cancelLaunch: () => call<void>("cancel_launch"),
+  /** Closes the running game; resolves to the number of processes ended. */
+  stopGame: () => call<number>("stop_game"),
+  setModsEnabledMany: (ids: string[], enabled: boolean) => call<LibraryState>("set_mods_enabled_many", { ids, enabled }),
+  removeMods: (ids: string[]) => call<LibraryState>("remove_mods", { ids }),
 
   // library
   getLibrary: () => call<LibraryState>("get_library"),

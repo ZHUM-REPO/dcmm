@@ -25,6 +25,22 @@ pub async fn set_mod_enabled(
     state.change(move |m| m.set_enabled(&id, enabled)).await
 }
 
+/// Switches the selected mods on or off together.
+#[tauri::command]
+pub async fn set_mods_enabled_many(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    enabled: bool,
+) -> CmdResult<LibraryState> {
+    state.change(move |m| m.set_many_enabled(&ids, enabled)).await
+}
+
+/// Removes the selected mods together.
+#[tauri::command]
+pub async fn remove_mods(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<LibraryState> {
+    state.change(move |m| m.remove_many(&ids).map(|_| ())).await
+}
+
 #[tauri::command]
 pub async fn set_all_enabled(state: State<'_, AppState>, enabled: bool) -> CmdResult<LibraryState> {
     state.change(move |m| m.set_all_enabled(enabled)).await

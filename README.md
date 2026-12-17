@@ -64,8 +64,9 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   skins off.
 - VPKs you copied into `addons` by hand are left alone, or can be imported.
 - Nothing new reaches a running game: while Deadlock is open, a mod you
-  download or add is installed switched off, and an update waits until the
-  game is closed (see [While Deadlock is running](#while-deadlock-is-running)).
+  download or add is installed switched off and switched on by itself once
+  the game is closed, and an update waits until then (see
+  [While Deadlock is running](#while-deadlock-is-running)).
 - A mod that was added from a file can be given its GameBanana page: DCMM
   suggests search words from the file's name and confirms a candidate by
   comparing what is packed inside its downloads with your files (see
@@ -200,8 +201,13 @@ the dialog says that and stops watching; the game can still open.
 
 **Hide**, the X and Escape put the dialog away without stopping the launch:
 the launch button shows a spinner and brings the dialog back, and the outcome
-arrives as a message. A launch cannot be cancelled: DCMM's own steps are
-short, and after them the request is with Steam.
+arrives as a message.
+
+**Cancel** stops the launch before the next step, as long as Steam has not
+been asked yet; what DCMM had already prepared (`gameinfo.gi`, the addons
+folder) stays, it is what the next launch would do again. Once Steam has the
+request, Cancel only stops the waiting, and the dialog says that Deadlock may
+still open.
 
 ## Automatic updates
 
@@ -260,8 +266,15 @@ out of a running game** (on by default) DCMM does not go there:
 - A **new mod** that arrives while the game is open, from a download, a
   `dcmm:` link or a file, is added to the library **switched off**. Nothing in
   the game folder changes. DCMM says so in a note ("Added switched off because
-  Deadlock is running. Switch it on after you close the game."), not as a
+  Deadlock is running. It is switched on when you close the game."), not as a
   warning, and the Downloads page keeps the note.
+- **When the game is closed**, those mods are switched on in the active
+  profile and applied, a few seconds later, and DCMM says which ("Deadlock is
+  closed: ... is switched on now"). Until then the library marks them "Waits
+  for the game to close". Switching such a mod on or off yourself ends the
+  waiting. If DCMM is closed first, it catches up at its next start.
+  **Settings > Mods > Switch held mods on when Deadlock closes** turns this
+  off; the mods then stay off until you enable them.
 - An **update** of a mod that is already installed is downloaded and then
   **waits**: its row on the Downloads page says "Waiting for Deadlock to
   close" and can be cancelled. When the game is closed the update is installed
@@ -661,9 +674,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 192 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 194 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 55 interface checks in a real browser
+npm run test:ui             # 58 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -682,7 +695,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.4.0. The test suites above pass, and the real application was run in
+Version 0.5.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

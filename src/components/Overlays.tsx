@@ -47,6 +47,7 @@ export function ConfirmDialog() {
           <Button variant="ghost" onClick={() => answer(false)}>
             Cancel
           </Button>
+          {request.altLabel && <Button onClick={() => answer("alt")}>{request.altLabel}</Button>}
           <Button variant={request.danger ? "danger" : "primary"} autoFocus onClick={() => answer(true)}>
             {request.confirmLabel ?? "Confirm"}
           </Button>

@@ -138,6 +138,8 @@ pub struct ImportOutcome {
     pub errors: Vec<String>,
     /// The mods were added switched off because Deadlock is running.
     pub held: bool,
+    /// The held mods are switched on by DCMM when the game closes.
+    pub release: bool,
 }
 
 /// Installs local mod files one after another and tells the UI about it.
@@ -159,10 +161,21 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 files.len()
             );
         }
+        let wanted_on = m.settings().enable_new_mods;
+        // With "Switch new mods on" off there is nothing to hold back.
+        outcome.held = outcome.held && wanted_on;
+        outcome.release = m.settings().release_held_mods;
         for file in &files {
             log::info!("importing local file {}", file.display());
-            match m.install_as(file, ModMeta::default(), None, held.is_none()) {
-                Ok(installed) => outcome.installed.push(installed.name),
+            match m.install_as(file, ModMeta::default(), None, wanted_on && held.is_none()) {
+                Ok(installed) => {
+                    if outcome.held {
+                        if let Err(e) = m.mark_held(&installed.id) {
+                            log::warn!("\"{}\" could not be marked as waiting for the game to close: {e}", installed.name);
+                        }
+                    }
+                    outcome.installed.push(installed.name)
+                }
                 Err(e) => {
                     let name = file
                         .file_name()
@@ -178,7 +191,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 }
             }
         }
-        let apply_error = if outcome.installed.is_empty() || outcome.held {
+        let apply_error = if outcome.installed.is_empty() || held.is_some() {
             None
         } else {
             apply_if_auto(&mut m)
@@ -194,13 +207,16 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
             }
             for name in &outcome.installed {
                 if outcome.held {
-                    toast(app, "info", format!("\"{name}\": {}", hold::HELD_NOTE));
+                    toast(app, "info", format!("\"{name}\": {}", hold::held_note(outcome.release)));
                 } else {
                     toast(app, "success", format!("Installed \"{name}\""));
                 }
             }
             for error in &outcome.errors {
                 toast(app, "error", error.clone());
+            }
+            if outcome.held {
+                hold::watch_for_release(app);
             }
             outcome
         }
@@ -211,6 +227,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 installed: Vec::new(),
                 errors: vec!["importing crashed unexpectedly".into()],
                 held: false,
+                release: false,
             }
         }
     }

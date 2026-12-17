@@ -64,6 +64,9 @@ export interface InstalledMod {
   localOrigin?: string | null;
   /** Set while `source` is a GameBanana page the user attached by hand. */
   linkKind?: LinkKind | null;
+  /** Added switched off because Deadlock was running; DCMM switches it on
+   *  when the game is closed (unless the user decides first). */
+  held?: boolean;
 }
 
 export interface ProfileEntry {
@@ -149,6 +152,10 @@ export interface Settings {
   autoUpdateApp: boolean;
   /** While Deadlock is running: new mods are added switched off, updates wait. */
   holdWhileGameRuns: boolean;
+  /** Switch held mods on once Deadlock has been closed. */
+  releaseHeldMods: boolean;
+  /** A newly installed mod is switched on. */
+  enableNewMods: boolean;
 }
 
 export interface Bootstrap {

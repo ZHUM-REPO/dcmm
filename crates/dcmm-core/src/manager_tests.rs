@@ -1264,3 +1264,66 @@ fn removing_the_last_mod_leaves_no_empty_addons_folder() {
     w.manager.deploy().unwrap();
     assert_eq!(dir_entries(&w.game.addons()), vec!["notes.txt"]);
 }
+
+#[test]
+fn held_mods_are_switched_on_when_released_unless_the_user_decided_first() {
+    let mut w = World::new();
+    w.install("first", &[("models/a.vmdl_c", b"first")]);
+    let add_held = |w: &mut World, name: &str, file: &str| {
+        let zip = w.zip_with(name, &[(file, name.as_bytes())]);
+        let m = w
+            .manager
+            .install_as(&zip, ModMeta { name: name.into(), ..ModMeta::default() }, None, false)
+            .unwrap();
+        w.manager.mark_held(&m.id).unwrap();
+        m.id
+    };
+    let second = add_held(&mut w, "second", "models/b.vmdl_c");
+    let third = add_held(&mut w, "third", "models/c.vmdl_c");
+    let fourth = add_held(&mut w, "fourth", "models/d.vmdl_c");
+    assert!(w.manager.has_held());
+    assert!(w.manager.get_mod(&second).unwrap().held);
+
+    // Switching one off again by hand and one on by hand: both stop waiting.
+    w.manager.set_enabled(&third, false).unwrap();
+    w.manager.set_many_enabled(std::slice::from_ref(&fourth), true).unwrap();
+    assert!(!w.manager.get_mod(&third).unwrap().held);
+    assert!(!w.manager.get_mod(&fourth).unwrap().held);
+
+    // The held state survives a restart of the program.
+    w.reopen();
+    assert!(w.manager.get_mod(&second).unwrap().held, "held is saved with the library");
+    let released = w.manager.release_held().unwrap();
+    assert_eq!(released, vec!["second".to_string()]);
+    assert!(!w.manager.has_held());
+    assert_eq!(
+        w.active_order(),
+        vec![
+            ("fourth".to_string(), true),
+            ("third".to_string(), false),
+            ("second".to_string(), true),
+            ("first".to_string(), true)
+        ]
+    );
+    // Nothing waits any more: a second release changes nothing.
+    assert!(w.manager.release_held().unwrap().is_empty());
+}
+
+#[test]
+fn several_mods_can_be_switched_and_removed_together() {
+    let mut w = World::new();
+    let a = w.install("a", &[("models/a.vmdl_c", b"a")]).id;
+    let b = w.install("b", &[("models/b.vmdl_c", b"b")]).id;
+    let c = w.install("c", &[("models/c.vmdl_c", b"c")]).id;
+    w.manager.set_many_enabled(&[a.clone(), c.clone()], false).unwrap();
+    assert_eq!(
+        w.active_order(),
+        vec![("c".to_string(), false), ("b".to_string(), true), ("a".to_string(), false)]
+    );
+    // An id that does not exist stops the whole change.
+    assert!(w.manager.set_many_enabled(&[b.clone(), "nope".into()], false).is_err());
+    assert!(w.manager.remove_many(&[b.clone(), "nope".into()]).is_err());
+    assert_eq!(w.manager.mods().len(), 3, "nothing was removed");
+    assert_eq!(w.manager.remove_many(&[a, b]).unwrap(), 2);
+    assert_eq!(w.active_order(), vec![("c".to_string(), false)]);
+}

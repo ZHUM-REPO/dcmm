@@ -3,9 +3,9 @@
 
 import { create } from "zustand";
 import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
-import { plural } from "../lib/format";
+import { formatBytes, plural } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
-import { launchTiming } from "../lib/launchTiming";
+import { gameWatch, launchTiming } from "../lib/launchTiming";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -101,8 +101,10 @@ export interface Launching {
   steps: LaunchStep[];
   /** working: steps still run; running: the game is open; slow: it has not
    *  shown up in time; failed: a step failed; already: the game was open. */
-  outcome: "working" | "running" | "slow" | "failed" | "already";
+  outcome: "working" | "running" | "slow" | "failed" | "already" | "cancelled";
   message: string | null;
+  /** Cancel was pressed and the shell has not answered yet. */
+  cancelling?: boolean;
   /** The dialog is on screen. A launch keeps going when it is hidden. */
   open: boolean;
 }
@@ -131,10 +133,15 @@ export interface ConfirmOptions {
   message: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** A second way to go on, shown between Cancel and the main button. */
+  altLabel?: string;
 }
 
+/** How a question was answered: the main button, the second one, or neither. */
+export type Choice = "confirm" | "alt" | "cancel";
+
 interface ConfirmRequest extends ConfirmOptions {
-  resolve: (confirmed: boolean) => void;
+  resolve: (choice: Choice) => void;
 }
 
 export interface BootInfo {
@@ -173,6 +180,8 @@ const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   autoUpdateApp: true,
   holdWhileGameRuns: true,
+  releaseHeldMods: true,
+  enableNewMods: true,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -207,6 +216,8 @@ interface AppStore {
   storeFilters: StoreFilters;
   /** The launch in progress or just finished, for the launch dialog. */
   launching: Launching | null;
+  /** Deadlock is running right now (asked every few seconds). */
+  gameRunning: boolean;
   /** GameBanana mod shown in the details dialog. */
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
@@ -241,7 +252,9 @@ interface AppStore {
   toast: (level: ToastMessage["level"], message: string) => void;
   dismissToast: (id: number) => void;
   ask: (options: ConfirmOptions) => Promise<boolean>;
-  answer: (confirmed: boolean) => void;
+  /** Like `ask`, for a question with two ways to go on (`altLabel`). */
+  choose: (options: ConfirmOptions) => Promise<Choice>;
+  answer: (choice: Choice | boolean) => void;
 
   /** Runs an async action with a busy flag and uniform error reporting. */
   run: <T>(key: string, action: () => Promise<T>, success?: string) => Promise<T | undefined>;
@@ -256,6 +269,15 @@ interface AppStore {
   launch: (modded: boolean) => Promise<void>;
   /** Hides the launch dialog; a launch that is still going keeps going. */
   hideLaunch: () => void;
+  /** Stops the launch: before Steam is asked, or the waiting after it. */
+  cancelLaunch: () => Promise<void>;
+  /** Asks, then closes the running game. */
+  stopGame: () => Promise<void>;
+  refreshGameRunning: () => Promise<void>;
+  setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
+  removeMany: (mods: InstalledMod[]) => Promise<boolean>;
+  /** Downloads the installed file of a GameBanana mod again. */
+  reinstallMod: (mod: InstalledMod) => Promise<void>;
   setStoreFilters: (patch: Partial<StoreFilters>) => void;
   resetStoreFilters: () => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
@@ -301,6 +323,7 @@ export const useApp = create<AppStore>((set, get) => ({
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
   launching: null,
+  gameRunning: false,
   openMod: null,
   openInstalled: null,
   openLink: null,
@@ -365,6 +388,17 @@ export const useApp = create<AppStore>((set, get) => ({
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
       ]);
+
+      // Whether Deadlock runs decides between "Launch" and "Stop game".
+      if (gameWatch.everyMs > 0) {
+        window.setInterval(() => {
+          if (document.visibilityState === "visible") void get().refreshGameRunning();
+        }, gameWatch.everyMs);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") void get().refreshGameRunning();
+        });
+        void get().refreshGameRunning();
+      }
 
       const boot = await api.bootstrap();
       const stored = (await api.storeGet<unknown[]>("themes").catch(() => null)) ?? [];
@@ -516,13 +550,14 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  ask: (options) =>
-    new Promise<boolean>((resolve) => {
-      get().confirm?.resolve(false);
+  ask: async (options) => (await get().choose(options)) === "confirm",
+  choose: (options) =>
+    new Promise<Choice>((resolve) => {
+      get().confirm?.resolve("cancel");
       set({ confirm: { ...options, resolve } });
     }),
-  answer: (confirmed) => {
-    get().confirm?.resolve(confirmed);
+  answer: (choice) => {
+    get().confirm?.resolve(choice === true ? "confirm" : choice === false ? "cancel" : choice);
     set({ confirm: null });
   },
 
@@ -588,6 +623,119 @@ export const useApp = create<AppStore>((set, get) => ({
   toggleMod: async (id, enabled) => {
     const library = await get().run(`mod:${id}`, () => api.setModEnabled(id, enabled));
     if (library) get().setLibrary(library);
+  },
+
+  setManyEnabled: async (ids, enabled) => {
+    const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} switched ${enabled ? "on" : "off"}`);
+    if (library) get().setLibrary(library);
+    return !!library;
+  },
+
+  removeMany: async (mods) => {
+    if (mods.length === 0) return false;
+    const confirmed = await get().ask({
+      title: `Remove ${plural(mods.length, "mod")}?`,
+      message: `${mods.slice(0, 6).map((m) => `"${m.name}"`).join(", ")}${mods.length > 6 ? ` and ${mods.length - 6} more` : ""}: the files are deleted from DCMM's storage and from the game's addons folder.`,
+      confirmLabel: `Remove ${mods.length}`,
+      danger: true,
+    });
+    if (!confirmed) return false;
+    const ids = mods.map((m) => m.id);
+    const library = await get().run("selection", () => api.removeMods(ids), `Removed ${plural(mods.length, "mod")}`);
+    if (library) {
+      get().setLibrary(library);
+      const open = get().openInstalled;
+      if (open && ids.includes(open)) set({ openInstalled: null });
+    }
+    return !!library;
+  },
+
+  reinstallMod: async (mod) => {
+    if (mod.source.type !== "gameBanana") return;
+    const source = mod.source;
+    const details = await get().run(`mod:${mod.id}`, () => api.gbDetails(source.model, source.itemId));
+    if (!details) return;
+    // The file that is installed, if GameBanana still has it; otherwise the newest.
+    const current = details.files.find((f) => f.id === source.fileId);
+    const file = current ?? details.files.filter((f) => !f.archived)[0] ?? details.files[0];
+    if (!file || details.removed) {
+      get().toast("error", `"${mod.name}" has no file on GameBanana any more, so it cannot be downloaded again.`);
+      return;
+    }
+    const confirmed = await get().ask({
+      title: `Reinstall "${mod.name}"?`,
+      message: current
+        ? `${file.name} (${formatBytes(file.size)}) is downloaded from GameBanana again and replaces the installed files. Its place in the load order and its on/off state stay.`
+        : `The installed file is no longer on GameBanana. The newest one, ${file.name} (${formatBytes(file.size)}), is downloaded instead and replaces the installed files.`,
+      confirmLabel: "Reinstall",
+    });
+    if (!confirmed) return;
+    logger.info(`reinstalling "${mod.name}" from ${file.name}`);
+    await get().queueDownload(buildDownloadRequest(details, file, mod.id));
+  },
+
+  refreshGameRunning: async () => {
+    try {
+      const running = await api.gameRunning();
+      if (running !== get().gameRunning) {
+        logger.info(`Deadlock is ${running ? "running" : "closed"}`);
+        set({ gameRunning: running });
+      }
+    } catch (error) {
+      logger.debug("could not ask whether Deadlock is running", error);
+    }
+  },
+
+  stopGame: async () => {
+    const confirmed = await get().ask({
+      title: "Close Deadlock?",
+      message: "The game is closed at once, like ending it in the Task Manager. A match in progress is left.",
+      confirmLabel: "Stop game",
+      danger: true,
+    });
+    if (!confirmed) return;
+    const ended = await get().run("stop-game", () => api.stopGame());
+    if (ended !== undefined) {
+      logger.info(`stop game: ${ended} process(es) ended`);
+      get().toast("success", "Deadlock was closed.");
+    }
+    await get().refreshGameRunning();
+  },
+
+  cancelLaunch: async () => {
+    const launching = get().launching;
+    if (!launching || launching.outcome !== "working" || launching.cancelling) return;
+    const waiting = launching.steps.find((s) => s.id === "wait")?.state === "active";
+    if (waiting) {
+      // Steam has the request already: all that can stop is the waiting.
+      logger.info("launch: stopped waiting for Deadlock (cancelled)");
+      launchNo += 1;
+      const message = "Stopped waiting. Steam already has the request, so Deadlock may still open.";
+      if (launching.open) {
+        set({
+          launching: {
+            ...launching,
+            outcome: "cancelled",
+            message,
+            steps: launching.steps.map((s) => (s.id === "wait" ? { ...s, state: "failed", detail: "cancelled" } : s)),
+          },
+        });
+      } else {
+        get().toast("warning", message);
+        set({ launching: null });
+      }
+      return;
+    }
+    logger.info("launch: cancel requested");
+    set({ launching: { ...launching, cancelling: true } });
+    try {
+      await api.cancelLaunch();
+    } catch (error) {
+      logger.error("launch: the cancel request failed", error);
+      const now = get().launching;
+      if (now) set({ launching: { ...now, cancelling: false } });
+      get().toast("error", "The launch could not be cancelled, so it is still going.");
+    }
   },
 
   removeMod: async (mod) => {
@@ -662,7 +810,7 @@ export const useApp = create<AppStore>((set, get) => ({
     const finish = (outcome: Launching["outcome"], message: string) => {
       const ended = update((l) => ({ ...l, outcome, message }));
       if (ended && !ended.open) {
-        get().toast(outcome === "running" ? "success" : outcome === "failed" ? "error" : "warning", message);
+        get().toast(outcome === "running" ? "success" : outcome === "failed" ? "error" : outcome === "cancelled" ? "info" : "warning", message);
         set({ launching: null });
       }
     };
@@ -674,7 +822,8 @@ export const useApp = create<AppStore>((set, get) => ({
     } catch (raw) {
       const error = raw instanceof AppError ? raw : new AppError("unknown", raw instanceof Error ? raw.message : String(raw));
       const already = error.code === "already_running";
-      if (already) logger.info(`launch ${kind}: ${error.message}`);
+      const cancelled = error.code === "cancelled";
+      if (already || cancelled) logger.info(`launch ${kind}: ${error.message}`);
       else logger.error(`launch ${kind}: ${error.message}`);
       // The step that was running is the one that failed. A refusal because
       // the game is open always comes from the first step.
@@ -684,8 +833,9 @@ export const useApp = create<AppStore>((set, get) => ({
           if (already && s.id === "check") return { ...s, state: "failed", detail: "Deadlock is already running" };
           return s.state === "active" ? { ...s, state: "failed" } : s;
         }),
+        cancelling: false,
       }));
-      finish(already ? "already" : "failed", error.message);
+      finish(already ? "already" : cancelled ? "cancelled" : "failed", error.message);
       const game = await api.gameStatus().catch(() => null);
       if (game) set({ game });
       return;
@@ -694,7 +844,14 @@ export const useApp = create<AppStore>((set, get) => ({
     // Steam has been asked, so every step before the wait is done, whether or
     // not its progress event has arrived yet. Now the game's process has to
     // show up.
-    update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "active" } : { ...s, state: "done" })) }));
+    const asked = update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "active" } : { ...s, state: "done" })) }));
+    if (asked?.cancelling) {
+      // Cancel arrived after the last point where the launch could stop.
+      logger.info(`launch ${kind}: the cancel came after Steam was asked`);
+      update((l) => ({ ...l, cancelling: false, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "failed", detail: "cancelled" } : s)) }));
+      finish("cancelled", "Too late to stop the launch: Steam already had the request, so Deadlock may still open. DCMM has stopped waiting.");
+      return;
+    }
     const started = Date.now();
     while (mine === launchNo) {
       await sleep(launchTiming.pollMs);
@@ -708,6 +865,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (running) {
         logger.info(`launch ${kind}: Deadlock is running after ${Math.round((Date.now() - started) / 1000)} s`);
         setStep("wait", "done");
+        set({ gameRunning: true });
         finish("running", "Deadlock is running.");
         // Nothing left to read: the dialog closes by itself.
         await sleep(2500);

@@ -271,6 +271,18 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.holdWhileGameRuns} label="Keep new mods out of a running game" onChange={(holdWhileGameRuns) => void saveSettings({ holdWhileGameRuns })} />
         </Field>
+        <Field
+          inline
+          label="Switch held mods on when Deadlock closes"
+          hint="A mod that was added switched off because the game was running is switched on, and applied, a few seconds after you close Deadlock. Switching the mod yourself first cancels that."
+        >
+          <Toggle
+            checked={settings.releaseHeldMods}
+            disabled={!settings.holdWhileGameRuns}
+            label="Switch held mods on when Deadlock closes"
+            onChange={(releaseHeldMods) => void saveSettings({ releaseHeldMods })}
+          />
+        </Field>
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>

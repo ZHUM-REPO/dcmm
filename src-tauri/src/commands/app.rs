@@ -73,6 +73,7 @@ pub fn apply_log_level(level: &str) {
 
 #[tauri::command]
 pub async fn save_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
@@ -88,6 +89,8 @@ pub async fn save_settings(
         .await?;
     apply_log_level(&saved.settings.log_level);
     state.downloads.set_limit(saved.settings.concurrent_downloads);
+    // "Switch held mods on" may just have been turned on.
+    crate::services::hold::watch_for_release(&app);
     Ok(saved)
 }
 
@@ -97,6 +100,9 @@ pub async fn save_settings(
 pub fn ui_ready(app: AppHandle) -> Vec<OneClick> {
     log::debug!("UI is ready");
     links::install_startup_files(&app);
+    // Mods held back in an earlier run are switched on now, or once the game
+    // is closed.
+    crate::services::hold::watch_for_release(&app);
     links::take_pending(&app)
 }
 

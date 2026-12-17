@@ -7,18 +7,9 @@ use dcmm_core::game;
 use std::path::Path;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-/// The running Deadlock process as `name (pid)`, if there is one.
-///
-/// A process list that cannot be read counts as "not running": DCMM then
-/// behaves the way it does with the setting switched off.
-pub fn running_game(game_root: Option<&Path>) -> Option<String> {
-    let mut system = match System::new() {
-        Ok(system) => system,
-        Err(e) => {
-            log::warn!("could not read the list of running programs ({e}); assuming Deadlock is closed");
-            return None;
-        }
-    };
+/// Reads the process list and keeps the processes that are the game.
+fn scan(game_root: Option<&Path>) -> Result<(System, Vec<(sysinfo::Pid, String)>), String> {
+    let mut system = System::new().map_err(|e| e.to_string())?;
     // The program's path tells a renamed game executable apart. Command
     // lines are only needed where the game runs through Wine/Proton; on
     // Windows reading them means reading other programs' memory, so they are
@@ -30,23 +21,61 @@ pub fn running_game(game_root: Option<&Path>) -> Option<String> {
     let details = details.with_cmd(UpdateKind::OnlyIfNotSet);
     let scanned = system.refresh_processes_specifics(ProcessesToUpdate::All, true, details);
 
-    let found = system.processes().iter().find_map(|(pid, process)| {
-        let name = process.name().to_string_lossy();
-        let arguments: Vec<String> = process
-            .cmd()
-            .iter()
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect();
-        game::is_game_process(&name, process.exe(), &arguments, game_root).then(|| format!("{name} ({pid})"))
-    });
+    let found: Vec<(sysinfo::Pid, String)> = system
+        .processes()
+        .iter()
+        .filter_map(|(pid, process)| {
+            let name = process.name().to_string_lossy();
+            let arguments: Vec<String> = process
+                .cmd()
+                .iter()
+                .map(|argument| argument.to_string_lossy().into_owned())
+                .collect();
+            game::is_game_process(&name, process.exe(), &arguments, game_root).then(|| (*pid, name.into_owned()))
+        })
+        .collect();
     log::debug!(
         "looked at {scanned} running program(s): Deadlock is {}",
-        match &found {
-            Some(process) => format!("running as {process}"),
+        match found.first() {
+            Some((pid, name)) => format!("running as {name} ({pid})"),
             None => "not running".to_string(),
         }
     );
-    found
+    Ok((system, found))
+}
+
+/// The running Deadlock process as `name (pid)`, if there is one.
+///
+/// A process list that cannot be read counts as "not running": DCMM then
+/// behaves the way it does with the setting switched off.
+pub fn running_game(game_root: Option<&Path>) -> Option<String> {
+    match scan(game_root) {
+        Ok((_, found)) => found.first().map(|(pid, name)| format!("{name} ({pid})")),
+        Err(e) => {
+            log::warn!("could not read the list of running programs ({e}); assuming Deadlock is closed");
+            None
+        }
+    }
+}
+
+/// Closes Deadlock by ending its process(es), the way the task manager
+/// does. Returns how many were ended; `Ok(0)` means the game was not running.
+pub fn stop_game(game_root: Option<&Path>) -> Result<usize, String> {
+    let (system, found) = scan(game_root).map_err(|e| format!("the list of running programs could not be read ({e})"))?;
+    let mut ended = 0;
+    for (pid, name) in &found {
+        match system.process(*pid) {
+            Some(process) if process.kill() => {
+                log::info!("stop game: ended {name} ({pid})");
+                ended += 1;
+            }
+            _ => log::warn!("stop game: {name} ({pid}) could not be ended"),
+        }
+    }
+    if ended == 0 && !found.is_empty() {
+        return Err("Deadlock could not be closed (Windows refused to end its process).".into());
+    }
+    Ok(ended)
 }
 
 #[cfg(test)]
@@ -113,6 +142,14 @@ mod tests {
         assert_eq!(running_game(Some(dir.path())), None, "another folder is not the game's");
         stop(child);
         assert!(eventually(|| running_game(Some(&root)).is_none()), "gone once it is closed");
+
+        // "Stop game" ends it, and says so when there is nothing to end.
+        assert_eq!(stop_game(Some(&root)), Ok(0), "nothing runs: nothing is ended");
+        let mut again = start_idle_program(&root.join("game/bin/win64/citadel.exe"));
+        assert!(eventually(|| running_game(Some(&root)).is_some()));
+        assert_eq!(stop_game(Some(&root)), Ok(1));
+        let _ = again.wait();
+        assert!(eventually(|| running_game(Some(&root)).is_none()), "closed by stop_game");
 
         // The usual executable is recognised by name, wherever it runs from.
         let named = dir.path().join("elsewhere").join("project8.exe");

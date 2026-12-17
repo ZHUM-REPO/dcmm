@@ -677,20 +677,49 @@ try {
     await nav(page, "Downloads");
     const row = page.locator(".dl-row.dl-done").filter({ hasText: name });
     await row.waitFor();
-    expect((await row.locator('.dl-note:has-text("Switch it on after you close the game")').count()) === 1, "the download should say why the mod is off");
+    expect((await row.locator('.dl-note:has-text("It is switched on when you close the game")').count()) === 1, "the download should say why the mod is off");
     await toLibraryList(page);
     const installed = page.locator(".mod-row").filter({ hasText: name });
     await installed.waitFor();
     expect((await installed.getAttribute("class")).includes("off"), "the new mod should be switched off");
-    // It is a normal mod otherwise: switching it on is one click.
+    expect((await installed.locator('.badge:has-text("Waits for the game to close")').count()) === 1, "a held mod says what it waits for");
+    // It is a normal mod otherwise: switching it on is one click, and then
+    // it no longer waits for anything.
     await installed.locator(".toggle").click();
     await page.waitForFunction(
       (n) => {
         const found = [...document.querySelectorAll(".mod-row")].find((r) => r.textContent.includes(n));
-        return found && !found.classList.contains("off");
+        return found && !found.classList.contains("off") && !found.textContent.includes("Waits for the game to close");
       },
       name,
     );
+  });
+
+  await check("game running: a held mod is switched on by itself when Deadlock closes", async () => {
+    // A mod added from a file is held like a downloaded one.
+    await nav(page, "Mods Library");
+    const name = "My Local Skin";
+    await page.click('button:has-text("Add mod files")');
+    await page.waitForSelector(`.toast:has-text("It is switched on when you close the game")`);
+    await toLibraryList(page);
+    const row = page.locator(".mod-row").filter({ hasText: name });
+    await row.waitFor();
+    expect((await row.getAttribute("class")).includes("off"), "held: switched off while the game runs");
+    // The game closes: a moment later the mod is on, and DCMM says so.
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector(`.toast:has-text('Deadlock is closed: "${name}" is switched on now.')`);
+    await page.waitForFunction(
+      (n) => {
+        const found = [...document.querySelectorAll(".mod-row")].find((r) => r.textContent.includes(n));
+        return found && !found.classList.contains("off") && !found.textContent.includes("Waits for the game to close");
+      },
+      name,
+    );
+    // The setting for it sits under the one that holds mods back.
+    await settingsSection(page, "Mods");
+    const release = page.locator('.toggle[aria-label="Switch held mods on when Deadlock closes"]');
+    expect((await release.getAttribute("aria-checked")) === "true", "switching held mods on is on by default");
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
   });
 
   await check("game running: an update waits, can be seen waiting, and installs once the game is closed", async () => {
@@ -1099,7 +1128,37 @@ try {
     await page.context().close();
   }
 
+  page = await openApp(browser, "?launchpause", problems);
+  await check("launch: Cancel stops the launch before Steam is asked", async () => {
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.launch-step[data-step="check"][data-state="done"]');
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector('.modal h2:has-text("Launch cancelled")');
+    await page.waitForSelector('.modal .notice:has-text("Steam was not asked to start Deadlock")');
+    expect((await stepState("steam")) === "pending", "Steam was never asked");
+    expect((await stepState("wait")) === "pending", "nothing is waited for");
+    expect((await page.locator('.launch-step[data-state="failed"] .launch-detail:has-text("cancelled")').count()) === 1, "the step where it stopped says cancelled");
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+    expect(!(await page.locator('.titlebar button:has-text("Launch modded")').isDisabled()), "a new launch is possible");
+  });
+  await page.context().close();
+
   page = await openApp(browser, "?launchslow", problems);
+  await check("launch: Cancel while waiting for the game only stops the waiting, and says so", async () => {
+    await page.click('.titlebar button:has-text("Launch without mods")');
+    await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector('.modal h2:has-text("Launch cancelled")');
+    await page.waitForSelector('.modal .notice:has-text("Steam already has the request, so Deadlock may still open")');
+    expect((await stepState("steam")) === "done", "Steam had been asked");
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+    // The cancelled wait does not come back as "still waiting" later.
+    await page.waitForTimeout(4500);
+    expect((await page.locator(".launch-steps").count()) === 0 && (await page.locator('.toast:has-text("has not opened")').count()) === 0, "the old wait stays cancelled");
+  });
+
   await check("launch: when Deadlock does not show up the dialog says so and stops waiting", async () => {
     await page.click('.titlebar button:has-text("Launch modded")');
     await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');

@@ -543,6 +543,7 @@ impl Manager {
             hero_edited,
             local_origin,
             link_kind,
+            held: previous.as_ref().is_some_and(|p| p.held),
         };
 
         self.index_cache.insert(id.clone(), index);
@@ -859,10 +860,100 @@ impl Manager {
 
     // -- profiles ------------------------------------------------------------
 
+    /// Marks a mod that was just added switched off because Deadlock is
+    /// running; [`Manager::release_held`] switches it on later.
+    pub fn mark_held(&mut self, id: &str) -> Result<()> {
+        self.get_mod_mut(id)?.held = true;
+        self.save_library()
+    }
+
+    /// Whether any mod waits for the game to close.
+    pub fn has_held(&self) -> bool {
+        self.mods.iter().any(|m| m.held)
+    }
+
+    /// The user decided about these mods themselves: they no longer wait.
+    fn forget_held(&mut self, ids: &[&str]) -> Result<()> {
+        let mut changed = false;
+        for m in self.mods.iter_mut().filter(|m| m.held && ids.contains(&m.id.as_str())) {
+            m.held = false;
+            changed = true;
+        }
+        if changed {
+            self.save_library()?;
+        }
+        Ok(())
+    }
+
+    /// Switches on, in the active profile, every mod that was held back while
+    /// Deadlock was running. Returns their names (empty if none waited).
+    pub fn release_held(&mut self) -> Result<Vec<String>> {
+        let held: Vec<(String, String)> = self
+            .mods
+            .iter()
+            .filter(|m| m.held)
+            .map(|m| (m.id.clone(), m.name.clone()))
+            .collect();
+        if held.is_empty() {
+            return Ok(Vec::new());
+        }
+        let profile = self.profiles.active_mut();
+        for (id, _) in &held {
+            profile.set_enabled(id, true);
+        }
+        for m in self.mods.iter_mut() {
+            m.held = false;
+        }
+        self.save_profiles()?;
+        self.save_library()?;
+        let names: Vec<String> = held.into_iter().map(|(_, name)| name).collect();
+        log::info!(
+            "Deadlock is closed: switched on {} held mod(s) in profile \"{}\": {}",
+            names.len(),
+            self.profiles.active().name,
+            names.join(", ")
+        );
+        Ok(names)
+    }
+
+    /// Switches several mods on or off in the active profile. Unknown ids
+    /// are an error and nothing is changed.
+    pub fn set_many_enabled(&mut self, ids: &[String], enabled: bool) -> Result<()> {
+        for id in ids {
+            self.get_mod(id)?;
+        }
+        let profile = self.profiles.active_mut();
+        for id in ids {
+            profile.set_enabled(id, enabled);
+        }
+        self.save_profiles()?;
+        self.forget_held(&ids.iter().map(String::as_str).collect::<Vec<_>>())?;
+        log::info!(
+            "{} mod(s) {} in profile \"{}\"",
+            ids.len(),
+            if enabled { "enabled" } else { "disabled" },
+            self.profiles.active().name
+        );
+        Ok(())
+    }
+
+    /// Removes several mods. Unknown ids are an error and nothing is removed.
+    pub fn remove_many(&mut self, ids: &[String]) -> Result<usize> {
+        for id in ids {
+            self.get_mod(id)?;
+        }
+        log::info!("removing {} selected mod(s)", ids.len());
+        for id in ids {
+            self.remove_mod(id)?;
+        }
+        Ok(ids.len())
+    }
+
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<()> {
         let name = self.get_mod(id)?.name.clone();
         self.profiles.active_mut().set_enabled(id, enabled);
         self.save_profiles()?;
+        self.forget_held(&[id])?;
         log::info!(
             "mod \"{name}\" ({id}) {} in profile \"{}\"",
             if enabled { "enabled" } else { "disabled" },
@@ -876,6 +967,8 @@ impl Manager {
             entry.enabled = enabled;
         }
         self.save_profiles()?;
+        let all: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        self.forget_held(&all.iter().map(String::as_str).collect::<Vec<_>>())?;
         log::info!(
             "all mods {} in profile \"{}\"",
             if enabled { "enabled" } else { "disabled" },
@@ -946,6 +1039,7 @@ impl Manager {
             profile.set_enabled(id, true);
         }
         self.save_profiles()?;
+        self.forget_held(&skins.iter().map(String::as_str).collect::<Vec<_>>())?;
         log::info!(
             "skin for {hero}: {} ({} skin mod(s) for this hero)",
             mod_id.unwrap_or("default look"),

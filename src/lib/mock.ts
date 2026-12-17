@@ -101,12 +101,17 @@ let settings: Settings = {
   onboarded: !params.has("welcome"),
   autoUpdateApp: true,
   holdWhileGameRuns: true,
+  releaseHeldMods: true,
+  enableNewMods: true,
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
 // as if the game were open. The interface checks flip it through this hook.
 let gameRunning = params.has("gamerunning");
-const HELD_NOTE = "Added switched off because Deadlock is running. Switch it on after you close the game.";
+const HELD_STAYS_NOTE = "Added switched off because Deadlock is running. Switch it on after you close the game.";
+const HELD_RELEASE_NOTE = "Added switched off because Deadlock is running. It is switched on when you close the game.";
+const heldNote = () => (settings.releaseHeldMods ? HELD_RELEASE_NOTE : HELD_STAYS_NOTE);
+let launchCancelled = false;
 const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed right after.";
 // ?launchslow: the pretend game never opens, so the wait is cut short.
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
@@ -115,10 +120,31 @@ const listQueries: GbQuery[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
     gameRunning = on;
+    // Like the real watch: a moment after the game closes, held mods go on.
+    if (!on) window.setTimeout(releaseHeld, 600);
   },
   listQueries,
 };
 const holding = () => gameRunning && settings.holdWhileGameRuns;
+function releaseHeld() {
+  if (gameRunning || !settings.releaseHeldMods) return;
+  const held = mods.filter((m) => m.held);
+  if (held.length === 0) return;
+  const profile = profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
+  for (const mod of held) {
+    mod.held = false;
+    const entry = profile.entries.find((e) => e.modId === mod.id);
+    if (entry) entry.enabled = true;
+  }
+  emit("library://changed", library());
+  emit("app://toast", {
+    level: "success",
+    message:
+      held.length === 1
+        ? `Deadlock is closed: "${held[0].name}" is switched on now.`
+        : `Deadlock is closed: ${held.length} mods that were waiting are switched on now.`,
+  });
+}
 
 const game: GameStatus = {
   found: !params.has("nogame"),
@@ -429,7 +455,10 @@ function tick() {
           mods = [...mods.filter((m) => m.name !== item.name), mod];
           // While the game runs a new mod is added switched off.
           const held = holding();
-          if (held) item.note = HELD_NOTE;
+          if (held) {
+            item.note = heldNote();
+            mod.held = true;
+          }
           for (const p of profiles.profiles) {
             p.entries = [{ modId: mod.id, enabled: p.id === profiles.active && !held }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
           }
@@ -645,6 +674,16 @@ const commands: Record<string, (args: Args) => unknown> = {
       throw { code: "already_running", message: "Deadlock is already running, so nothing was changed. Close the game first, then launch again." };
     }
     emit("launch://progress", { step: "check", state: "done", detail: null });
+    launchCancelled = false;
+    // "Cancel" is looked at between the steps, as in the real shell.
+    const stopIfCancelled = (next: string) => {
+      if (!launchCancelled) return;
+      emit("launch://progress", { step: next, state: "failed", detail: "cancelled" });
+      throw { code: "cancelled", message: "The launch was cancelled. Steam was not asked to start Deadlock." };
+    };
+    // ?launchpause: time to press Cancel before the next step.
+    if (params.has("launchpause")) await delay(900);
+    stopIfCancelled("gameinfo");
     if (params.has("launchfails")) {
       emit("launch://progress", { step: "gameinfo", state: "active", detail: null });
       await delay(300);
@@ -655,20 +694,45 @@ const commands: Record<string, (args: Args) => unknown> = {
     await step("gameinfo");
     if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.modded, managed: a.modded });
     if (a.modded) {
+      stopIfCancelled("apply");
       const count = activeProfile().entries.filter((e) => e.enabled).length;
       await step("apply", count === 0 ? "no mods are switched on" : `${count} mod file${count === 1 ? "" : "s"} in place`);
       pendingChanges = 0;
     }
+    stopIfCancelled("steam");
     await step("steam");
     // The pretend game needs a moment to open, or never does with ?launchslow.
     if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), 2500);
     return { game, library: library() };
   },
   game_running: () => gameRunning,
+  cancel_launch: () => {
+    launchCancelled = true;
+  },
+  stop_game: () => {
+    if (!gameRunning) throw { code: "not_running", message: "Deadlock is not running." };
+    gameRunning = false;
+    window.setTimeout(releaseHeld, 600);
+    return 1;
+  },
+  set_mods_enabled_many: (a: { ids: string[]; enabled: boolean }) => {
+    a.ids.forEach(need);
+    for (const entry of activeProfile().entries) {
+      if (a.ids.includes(entry.modId)) entry.enabled = a.enabled;
+    }
+    for (const mod of mods) if (a.ids.includes(mod.id)) mod.held = false;
+    return changed();
+  },
+  remove_mods: (a: { ids: string[] }) => {
+    a.ids.forEach(need);
+    mods = mods.filter((m) => !a.ids.includes(m.id));
+    for (const p of profiles.profiles) p.entries = p.entries.filter((e) => !a.ids.includes(e.modId));
+    return changed();
+  },
 
   get_library: () => library(),
   set_mod_enabled: (a: { id: string; enabled: boolean }) => {
-    need(a.id);
+    need(a.id).held = false;
     const entry = activeProfile().entries.find((e) => e.modId === a.id);
     if (entry) entry.enabled = a.enabled;
     return changed();
@@ -723,9 +787,10 @@ const commands: Record<string, (args: Args) => unknown> = {
     const held = holding();
     for (const name of names) {
       const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `C:\\Downloads\\${name}.vpk` }, id: `local-${Date.now().toString(36)}-${mods.length}`, author: null, thumbnail: null, images: [], description: null, version: null });
+      mod.held = held;
       mods = [...mods, mod];
       for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active && !held });
-      emit("app://toast", held ? { level: "info", message: `"${name}": ${HELD_NOTE}` } : { level: "success", message: `Installed "${name}"` });
+      emit("app://toast", held ? { level: "info", message: `"${name}": ${heldNote()}` } : { level: "success", message: `Installed "${name}"` });
     }
     emit("library://changed", library());
     return { installed: names, errors: [], held };

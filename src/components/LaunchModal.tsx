@@ -28,6 +28,8 @@ function titleOf(launching: Launching): string {
       return "Still waiting for Deadlock";
     case "failed":
       return "Deadlock was not started";
+    case "cancelled":
+      return "Launch cancelled";
   }
 }
 
@@ -36,6 +38,7 @@ function titleOf(launching: Launching): string {
 export function LaunchModal() {
   const launching = useApp((s) => s.launching);
   const hide = useApp((s) => s.hideLaunch);
+  const cancel = useApp((s) => s.cancelLaunch);
   if (!launching || !launching.open) return null;
 
   const { steps, outcome, message } = launching;
@@ -51,9 +54,19 @@ export function LaunchModal() {
       onClose={hide}
       footer={
         working ? (
-          <Button onClick={hide} title="The launch keeps going">
-            Hide
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              busy={launching.cancelling}
+              title="Stops the launch before Steam is asked. Once Steam has the request, this only stops the waiting."
+              onClick={() => void cancel()}
+            >
+              Cancel
+            </Button>
+            <Button onClick={hide} title="The launch keeps going">
+              Hide
+            </Button>
+          </>
         ) : (
           <Button variant="primary" onClick={hide}>
             Close
@@ -75,9 +88,10 @@ export function LaunchModal() {
           ))}
         </ol>
         <Progress value={done / steps.length} tone={outcome === "failed" ? "danger" : outcome === "running" ? "success" : "accent"} />
-        {working && <p className="faint small launch-note">You can hide this; the launch keeps going.</p>}
+        {working && <p className="faint small launch-note">Hide keeps the launch going; Cancel stops it.</p>}
         {outcome === "running" && <Notice tone="success">{message}</Notice>}
         {outcome === "already" && <Notice tone="info">{message}</Notice>}
+        {outcome === "cancelled" && <Notice tone="info">{message}</Notice>}
         {outcome === "slow" && <Notice tone="warning">{message}</Notice>}
         {outcome === "failed" && (
           <Notice tone="danger">

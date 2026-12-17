@@ -33,6 +33,10 @@ pub struct AppState {
     pub updater: Updater,
     /// Comparing local mods with GameBanana downloads.
     pub comparisons: Comparisons,
+    /// The watch that switches held mods on when Deadlock closes is running.
+    pub release_watch: std::sync::atomic::AtomicBool,
+    /// "Cancel" was pressed for the launch in progress.
+    pub launch_cancel: std::sync::atomic::AtomicBool,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

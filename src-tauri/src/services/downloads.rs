@@ -5,7 +5,7 @@
 //! arrives reaches the game folder: a new mod is added switched off, and an
 //! update waits here until the game has been closed.
 
-use crate::services::hold::{self, HELD_NOTE, WAITING_NOTE};
+use crate::services::hold::{self, WAITING_NOTE};
 use crate::services::http::{describe, is_allowed_host};
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::gamebanana;
@@ -381,9 +381,15 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
         // The mod being updated may have been removed in the meantime.
         let replace = replace.filter(|id| m.get_mod(id).is_ok());
         let is_new = m.install_target(meta.source.as_ref(), replace.as_deref()).is_none();
+        // "Switch new mods on" can be off: then a new mod simply stays off.
+        let wanted_on = m.settings().enable_new_mods;
         // Only a new mod is ever held here; updates waited above.
-        let held_off = hold.is_some() && is_new;
-        let installed = m.install_as(&archive, meta, replace.as_deref(), !held_off)?;
+        let held_off = hold.is_some() && is_new && wanted_on;
+        let installed = m.install_as(&archive, meta, replace.as_deref(), wanted_on && !held_off)?;
+        if held_off {
+            m.mark_held(&installed.id)?;
+        }
+        let release = m.settings().release_held_mods;
         let apply_error = if hold.is_some() {
             // The game is running: the game folder is not touched at all.
             log::info!(
@@ -396,7 +402,7 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
         } else {
             apply_if_auto(&mut m)
         };
-        Ok::<_, dcmm_core::Error>((installed.id, held_off, snapshot(&mut m, apply_error)))
+        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), snapshot(&mut m, apply_error)))
     })
     .await;
     let _ = tokio::fs::remove_file(&path).await;
@@ -406,9 +412,10 @@ async fn run(app: AppHandle, id: String, request: DownloadRequest, cancel: Arc<A
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about the new mod: {e}");
             }
-            if held_off {
+            if let Some(release) = held_off {
                 // The UI shows this note in place of the usual "Installed".
-                state.downloads.update(&id, |item| item.note = Some(HELD_NOTE.into()));
+                state.downloads.update(&id, |item| item.note = Some(hold::held_note(release).into()));
+                hold::watch_for_release(&app);
             }
             finish(&app, &id, Status::Done, None, Some(mod_id));
         }

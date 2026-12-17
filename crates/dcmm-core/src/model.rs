@@ -157,6 +157,11 @@ pub struct InstalledMod {
     /// Set while `source` is a GameBanana page the user attached by hand.
     #[serde(default)]
     pub link_kind: Option<LinkKind>,
+    /// The mod was added switched off because Deadlock was running, and is
+    /// switched on when the game has been closed. Cleared as soon as the user
+    /// switches the mod on or off themselves.
+    #[serde(default)]
+    pub held: bool,
 }
 
 impl InstalledMod {
@@ -244,6 +249,11 @@ pub struct Settings {
     /// While Deadlock is running, add new mods switched off and leave the
     /// game folder alone.
     pub hold_while_game_runs: bool,
+    /// Switch the mods that were held back on once Deadlock has been closed.
+    pub release_held_mods: bool,
+    /// A newly installed mod is switched on. Off: it stays switched off in
+    /// the library until the user enables it.
+    pub enable_new_mods: bool,
 }
 
 impl Default for Settings {
@@ -263,6 +273,8 @@ impl Default for Settings {
             onboarded: false,
             auto_update_app: true,
             hold_while_game_runs: true,
+            release_held_mods: true,
+            enable_new_mods: true,
         }
     }
 }

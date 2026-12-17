@@ -2,8 +2,10 @@
 
 use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
-use crate::services::game_process::running_game;
-use crate::state::{lock, snapshot, AppState, LibraryState, SharedManager};
+use crate::services::game_process;
+use crate::services::hold;
+use crate::state::{lock, snapshot, AppState, LibraryState};
+use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::steam;
 use serde::Serialize;
@@ -13,6 +15,8 @@ use tauri_plugin_opener::OpenerExt;
 pub const EVENT_LAUNCH: &str = "launch://progress";
 /// Error code of a launch that was not started because the game is open.
 pub const ALREADY_RUNNING: &str = "already_running";
+/// Error code of a launch the user cancelled before Steam was asked.
+pub const CANCELLED: &str = "cancelled";
 
 #[tauri::command]
 pub async fn game_status(state: State<'_, AppState>) -> CmdResult<GameStatus> {
@@ -89,25 +93,46 @@ fn report(app: &AppHandle, step: &'static str, state: &'static str, detail: Opti
     }
 }
 
-/// The running Deadlock process (`name (pid)`), found in the process list.
-async fn find_running_game(manager: &SharedManager) -> CmdResult<Option<String>> {
-    let manager = manager.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = {
-            let mut m = lock(&manager);
-            m.game().ok().map(|game| game.root().to_path_buf())
-        };
-        running_game(root.as_deref())
-    })
-    .await
-    .map_err(CmdError::internal)
-}
-
 /// Whether Deadlock is running right now. The launch dialog asks this while
 /// it waits for the game to open.
 #[tauri::command]
 pub async fn game_running(state: State<'_, AppState>) -> CmdResult<bool> {
-    Ok(find_running_game(&state.manager).await?.is_some())
+    Ok(hold::game_process_async(&state.manager).await.is_some())
+}
+
+/// "Cancel" in the launch dialog. Stops the launch in progress before Steam
+/// is asked; once Steam has the request there is nothing left to stop, and
+/// the dialog only stops waiting.
+#[tauri::command]
+pub fn cancel_launch(state: State<'_, AppState>) {
+    log::info!("launch: cancel requested");
+    state.launch_cancel.store(true, Ordering::SeqCst);
+}
+
+/// Closes the running game ("Stop game"). Returns how many processes were
+/// ended; an error if Deadlock was not running or could not be closed.
+#[tauri::command]
+pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
+    let manager = state.manager.clone();
+    let ended = tauri::async_runtime::spawn_blocking(move || {
+        let root = {
+            let mut m = lock(&manager);
+            m.game().ok().map(|game| game.root().to_path_buf())
+        };
+        game_process::stop_game(root.as_deref())
+    })
+    .await
+    .map_err(CmdError::internal)?
+    .map_err(|message| {
+        log::error!("stop game failed: {message}");
+        CmdError::new("stop_game", message)
+    })?;
+    if ended == 0 {
+        log::info!("stop game: Deadlock was not running");
+        return Err(CmdError::new("not_running", "Deadlock is not running."));
+    }
+    // Mods that waited for the game to close can be switched on now.
+    Ok(ended)
 }
 
 /// Starts Deadlock through Steam and reports each step as `launch://progress`.
@@ -127,8 +152,24 @@ pub async fn launch_game(
     let kind = if modded { "modded" } else { "vanilla" };
     log::info!("launch ({kind}) requested");
 
+    state.launch_cancel.store(false, Ordering::SeqCst);
+    // Checked between the steps: "Cancel" stops the launch before the next
+    // one. What was already done (gameinfo.gi, the addons folder) stays; it
+    // is what the next launch would do again anyway.
+    let cancelled = |next: &'static str| -> CmdResult<()> {
+        if state.launch_cancel.load(Ordering::SeqCst) {
+            log::info!("launch ({kind}) cancelled before step \"{next}\"");
+            report(&app, next, "failed", Some("cancelled".into()));
+            return Err(CmdError::new(
+                CANCELLED,
+                "The launch was cancelled. Steam was not asked to start Deadlock.",
+            ));
+        }
+        Ok(())
+    };
+
     report(&app, "check", "active", None);
-    if let Some(process) = find_running_game(&state.manager).await? {
+    if let Some(process) = hold::game_process_async(&state.manager).await {
         log::info!("launch ({kind}) not started: Deadlock is already running as {process}");
         report(&app, "check", "failed", Some("Deadlock is already running".into()));
         return Err(CmdError::new(
@@ -137,6 +178,7 @@ pub async fn launch_game(
         ));
     }
     report(&app, "check", "done", None);
+    cancelled("gameinfo")?;
 
     // Each step reports before and after, so the dialog can show where a
     // failure happened.
@@ -161,6 +203,7 @@ pub async fn launch_game(
     report(&app, "gameinfo", "done", None);
 
     if modded {
+        cancelled("apply")?;
         report(&app, "apply", "active", None);
         let deployed = state
             .run(|m| Ok(m.deploy()?.deployed))
@@ -186,6 +229,7 @@ pub async fn launch_game(
         })
         .await?;
 
+    cancelled("steam")?;
     report(&app, "steam", "active", None);
     let url = steam::launch_url(&options);
     log::info!("launching Deadlock ({kind}) via {url}");

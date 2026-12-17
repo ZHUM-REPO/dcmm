@@ -1,7 +1,8 @@
 # DCMM compared with Deadlock Mod Manager
 
 What [Deadlock Mod Manager](https://deadlockmods.app) (DMM) offers that DCMM
-0.4.0 does not, grouped so that a group can be built as one update.
+does not, in groups. From 0.5.0 on, each item is added as a version of its
+own, from the top of this list; a row says "since 0.x.0" once it is there.
 
 **Sources.** DMM's own documentation and interface text, read from its public
 repository at commit `92ed408` (14 December 2026, desktop version 2.4.0):
@@ -49,7 +50,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| A downloaded mod stays off until you enable it; views All / Downloaded / Installed | a mod is switched on when installed (since 0.4.0: switched off while Deadlock runs) |
+| A downloaded mod stays off until you enable it; views All / Downloaded / Installed | a mod is switched on when installed (since 0.4.0: switched off while Deadlock runs; since 0.5.0: switched on again when the game closes) |
 | Manage Files: change which files of an archive are installed, "needs download" | variants can be switched; no re-pick from the archive |
 | Hero conflict warning when a second mod for a hero is enabled: swap, keep both | conflicts are shown, no question on enabling |
 | "Change Mods Order" dialog, including the order of VPKs inside one mod | drag in the list; no order inside a mod |
@@ -101,7 +102,7 @@ Marks used below:
 | `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths; backups are kept but not listed |
 | Custom Steam path | game folder can be chosen |
 | Launch options as a list of switches plus your own; vanilla-mode option | one text field |
-| Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; no cancel, no map warnings |
+| Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; Cancel since 0.5.0; no map warnings |
 | Notice while Steam is updating Deadlock; patch notes from the notice | patch notes on the dashboard |
 | Crash check after launch with what changed since the last good session; names the mod when the crash log points at one | no |
 | "Find a broken mod": turns mods off in rounds and narrows down the culprit | no |
