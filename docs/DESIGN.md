@@ -93,7 +93,11 @@ header only worked on the word itself; updating a mod undid a name the user
 had given it.
 
 The UI checks were also run eight times in a row, twice with both CPU cores
-kept busy, to make sure they do not depend on timing.
+kept busy, to make sure they do not depend on timing. For 0.4.0 they were run
+nine times: eight passes (one with both cores busy) and one run, right after
+the build machine had restarted, in which an older library check (searching
+after a drag) failed. It did not happen again; that check now waits for the
+drag to be over and reports what the search field held.
 
 ### Windows test
 
@@ -176,8 +180,8 @@ over, and how:
 |---|---|
 | Frameless window; title bar with profile chip, "Launch without mods", "Launch modded", sign-in, window buttons | Same, without sign-in; an "Apply" button appears there while changes wait. `decorations: false`, dragging through `data-tauri-drag-region`, window buttons through the window API (four permissions in `capabilities/default.json`). |
 | Sidebar groups General / Mods / Custom Servers / Customization, count badge on Mods Library, pale-blue selected entry, "Collapse menu" | Same groups and order. Mod Foundry and Performance do not exist in DCMM, so Customization is Crosshairs, Hero Skins, Stats. |
-| Settings with a searchable list of parts; autoexec editor and themes inside Settings | `SettingsShell` draws the list (Game, Autoexec.cfg, Mods, Application, Themes, Backups, Logging, Information). Autoexec and Themes stay pages of their own (`autoexec`, `themes`) that are shown inside that frame; the sidebar keeps "Settings" selected for them. |
-| Dashboard: featured banner with category tabs, counters, "Browse by Hero", "Trending in ..." rows | Banner = the most liked mod of each of the six largest GameBanana categories (one request per category, failures of single categories are logged and skipped); counters; hero row from the Deadlock API (a click searches the store for the hero); "Popular in ..." rows for the three largest categories. It says "most liked"/"popular", because GameBanana's list API offers likes, not DMM's curated "featured" or "trending". Game folder state, updates and patch notes moved below. |
+| Settings with a searchable list of parts; autoexec editor and themes inside Settings | `SettingsShell` draws the list (Game, Autoexec.cfg, Mods, Application, Privacy & Content since 0.4.0, Themes, Backups, Logging, Information). Autoexec and Themes stay pages of their own (`autoexec`, `themes`) that are shown inside that frame; the sidebar keeps "Settings" selected for them. |
+| Dashboard: featured banner with category tabs, counters, "Browse by Hero", "Trending in ..." rows | Banner = the most liked mod of each of the six largest GameBanana categories (one request per category, failures of single categories are logged and skipped); counters; hero row from the Deadlock API (a click opens the hero's category in the store; until 0.4.0 it searched for the hero's name); "Popular in ..." rows for the three largest categories. It says "most liked"/"popular", because GameBanana's list API offers likes, not DMM's curated "featured" or "trending". Game folder state, updates and patch notes moved below. |
 | Store: tabs, search, filters, sort, refresh; cards with picture, "By author", counts, date, install button, NSFW veil | Same arrangement; six cards per row at the same window size. Likes and views instead of downloads. |
 | Library empty state, Downloads with All / Active / Completed / Failed | Same. |
 | Status bar: "Status:", indicator icons, "Check for Updates" | Same idea: an icon alone while a state is fine (words in the tooltip and for screen readers), written out when it needs attention. |
@@ -389,8 +393,9 @@ shown NSFW mods carry a label.
 Small fix on the way: a mod version that already starts with "v" is no longer
 shown as "vv1.2".
 
-Checked for these three: 9 new UI checks (54 before, 55 with the one for
-Reset); and on Windows with live data, as a portable test copy: "Most liked"
+Checked for these three: 11 new UI checks (44 before, 55 now: five for the
+store, one for NSFW, five for the launch dialog); and on Windows with live
+data, as a portable test copy: "Most liked"
 alone in a category, in a hero's category and with a search inside it
 (ordered by likes each time; the logged requests carry name filter, category
 and order together), the full-text fallback with its notice, leaving the
@@ -446,4 +451,5 @@ picker, Discord presence, squads, plugins and mod sources.
 2. Download one small mod from GameBanana through the app on Windows, start
    Deadlock with it and confirm it loads; then "Launch without mods".
 3. Start the MSVC build from CI on Windows.
-4. Per-hero crosshairs, profile export/import, favourites.
+4. The groups in [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md), in the order
+   suggested there (library and downloads first).
