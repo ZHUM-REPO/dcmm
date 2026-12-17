@@ -46,6 +46,9 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   likes, views or downloads. Search, category and order work together, and the
   store remembers them (see
   [The Mods Store](#the-mods-store-search-order-and-filters)).
+- Favorites: the bookmark on a mod's card (or "Add to favorites" on its
+  page) saves it, and the store's **Favorites** button shows only what you
+  saved.
 - NSFW mods are hidden, blurred or shown: the default is chosen in
   **Settings > Privacy & Content**, and the store has a switch of its own.
 - Install with one button: download queue with progress, cancel and retry.
@@ -167,6 +170,14 @@ features DCMM does not have are listed under
 - **Browse by Hero** on the dashboard and "Find more" on the Hero Skins page
   open the hero's own GameBanana category (Skins > hero). That also lists
   skins whose name does not mention the hero; the order you chose stays.
+- **Favorites.** Every card has a bookmark (it appears when the pointer is
+  on the card, and stays while the mod is saved); a mod's page has "Add to
+  favorites". The **Favorites (n)** button in the toolbar shows only the
+  saved mods of the current section, most recently saved first; search,
+  category and sort order apply to them as well ("Most downloaded" orders
+  them by views, because a saved favorite carries no download count). The
+  list is kept in DCMM's data folder (`store/favorites.json`), up to 1000
+  entries, and nothing about it is sent anywhere.
 - **NSFW button.** It says what the store does with NSFW mods right now
   (hidden, blurred or shown) and switches between leaving them out and listing
   them, until DCMM is closed. The default comes from **Settings > Privacy &
@@ -676,7 +687,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 194 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 58 interface checks in a real browser
+npm run test:ui             # 59 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -695,7 +706,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.5.0. The test suites above pass, and the real application was run in
+Version 0.6.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

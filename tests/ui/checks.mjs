@@ -1000,6 +1000,47 @@ try {
     await storeShows("the full first page", (cards) => cards.length === 24);
   });
 
+  await check("favorites: the bookmark saves a mod, and the store can show only favorites", async () => {
+    await storeShows("the full first page", (cards) => cards.length === 24);
+    const all = await storeCards();
+    const picks = [all[0].name, all[3].name];
+    for (const index of [0, 3]) {
+      const card = page.locator(".mod-grid .mod-card").nth(index);
+      await card.locator(".fav-button").click();
+      expect((await card.locator(".fav-button").getAttribute("aria-pressed")) === "true", `"${all[index].name}" should be marked as a favorite`);
+    }
+    await page.waitForSelector('.toolbar button.favorites-filter:has-text("Favorites (2)")');
+    await page.waitForFunction(() => window.__dcmmPreview.stored("favorites")?.length === 2); // both are saved
+    // Only the favorites, most recently saved first; the store's search applies to them.
+    await page.click(".toolbar button.favorites-filter");
+    const shown = await storeShows("the two favorites", (cards) => cards.length === 2);
+    expect(shown[0].name === picks[1] && shown[1].name === picks[0], `favorites shown: ${shown.map((c) => c.name).join(", ")}`);
+    await page.waitForSelector('.pager:has-text("2 results")');
+    await storeSearch().fill(picks[0].split(" ")[1]);
+    await storeShows("the favorite that matches the search", (cards) => cards.length === 1 && cards[0].name === picks[0]);
+    await storeSearch().fill("");
+    await storeShows("both favorites again", (cards) => cards.length === 2);
+    // The filter is still on after leaving the store.
+    await nav(page, "Mods Library");
+    await nav(page, "Mods Store");
+    await storeShows("both favorites after coming back", (cards) => cards.length === 2);
+    // Taking the bookmark off removes the mod from this view.
+    await page.locator(".mod-grid .mod-card").first().locator(".fav-button").click();
+    await storeShows("one favorite", (cards) => cards.length === 1 && cards[0].name === picks[0]);
+    await page.waitForSelector('.toolbar button.favorites-filter:has-text("Favorites (1)")');
+    // The mod's page has the same switch.
+    await page.locator(".mod-grid .mod-card .mod-card-open").first().click();
+    await page.waitForSelector('.modal button:has-text("In favorites")');
+    await page.click('.modal button:has-text("In favorites")');
+    await page.waitForSelector('.modal button:has-text("Add to favorites")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('.empty:has-text("No favorites yet")');
+    await page.waitForFunction(() => window.__dcmmPreview.stored("favorites")?.length === 0); // the saved list is empty again
+    await page.click('.empty button:has-text("Show the whole store")');
+    await storeShows("the full first page", (cards) => cards.length === 24);
+    expect((await page.locator('.toolbar button:has-text("Reset")').count()) === 0, "nothing is filtered any more");
+  });
+
   await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has its own switch", async () => {
     const nsfwButton = page.locator('.toolbar button:has-text("NSFW")');
     await storeShows("the full first page", (cards) => cards.length === 24);

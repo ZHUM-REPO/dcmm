@@ -1,4 +1,4 @@
-import { Archive, ArrowUpCircle, CircleCheck, Download, ExternalLink, Eye, Heart, RotateCcw } from "lucide-react";
+import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, Heart, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
@@ -17,6 +17,8 @@ export function GbModModal() {
   const library = useApp((s) => s.library);
   const downloads = useApp((s) => s.downloads);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const toggleFavorite = useApp((s) => s.toggleFavorite);
+  const favorite = useApp((s) => !!target && s.favorites.some((f) => f.model === target.model && f.id === target.id));
   const queueDownload = useApp((s) => s.queueDownload);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
 
@@ -213,6 +215,16 @@ export function GbModModal() {
                 onClick={() => void api.openExternal(details.profileUrl)}
               >
                 Open on GameBanana
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={favorite}
+                icon={<Bookmark size={14} aria-hidden fill={favorite ? "currentColor" : "none"} />}
+                title={favorite ? "In your favorites. Click to remove." : "Save to favorites; the Mods Store can show only your favorites"}
+                onClick={() => toggleFavorite(details)}
+              >
+                {favorite ? "In favorites" : "Add to favorites"}
               </Button>
             </div>
 

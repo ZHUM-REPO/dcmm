@@ -54,6 +54,8 @@ export interface StoreFilters {
   page: number;
   /** NSFW mods in the store until DCMM is closed; null follows the setting. */
   nsfw: "hide" | "show" | null;
+  /** Show only the mods saved as favorites. */
+  favorites: boolean;
 }
 
 export const DEFAULT_STORE_FILTERS: StoreFilters = {
@@ -64,6 +66,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   subId: null,
   page: 1,
   nsfw: null,
+  favorites: false,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads"];
@@ -84,6 +87,76 @@ function rememberedStoreFilters(): StoreFilters {
     logger.debug("the remembered store filters could not be read", error);
   }
   return filters;
+}
+
+/** A GameBanana mod or sound the user saved, as it looked when last seen. */
+export interface Favorite extends GbSummary {
+  /** When it was saved (ms), for "most recently saved first". */
+  savedAt: number;
+}
+
+/** More than this many favorites are refused (the saved list has a size limit). */
+export const MAX_FAVORITES = 1000;
+const sameItem = (a: { model: string; id: number }, b: { model: string; id: number }) => a.model === b.model && a.id === b.id;
+
+/** Reads the saved favorites, dropping anything that is not one. */
+function parseFavorites(stored: unknown): Favorite[] {
+  if (!Array.isArray(stored)) return [];
+  const out: Favorite[] = [];
+  for (const raw of stored) {
+    const f = raw as Partial<Favorite> | null;
+    if (!f || typeof f.id !== "number" || typeof f.model !== "string" || typeof f.name !== "string") continue;
+    if (out.some((o) => sameItem(o, f as Favorite))) continue;
+    out.push({
+      id: f.id,
+      model: f.model,
+      name: f.name,
+      profileUrl: typeof f.profileUrl === "string" ? f.profileUrl : "",
+      thumbnail: typeof f.thumbnail === "string" ? f.thumbnail : null,
+      images: Array.isArray(f.images) ? f.images.filter((i): i is string => typeof i === "string").slice(0, 1) : [],
+      audioUrl: typeof f.audioUrl === "string" ? f.audioUrl : null,
+      author: typeof f.author === "string" ? f.author : null,
+      authorAvatar: null,
+      likes: Number(f.likes) || 0,
+      views: Number(f.views) || 0,
+      dateAdded: Number(f.dateAdded) || 0,
+      dateModified: Number(f.dateModified) || 0,
+      dateUpdated: Number(f.dateUpdated) || 0,
+      nsfw: !!f.nsfw,
+      hasFiles: f.hasFiles !== false,
+      rootCategory: typeof f.rootCategory === "string" ? f.rootCategory : null,
+      category: typeof f.category === "string" ? f.category : null,
+      hero: typeof f.hero === "string" ? f.hero : null,
+      savedAt: Number(f.savedAt) || 0,
+    });
+  }
+  return out;
+}
+
+/** What is kept of a mod when it is saved: one picture is enough for a card. */
+function asFavorite(mod: GbSummary, savedAt: number): Favorite {
+  return {
+    id: mod.id,
+    model: mod.model,
+    name: mod.name,
+    profileUrl: mod.profileUrl,
+    thumbnail: mod.thumbnail,
+    images: mod.images.slice(0, 1),
+    audioUrl: mod.audioUrl,
+    author: mod.author,
+    authorAvatar: null,
+    likes: mod.likes,
+    views: mod.views,
+    dateAdded: mod.dateAdded,
+    dateModified: mod.dateModified,
+    dateUpdated: mod.dateUpdated,
+    nsfw: mod.nsfw,
+    hasFiles: mod.hasFiles,
+    rootCategory: mod.rootCategory,
+    category: mod.category,
+    hero: mod.hero,
+    savedAt,
+  };
 }
 
 export type LaunchStepId = "check" | "gameinfo" | "apply" | "steam" | "wait";
@@ -218,6 +291,8 @@ interface AppStore {
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
   gameRunning: boolean;
+  /** Mods and sounds saved with the heart, newest first. */
+  favorites: Favorite[];
   /** GameBanana mod shown in the details dialog. */
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
@@ -279,6 +354,10 @@ interface AppStore {
   /** Downloads the installed file of a GameBanana mod again. */
   reinstallMod: (mod: InstalledMod) => Promise<void>;
   setStoreFilters: (patch: Partial<StoreFilters>) => void;
+  /** Saves a mod as a favorite, or takes it out again. */
+  toggleFavorite: (mod: GbSummary) => void;
+  /** Brings saved favorites up to date with what a list just showed. */
+  refreshFavorites: (seen: GbSummary[]) => void;
   resetStoreFilters: () => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
@@ -324,6 +403,7 @@ export const useApp = create<AppStore>((set, get) => ({
   storeFilters: rememberedStoreFilters(),
   launching: null,
   gameRunning: false,
+  favorites: [],
   openMod: null,
   openInstalled: null,
   openLink: null,
@@ -405,6 +485,9 @@ export const useApp = create<AppStore>((set, get) => ({
       const customThemes = (Array.isArray(stored) ? stored : [])
         .map(parseTheme)
         .filter((t): t is Theme => t !== null);
+      const favorites = parseFavorites(await api.storeGet<unknown>("favorites").catch(() => null));
+      if (favorites.length > 0) logger.info(`${favorites.length} favorite(s) loaded`);
+      set({ favorites });
       applyTheme(findTheme(boot.settings.theme, customThemes));
       setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
 
@@ -502,6 +585,40 @@ export const useApp = create<AppStore>((set, get) => ({
     }
     get().setStoreFilters({ ...target, model: "Mod", page: 1 });
     set({ page: "browse" });
+  },
+
+  toggleFavorite: (mod) => {
+    const before = get().favorites;
+    const saved = before.some((f) => sameItem(f, mod));
+    if (!saved && before.length >= MAX_FAVORITES) {
+      get().toast("warning", `The favorites list is full (${MAX_FAVORITES}). Remove one to save another.`);
+      return;
+    }
+    const favorites = saved ? before.filter((f) => !sameItem(f, mod)) : [asFavorite(mod, Date.now()), ...before];
+    logger.info(`favorite ${saved ? "removed" : "saved"}: "${mod.name}" (${mod.model} ${mod.id}); ${favorites.length} in the list`);
+    set({ favorites });
+    api.storeSet("favorites", favorites).catch((error: unknown) => {
+      logger.error("the favorites could not be saved", error);
+      get().toast("error", `The favorites could not be saved: ${describeError(error)}`);
+    });
+  },
+
+  refreshFavorites: (seen) => {
+    const before = get().favorites;
+    if (before.length === 0 || seen.length === 0) return;
+    let changed = false;
+    const favorites = before.map((f) => {
+      const fresh = seen.find((m) => sameItem(m, f));
+      if (!fresh) return f;
+      const next = asFavorite(fresh, f.savedAt);
+      if (JSON.stringify(next) === JSON.stringify(f)) return f;
+      changed = true;
+      return next;
+    });
+    if (!changed) return;
+    logger.debug("favorites brought up to date with a store list");
+    set({ favorites });
+    api.storeSet("favorites", favorites).catch((error: unknown) => logger.warn("refreshed favorites could not be saved", error));
   },
 
   setStoreFilters: (patch) => {

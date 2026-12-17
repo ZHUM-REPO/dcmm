@@ -124,6 +124,8 @@ const listQueries: GbQuery[] = [];
     if (!on) window.setTimeout(releaseHeld, 600);
   },
   listQueries,
+  /** What the interface saved under a name (themes, favorites, ...). */
+  stored: (name: string) => stores.get(name) ?? null,
 };
 const holding = () => gameRunning && settings.holdWhileGameRuns;
 function releaseHeld() {

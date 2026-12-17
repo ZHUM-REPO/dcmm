@@ -26,7 +26,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| Favorites: save a mod, filter the store by favorites | no |
+| Favorites: save a mod, filter the store by favorites | since 0.6.0: bookmark on cards and mod pages, "Favorites" filter in the store |
 | Sections for mods, sounds, works in progress and (optional) custom maps | mods and sounds |
 | Include *or exclude* heroes and categories; hide outdated mods; "Added" and "Updated" date filters | one category filter |
 | Sort by downloads, rating, release date, last update | newest, last updated, likes, views, downloads (since 0.4.0 also together with a search and a category); no rating |

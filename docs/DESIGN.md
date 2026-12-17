@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.5.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.6.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 58 interface checks pass |
+| `npm run test:ui` | 59 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -440,6 +440,16 @@ it goes to the `updates` branch.
 - Already in the code but not shown yet, for the versions that add them:
   closing the game (`stop_game`), switching and removing several mods at once,
   reinstalling a mod, a setting that leaves new mods switched off.
+
+**0.6.0: favorites.** A favorite is a copy of the mod's list entry (name,
+author, one picture, counts, categories) with the time it was saved, kept by
+the interface in the small JSON store `favorites` (now one of the five
+allowed names; 1000 entries at most, well under the store's 1 MB limit).
+Keeping a copy means the favorites view needs no request and still shows a
+mod that GameBanana no longer lists; whenever the store shows a saved mod
+again, the copy is refreshed. `storeFilters.favorites` switches the store to
+that list; search, category and order are applied to it in the page
+(`favoritesPage`), with the same meaning as for the live list.
 
 ## Not verified
 

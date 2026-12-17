@@ -1,12 +1,12 @@
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Music, Package, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Music, Package, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
-import type { GbCategory, GbSort, NsfwMode } from "../lib/types";
-import { DEFAULT_STORE_FILTERS, useApp } from "../store/app";
+import type { GbCategory, GbPage, GbSort, NsfwMode } from "../lib/types";
+import { DEFAULT_STORE_FILTERS, useApp, type Favorite } from "../store/app";
 
 const PER_PAGE = 24;
 
@@ -19,6 +19,31 @@ const SORTS: { value: GbSort; label: string }[] = [
   { value: "downloads", label: "Most downloaded" },
 ];
 
+/** The saved favorites as a page of the store: same search, category and
+ *  order as the live list, worked out here because nothing has to be fetched. */
+function favoritesPage(
+  favorites: Favorite[],
+  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number },
+): GbPage {
+  const needle = q.search.toLowerCase();
+  const list = favorites.filter((f) => {
+    if (f.model !== q.model) return false;
+    if (needle && !f.name.toLowerCase().includes(needle)) return false;
+    if (q.root && f.rootCategory !== q.root.name) return false;
+    if (q.subName && f.category !== q.subName && f.hero !== q.subName) return false;
+    return true;
+  });
+  const by = (value: (f: Favorite) => number) => list.sort((a, b) => value(b) - value(a));
+  if (q.sort === "newest") by((f) => f.dateAdded);
+  else if (q.sort === "updated") by((f) => f.dateUpdated || f.dateModified);
+  else if (q.sort === "likes") by((f) => f.likes);
+  // A saved favorite carries no download count; views are the closest.
+  else if (q.sort === "views" || q.sort === "downloads") by((f) => f.views);
+  else by((f) => f.savedAt);
+  const start = (q.page - 1) * PER_PAGE;
+  return { records: list.slice(start, start + PER_PAGE), total: list.length, page: q.page, perPage: PER_PAGE, isComplete: start + PER_PAGE >= list.length, fullText: false };
+}
+
 export function Browse() {
   // Everything the store shows lives in the app's state, so leaving the page
   // and coming back finds the same section, search, category, order and page.
@@ -26,6 +51,8 @@ export function Browse() {
   const setFilters = useApp((s) => s.setStoreFilters);
   const resetFilters = useApp((s) => s.resetStoreFilters);
   const defaultNsfw = useApp((s) => s.settings.nsfwMode);
+  const favorites = useApp((s) => s.favorites);
+  const refreshFavorites = useApp((s) => s.refreshFavorites);
   const { model, searchText, sort, rootId, subId, page } = filters;
 
   // Typing waits for a pause. An emptied field (Reset, the clear button, a
@@ -48,11 +75,25 @@ export function Browse() {
     else if (subId !== null && !found.children.some((c) => c.id === subId)) setFilters({ subId: null, page: 1 });
   }, [categories.data, rootId, subId, setFilters]);
 
-  const results = useAsync(
-    () => api.gbList({ model, page, perPage: PER_PAGE, sort, categoryId, search: search || null }),
-    [model, page, sort, categoryId, search],
+  const onlyFavorites = filters.favorites;
+  const live = useAsync(
+    // Favorites are already here: nothing is asked from GameBanana for them.
+    () => (onlyFavorites ? Promise.resolve(null) : api.gbList({ model, page, perPage: PER_PAGE, sort, categoryId, search: search || null })),
+    [model, page, sort, categoryId, search, onlyFavorites],
     "browse",
   );
+  const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
+  const saved = useMemo(
+    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page }) : null),
+    [onlyFavorites, favorites, model, search, root, subName, sort, page],
+  );
+  const results = onlyFavorites ? { ...live, data: saved, loading: false, error: null } : live;
+  const favoriteCount = favorites.filter((f) => f.model === model).length;
+
+  // What GameBanana just listed is newer than the copy saved with a favorite.
+  useEffect(() => {
+    if (live.data) refreshFavorites(live.data.records);
+  }, [live.data, refreshFavorites]);
 
   /** A change of what is listed starts again at the first page. */
   const change = (patch: Parameters<typeof setFilters>[0]) => setFilters({ ...patch, page: 1 });
@@ -75,7 +116,8 @@ export function Browse() {
   // No name contained the text, so GameBanana's full-text results stand in.
   const fullText = !!results.data?.fullText && search !== "";
   // The page number is not a filter: turning pages offers no "Reset".
-  const changed = searchText !== "" || sort !== DEFAULT_STORE_FILTERS.sort || rootId !== null || subId !== null || filters.nsfw !== null;
+  const changed =
+    searchText !== "" || sort !== DEFAULT_STORE_FILTERS.sort || rootId !== null || subId !== null || filters.nsfw !== null || onlyFavorites;
   const nsfwLabel = nsfwMode === "hide" ? "NSFW hidden" : nsfwMode === "blur" ? "NSFW blurred" : "NSFW shown";
   const noun = model === "Mod" ? "mod" : "sound";
 
@@ -163,6 +205,19 @@ export function Browse() {
             ))}
           </select>
           <Button
+            className="favorites-filter"
+            icon={<Bookmark size={15} aria-hidden fill={onlyFavorites ? "currentColor" : "none"} />}
+            aria-pressed={onlyFavorites}
+            title={
+              onlyFavorites
+                ? "Only your favorites are shown. Click to show everything again."
+                : "Show only the mods you saved with the bookmark on their card"
+            }
+            onClick={() => change({ favorites: !onlyFavorites })}
+          >
+            Favorites{favoriteCount > 0 ? ` (${favoriteCount})` : ""}
+          </Button>
+          <Button
             icon={nsfwMode === "hide" ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
             aria-pressed={nsfwMode !== "hide"}
             title={
@@ -191,9 +246,11 @@ export function Browse() {
         </Empty>
       ) : records.length === 0 ? (
         <Empty
-          title="Nothing found"
+          title={onlyFavorites && favoriteCount === 0 ? "No favorites yet" : "Nothing found"}
           actions={
-            search && categoryId !== null ? (
+            onlyFavorites ? (
+              <Button onClick={() => change({ favorites: false })}>Show the whole store</Button>
+            ) : search && categoryId !== null ? (
               <Button onClick={() => change({ rootId: null, subId: null })}>Search all categories</Button>
             ) : hiddenCount > 0 && page < pages ? (
               <Button onClick={() => setFilters({ page: page + 1 })}>Next page</Button>
@@ -202,7 +259,11 @@ export function Browse() {
             ) : undefined
           }
         >
-          {search
+          {onlyFavorites && total === 0 && hiddenCount === 0
+            ? favoriteCount === 0
+              ? `No favorites yet. The bookmark on a ${noun}'s card, or "Add to favorites" on its page, saves it here.`
+              : "None of your favorites match this search, category or section."
+            : search
             ? categoryId !== null
               ? `No ${noun} name in this category contains "${search}".`
               : `No ${noun} matches "${search}".`

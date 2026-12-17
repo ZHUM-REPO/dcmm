@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Calendar, Download, Eye, EyeOff, Heart, Loader2 } from "lucide-react";
+import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { formatCount, formatDate } from "../lib/format";
 import type { GbSummary, NsfwMode } from "../lib/types";
@@ -28,6 +28,8 @@ export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** I
     return fileId !== undefined && s.downloads.some((d) => d.fileId === fileId && ACTIVE.includes(d.status));
   });
   const [revealed, setRevealed] = useState(false);
+  const favorite = useApp((s) => s.favorites.some((f) => f.model === mod.model && f.id === mod.id));
+  const toggleFavorite = useApp((s) => s.toggleFavorite);
 
   const hidden = mod.nsfw && nsfwMode !== "show" && !revealed;
   const open = () => showMod({ model: mod.model, id: mod.id });
@@ -63,6 +65,16 @@ export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** I
           </button>
         )}
         {tag && !hidden && <span className="mod-card-tag">{tag}</span>}
+        <button
+          type="button"
+          className={`fav-button${favorite ? " on" : ""}`}
+          aria-pressed={favorite}
+          aria-label={favorite ? `Remove ${mod.name} from favorites` : `Add ${mod.name} to favorites`}
+          title={favorite ? "In your favorites. Click to remove." : "Save to favorites"}
+          onClick={() => toggleFavorite(mod)}
+        >
+          <Bookmark size={14} aria-hidden fill={favorite ? "currentColor" : "none"} />
+        </button>
       </div>
 
       <div className="mod-card-body">

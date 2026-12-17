@@ -2068,3 +2068,42 @@ button.mod-name:hover {
   gap: 5px;
   color: var(--text-muted);
 }
+
+/* ---- favorites ------------------------------------------------------------ */
+
+.fav-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.mod-card:hover .fav-button,
+.fav-button:focus-visible,
+.fav-button.on {
+  opacity: 1;
+}
+
+.fav-button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.fav-button.on {
+  color: var(--accent);
+}
+
+/* The "hide again" button of a revealed NSFW picture moves aside for it. */
+.mod-card-media .veil-hide {
+  right: 44px;
+}
