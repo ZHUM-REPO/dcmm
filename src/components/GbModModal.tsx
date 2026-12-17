@@ -26,7 +26,11 @@ export function GbModModal() {
   const queueDownload = useApp((s) => s.queueDownload);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
 
-  const [details, setDetails] = useState<GbDetails | null>(null);
+  const [loaded, setDetails] = useState<GbDetails | null>(null);
+  // What was loaded last is shown only while it is the mod that was asked
+  // for: without this, opening another mod showed the previous one for a
+  // moment, until the request for the new one had started.
+  const details = loaded && target && loaded.id === target.id && loaded.model === target.model ? loaded : null;
   const [error, setError] = useState<string | null>(null);
   // Bumped by "Try again" to run the request once more.
   const [attempt, setAttempt] = useState(0);
@@ -341,7 +345,7 @@ export function GbModModal() {
               </>
             )}
 
-            <ModPageTabs details={details} />
+            <ModPageTabs key={`${details.model}:${details.id}`} details={details} />
           </div>
         </div>
       )}

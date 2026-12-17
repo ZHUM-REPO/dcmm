@@ -568,6 +568,16 @@ their own page and listed afterwards. Nothing is switched on differently
 from a single download: the same queue and the same hold-while-the-game-runs
 rule apply.
 
+**A flash of the previous mod's page (found by CI on the 0.14.0 commit).**
+`GbModModal` kept the details it loaded last and cleared them in an effect,
+so the first frame after opening another mod still showed the previous
+mod's page. Nobody saw it on a fast machine; the CI runner did, and the
+checks that read a mod's page straight after opening it read the wrong mod.
+The details are now shown only while their id is the one asked for, the
+tabs below are remounted per mod, and a check watches every DOM change
+while a second mod opens. `DCMM_UI_CPU=4 node tests/ui/checks.mjs` runs
+the checks as on a machine four times slower.
+
 **A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
 the drag library gives the keyboard focus back to the drag handle a moment
 later. The check that follows cleared the search field in exactly that

@@ -90,6 +90,13 @@ export async function openApp(browser, query = "", problems = []) {
     if (m.type() === "error") problems.push(`[console] ${m.text()}`);
   });
   page.on("pageerror", (e) => problems.push(`[page error] ${e.message}`));
+  // DCMM_UI_CPU=4 runs the page as on a machine four times slower, to find
+  // checks that only pass on a fast one (the CI runners are slow).
+  const slow = Number(process.env.DCMM_UI_CPU ?? 0);
+  if (slow > 1) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
+  }
   await page.goto(`${base}/${query}`);
   await page.waitForSelector(".app", { timeout: 15000 });
   return page;

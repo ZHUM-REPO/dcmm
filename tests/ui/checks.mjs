@@ -1228,6 +1228,32 @@ try {
     await page.waitForSelector(".gb-details", { state: "detached" });
   });
 
+  await check("mod page: opening another mod never shows the previous mod's page, not even for a moment", async () => {
+    const names = (await page.locator(".mod-grid .mod-card .mod-name").allInnerTexts()).map((n) => n.trim());
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(0).click();
+    await page.waitForSelector(".gb-details");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    // Watch every change of the page while the second mod opens.
+    await page.evaluate(() => {
+      window.__seenTitles = [];
+      window.__titleWatch = new MutationObserver(() => {
+        if (document.querySelector(".gb-details")) window.__seenTitles.push(document.querySelector(".modal h2")?.textContent?.trim() ?? "");
+      });
+      window.__titleWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(1).click();
+    await page.waitForSelector(".gb-details");
+    await page.waitForTimeout(300);
+    const seen = await page.evaluate(() => {
+      window.__titleWatch.disconnect();
+      return [...new Set(window.__seenTitles)];
+    });
+    expect(seen.length === 1 && seen[0] === names[1], `while "${names[1]}" opened, the page showed: ${seen.join(" | ")}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+  });
+
   await check("notices: cards flag obsolete and outdated mods, and a mod's page says what is wrong with it", async () => {
     const openUntil = async (kind, limit) => {
       for (let i = 0; i < limit; i++) {
