@@ -8,6 +8,7 @@ use tauri::State;
 
 const LIST_TTL: Duration = Duration::from_secs(90);
 const DETAILS_TTL: Duration = Duration::from_secs(60);
+const COUNTS_TTL: Duration = Duration::from_secs(600);
 const CATEGORY_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
 async fn fetch_page(state: &AppState, query: &ListQuery) -> CmdResult<ModPage> {
@@ -85,6 +86,41 @@ pub(crate) async fn details(state: &AppState, model: &str, id: u64) -> CmdResult
 #[tauri::command]
 pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> CmdResult<ModDetails> {
     details(&state, &model, id).await
+}
+
+/// Download counts of several submissions of one section. A list that names
+/// a submission GameBanana no longer has is refused as a whole, so a refused
+/// list is halved and asked again; what stays unknown is left out.
+#[tauri::command]
+pub async fn gb_download_counts(state: State<'_, AppState>, model: String, ids: Vec<u64>) -> CmdResult<std::collections::HashMap<u64, u64>> {
+    let mut ids = ids;
+    ids.sort_unstable();
+    ids.dedup();
+    ids.truncate(200);
+    let mut counts = std::collections::HashMap::new();
+    let mut waiting: Vec<Vec<u64>> = ids.chunks(gamebanana::COUNTS_PER_REQUEST).map(<[u64]>::to_vec).collect();
+    let mut requests = 0;
+    while let Some(chunk) = waiting.pop() {
+        // A bound on the halving, whatever GameBanana answers.
+        if requests >= 24 {
+            log::warn!("download counts for {model}: stopped after {requests} requests, {} id(s) unanswered", chunk.len());
+            break;
+        }
+        requests += 1;
+        let url = gamebanana::download_counts_url(&model, &chunk)?;
+        match state.http.json(&url, COUNTS_TTL).await {
+            Ok(json) => counts.extend(gamebanana::parse_download_counts(&json)),
+            Err(error) if chunk.len() > 1 => {
+                log::debug!("download counts for {} {model} id(s) refused ({}); asking for each half", chunk.len(), error.message);
+                let (left, right) = chunk.split_at(chunk.len() / 2);
+                waiting.push(left.to_vec());
+                waiting.push(right.to_vec());
+            }
+            Err(error) => log::debug!("no download count for {model} {}: {}", chunk[0], error.message),
+        }
+    }
+    log::debug!("download counts for {model}: {} of {} id(s) in {requests} request(s)", counts.len(), ids.len());
+    Ok(counts)
 }
 
 /// GameBanana's own top lists for Deadlock (today, week, month, ...).

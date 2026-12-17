@@ -322,6 +322,7 @@ const DEFAULT_SETTINGS: Settings = {
   outdatedBefore: "2026-10-16",
   storeScrolling: false,
   storeDefaultSort: "default",
+  storeDownloadCounts: true,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -430,6 +431,10 @@ interface AppStore {
   setCollectionsView: (patch: Partial<CollectionsView>) => void;
   /** Queues every mod of a collection that has exactly one file to install. */
   downloadCollection: (mods: GbSummary[], progress: (done: number) => void) => Promise<CollectionDownload>;
+  /** Download counts by "Model:id", remembered for a day. */
+  downloadCounts: Record<string, DownloadCount>;
+  /** A card asks for its mod's download count; asks are gathered and sent together. */
+  wantCount: (model: string, id: number) => void;
   /** Opens the Mods Store on what GameBanana's staff featured. */
   browseFeatured: () => void;
   /** Opens the Mods Store on one author's submissions. */
@@ -454,6 +459,31 @@ let started = false;
 const announced = new Set<string>();
 /** Updates we have already said are waiting for the game to close. */
 const announcedWaiting = new Set<string>();
+
+/** Download counts are remembered for a day, and for at most this many mods. */
+const COUNT_MAX_AGE = 24 * 3600;
+const COUNT_ENTRIES = 4000;
+/** Cards ask one by one; the asks of a moment go out as one request per section. */
+const countQueue = new Map<string, { model: string; id: number }>();
+let countTimer: number | null = null;
+let countSaveTimer: number | null = null;
+
+export interface DownloadCount {
+  n: number;
+  /** When it was asked for (Unix seconds). */
+  at: number;
+}
+
+export function parseCounts(value: unknown): Record<string, DownloadCount> {
+  const out: Record<string, DownloadCount> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  const oldest = Math.floor(Date.now() / 1000) - COUNT_MAX_AGE;
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const e = entry as Partial<DownloadCount> | null;
+    if (/^(Mod|Sound|Wip):\d+$/.test(key) && e && typeof e.n === "number" && typeof e.at === "number" && e.at >= oldest) out[key] = { n: e.n, at: e.at };
+  }
+  return out;
+}
 let lastApplyError: string | null = null;
 
 function describeError(error: unknown): string {
@@ -483,6 +513,7 @@ export const useApp = create<AppStore>((set, get) => ({
   launching: null,
   gameRunning: false,
   favorites: [],
+  downloadCounts: {},
   openMod: null,
   openInstalled: null,
   openLink: null,
@@ -566,7 +597,7 @@ export const useApp = create<AppStore>((set, get) => ({
         .filter((t): t is Theme => t !== null);
       const favorites = parseFavorites(await api.storeGet<unknown>("favorites").catch(() => null));
       if (favorites.length > 0) logger.info(`${favorites.length} favorite(s) loaded`);
-      set({ favorites });
+      set({ favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
       applyTheme(findTheme(boot.settings.theme, customThemes));
       setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
 
@@ -711,6 +742,46 @@ export const useApp = create<AppStore>((set, get) => ({
     const kept = sort === get().settings.storeDefaultSort ? undefined : sort;
     writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
     set({ storeFilters });
+  },
+
+  wantCount: (model, id) => {
+    const key = `${model}:${id}`;
+    const known = get().downloadCounts[key];
+    if (known && known.at >= Math.floor(Date.now() / 1000) - COUNT_MAX_AGE) return;
+    if (countQueue.has(key)) return;
+    countQueue.set(key, { model, id });
+    if (countTimer !== null) return;
+    countTimer = window.setTimeout(async () => {
+      countTimer = null;
+      const wanted = [...countQueue.values()];
+      countQueue.clear();
+      const bySection = new Map<string, number[]>();
+      for (const w of wanted) bySection.set(w.model, [...(bySection.get(w.model) ?? []), w.id]);
+      const at = Math.floor(Date.now() / 1000);
+      for (const [section, ids] of bySection) {
+        for (let start = 0; start < ids.length; start += 200) {
+          const part = ids.slice(start, start + 200);
+          try {
+            const counts = await api.gbDownloadCounts(section, part);
+            const fresh: Record<string, DownloadCount> = {};
+            // What GameBanana did not answer for is remembered too (as unknown), so it is not asked again at once.
+            for (const one of part) fresh[`${section}:${one}`] = { n: counts[String(one)] ?? -1, at };
+            set((s) => ({ downloadCounts: { ...s.downloadCounts, ...fresh } }));
+          } catch (error) {
+            logger.warn(`download counts for ${part.length} ${section} item(s) could not be loaded`, error);
+          }
+        }
+      }
+      // Written a little later, once, however many pages were looked at meanwhile.
+      if (countSaveTimer !== null) window.clearTimeout(countSaveTimer);
+      countSaveTimer = window.setTimeout(() => {
+        countSaveTimer = null;
+        const newest = Object.entries(get().downloadCounts)
+          .sort((a, b) => b[1].at - a[1].at)
+          .slice(0, COUNT_ENTRIES);
+        void api.storeSet("counts", Object.fromEntries(newest)).catch((e: unknown) => logger.warn("download counts could not be saved", e));
+      }, 2000);
+    }, 120);
   },
 
   browseFeatured: () => {

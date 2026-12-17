@@ -164,6 +164,8 @@ export interface Settings {
   storeScrolling: boolean;
   /** The store's order until another is chosen, and what Reset goes back to. */
   storeDefaultSort: GbSort;
+  /** Cards show how often a mod was downloaded (asked from GameBanana separately). */
+  storeDownloadCounts: boolean;
 }
 
 export interface Bootstrap {

@@ -1268,6 +1268,34 @@ try {
     await page.waitForSelector(".gb-details", { state: "detached" });
   });
 
+  await check("download counts: cards show them, asked once per mod and a page at a time, and they can be switched off", async () => {
+    await storeShows("the first page", (cards) => cards.length === 24);
+    await page.waitForFunction(() => document.querySelectorAll(".mod-grid .mod-card .mod-downloads").length >= 20);
+    // Preview data: GameBanana has no count for one mod; its card simply shows none.
+    const without = await page.locator(".mod-grid .mod-card").filter({ hasNot: page.locator(".mod-downloads") }).count();
+    expect(without <= 1, `${without} cards of the first page show no download count`);
+    const requests = await page.evaluate(() => window.__dcmmPreview.countQueries);
+    const asked = requests.flatMap((r) => r.ids.map((id) => `${r.model}:${id}`));
+    expect(new Set(asked).size === asked.length, "no mod's count was asked for twice");
+    expect(requests.some((r) => r.ids.length >= 12) && requests.length < asked.length / 4, `the counts are asked for a page at a time: ${requests.map((r) => r.ids.length).join(", ")}`);
+    // They are written down for the next start.
+    await page.waitForFunction(() => Object.keys(window.__dcmmPreview.stored("counts") ?? {}).length >= 20, null, { timeout: 6000 });
+
+    await settingsSection(page, "Mods Store");
+    await page.click('.toggle[aria-label="Download counts on cards"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Download counts on cards"]')?.getAttribute("aria-checked") === "false");
+    await nav(page, "Mods Store");
+    await storeShows("the first page", (cards) => cards.length === 24);
+    expect((await page.locator(".mod-grid .mod-card .mod-downloads").count()) === 0, "switched off, cards show no download count");
+    await settingsSection(page, "Mods Store");
+    await page.click('.toggle[aria-label="Download counts on cards"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Download counts on cards"]')?.getAttribute("aria-checked") === "true");
+    await nav(page, "Mods Store");
+    await page.waitForFunction(() => document.querySelectorAll(".mod-grid .mod-card .mod-downloads").length >= 20);
+    const after = await page.evaluate(() => window.__dcmmPreview.countQueries.length);
+    expect(after === requests.length, "switching them back on shows the remembered counts without asking again");
+  });
+
   await check("mod page: opening another mod never shows the previous mod's page, not even for a moment", async () => {
     const names = (await page.locator(".mod-grid .mod-card .mod-name").allInnerTexts()).map((n) => n.trim());
     await page.locator(".mod-grid .mod-card .mod-card-open").nth(0).click();

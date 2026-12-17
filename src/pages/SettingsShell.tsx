@@ -34,7 +34,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { label: "Game", keywords: "folder path steam launch options gameinfo load mods", icon: <Gamepad2 size={15} />, section: "game" },
       { label: "Autoexec.cfg", keywords: "console commands config binds", icon: <SquareTerminal size={15} />, page: "autoexec" },
-      { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite", icon: <ShoppingBag size={15} />, section: "store" },
+      { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite download counts downloads", icon: <ShoppingBag size={15} />, section: "store" },
       { label: "Mods", keywords: "apply automatically update check previous version downloads running game hold hard links copy", icon: <Package size={15} />, section: "mods" },
     ],
   },

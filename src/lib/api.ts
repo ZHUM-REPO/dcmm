@@ -155,6 +155,8 @@ export const api = {
   gbCollections: (query: { page: number; perPage?: number; sort: GbSort; search: string | null }) => call<GbCollectionPage>("gb_collections", { query }),
   gbCollection: (id: number) => call<GbCollection>("gb_collection", { id }),
   gbCollectionItems: (id: number, page: number) => call<GbCollectionItems>("gb_collection_items", { id, page }),
+  /** Download counts by id, for up to 200 submissions of one section. */
+  gbDownloadCounts: (model: string, ids: number[]) => call<Record<string, number>>("gb_download_counts", { model, ids }),
   gbTop: () => call<GbTopSub[]>("gb_top"),
   gbAuthor: (id: number) => call<GbAuthor>("gb_author", { id }),
   gbUpdates: (model: string, id: number) => call<GbUpdateNotes>("gb_updates", { model, id }),

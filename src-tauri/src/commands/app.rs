@@ -191,7 +191,7 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
     .map_err(CmdError::internal)?
 }
 
-const STORES: [&str; 5] = ["themes", "crosshairs", "servers", "ui", "favorites"];
+const STORES: [&str; 6] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts"];
 const MAX_STORE_BYTES: usize = 1024 * 1024;
 
 fn store_path(state: &AppState, name: &str) -> CmdResult<PathBuf> {

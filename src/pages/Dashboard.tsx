@@ -240,8 +240,12 @@ export function Dashboard() {
     return pick ? [pick] : [];
   });
   const shelves = (rows.data ?? []).slice(0, SHELVES);
+  // The top lists carry only a small picture: the banner asks for the mod's own pictures.
+  const weeklyKey = weekly ? `${weekly.mod.model}:${weekly.mod.id}` : "";
+  const weeklyPage = useAsync(async () => (weekly ? api.gbDetails(weekly.mod.model, weekly.mod.id) : null), [weeklyKey], "the week's top mod");
+  const weeklyMod = weekly && weeklyPage.data && weeklyPage.data.id === weekly.mod.id && weeklyPage.data.images.length > 0 ? { ...weekly.mod, images: weeklyPage.data.images, views: weeklyPage.data.views } : weekly?.mod;
   const picks: Pick[] = [
-    ...(weekly ? [{ mod: weekly.mod, kicker: "Top mod of the week on GameBanana", description: weekly.description }] : []),
+    ...(weekly && weeklyMod ? [{ mod: weeklyMod, kicker: "Top mod of the week on GameBanana", description: weekly.description }] : []),
     ...featured
       .filter((m) => !(weekly && weekly.mod.id === m.id))
       .map((m) => ({ mod: m, kicker: `Most liked in ${m.rootCategory ?? m.category ?? "mods"}` })),

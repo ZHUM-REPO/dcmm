@@ -218,6 +218,10 @@ features DCMM does not have are listed under
     are counted, not listed, and you write comments on GameBanana) and
     **License** (the licence text, and what the author allows, wants to be
     asked about, or forbids).
+- **Download counts (since 0.16.0).** Cards show how often a mod was
+  downloaded. GameBanana's lists do not carry that number, so DCMM asks for
+  it separately: one request for all the mods of a page, remembered for a
+  day. **Settings > Mods Store > Download counts on cards** switches it off.
 - **Featured by GameBanana (since 0.15.0).** The Filters panel has **Show
   only: Featured by GameBanana** for the mods GameBanana's staff picked. The
   dashboard's row of the same name opens the store with it switched on.
@@ -755,9 +759,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 201 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 202 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 72 interface checks in a real browser
+npm run test:ui             # 73 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -776,7 +780,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.15.0. The test suites above pass, and the real application was run in
+Version 0.16.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

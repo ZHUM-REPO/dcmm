@@ -117,6 +117,7 @@ let settings: Settings = {
   outdatedBefore: "2026-10-16",
   storeScrolling: params.has("scrolling"),
   storeDefaultSort: "default",
+  storeDownloadCounts: !params.has("nocounts"),
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
@@ -131,6 +132,7 @@ const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed rig
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
+const countQueries: { model: string; ids: number[] }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
@@ -140,6 +142,7 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   },
   listQueries,
   collectionQueries,
+  countQueries,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
 };
@@ -1011,6 +1014,12 @@ const commands: Record<string, (args: Args) => unknown> = {
   gb_details: async (a: { id: number }) => {
     await delay(200);
     return gbDetails(a.id);
+  },
+  gb_download_counts: async (a: { model: string; ids: number[] }) => {
+    await delay(120);
+    countQueries.push({ model: a.model, ids: [...a.ids] });
+    // Preview data: a number made from the id; one mod has none, as if GameBanana had removed it.
+    return Object.fromEntries(a.ids.filter((id) => id !== 5003).map((id) => [String(id), (id * 37) % 5000]));
   },
   gb_top: async (): Promise<GbTopSub[]> => {
     await delay(150);

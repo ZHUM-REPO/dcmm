@@ -233,6 +233,32 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     ))
 }
 
+/// How many submissions one download-count request may name.
+pub const COUNTS_PER_REQUEST: usize = 50;
+
+/// URL that asks for the download counts of several submissions of one
+/// section at once (checked against the live API, 17 December 2026: up to
+/// 50 ids work, and one id that does not exist fails the whole request).
+pub fn download_counts_url(model: &str, ids: &[u64]) -> Result<String> {
+    let model = check_model(model)?;
+    if ids.is_empty() || ids.len() > COUNTS_PER_REQUEST {
+        return Err(Error::invalid(format!("between 1 and {COUNTS_PER_REQUEST} ids are needed, not {}", ids.len())));
+    }
+    let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    Ok(format!("{API_BASE}/{model}/Multi?_csvRowIds={list}&_csvProperties=_idRow,_nDownloadCount"))
+}
+
+/// Parses the answer to [`download_counts_url`]: pairs of id and downloads.
+pub fn parse_download_counts(v: &Value) -> Vec<(u64, u64)> {
+    items(v)
+        .into_iter()
+        .filter_map(|r| {
+            let id = uint(r, "_idRow");
+            (id > 0 && r.get("_nDownloadCount").is_some()).then(|| (id, uint(r, "_nDownloadCount")))
+        })
+        .collect()
+}
+
 /// URL of GameBanana's own top lists for Deadlock: the most popular
 /// submissions of today, the week, the month and longer periods.
 pub fn top_subs_url() -> String {
@@ -1629,6 +1655,26 @@ mod tests {
         assert!(!author.banned);
         assert!(parse_author(&json!({"_sErrorCode": "NOT_FOUND", "_sErrorMessage": "no such member"})).is_err());
         assert!(parse_author(&json!({"_idRow": 9})).is_err());
+    }
+
+    #[test]
+    fn download_counts_are_asked_for_many_mods_at_once() {
+        assert_eq!(
+            download_counts_url("Mod", &[656341, 706883]).unwrap(),
+            format!("{API_BASE}/Mod/Multi?_csvRowIds=656341,706883&_csvProperties=_idRow,_nDownloadCount")
+        );
+        assert!(download_counts_url("Sound", &(1..=50).collect::<Vec<u64>>()).is_ok());
+        assert!(download_counts_url("Mod", &[]).is_err());
+        assert!(download_counts_url("Mod", &(1..=51).collect::<Vec<u64>>()).is_err());
+        assert!(download_counts_url("Tool", &[1]).is_err());
+        let counts = parse_download_counts(&json!([
+            {"_idRow": 656341, "_nDownloadCount": 1100519},
+            {"_idRow": 706883, "_nDownloadCount": 0},
+            {"_idRow": 5},
+            {"_nDownloadCount": 9}
+        ]));
+        assert_eq!(counts, vec![(656341, 1100519), (706883, 0)]);
+        assert!(parse_download_counts(&json!({"_sErrorCode": "INPUT_ERRORS"})).is_empty());
     }
 
     #[test]

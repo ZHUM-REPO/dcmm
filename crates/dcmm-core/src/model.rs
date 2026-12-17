@@ -265,6 +265,9 @@ pub struct Settings {
     /// The order the Mods Store uses until another one is chosen, and the
     /// one its Reset button goes back to.
     pub store_default_sort: crate::gamebanana::Sort,
+    /// Cards show how often a mod was downloaded. GameBanana's lists do not
+    /// carry that number, so it is asked for separately.
+    pub store_download_counts: bool,
 }
 
 impl Default for Settings {
@@ -291,6 +294,7 @@ impl Default for Settings {
             outdated_before: "2026-10-16".into(),
             store_scrolling: false,
             store_default_sort: crate::gamebanana::Sort::Default,
+            store_download_counts: true,
         }
     }
 }

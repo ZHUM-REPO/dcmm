@@ -36,7 +36,7 @@ Marks used below:
 | Author pages | since 0.13.0: the author's name on a card or a mod's page opens their picture, join date, subscribers, donation links and everything they published for Deadlock, with the store's search, order and filters. Not there: the "verified author" badge, socials and Commission button, which come from DMM's own service (**S**) |
 | Collections | since 0.14.0: a Collections tab with GameBanana's collections for Deadlock (search, order, size filter), a collection's page with a search inside it, and downloading all of its mods or the ticked ones in one go. Not there: DMM's "Featured this week" row, which is chosen on its server (**S**) |
 | Mod of the week, trending rows, announcements (**S**: chosen on DMM's server) | since 0.15.0, in a server-less form: the dashboard's banner starts with GameBanana's own top mod of the week, a "Trending on GameBanana" row shows its top mods of today, the week and the month, and a "Featured by GameBanana" row shows what its staff featured (also a filter in the store). Announcements are left out on purpose: they are news from DMM's team, which DCMM has no counterpart for |
-| Locally cached catalogue from DMM's API, with download counts (**S**) | asks GameBanana directly |
+| Locally cached catalogue from DMM's API, with download counts (**S**) | since 0.16.0, in the server-less form ZZ chose: cards show download counts, which DCMM asks GameBanana for a page at a time and remembers for a day. The list itself is still asked from GameBanana directly; a full local copy was not chosen |
 
 ## 2. Downloads
 

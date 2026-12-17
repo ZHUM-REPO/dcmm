@@ -1,5 +1,5 @@
 import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { formatCount, formatDate } from "../lib/format";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
@@ -25,6 +25,14 @@ export function ModCard({
 }) {
   const showMod = useApp((s) => s.showMod);
   const showAuthor = useApp((s) => s.showAuthor);
+  // GameBanana's lists carry no download count: the card asks for it, and
+  // the asks of one page go out together.
+  const countsOn = useApp((s) => s.settings.storeDownloadCounts);
+  const count = useApp((s) => s.downloadCounts[`${mod.model}:${mod.id}`]?.n);
+  const wantCount = useApp((s) => s.wantCount);
+  useEffect(() => {
+    if (countsOn) wantCount(mod.model, mod.id);
+  }, [countsOn, wantCount, mod.model, mod.id]);
   const quickInstall = useApp((s) => s.quickInstall);
   const toggleMod = useApp((s) => s.toggleMod);
   const nsfwSetting = useApp((s) => s.settings.nsfwMode);
@@ -129,6 +137,11 @@ export function ModCard({
               {(mod.views > 0 || dated) && (
                 <span title="Views">
                   <Eye size={13} aria-hidden /> {formatCount(mod.views)}
+                </span>
+              )}
+              {countsOn && count !== undefined && count >= 0 && (
+                <span className="mod-downloads" title="Downloads">
+                  <Download size={13} aria-hidden /> {formatCount(count)}
                 </span>
               )}
               {showComments && (

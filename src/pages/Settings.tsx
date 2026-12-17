@@ -356,6 +356,13 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.storeScrolling} label="Continuous scrolling in the Mods Store" onChange={(storeScrolling) => void saveSettings({ storeScrolling })} />
         </Field>
+        <Field
+          inline
+          label="Download counts on cards"
+          hint="GameBanana's lists do not say how often a mod was downloaded. DCMM asks for the counts of the mods it shows, one request per page, and remembers them for a day."
+        >
+          <Toggle checked={settings.storeDownloadCounts} label="Download counts on cards" onChange={(storeDownloadCounts) => void saveSettings({ storeDownloadCounts })} />
+        </Field>
         <p className="muted small">
           The store always has tabs for Mods, Sounds and Works in progress. Favorites, the NSFW button and the filters are in the
           store's own toolbar.

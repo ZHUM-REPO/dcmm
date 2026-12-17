@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.15.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.16.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 201 tests pass (200 without RAR support) |
+| `cargo test -p dcmm-core` | 202 tests pass (201 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 72 interface checks pass |
+| `npm run test:ui` | 73 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -580,6 +580,28 @@ once; a "Featured by GameBanana" row shows the newest featured mods, and
 its "See all" opens the store with the new featured filter. Top-list
 records have no dates, so their cards show none. Announcements are not
 built: they are news from DMM's own team, and ZZ decided to skip them.
+
+**0.16.0: download counts on cards.** DMM gets download counts from its
+own catalogue server. GameBanana's list records have none, but
+`<Model>/Multi?_csvRowIds=<ids>&_csvProperties=_idRow,_nDownloadCount`
+answers for up to 50 submissions at once (checked live on 17 December 2026
+for mods, sounds and works in progress; one id that no longer exists makes
+GameBanana refuse the whole list, so a refused list is halved and asked
+again, `gb_download_counts`). Each card asks for its own count
+(`wantCount`); the asks of 120 ms are gathered into one request per section,
+so a page of 24 costs one request. Counts are kept for a day in the UI
+store `counts` (at most 4,000 mods) and a mod without an answer is
+remembered as unknown, so it is not asked for again on every page. ZZ chose
+this form over a full local copy of GameBanana's list. Also in 0.16.0: the
+banner's picture of the week's top mod was the small one from the top list,
+blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
+that mod's own pictures.
+
+**Interface checks that read the store's list too early (found by CI on
+the 0.15.0 commit).** After a click the store asks for its list a moment
+later, so a check that looked at once and tested only "24 cards" passed on
+the old list. `storeShows` now lets that moment pass (600 ms, more than the
+search's 350 ms wait) and then waits until no list request is on its way.
 
 **A flash of the previous mod's page (found by CI on the 0.14.0 commit).**
 `GbModModal` kept the details it loaded last and cleared them in an effect,
