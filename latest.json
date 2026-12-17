@@ -1,12 +1,12 @@
 {
-  "version": "0.16.0",
-  "notes": "New: cards show how often a mod was downloaded (Settings > Mods Store can switch it off). The dashboard's picture of the week's top mod is sharp now.",
+  "version": "0.17.0",
+  "notes": "New: coming back to the Mods Store puts the list where you left it.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.16.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.16.0-setup.exe",
-    "size": 3271084,
-    "sha256": "c7bd3ac0c0410867b2e0588d5e9df2c1215886ca3acac0e5856e8a72e2cc6408"
+    "name": "DCMM-0.17.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.17.0-setup.exe",
+    "size": 3270434,
+    "sha256": "52284587c72680f359bc65bccc2d6b06867aac6db45352813dc1c61891612d09"
   },
-  "signature": "vrzbt3NC+16LtSwalu9SFWifRIuGi86iaPa6FmIvw9FxrD7G5sMy6T+YBDRaXJjhKB2cbAArotKNPrdL4KNRBw=="
+  "signature": "bMFokf2hVaFpc9vAzDIeT1HC+gqZt1WzRZIJqq58yKLEdCq3DxrZMxy4XBucF7GkO2GdSXH6t18U7YH4f6p0BA=="
 }
