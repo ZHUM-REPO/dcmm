@@ -24,6 +24,7 @@ export function ModCard({
   showComments?: boolean;
 }) {
   const showMod = useApp((s) => s.showMod);
+  const showAuthor = useApp((s) => s.showAuthor);
   const quickInstall = useApp((s) => s.quickInstall);
   const toggleMod = useApp((s) => s.toggleMod);
   const nsfwSetting = useApp((s) => s.settings.nsfwMode);
@@ -108,7 +109,13 @@ export function ModCard({
           {mod.name}
         </button>
         <div className="mod-meta truncate">
-          <span className="mod-by">{mod.author ? `By ${mod.author}` : "Unknown author"}</span>
+          {mod.author && mod.authorId ? (
+            <button type="button" className="mod-by author-link" title={`Everything by ${mod.author}`} onClick={() => showAuthor({ id: mod.authorId as number, name: mod.author as string })}>
+              By {mod.author}
+            </button>
+          ) : (
+            <span className="mod-by">{mod.author ? `By ${mod.author}` : "Unknown author"}</span>
+          )}
           {tag && <span className="mod-meta-tag"> · {tag}</span>}
         </div>
         <div className="mod-card-foot">

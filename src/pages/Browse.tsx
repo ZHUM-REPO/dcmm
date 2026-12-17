@@ -1,5 +1,6 @@
 import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { AuthorHeader } from "../components/AuthorHeader";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -99,11 +100,13 @@ async function scanList(
  *  order as the live list, worked out here because nothing has to be fetched. */
 function favoritesPage(
   favorites: Favorite[],
-  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number; keep: (mod: GbSummary) => boolean; scrolling: boolean },
+  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number; keep: (mod: GbSummary) => boolean; scrolling: boolean; author: { id: number; name: string } | null },
 ): StorePage {
   const needle = q.search.toLowerCase();
   const list = favorites.filter((f) => {
     if (f.model !== q.model || !q.keep(f)) return false;
+    // A favorite saved before 0.13.0 has no author id: its name decides.
+    if (q.author && (f.authorId ? f.authorId !== q.author.id : f.author !== q.author.name)) return false;
     if (needle && !f.name.toLowerCase().includes(needle)) return false;
     if (q.root && f.rootCategory !== q.root.name) return false;
     if (q.subName && f.category !== q.subName && f.hero !== q.subName) return false;
@@ -166,7 +169,7 @@ export function Browse() {
   const defaultSort = useApp((s) => s.settings.storeDefaultSort);
   const view = useApp((s) => s.storeView);
   const setView = useApp((s) => s.setStoreView);
-  const { model, searchText, sort, page } = filters;
+  const { model, searchText, sort, page, author } = filters;
   // The Maps tab exists only while its setting is on.
   const maps = filters.maps && mapsTab && model === "Mod";
 
@@ -211,20 +214,20 @@ export function Browse() {
     // The Maps tab waits until the Maps category is known.
     () => {
       if (onlyFavorites || (maps && categoryId === null)) return Promise.resolve(null);
-      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null };
+      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null, authorId: author?.id ?? null };
       if (!narrowing) return scrolling ? readThrough(query, page) : api.gbList(query);
       // Newest first and "added since": the list can stop at the first older mod.
       const [addedFrom] = dateActive(narrow.added) ? dateRange(narrow.added, Math.floor(Date.now() / 1000)) : [null];
       const pastTheEnd = sort === "newest" && addedFrom !== null && !search ? (mod: GbSummary) => mod.dateAdded < addedFrom : null;
       return scanList(query, page * PER_PAGE, page * SCAN_PAGES_PER_STEP, keep, pastTheEnd);
     },
-    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling],
+    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling, author?.id],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
   const saved = useMemo(
-    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page, keep, scrolling }) : null),
-    [onlyFavorites, favorites, model, search, root, subName, sort, page, keep, scrolling],
+    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page, keep, scrolling, author }) : null),
+    [onlyFavorites, favorites, model, search, root, subName, sort, page, keep, scrolling, author],
   );
   const results: { data: StorePage | null; loading: boolean; error: string | null; reload: () => void } = onlyFavorites
     ? { ...live, data: saved, loading: false, error: null }
@@ -287,7 +290,7 @@ export function Browse() {
     <div className="page-inner">
       <PageHead
         title="Mods Store"
-        sub="Browse everything the Deadlock community has published on GameBanana."
+        sub={author ? `Everything ${author.name} has published for Deadlock on GameBanana.` : "Browse everything the Deadlock community has published on GameBanana."}
         actions={
           <div className="tabs" role="tablist" aria-label="Section">
             {tabs.map((tab) => {
@@ -309,6 +312,15 @@ export function Browse() {
           </div>
         }
       />
+
+      {author && (
+        <AuthorHeader
+          author={author}
+          found={results.data && !scan && !onlyFavorites ? total : null}
+          noun={noun}
+          onBack={() => setFilters({ author: null, page: 1 })}
+        />
+      )}
 
       <div className="toolbar">
         <div className="search-box grow">

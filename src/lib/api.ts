@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, GameStatus, GbCategory, GbDetails, GbModel, GbPage, GbQuery, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UpdateCheck, VpkReport, GbUpdateNotes, GbPostPage } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, GameStatus, GbCategory, GbDetails, GbModel, GbPage, GbQuery, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UpdateCheck, VpkReport, GbUpdateNotes, GbPostPage, GbAuthor } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -152,6 +152,7 @@ export const api = {
   // GameBanana
   gbList: (query: GbQuery) => call<GbPage>("gb_list", { query }),
   gbDetails: (model: string, id: number) => call<GbDetails>("gb_details", { model, id }),
+  gbAuthor: (id: number) => call<GbAuthor>("gb_author", { id }),
   gbUpdates: (model: string, id: number) => call<GbUpdateNotes>("gb_updates", { model, id }),
   gbPosts: (model: string, id: number, page: number) => call<GbPostPage>("gb_posts", { model, id, page }),
   gbCategories: (model: GbModel) => call<GbCategory[]>("gb_categories", { model }),

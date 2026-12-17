@@ -1270,6 +1270,41 @@ try {
     await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
+  await check("author page: an author's name opens their mods with their details, and the store's tools still work there", async () => {
+    await storeShows("the first page", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
+    const who = (await page.locator(".mod-grid .mod-card .author-link").first().innerText()).trim().replace(/^By /, "");
+    await page.locator(".mod-grid .mod-card .author-link").first().click();
+    await page.waitForSelector(".author-header");
+    await storeShows(`only mods by ${who}`, (cards) => cards.length === 24 && cards.every((c) => c.by === `By ${who}`));
+    await page.waitForSelector('.author-header:has-text("Member since")');
+    const header = (await page.locator(".author-header").innerText()).replace(/\s+/g, " ");
+    expect(header.includes(who) && /\d+ GameBanana subscribers?/.test(header) && /30 mods for Deadlock in this section/.test(header), `the header tells who it is and how many mods they have: ${header}`);
+    const asked = (await page.evaluate(() => window.__dcmmPreview.listQueries)).at(-1);
+    expect(asked.authorId >= 900 && asked.page === 1, `the list was asked for with the author: ${JSON.stringify(asked)}`);
+    // Order and search work inside the author's page, and Reset stays on it.
+    await storeSort().selectOption("likes");
+    await storeShows("the author's mods by likes", (cards) => cards.length === 24 && byLikes(cards) && cards.every((c) => c.by === `By ${who}`));
+    await page.fill('input[aria-label="Search GameBanana"]', "zzzz nothing");
+    await page.waitForSelector('.empty:has-text("zzzz nothing")');
+    expect((await page.locator(".notice:has-text(\"full-text\")").count()) === 0, "an author's page does not fall back to the full-text search");
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the author's mods again after Reset", (cards) => cards.length === 24 && cards.every((c) => c.by === `By ${who}`));
+    expect((await page.locator(".author-header").count()) === 1, "Reset stays on the author's page");
+    await page.click('.author-header button:has-text("Back to the whole store")');
+    await storeShows("everyone's mods again", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
+    expect((await page.locator(".author-header").count()) === 0, "the author's header is gone");
+
+    // The author's name on a mod's page leads there as well, and closes the page.
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(2).click();
+    await page.waitForSelector(".gb-details");
+    const other = (await page.locator(".gb-details .author-link").innerText()).trim();
+    await page.locator(".gb-details .author-link").click();
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    await storeShows(`only mods by ${other}`, (cards) => cards.length > 0 && cards.every((c) => c.by === `By ${other}`));
+    await page.click('.author-header button:has-text("Back to the whole store")');
+    await storeShows("the whole store", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
+  });
+
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {
     await page.click(".toolbar button.narrow-button");
     await page.waitForSelector(".narrow-panel");

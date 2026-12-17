@@ -93,6 +93,8 @@ pub struct ListQuery {
     /// at descriptions and authors and ranks by relevance, but it cannot be
     /// narrowed to a category and has its own, coarser orders.
     pub full_text: bool,
+    /// Only submissions of this GameBanana member (an author's page).
+    pub author_id: Option<u64>,
 }
 
 impl Default for ListQuery {
@@ -105,6 +107,7 @@ impl Default for ListQuery {
             category_id: None,
             search: None,
             full_text: false,
+            author_id: None,
         }
     }
 }
@@ -191,6 +194,9 @@ pub fn list_url(q: &ListQuery) -> Result<String> {
         if let Some(category) = q.category_id.filter(|c| *c > 0) {
             pairs.push(("_aFilters[Generic_Category]", category.to_string()));
         }
+        if let Some(author) = q.author_id.filter(|a| *a > 0) {
+            pairs.push(("_aFilters[Generic_Submitter]", author.to_string()));
+        }
         if let Some(token) = q.sort.token() {
             pairs.push(("_sSort", token.to_string()));
         }
@@ -219,6 +225,11 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     Ok(format!(
         "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
     ))
+}
+
+/// URL of a member's profile (an author's page).
+pub fn member_url(id: u64) -> String {
+    format!("{API_BASE}/Member/{id}/ProfilePage")
 }
 
 /// How many comments one request returns. GameBanana answers with 15 per
@@ -297,6 +308,8 @@ pub struct ModSummary {
     pub images: Vec<String>,
     pub audio_url: Option<String>,
     pub author: Option<String>,
+    /// The author's member id on GameBanana, for the author's page.
+    pub author_id: Option<u64>,
     pub author_avatar: Option<String>,
     pub likes: u64,
     pub views: u64,
@@ -390,6 +403,29 @@ pub struct LicenseTerms {
     pub allowed: Vec<String>,
     pub ask: Vec<String>,
     pub forbidden: Vec<String>,
+}
+
+/// A GameBanana member, as shown on an author's page.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Author {
+    pub id: u64,
+    pub name: String,
+    pub profile_url: String,
+    pub avatar: Option<String>,
+    /// The larger profile picture, when the member has one.
+    pub picture: Option<String>,
+    pub title: Option<String>,
+    /// When the member joined GameBanana (Unix seconds; 0 when unknown).
+    pub joined: i64,
+    pub subscribers: u64,
+    /// Submissions on all of GameBanana, not only for Deadlock.
+    pub submissions: u64,
+    /// How many of them GameBanana featured.
+    pub featured: u64,
+    /// Ways to support the author that are links.
+    pub support: Vec<ExternalLink>,
+    pub banned: bool,
 }
 
 /// One update note (changelog entry) of a submission.
@@ -557,6 +593,7 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
             .and_then(|m| text(m, "_sAudioUrl"))
             .filter(|u| is_gamebanana_url(u)),
         author: text(submitter, "_sName"),
+        author_id: Some(uint(submitter, "_idRow")).filter(|id| *id > 0),
         author_avatar: text(submitter, "_sAvatarUrl").filter(|u| is_gamebanana_url(u)),
         likes: uint(v, "_nLikeCount"),
         views: uint(v, "_nViewCount"),
@@ -729,25 +766,7 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         .take(20)
         .collect();
 
-    let support = v
-        .get("_aSubmitter")
-        .and_then(|s| s.get("_aDonationMethods"))
-        .map(items)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|m| {
-            let url = text(m, "_sValue")?;
-            if !flag(m, "_bIsUrl") {
-                return None;
-            }
-            https_host(&url)?;
-            Some(ExternalLink {
-                description: text(m, "_sTitle").unwrap_or_else(|| url.clone()),
-                url,
-            })
-        })
-        .take(8)
-        .collect();
+    let support = v.get("_aSubmitter").map(support_links).unwrap_or_default();
 
     let terms = |key: &str| -> Vec<String> {
         v.get("_aLicenseChecklist")
@@ -784,6 +803,56 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         license_terms,
         update_count: uint(v, "_nUpdatesCount"),
         summary,
+    })
+}
+
+/// The donation methods of a member that are `https` links.
+fn support_links(member: &Value) -> Vec<ExternalLink> {
+    member
+        .get("_aDonationMethods")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| {
+            let url = text(m, "_sValue")?;
+            if !flag(m, "_bIsUrl") {
+                return None;
+            }
+            https_host(&url)?;
+            Some(ExternalLink {
+                description: text(m, "_sTitle").unwrap_or_else(|| url.clone()),
+                url,
+            })
+        })
+        .take(8)
+        .collect()
+}
+
+/// Parses a member's profile page (`Member/<id>/ProfilePage`).
+pub fn parse_author(v: &Value) -> Result<Author> {
+    if let Some(code) = text(v, "_sErrorCode") {
+        let message = text(v, "_sErrorMessage").unwrap_or(code);
+        return Err(Error::invalid(format!("GameBanana: {message}")));
+    }
+    let id = uint(v, "_idRow");
+    let name = text(v, "_sName").ok_or_else(|| Error::invalid("GameBanana returned no data for this author"))?;
+    let stats = v.get("_aCoreStats");
+    let count = |key: &str| stats.map(|s| uint(s, key)).unwrap_or(0);
+    Ok(Author {
+        id,
+        profile_url: text(v, "_sProfileUrl")
+            .filter(|u| is_gamebanana_url(u))
+            .unwrap_or_else(|| format!("https://gamebanana.com/members/{id}")),
+        avatar: text(v, "_sAvatarUrl").filter(|u| is_gamebanana_url(u)),
+        picture: text(v, "_sUpicUrl").filter(|u| is_gamebanana_url(u)),
+        title: text(v, "_sUserTitle"),
+        joined: int(v, "_tsJoinDate"),
+        subscribers: uint(v, "_nSubscriberCount").max(count("_nCurrentSubscribers")),
+        submissions: count("_nCurrentSubmissions"),
+        featured: count("_nSubmissionsFeatured"),
+        support: support_links(v),
+        banned: flag(v, "_bIsBanned"),
+        name,
     })
 }
 
@@ -1297,6 +1366,41 @@ mod tests {
         let flagged = parse_details(&json!({"_idRow": 9, "_sName": "Old", "_tsDateAdded": 1, "_bIsObsolete": true, "_bIsWithheld": true}), "Mod").unwrap();
         assert!(flagged.summary.obsolete && flagged.withheld && flagged.removed);
         assert!(plain.videos.is_empty() && plain.requirements.is_empty() && plain.support.is_empty());
+    }
+
+    #[test]
+    fn an_authors_page_is_a_member_profile_plus_a_list_filtered_by_submitter() {
+        let q = ListQuery { author_id: Some(1_382_904), sort: Sort::Likes, ..ListQuery::default() };
+        let url = list_url(&q).unwrap();
+        assert!(url.contains("/Mod/Index?") && url.contains("_aFilters%5BGeneric_Submitter%5D=1382904") && url.contains("_sSort=Generic_MostLiked"), "{url}");
+        assert!(!list_url(&ListQuery::default()).unwrap().contains("Generic_Submitter"));
+        assert_eq!(member_url(7), format!("{API_BASE}/Member/7/ProfilePage"));
+
+        let summary = parse_summary(&json!({"_idRow": 5, "_sName": "Skin", "_tsDateAdded": 1, "_aSubmitter": {"_idRow": 42, "_sName": "maker"}}), "Mod").unwrap();
+        assert_eq!((summary.author.as_deref(), summary.author_id), (Some("maker"), Some(42)));
+
+        let author = parse_author(&json!({
+            "_idRow": 42, "_sName": "maker", "_sUserTitle": "Modder", "_tsJoinDate": 1_700_000_000,
+            "_sProfileUrl": "https://gamebanana.com/members/42",
+            "_sAvatarUrl": "https://images.gamebanana.com/img/av/42.png",
+            "_sUpicUrl": "https://evil.example/upic.png",
+            "_nSubscriberCount": 46,
+            "_aCoreStats": {"_nCurrentSubmissions": 21, "_nCurrentSubscribers": 40, "_nSubmissionsFeatured": 2},
+            "_aDonationMethods": [
+                {"_sTitle": "Ko-fi Profile", "_sValue": "https://ko-fi.com/maker", "_bIsUrl": true},
+                {"_sTitle": "Handle", "_sValue": "maker", "_bIsUrl": false}
+            ]
+        }))
+        .unwrap();
+        assert_eq!((author.id, author.name.as_str(), author.joined), (42, "maker", 1_700_000_000));
+        assert_eq!((author.subscribers, author.submissions, author.featured), (46, 21, 2));
+        assert!(author.avatar.is_some());
+        // A picture from another host is not shown.
+        assert_eq!(author.picture, None);
+        assert_eq!(author.support.len(), 1);
+        assert!(!author.banned);
+        assert!(parse_author(&json!({"_sErrorCode": "NOT_FOUND", "_sErrorMessage": "no such member"})).is_err());
+        assert!(parse_author(&json!({"_idRow": 9})).is_err());
     }
 
     #[test]

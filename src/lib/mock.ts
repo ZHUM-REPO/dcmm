@@ -37,6 +37,7 @@ import type {
   VpkReport,
   GbUpdateNotes,
   GbPostPage,
+  GbAuthor,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -310,6 +311,7 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
     images: [art(i * 7 + 3, name), art(i * 7 + 4, name), art(i * 7 + 5, name)],
     audioUrl: null,
     author: ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][i % 5],
+    authorId: 900 + (i % 5),
     authorAvatar: null,
     likes: Math.floor(rand(i) * 900),
     views: Math.floor(rand(i + 100) * 60_000),
@@ -340,6 +342,7 @@ const WIPS: GbSummary[] = Array.from({ length: 14 }, (_, i) => {
     images: [art(i * 11 + 9, name)],
     audioUrl: null,
     author: ["nightowl", "brassworks", "velvetfox"][i % 3],
+    authorId: 900 + (i % 3),
     authorAvatar: null,
     likes: Math.floor(rand(i + 300) * 150),
     views: Math.floor(rand(i + 400) * 9000),
@@ -385,13 +388,14 @@ function gbList(query: GbQuery): GbPage {
     list = fullTextMatches();
   } else {
     if (text) list = list.filter((m) => m.name.toLowerCase().includes(text));
+    if (query.authorId) list = list.filter((m) => m.authorId === query.authorId);
     if (query.categoryId) {
       const root = categories.find((c) => c.id === query.categoryId);
       const sub = categories.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
       if (root) list = list.filter((m) => m.rootCategory === root.name);
       if (sub) list = list.filter((m) => m.hero === sub.name);
     }
-    if (text && list.length === 0 && !query.categoryId) {
+    if (text && list.length === 0 && !query.categoryId && !query.authorId) {
       // No name contains it: the full-text results stand in.
       fullText = true;
       list = fullTextMatches();
@@ -955,6 +959,25 @@ const commands: Record<string, (args: Args) => unknown> = {
   gb_details: async (a: { id: number }) => {
     await delay(200);
     return gbDetails(a.id);
+  },
+  gb_author: async (a: { id: number }): Promise<GbAuthor> => {
+    await delay(150);
+    const name = ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][a.id - 900];
+    if (!name) throw { code: "gamebanana", message: "GameBanana: this member does not exist (preview data)." };
+    return {
+      id: a.id,
+      name,
+      profileUrl: `https://gamebanana.com/members/${a.id}`,
+      avatar: art(a.id, name),
+      picture: null,
+      title: "Modder",
+      joined: now() - 400 * DAY,
+      subscribers: 40 + a.id - 900,
+      submissions: 33,
+      featured: 2,
+      support: a.id === 900 ? [{ url: "https://ko-fi.com/preview", description: "Ko-fi Profile" }] : [],
+      banned: false,
+    };
   },
   gb_updates: async (a: { id: number }) => {
     await delay(150);

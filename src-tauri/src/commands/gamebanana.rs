@@ -33,6 +33,8 @@ fn falls_back_to_full_text(query: &ListQuery, found: &ModPage) -> bool {
         && query.search_text().is_some()
         && !query.full_text
         && query.category_id.is_none_or(|c| c == 0)
+        // The full-text search knows no author: an author's page stays empty instead.
+        && query.author_id.is_none()
 }
 
 /// One page of submissions (browse or search).
@@ -82,6 +84,15 @@ pub(crate) async fn details(state: &AppState, model: &str, id: u64) -> CmdResult
 #[tauri::command]
 pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> CmdResult<ModDetails> {
     details(&state, &model, id).await
+}
+
+/// A GameBanana member's profile, for an author's page.
+#[tauri::command]
+pub async fn gb_author(state: State<'_, AppState>, id: u64) -> CmdResult<gamebanana::Author> {
+    let json = state.http.json(&gamebanana::member_url(id), DETAILS_TTL).await?;
+    let author = gamebanana::parse_author(&json)?;
+    log::debug!("author {id}: {} ({} submissions)", author.name, author.submissions);
+    Ok(author)
 }
 
 /// The author's update notes (changelog) of one submission.

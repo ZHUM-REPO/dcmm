@@ -63,6 +63,8 @@ export interface StoreFilters {
   narrow: Narrowing;
   /** The panel with those filters is open. */
   narrowOpen: boolean;
+  /** An author's page: only this GameBanana member's submissions. */
+  author: { id: number; name: string } | null;
 }
 
 export const DEFAULT_STORE_FILTERS: StoreFilters = {
@@ -77,6 +79,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   maps: false,
   narrow: NO_NARROWING,
   narrowOpen: false,
+  author: null,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads", "oldest", "name", "nameReverse", "comments", "latestComment"];
@@ -399,6 +402,8 @@ interface AppStore {
   /** Brings saved favorites up to date with what a list just showed. */
   refreshFavorites: (seen: GbSummary[]) => void;
   resetStoreFilters: () => void;
+  /** Opens the Mods Store on one author's submissions. */
+  showAuthor: (author: { id: number; name: string }) => void;
   storeView: StoreView;
   setStoreView: (view: StoreView) => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
@@ -677,6 +682,14 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ storeFilters });
   },
 
+  // An author's page is the store narrowed to one member, with that member's
+  // details on top. It starts without search and category.
+  showAuthor: (author) => {
+    logger.debug(`author page: ${author.name} (#${author.id})`);
+    get().setStoreFilters({ author, page: 1, searchText: "", rootId: null, subId: null, favorites: false, maps: false });
+    set({ openMod: null, page: "browse" });
+  },
+
   setStoreView: (storeView) => {
     writePref("store-view", storeView);
     set({ storeView });
@@ -687,6 +700,8 @@ export const useApp = create<AppStore>((set, get) => ({
     get().setStoreFilters({
       ...DEFAULT_STORE_FILTERS,
       sort: get().settings.storeDefaultSort,
+      // Reset keeps the author's page too; "Back to the store" leaves it.
+      author: get().storeFilters.author,
       model: get().storeFilters.model,
       maps: get().storeFilters.maps,
       narrowOpen: get().storeFilters.narrowOpen,

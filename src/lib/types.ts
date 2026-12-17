@@ -216,6 +216,26 @@ export interface GbQuery {
   search: string | null;
   /** Ask GameBanana's full-text search instead (relevance; no category, coarser orders). */
   fullText?: boolean;
+  /** Only submissions of this GameBanana member (an author's page). */
+  authorId?: number | null;
+}
+
+/** A GameBanana member, as shown on an author's page. */
+export interface GbAuthor {
+  id: number;
+  name: string;
+  profileUrl: string;
+  avatar: string | null;
+  picture: string | null;
+  title: string | null;
+  /** Unix seconds; 0 when unknown. */
+  joined: number;
+  subscribers: number;
+  /** Submissions on all of GameBanana, not only for Deadlock. */
+  submissions: number;
+  featured: number;
+  support: { url: string; description: string }[];
+  banned: boolean;
 }
 
 export interface GbSummary {
@@ -227,6 +247,8 @@ export interface GbSummary {
   images: string[];
   audioUrl: string | null;
   author: string | null;
+  /** The author's member id on GameBanana. Absent in favorites saved before 0.13.0. */
+  authorId?: number | null;
   authorAvatar: string | null;
   likes: number;
   views: number;

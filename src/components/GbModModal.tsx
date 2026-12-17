@@ -21,6 +21,7 @@ export function GbModModal() {
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const outdatedDay = useApp((s) => s.settings.outdatedBefore);
   const toggleFavorite = useApp((s) => s.toggleFavorite);
+  const showAuthor = useApp((s) => s.showAuthor);
   const favorite = useApp((s) => !!target && s.favorites.some((f) => f.model === target.model && f.id === target.id));
   const queueDownload = useApp((s) => s.queueDownload);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
@@ -199,7 +200,19 @@ export function GbModModal() {
               )}
             </div>
             <div className="muted">
-              {details.author ? `by ${details.author}` : "Unknown author"} · added {formatDate(details.dateAdded)}
+              {details.author && details.authorId ? (
+                <>
+                  by{" "}
+                  <button type="button" className="author-link" title={`Everything by ${details.author}`} onClick={() => showAuthor({ id: details.authorId as number, name: details.author as string })}>
+                    {details.author}
+                  </button>
+                </>
+              ) : details.author ? (
+                `by ${details.author}`
+              ) : (
+                "Unknown author"
+              )}{" "}
+              · added {formatDate(details.dateAdded)}
               {details.dateModified > details.dateAdded && ` · updated ${formatDate(details.dateModified)}`}
             </div>
             <div className="mod-stats">
