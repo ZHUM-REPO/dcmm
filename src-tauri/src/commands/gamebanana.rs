@@ -35,6 +35,7 @@ fn falls_back_to_full_text(query: &ListQuery, found: &ModPage) -> bool {
         && query.category_id.is_none_or(|c| c == 0)
         // The full-text search knows no author: an author's page stays empty instead.
         && query.author_id.is_none()
+        && !query.featured
 }
 
 /// One page of submissions (browse or search).
@@ -84,6 +85,15 @@ pub(crate) async fn details(state: &AppState, model: &str, id: u64) -> CmdResult
 #[tauri::command]
 pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> CmdResult<ModDetails> {
     details(&state, &model, id).await
+}
+
+/// GameBanana's own top lists for Deadlock (today, week, month, ...).
+#[tauri::command]
+pub async fn gb_top(state: State<'_, AppState>) -> CmdResult<Vec<gamebanana::TopSub>> {
+    let json = state.http.json(&gamebanana::top_subs_url(), LIST_TTL).await?;
+    let top = gamebanana::parse_top_subs(&json);
+    log::debug!("top lists: {} entries", top.len());
+    Ok(top)
 }
 
 /// One page of the collections made for Deadlock.

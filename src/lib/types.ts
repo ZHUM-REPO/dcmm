@@ -218,6 +218,16 @@ export interface GbQuery {
   fullText?: boolean;
   /** Only submissions of this GameBanana member (an author's page). */
   authorId?: number | null;
+  /** Only submissions GameBanana's staff featured. */
+  featured?: boolean;
+}
+
+/** One entry of GameBanana's own top lists. */
+export interface GbTopSub {
+  period: "today" | "week" | "month" | "3month" | "6month" | "year" | "alltime";
+  /** The first words of the description, as plain text. */
+  description: string | null;
+  mod: GbSummary;
 }
 
 /** A collection: a list of submissions a GameBanana member put together. */

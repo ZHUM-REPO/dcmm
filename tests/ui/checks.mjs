@@ -627,6 +627,34 @@ try {
     expect((await page.locator('.toolbar input[type="search"]').inputValue()) === "", "a hero with a category of its own needs no search text");
   });
 
+  await check("dashboard: GameBanana's top mod of the week leads the banner; trending and featured rows; See all opens the featured mods", async () => {
+    await nav(page, "Dashboard");
+    await page.waitForSelector('.featured-kicker:has-text("Top mod of the week on GameBanana")');
+    expect((await page.locator(".featured-description").innerText()).includes("week"), "the weekly top mod comes with the start of its description");
+    const shelf = (name) => page.locator(".shelf").filter({ has: page.locator(`.shelf-title:has-text("${name}")`) });
+    await page.waitForFunction(() => [...document.querySelectorAll(".shelf-title")].some((t) => t.textContent.includes("Trending on")) && [...document.querySelectorAll(".shelf-title")].some((t) => t.textContent.includes("Featured by")));
+    // Today, the week and the month share mods in the preview data: each is listed once.
+    const trending = await shelf("Trending on").locator(".mod-card .mod-name").allInnerTexts();
+    expect(trending.length >= 3 && trending.length <= 9, `the trending row lists the top mods of today, the week and the month: ${trending.length}`);
+    // These records have no dates: the card shows none instead of 1970.
+    expect((await shelf("Trending on").locator(".mod-card .mod-stats[hidden]").count()) === trending.length, "a trending card shows no made-up date");
+    const picks = await shelf("Featured by").locator(".mod-card").count();
+    expect(picks >= 1 && picks <= 12, `the featured row lists up to 12 mods: ${picks}`);
+    await shelf("Featured by").locator('button:has-text("See all")').click();
+    await page.waitForSelector('h1:has-text("Mods Store")');
+    await page.waitForSelector('.narrow-button:has-text("Filters (1)")');
+    // The dashboard's own requests may still be arriving: look for the store's (a full page).
+    await page.waitForFunction(() => window.__dcmmPreview.listQueries.filter((q) => q.perPage === 24).at(-1)?.featured === true);
+    const asked = (await page.evaluate(() => window.__dcmmPreview.listQueries)).filter((q) => q.perPage === 24).at(-1);
+    expect(asked?.featured === true && !asked.categoryId && !asked.search, `the store asked for the featured mods only: ${JSON.stringify(asked)}`);
+    await page.click(".narrow-button");
+    expect(await page.locator('.narrow-panel .pick:has-text("Featured by GameBanana") input').isChecked(), "the Filters panel shows the featured filter as on");
+    await page.click('.toolbar button:has-text("Reset")');
+    await page.waitForFunction(() => !document.querySelector(".narrow-button")?.textContent?.includes("("));
+    expect(!(await page.locator('.narrow-panel .pick:has-text("Featured by GameBanana") input').isChecked()), "Reset switches the featured filter off");
+    await page.click(".narrow-button");
+  });
+
   await page.context().close();
 
   // ---- DCMM's own updates -------------------------------------------------------

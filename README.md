@@ -125,9 +125,12 @@ compared with side by side on Windows:
 - **Status bar** at the bottom: small indicators for the game, the mod switch
   and the enabled mods (hover for the words; anything that needs attention is
   written out), and "Check for Updates" on the right.
-- **Dashboard**: a large banner that rotates through the most liked mod of
-  each big GameBanana category, counters (installed, updates, in queue),
-  "Browse by Hero", and a "Popular in ..." row for the largest categories.
+- **Dashboard**: a large banner that starts with GameBanana's top mod of the
+  week (since 0.15.0) and then rotates through the most liked mod of each
+  big GameBanana category, counters (installed, updates, in queue), "Browse
+  by Hero", and rows: "Trending on GameBanana" (its top mods of today, the
+  week and the month) and "Featured by GameBanana" (since 0.15.0), then a
+  "Popular in ..." row for the largest categories.
   Game folder state and patch notes follow below.
 - **Mods Store**: Mods / Sounds tabs, search, category and sort, and cards
   with a picture, name, author, likes, views, date and an install button
@@ -215,6 +218,9 @@ features DCMM does not have are listed under
     are counted, not listed, and you write comments on GameBanana) and
     **License** (the licence text, and what the author allows, wants to be
     asked about, or forbids).
+- **Featured by GameBanana (since 0.15.0).** The Filters panel has **Show
+  only: Featured by GameBanana** for the mods GameBanana's staff picked. The
+  dashboard's row of the same name opens the store with it switched on.
 - **Collections (since 0.14.0).** The **Collections** tab lists the
   collections GameBanana members put together for Deadlock, with a search by
   name, an order and a size filter (10, 25, 50 or 100 mods and more). A
@@ -749,9 +755,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 200 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 201 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 70 interface checks in a real browser
+npm run test:ui             # 72 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -770,7 +776,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.14.0. The test suites above pass, and the real application was run in
+Version 0.15.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

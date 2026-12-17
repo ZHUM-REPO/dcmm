@@ -2541,3 +2541,14 @@ button.mod-name:hover {
   width: 16px;
   height: 16px;
 }
+
+.featured-description {
+  max-width: 520px;
+  margin: 2px 0 4px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

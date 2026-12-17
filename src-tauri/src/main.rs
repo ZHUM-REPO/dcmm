@@ -409,6 +409,7 @@ fn main() {
             commands::linking::unlink_mod,
             commands::gamebanana::gb_list,
             commands::gamebanana::gb_details,
+            commands::gamebanana::gb_top,
             commands::gamebanana::gb_author,
             commands::gamebanana::gb_collections,
             commands::gamebanana::gb_collection,

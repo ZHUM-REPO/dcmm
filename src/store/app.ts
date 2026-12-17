@@ -67,6 +67,8 @@ export interface StoreFilters {
   author: { id: number; name: string } | null;
   /** The Collections tab. */
   collections: boolean;
+  /** Only what GameBanana's staff featured. */
+  featured: boolean;
 }
 
 /** What the Collections tab shows: the list, or one collection. */
@@ -101,6 +103,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   narrowOpen: false,
   author: null,
   collections: false,
+  featured: false,
 };
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads", "oldest", "name", "nameReverse", "comments", "latestComment"];
@@ -427,6 +430,8 @@ interface AppStore {
   setCollectionsView: (patch: Partial<CollectionsView>) => void;
   /** Queues every mod of a collection that has exactly one file to install. */
   downloadCollection: (mods: GbSummary[], progress: (done: number) => void) => Promise<CollectionDownload>;
+  /** Opens the Mods Store on what GameBanana's staff featured. */
+  browseFeatured: () => void;
   /** Opens the Mods Store on one author's submissions. */
   showAuthor: (author: { id: number; name: string }) => void;
   storeView: StoreView;
@@ -706,6 +711,11 @@ export const useApp = create<AppStore>((set, get) => ({
     const kept = sort === get().settings.storeDefaultSort ? undefined : sort;
     writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
     set({ storeFilters });
+  },
+
+  browseFeatured: () => {
+    get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, sort: get().settings.storeDefaultSort, nsfw: get().storeFilters.nsfw, featured: true });
+    set({ page: "browse" });
   },
 
   setCollectionsView: (patch) => set((s) => ({ collectionsView: { ...s.collectionsView, ...patch } })),

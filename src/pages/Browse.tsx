@@ -215,14 +215,14 @@ export function Browse() {
     // The Maps tab waits until the Maps category is known.
     () => {
       if (onlyFavorites || (maps && categoryId === null)) return Promise.resolve(null);
-      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null, authorId: author?.id ?? null };
+      const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null, authorId: author?.id ?? null, featured: filters.featured };
       if (!narrowing) return scrolling ? readThrough(query, page) : api.gbList(query);
       // Newest first and "added since": the list can stop at the first older mod.
       const [addedFrom] = dateActive(narrow.added) ? dateRange(narrow.added, Math.floor(Date.now() / 1000)) : [null];
       const pastTheEnd = sort === "newest" && addedFrom !== null && !search ? (mod: GbSummary) => mod.dateAdded < addedFrom : null;
       return scanList(query, page * PER_PAGE, page * SCAN_PAGES_PER_STEP, keep, pastTheEnd);
     },
-    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling, author?.id],
+    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling, author?.id, filters.featured],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
@@ -277,6 +277,7 @@ export function Browse() {
     (!maps && (rootId !== null || subId !== null)) ||
     filters.nsfw !== null ||
     onlyFavorites ||
+    filters.featured ||
     narrowing;
   const nsfwLabel = nsfwMode === "hide" ? "NSFW hidden" : nsfwMode === "blur" ? "NSFW blurred" : "NSFW shown";
   const noun = maps ? "map" : model === "Mod" ? "mod" : model === "Sound" ? "sound" : "work in progress";
@@ -401,11 +402,11 @@ export function Browse() {
             className="narrow-button"
             icon={<SlidersHorizontal size={15} aria-hidden />}
             aria-expanded={filters.narrowOpen}
-            aria-pressed={narrowing}
+            aria-pressed={narrowing || filters.featured}
             title="Leave out categories or heroes, hide outdated mods, or show only what was added or updated in a period"
             onClick={() => setFilters({ narrowOpen: !filters.narrowOpen })}
           >
-            Filters{narrowing ? ` (${narrowingCount(narrow)})` : ""}
+            Filters{narrowing || filters.featured ? ` (${narrowingCount(narrow) + (filters.featured ? 1 : 0)})` : ""}
           </Button>
           <Button
             className="favorites-filter"
@@ -451,6 +452,15 @@ export function Browse() {
 
       {filters.narrowOpen && (
         <section className="narrow-panel" aria-label="More filters">
+          <div className="narrow-group">
+            <h3>Show only</h3>
+            <div className="narrow-picks">
+              <label className={`pick${filters.featured ? " on" : ""}`} title="What GameBanana's staff picked as a featured submission">
+                <input type="checkbox" checked={filters.featured} onChange={() => change({ featured: !filters.featured })} />
+                Featured by GameBanana
+              </label>
+            </div>
+          </div>
           {!maps && (categories.data?.length ?? 0) > 0 && (
             <div className="narrow-group">
               <h3>Leave out categories</h3>

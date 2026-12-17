@@ -95,6 +95,8 @@ pub struct ListQuery {
     pub full_text: bool,
     /// Only submissions of this GameBanana member (an author's page).
     pub author_id: Option<u64>,
+    /// Only submissions GameBanana's staff featured.
+    pub featured: bool,
 }
 
 impl Default for ListQuery {
@@ -108,6 +110,7 @@ impl Default for ListQuery {
             search: None,
             full_text: false,
             author_id: None,
+            featured: false,
         }
     }
 }
@@ -197,6 +200,9 @@ pub fn list_url(q: &ListQuery) -> Result<String> {
         if let Some(author) = q.author_id.filter(|a| *a > 0) {
             pairs.push(("_aFilters[Generic_Submitter]", author.to_string()));
         }
+        if q.featured {
+            pairs.push(("_aFilters[Generic_WasFeatured]", "true".to_string()));
+        }
         if let Some(token) = q.sort.token() {
             pairs.push(("_sSort", token.to_string()));
         }
@@ -225,6 +231,12 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     Ok(format!(
         "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
     ))
+}
+
+/// URL of GameBanana's own top lists for Deadlock: the most popular
+/// submissions of today, the week, the month and longer periods.
+pub fn top_subs_url() -> String {
+    format!("{API_BASE}/Game/{GAMEBANANA_GAME_ID}/TopSubs")
 }
 
 /// How many collections one page of the Collections tab holds.
@@ -453,6 +465,18 @@ pub struct LicenseTerms {
     pub allowed: Vec<String>,
     pub ask: Vec<String>,
     pub forbidden: Vec<String>,
+}
+
+/// One entry of GameBanana's top lists.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopSub {
+    /// "today", "week", "month", "3month", "6month", "year" or "alltime".
+    pub period: String,
+    /// The first words of the description, as plain text.
+    pub description: Option<String>,
+    #[serde(rename = "mod")]
+    pub summary: ModSummary,
 }
 
 /// A collection: a list of submissions a GameBanana member put together.
@@ -897,6 +921,34 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         update_count: uint(v, "_nUpdatesCount"),
         summary,
     })
+}
+
+/// Parses `Game/<id>/TopSubs`: a flat list, three entries per period. These
+/// records carry their picture as two plain URLs and no dates.
+pub fn parse_top_subs(v: &Value) -> Vec<TopSub> {
+    const PERIODS: [&str; 7] = ["today", "week", "month", "3month", "6month", "year", "alltime"];
+    items(v)
+        .into_iter()
+        .filter_map(|r| {
+            let period = text(r, "_sPeriod").filter(|p| PERIODS.contains(&p.as_str()))?;
+            // Only what DCMM can show a page for.
+            text(r, "_sModelName").filter(|m| check_model(m).is_ok())?;
+            let mut summary = parse_summary(r, "Mod")?;
+            let image = text(r, "_sImageUrl").filter(|u| is_gamebanana_url(u));
+            let small = text(r, "_sThumbnailUrl").filter(|u| is_gamebanana_url(u));
+            if summary.thumbnail.is_none() {
+                summary.thumbnail = small.or_else(|| image.clone());
+            }
+            if summary.images.is_empty() {
+                summary.images.extend(image);
+            }
+            Some(TopSub {
+                period,
+                description: text(r, "_sDescription").map(|d| crate::deadlock_api::strip_html(&d)).filter(|d| !d.is_empty()),
+                summary,
+            })
+        })
+        .collect()
 }
 
 fn parse_collection(v: &Value) -> Option<Collection> {
@@ -1577,6 +1629,33 @@ mod tests {
         assert!(!author.banned);
         assert!(parse_author(&json!({"_sErrorCode": "NOT_FOUND", "_sErrorMessage": "no such member"})).is_err());
         assert!(parse_author(&json!({"_idRow": 9})).is_err());
+    }
+
+    #[test]
+    fn gamebananas_top_lists_and_its_featured_filter() {
+        assert_eq!(top_subs_url(), format!("{API_BASE}/Game/20948/TopSubs"));
+        let url = list_url(&ListQuery { featured: true, ..ListQuery::default() }).unwrap();
+        assert!(url.contains("_aFilters%5BGeneric_WasFeatured%5D=true"), "{url}");
+        assert!(!list_url(&ListQuery::default()).unwrap().contains("WasFeatured"));
+
+        let top = parse_top_subs(&json!([
+            {"_idRow": 1, "_sModelName": "Mod", "_sName": "Week one", "_sPeriod": "week", "_nLikeCount": 9,
+             "_sImageUrl": "https://images.gamebanana.com/img/ss/mods/a.jpg", "_sThumbnailUrl": "https://images.gamebanana.com/img/ss/mods/100-90_a.jpg",
+             "_sDescription": "<b>New</b> look", "_aSubmitter": {"_idRow": 42, "_sName": "maker"}, "_aRootCategory": {"_sName": "Skins"}},
+            {"_idRow": 2, "_sModelName": "Mod", "_sName": "Bad picture", "_sPeriod": "today", "_sImageUrl": "https://evil.example/a.jpg"},
+            {"_idRow": 3, "_sModelName": "Tool", "_sName": "Not a mod", "_sPeriod": "today"},
+            {"_idRow": 4, "_sModelName": "Mod", "_sName": "Odd period", "_sPeriod": "decade"},
+            {"_idRow": 5, "_sModelName": "Mod", "_sName": "No period"}
+        ]));
+        let got: Vec<_> = top.iter().map(|t| (t.period.as_str(), t.summary.id)).collect();
+        assert_eq!(got, vec![("week", 1), ("today", 2)]);
+        assert_eq!(top[0].description.as_deref(), Some("New look"));
+        assert_eq!(top[0].summary.thumbnail.as_deref(), Some("https://images.gamebanana.com/img/ss/mods/100-90_a.jpg"));
+        assert_eq!(top[0].summary.images, vec!["https://images.gamebanana.com/img/ss/mods/a.jpg".to_string()]);
+        assert_eq!((top[0].summary.author_id, top[0].summary.likes), (Some(42), 9));
+        // A picture from another host is not shown.
+        assert!(top[1].summary.thumbnail.is_none() && top[1].summary.images.is_empty());
+        assert!(parse_top_subs(&json!({"_sErrorCode": "X"})).is_empty());
     }
 
     #[test]

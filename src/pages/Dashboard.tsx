@@ -22,7 +22,7 @@ import { api, pickModFiles } from "../lib/api";
 import { formatCount, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import type { GbSummary, Hero } from "../lib/types";
+import type { GbSummary, GbTopSub, Hero } from "../lib/types";
 import { activeDownloads, updateCount, useApp } from "../store/app";
 
 /** How many categories put their most liked mod into the large banner. */
@@ -34,14 +34,20 @@ const SHELVES = 3;
 /** Seconds before the banner moves on by itself. */
 const ROTATE_SECONDS = 9;
 
-/** The large banner at the top: the most liked mods, one at a time. */
-function Featured({ mods }: { mods: GbSummary[] }) {
+/** What the banner says above a mod's name. */
+type Pick = { mod: GbSummary; kicker: string; description?: string | null };
+
+/** The large banner at the top: GameBanana's top mod of the week, then the
+ *  most liked mods of the largest categories, one at a time. */
+function Featured({ picks }: { picks: Pick[] }) {
+  const mods = picks.map((p) => p.mod);
   const showMod = useApp((s) => s.showMod);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = mods.length;
   const current = mods[Math.min(index, count - 1)];
+  const pick = picks[Math.min(index, count - 1)];
 
   useEffect(() => {
     if (paused || count < 2) return;
@@ -80,9 +86,10 @@ function Featured({ mods }: { mods: GbSummary[] }) {
         )}
         <div className="featured-text">
           <div className="featured-kicker">
-            <Sparkles size={13} aria-hidden /> Most liked in {current.rootCategory ?? current.category ?? "mods"}
+            <Sparkles size={13} aria-hidden /> {pick.kicker}
           </div>
           <h2 className="featured-title">{current.name}</h2>
+          {pick.description && <p className="featured-description">{pick.description}</p>}
           <div className="featured-by">
             By <strong>{current.author ?? "unknown"}</strong>
           </div>
@@ -184,6 +191,7 @@ export function Dashboard() {
   const unmanaged = library.deploy?.unmanaged ?? [];
   const patched = game.gameinfo?.patched ?? false;
 
+  const browseFeatured = useApp((s) => s.browseFeatured);
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
   const patches = useAsync(() => api.getPatches(), [], "patch notes");
   // The most liked mods of the largest categories: the first of each goes
@@ -211,13 +219,31 @@ export function Dashboard() {
     "dashboard rows",
   );
 
+  // GameBanana's own top lists, and what its staff featured most recently.
+  const top = useAsync<GbTopSub[]>(() => api.gbTop(), [], "top lists");
+  const staffPicks = useAsync(() => api.gbList({ model: "Mod", page: 1, perPage: ROW, sort: "newest", categoryId: null, search: null, featured: true }), [], "featured mods");
+
   const allowed = (mod: GbSummary) => !(mod.nsfw && nsfwMode === "hide");
+  // Trending: today's, this week's and this month's top mods, each once.
+  const trending: GbSummary[] = [];
+  for (const period of ["today", "week", "month"] as const) {
+    for (const entry of (top.data ?? []).filter((t) => t.period === period)) {
+      if (!trending.some((m) => m.id === entry.mod.id && m.model === entry.mod.model)) trending.push(entry.mod);
+    }
+  }
+  const weekly = (top.data ?? []).find((t) => t.period === "week" && !t.mod.nsfw && (t.mod.images.length > 0 || t.mod.thumbnail));
   // The banner shows no veiled picture: it would be one large blur.
   const featured = (rows.data ?? []).flatMap(({ page }) => {
     const pick = page.records.find((m) => !m.nsfw && (m.images.length > 0 || m.thumbnail));
     return pick ? [pick] : [];
   });
   const shelves = (rows.data ?? []).slice(0, SHELVES);
+  const picks: Pick[] = [
+    ...(weekly ? [{ mod: weekly.mod, kicker: "Top mod of the week on GameBanana", description: weekly.description }] : []),
+    ...featured
+      .filter((m) => !(weekly && weekly.mod.id === m.id))
+      .map((m) => ({ mod: m, kicker: `Most liked in ${m.rootCategory ?? m.category ?? "mods"}` })),
+  ];
 
   const importUnmanaged = async () => {
     const updated = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Imported ${plural(unmanaged.length, "file")}`);
@@ -278,7 +304,7 @@ export function Dashboard() {
           {rows.error}
         </Empty>
       ) : (
-        <Featured mods={featured} />
+        <Featured picks={picks} />
       )}
 
       <div className="dash-strip">
@@ -306,6 +332,31 @@ export function Dashboard() {
         <Shelf icon={<Users size={17} />} lead="Browse by" accent="Hero">
           {(heroes.data ?? []).map((hero) => (
             <HeroChip key={hero.id} hero={hero} />
+          ))}
+        </Shelf>
+      )}
+
+      {trending.filter(allowed).length > 0 && (
+        <Shelf icon={<TrendingUp size={17} />} lead="Trending on" accent="GameBanana">
+          {trending.filter(allowed).map((mod) => (
+            <ModCard key={`trend-${mod.model}-${mod.id}`} mod={mod} />
+          ))}
+        </Shelf>
+      )}
+
+      {(staffPicks.data?.records ?? []).filter(allowed).length > 0 && (
+        <Shelf
+          icon={<Sparkles size={17} />}
+          lead="Featured by"
+          accent="GameBanana"
+          action={
+            <Button size="sm" variant="ghost" onClick={browseFeatured}>
+              See all <ArrowRight size={14} aria-hidden />
+            </Button>
+          }
+        >
+          {(staffPicks.data?.records ?? []).filter(allowed).map((mod) => (
+            <ModCard key={`staff-${mod.model}-${mod.id}`} mod={mod} />
           ))}
         </Shelf>
       )}

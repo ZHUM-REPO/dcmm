@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.14.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.15.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 200 tests pass (199 without RAR support) |
+| `cargo test -p dcmm-core` | 201 tests pass (200 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 70 interface checks pass |
+| `npm run test:ui` | 72 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -567,6 +567,19 @@ set to "show", a removed one and a RAR without RAR support are left for
 their own page and listed afterwards. Nothing is switched on differently
 from a single download: the same queue and the same hold-while-the-game-runs
 rule apply.
+
+**0.15.0: top mod of the week, trending and featured rows.** DMM's "mod of
+the week" and trending rows are chosen on its server. GameBanana has its own
+(checked live on 17 December 2026): `Game/20948/TopSubs` lists three top
+submissions each for today, the week, the month and longer periods, and
+`_aFilters[Generic_WasFeatured]=true` narrows a list to what GameBanana's
+staff featured (about 1,000 mods). The dashboard's banner now starts with
+the week's first top mod and the start of its description; a "Trending on
+GameBanana" row shows today's, the week's and the month's entries, each
+once; a "Featured by GameBanana" row shows the newest featured mods, and
+its "See all" opens the store with the new featured filter. Top-list
+records have no dates, so their cards show none. Announcements are not
+built: they are news from DMM's own team, and ZZ decided to skip them.
 
 **A flash of the previous mod's page (found by CI on the 0.14.0 commit).**
 `GbModModal` kept the details it loaded last and cleared them in an effect,

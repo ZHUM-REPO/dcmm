@@ -133,7 +133,7 @@ export function ModCard({
                 </span>
               )}
             </div>
-            <div className="mod-stats" title="Last change on GameBanana">
+            <div className="mod-stats" title="Last change on GameBanana" hidden={!(mod.dateModified || mod.dateAdded)}>
               <span className="mod-date" data-time={mod.dateUpdated || mod.dateModified || mod.dateAdded} data-added={mod.dateAdded}>
                 <Calendar size={13} aria-hidden /> {formatDate(mod.dateModified || mod.dateAdded)}
               </span>

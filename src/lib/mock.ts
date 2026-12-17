@@ -42,6 +42,7 @@ import type {
   GbCollectionPage,
   GbCollectionItems,
   GbSort,
+  GbTopSub,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -395,6 +396,8 @@ function gbList(query: GbQuery): GbPage {
   } else {
     if (text) list = list.filter((m) => m.name.toLowerCase().includes(text));
     if (query.authorId) list = list.filter((m) => m.authorId === query.authorId);
+    // Preview data: every ninth mod was featured by GameBanana's staff.
+    if (query.featured) list = list.filter((m) => m.id % 9 === 2);
     if (query.categoryId) {
       const root = categories.find((c) => c.id === query.categoryId);
       const sub = categories.flatMap((c) => c.children).find((c) => c.id === query.categoryId);
@@ -1008,6 +1011,15 @@ const commands: Record<string, (args: Args) => unknown> = {
   gb_details: async (a: { id: number }) => {
     await delay(200);
     return gbDetails(a.id);
+  },
+  gb_top: async (): Promise<GbTopSub[]> => {
+    await delay(150);
+    // Three per period, the most liked first; dates are not part of these records.
+    const best = [...CATALOGUE].filter((m) => !m.nsfw).sort((a, b) => b.likes - a.likes);
+    const periods = ["today", "week", "month", "3month", "6month", "year", "alltime"] as const;
+    return periods.flatMap((period, p) =>
+      best.slice(p, p + 3).map((m) => ({ period, description: `A favourite of the ${period}.`, mod: { ...m, dateAdded: 0, dateModified: 0, dateUpdated: 0 } })),
+    );
   },
   gb_collections: async (a: { query: { page: number; perPage?: number; sort: GbSort; search: string | null } }) => {
     await delay(150);
