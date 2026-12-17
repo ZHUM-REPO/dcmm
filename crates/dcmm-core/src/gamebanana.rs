@@ -33,6 +33,16 @@ pub enum Sort {
     Likes,
     Views,
     Downloads,
+    /// Longest on GameBanana first.
+    Oldest,
+    /// By name, A to Z.
+    Name,
+    /// By name, Z to A.
+    NameReverse,
+    /// Most comments first.
+    Comments,
+    /// The mods somebody commented on most recently first.
+    LatestComment,
 }
 
 impl Sort {
@@ -45,6 +55,11 @@ impl Sort {
             Sort::Likes => Some("Generic_MostLiked"),
             Sort::Views => Some("Generic_MostViewed"),
             Sort::Downloads => Some("Generic_MostDownloaded"),
+            Sort::Oldest => Some("Generic_Oldest"),
+            Sort::Name => Some("Generic_Alphabetically"),
+            Sort::NameReverse => Some("Generic_ReverseAlphabetically"),
+            Sort::Comments => Some("Generic_MostCommented"),
+            Sort::LatestComment => Some("Generic_LatestComment"),
         }
     }
 
@@ -56,7 +71,9 @@ impl Sort {
             Sort::Default => None,
             Sort::Newest => Some("date"),
             Sort::Updated => Some("udate"),
-            Sort::Likes | Sort::Views | Sort::Downloads => Some("popularity"),
+            Sort::Likes | Sort::Views | Sort::Downloads | Sort::Comments => Some("popularity"),
+            // Nothing there orders by name, age or the latest comment.
+            Sort::Oldest | Sort::Name | Sort::NameReverse | Sort::LatestComment => None,
         }
     }
 }
@@ -276,6 +293,8 @@ pub struct ModSummary {
     pub category: Option<String>,
     /// Hero name when the mod is filed under Skins > <hero>.
     pub hero: Option<String>,
+    /// Number of comments on the page.
+    pub comments: u64,
     /// Works in progress: "In Development", "On Hold", "Completed".
     pub dev_state: Option<String>,
     /// Works in progress: how far along the author says it is, 0 to 100.
@@ -439,6 +458,7 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
         author_avatar: text(submitter, "_sAvatarUrl").filter(|u| is_gamebanana_url(u)),
         likes: uint(v, "_nLikeCount"),
         views: uint(v, "_nViewCount"),
+        comments: uint(v, "_nPostCount"),
         date_added: int(v, "_tsDateAdded"),
         date_modified: int(v, "_tsDateModified"),
         date_updated: int(v, "_tsDateUpdated"),
@@ -1147,5 +1167,24 @@ mod tests {
         // A mod has neither.
         let page = parse_page(&serde_json::json!({ "_aRecords": [{ "_idRow": 5, "_sName": "Mod" }] }), "Mod", 1);
         assert_eq!((page.records[0].dev_state.clone(), page.records[0].progress), (None, None));
+    }
+
+    #[test]
+    fn every_sort_order_names_one_of_gamebananas() {
+        let url = |sort| list_url(&ListQuery { sort, ..ListQuery::default() }).unwrap();
+        for (sort, token) in [
+            (Sort::Oldest, "Generic_Oldest"),
+            (Sort::Name, "Generic_Alphabetically"),
+            (Sort::NameReverse, "Generic_ReverseAlphabetically"),
+            (Sort::Comments, "Generic_MostCommented"),
+            (Sort::LatestComment, "Generic_LatestComment"),
+        ] {
+            assert!(url(sort).ends_with(&format!("_sSort={token}")), "{}", url(sort));
+        }
+        // The interface names them in camelCase.
+        assert_eq!(serde_json::from_str::<Sort>("\"nameReverse\"").unwrap(), Sort::NameReverse);
+        assert_eq!(serde_json::from_str::<Sort>("\"latestComment\"").unwrap(), Sort::LatestComment);
+        let page = parse_page(&serde_json::json!({ "_aRecords": [{ "_idRow": 5, "_sName": "Mod", "_nPostCount": 12 }] }), "Mod", 1);
+        assert_eq!(page.records[0].comments, 12);
     }
 }

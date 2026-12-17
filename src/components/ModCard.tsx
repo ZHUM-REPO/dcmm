@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2 } from "lucide-react";
+import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { formatCount, formatDate } from "../lib/format";
 import type { GbSummary, NsfwMode } from "../lib/types";
@@ -10,7 +10,17 @@ const ACTIVE = ["queued", "downloading", "waiting", "installing"];
 /** A GameBanana submission in the store grid. The picture and the title open
  *  the details; the button in the corner installs it, or, once it is
  *  installed, switches it on and off in the active profile. */
-export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** In place of the setting, where a page has its own NSFW switch. */ nsfwMode?: NsfwMode }) {
+export function ModCard({
+  mod,
+  nsfwMode: nsfwOverride,
+  showComments = false,
+}: {
+  mod: GbSummary;
+  /** In place of the setting, where a page has its own NSFW switch. */
+  nsfwMode?: NsfwMode;
+  /** Show the number of comments (where the list is ordered by it). */
+  showComments?: boolean;
+}) {
   const showMod = useApp((s) => s.showMod);
   const quickInstall = useApp((s) => s.quickInstall);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -97,6 +107,11 @@ export function ModCard({ mod, nsfwMode: nsfwOverride }: { mod: GbSummary; /** I
               <span title="Views">
                 <Eye size={13} aria-hidden /> {formatCount(mod.views)}
               </span>
+              {showComments && (
+                <span title="Comments">
+                  <MessageSquare size={13} aria-hidden /> {formatCount(mod.comments ?? 0)}
+                </span>
+              )}
             </div>
             <div className="mod-stats" title="Last change on GameBanana">
               <span className="mod-date" data-time={mod.dateUpdated || mod.dateModified || mod.dateAdded} data-added={mod.dateAdded}>

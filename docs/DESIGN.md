@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.8.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.9.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 195 tests pass (194 without RAR support) |
+| `cargo test -p dcmm-core` | 196 tests pass (195 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 63 interface checks pass |
+| `npm run test:ui` | 64 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -477,6 +477,27 @@ the HTTP cache when the scan starts over. With "Newest" and an "added since"
 filter the scan stops at the first older mod. "Outdated" is DMM's rule (not
 updated since the game's last big update, 16 October 2026) with the day as a
 setting (`outdatedBefore`), because a built-in day goes stale.
+
+**0.9.0: more sort orders.** `Mod/ListFilterConfig` (17 December 2026) names
+twelve orders; the store offered six. Added: oldest, name in both directions,
+most commented, latest comment (`Sort` in `gamebanana.rs`; the test
+`every_sort_order_names_one_of_gamebananas` pins each to its `Generic_` name).
+"New and updated" and "Latest updated" are left out because they list almost
+the same as "Recently active" and "Last Updated". A rating order does not
+exist on GameBanana, and list records carry no download count, so neither is
+shown. Cards show the comment count (`_nPostCount`) only with a comment order,
+to keep the other cards as they were. When no name contains a search text and
+full-text results stand in, only "Most commented" has a counterpart there
+(popularity); the other new orders leave those results in GameBanana's order.
+
+**A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
+the drag library gives the keyboard focus back to the drag handle a moment
+later. The check that follows cleared the search field in exactly that
+moment on a slow CI machine; the clear went nowhere, the list stayed
+filtered, and three later checks failed. The drag check now waits for the
+focus hand-back, the search check asserts that every row is back, and a
+failed check's screenshot is kept as a CI artifact (`ui-failures`). No
+application code was involved.
 
 ## Not verified
 

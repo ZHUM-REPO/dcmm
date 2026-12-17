@@ -307,6 +307,7 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
     authorAvatar: null,
     likes: Math.floor(rand(i) * 900),
     views: Math.floor(rand(i + 100) * 60_000),
+    comments: Math.floor(rand(i + 700) * 60),
     dateAdded: now() - (i + 1) * DAY * 1.7,
     dateModified: now() - i * DAY * 0.9,
     dateUpdated: now() - i * DAY * 0.9,
@@ -397,6 +398,11 @@ function gbList(query: GbQuery): GbPage {
   else if (query.sort === "likes") by((m) => m.likes);
   else if (query.sort === "views") by((m) => m.views);
   else if (query.sort === "downloads") by((m) => Math.floor(m.views / 9));
+  else if (query.sort === "comments") by((m) => m.comments ?? 0);
+  else if (query.sort === "latestComment") by((m) => (m.comments ?? 0) % 7);
+  else if (query.sort === "oldest") list = [...list].sort((a, b) => a.dateAdded - b.dateAdded);
+  else if (query.sort === "name") list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  else if (query.sort === "nameReverse") list = [...list].sort((a, b) => b.name.localeCompare(a.name));
   const start = (query.page - 1) * query.perPage;
   return { records: list.slice(start, start + query.perPage), total: list.length, page: query.page, perPage: query.perPage, isComplete: start + query.perPage >= list.length, fullText };
 }

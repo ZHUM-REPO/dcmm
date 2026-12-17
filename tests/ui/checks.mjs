@@ -221,11 +221,17 @@ try {
     ).catch(() => {});
     const after = await rowNames();
     expect(after[2] === before[0], `the dragged mod ended at position ${after.indexOf(before[0]) + 1}`);
+    // After a drop the drag library puts the keyboard focus back on the
+    // handle, a moment later. Typing that starts before then goes nowhere,
+    // which is what made the search check after this one fail now and then.
+    await page.waitForFunction(() => document.activeElement?.classList.contains("drag-handle"), null, { timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(300);
   });
 
   await check("library: searching filters the list and pauses reordering", async () => {
     // The drag of the check before has to be over.
     await page.waitForFunction(() => !document.querySelector(".mod-row.dragging"));
+    const all = (await rowNames()).length;
     const field = page.locator('input[aria-label="Search installed mods"]');
     await field.fill("haze");
     await page
@@ -238,7 +244,12 @@ try {
     const held = await field.inputValue();
     expect(names.length > 0 && names.every((n) => /haze/i.test(n)), `rows: ${names.join(" | ")} (the search field holds "${held}")`);
     expect(await page.locator(".mod-row .drag-handle").first().isDisabled(), "the drag handle should be disabled while filtering");
-    await page.fill('input[aria-label="Search installed mods"]', "");
+    // Clearing the search has to bring every row back: the checks after
+    // this one need the whole list.
+    await field.fill("");
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-row").length === n, all).catch(() => {});
+    const back = (await rowNames()).length;
+    expect(back === all, `after clearing the search ${back} of ${all} rows are listed (the field holds "${await field.inputValue()}")`);
   });
 
   await check("library: rename a mod in its dialog (Enter confirms)", async () => {
@@ -1090,6 +1101,24 @@ try {
     await storeShows("the full first page of mods", (cards) => cards.length === 24);
     expect((await page.locator('.tabs button:has-text("Maps")').count()) === 0, "the Maps tab is gone");
     expect((await page.locator('.tabs button[aria-selected="true"]').innerText()).trim() === "Mods", "the Mods tab is selected");
+  });
+
+  await check("store: the list can also be ordered by name, age and comments", async () => {
+    await storeSort().selectOption("name");
+    const az = await storeShows("names from A", (cards) => cards.length === 24 && cards.every((c, i) => i === 0 || cards[i - 1].name.localeCompare(c.name) <= 0));
+    await storeSort().selectOption("nameReverse");
+    await storeShows("names from Z", (cards) => cards.length === 24 && cards[0].name !== az[0].name && cards.every((c, i) => i === 0 || cards[i - 1].name.localeCompare(c.name) >= 0));
+    await storeSort().selectOption("oldest");
+    await storeShows("the oldest first", (cards) => cards.length === 24 && cards.every((c, i) => i === 0 || cards[i - 1].added <= c.added));
+    // Ordered by comments, the cards show how many each has.
+    expect((await page.locator('.mod-card .mod-stats span[title="Comments"]').count()) === 0, "comments are not shown in other orders");
+    await storeSort().selectOption("comments");
+    await page.waitForFunction(() => {
+      const counts = [...document.querySelectorAll('.mod-grid:not(.loading) .mod-card .mod-stats span[title="Comments"]')].map((s) => Number(s.textContent.trim()));
+      return counts.length === 24 && counts[0] > counts[23] && counts.every((c, i) => i === 0 || counts[i - 1] >= c);
+    });
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {

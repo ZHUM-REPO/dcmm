@@ -18,6 +18,11 @@ const SORTS: { value: GbSort; label: string }[] = [
   { value: "likes", label: "Most liked" },
   { value: "views", label: "Most viewed" },
   { value: "downloads", label: "Most downloaded" },
+  { value: "comments", label: "Most commented" },
+  { value: "latestComment", label: "Latest comment" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name", label: "Name, A to Z" },
+  { value: "nameReverse", label: "Name, Z to A" },
 ];
 
 /** GameBanana's list is read in pages of this size while DCMM filters it. */
@@ -85,6 +90,11 @@ function favoritesPage(
   else if (q.sort === "likes") by((f) => f.likes);
   // A saved favorite carries no download count; views are the closest.
   else if (q.sort === "views" || q.sort === "downloads") by((f) => f.views);
+  else if (q.sort === "comments") by((f) => f.comments ?? 0);
+  else if (q.sort === "oldest") list.sort((a, b) => a.dateAdded - b.dateAdded);
+  else if (q.sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (q.sort === "nameReverse") list.sort((a, b) => b.name.localeCompare(a.name));
+  // "Latest comment" is not known for a saved favorite: most recently saved first, like the default.
   else by((f) => f.savedAt);
   const start = (q.page - 1) * PER_PAGE;
   return { records: list.slice(start, start + PER_PAGE), total: list.length, page: q.page, perPage: PER_PAGE, isComplete: start + PER_PAGE >= list.length, fullText: false };
@@ -473,7 +483,7 @@ export function Browse() {
           )}
           <div className={`mod-grid${results.loading ? " loading" : ""}`}>
             {records.map((mod) => (
-              <ModCard key={`${mod.model}-${mod.id}`} mod={mod} nsfwMode={nsfwMode} />
+              <ModCard key={`${mod.model}-${mod.id}`} mod={mod} nsfwMode={nsfwMode} showComments={sort === "comments" || sort === "latestComment"} />
             ))}
           </div>
           {scan ? (

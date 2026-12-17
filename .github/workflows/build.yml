@@ -57,6 +57,15 @@ jobs:
       - name: Interface checks
         run: node tests/ui/checks.mjs
 
+      # A failed check leaves a screenshot of the window as it was.
+      - name: Keep screenshots of failed interface checks
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-failures
+          path: tests/ui/failures/
+          if-no-files-found: ignore
+
   bundle:
     name: Installer (${{ matrix.os }})
     needs: test

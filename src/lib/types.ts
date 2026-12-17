@@ -189,7 +189,18 @@ export interface Launched {
 
 /** GameBanana's sections: mods, sounds, works in progress. */
 export type GbModel = "Mod" | "Sound" | "Wip";
-export type GbSort = "default" | "newest" | "updated" | "likes" | "views" | "downloads";
+export type GbSort =
+  | "default"
+  | "newest"
+  | "updated"
+  | "likes"
+  | "views"
+  | "downloads"
+  | "oldest"
+  | "name"
+  | "nameReverse"
+  | "comments"
+  | "latestComment";
 
 export interface GbQuery {
   model: GbModel;
@@ -223,6 +234,8 @@ export interface GbSummary {
   rootCategory: string | null;
   category: string | null;
   hero: string | null;
+  /** Number of comments on the GameBanana page. */
+  comments?: number;
   /** Works in progress: "In Development", "On Hold" or "Completed". */
   devState?: string | null;
   /** Works in progress: how far along the author says it is, 0 to 100. */

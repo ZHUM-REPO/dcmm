@@ -79,7 +79,7 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   narrowOpen: false,
 };
 
-const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads"];
+const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads", "oldest", "name", "nameReverse", "comments", "latestComment"];
 
 /** Section, sort order and category also survive a restart; the search text
  *  and the page number are for the running session only. */
@@ -148,6 +148,7 @@ function parseFavorites(stored: unknown): Favorite[] {
       rootCategory: typeof f.rootCategory === "string" ? f.rootCategory : null,
       category: typeof f.category === "string" ? f.category : null,
       hero: typeof f.hero === "string" ? f.hero : null,
+      comments: Number(f.comments) || 0,
       devState: typeof f.devState === "string" ? f.devState : null,
       progress: typeof f.progress === "number" ? f.progress : null,
       savedAt: Number(f.savedAt) || 0,
@@ -178,6 +179,7 @@ function asFavorite(mod: GbSummary, savedAt: number): Favorite {
     rootCategory: mod.rootCategory,
     category: mod.category,
     hero: mod.hero,
+    comments: mod.comments ?? 0,
     devState: mod.devState ?? null,
     progress: mod.progress ?? null,
     savedAt,

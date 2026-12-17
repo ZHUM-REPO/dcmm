@@ -157,7 +157,11 @@ features DCMM does not have are listed under
   what is found: "Most liked" with a search and a category lists the most
   liked matching mods of that category first.
 - **Sort orders**: Recently active (GameBanana's own order), Newest, Last
-  Updated, Most liked, Most viewed, Most downloaded.
+  Updated, Most liked, Most viewed, Most downloaded, and since 0.9.0 Most
+  commented, Latest comment, Oldest, Name A to Z and Name Z to A. With one
+  of the two comment orders the cards show their number of comments.
+  GameBanana has no rating to sort by (likes are the nearest), and its list
+  does not carry download counts, so cards cannot show them.
 - **When no name contains the text**, DCMM shows GameBanana's full-text
   results instead (descriptions and author names count there) and says so
   above them. That search cannot be narrowed to a category and has only four
@@ -706,9 +710,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 195 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 196 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 63 interface checks in a real browser
+npm run test:ui             # 64 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -727,7 +731,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.8.0. The test suites above pass, and the real application was run in
+Version 0.9.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
