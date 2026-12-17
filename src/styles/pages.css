@@ -2168,3 +2168,98 @@ button.mod-name:hover {
 .date-choice .input {
   width: auto;
 }
+
+/* ---- store: list view, continuous scrolling -------------------------------- */
+
+/* The category sits on the picture in the grid and in the text line in the list. */
+.mod-meta-tag {
+  display: none;
+}
+
+.mod-grid.as-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mod-grid.as-list .mod-card {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.mod-grid.as-list .mod-card-media {
+  width: 128px;
+  flex-shrink: 0;
+}
+
+.mod-grid.as-list .mod-card-open,
+.mod-grid.as-list .mod-card .thumb {
+  height: 100%;
+}
+
+.mod-grid.as-list .mod-card .thumb {
+  aspect-ratio: auto;
+  min-height: 72px;
+}
+
+.mod-grid.as-list .mod-card-tag {
+  display: none;
+}
+
+.mod-grid.as-list .mod-meta-tag {
+  display: inline;
+}
+
+.mod-grid.as-list .mod-card-flags .flag {
+  font-size: 10px;
+  padding: 0 5px;
+}
+
+.mod-grid.as-list .mod-card-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name foot"
+    "meta foot";
+  align-content: center;
+  column-gap: 18px;
+  row-gap: 2px;
+  padding: 8px 14px;
+}
+
+.mod-grid.as-list .mod-name {
+  grid-area: name;
+}
+
+.mod-grid.as-list .mod-meta {
+  grid-area: meta;
+}
+
+.mod-grid.as-list .mod-card-foot {
+  grid-area: foot;
+  align-items: center;
+  gap: 18px;
+  margin-top: 0;
+}
+
+.mod-grid.as-list .mod-card-facts {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+@media (max-width: 860px) {
+  .mod-grid.as-list .mod-card-facts {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+}
+
+/* Asks for the next mods a little before the end of the list is in view. */
+.end-of-list {
+  position: relative;
+  top: -420px;
+  height: 1px;
+  pointer-events: none;
+}

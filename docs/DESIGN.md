@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.9.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.10.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 64 interface checks pass |
+| `npm run test:ui` | 65 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -489,6 +489,23 @@ shown. Cards show the comment count (`_nPostCount`) only with a comment order,
 to keep the other cards as they were. When no name contains a search text and
 full-text results stand in, only "Most commented" has a counterpart there
 (popularity); the other new orders leave those results in GameBanana's order.
+
+**0.10.0: list view, continuous scrolling, a default order.** DMM has a
+grid/list switch in the store's search bar and two settings, "default sort"
+and "mods store pagination" (read from its source: `get-mods-data.tsx`,
+`settings-search.ts`, `slices/mods.ts`). In DCMM the list view is the same
+card laid out as a row by CSS (`.mod-grid.as-list`), so both views share
+every behaviour; the choice is a UI preference (`store-view`). Continuous
+scrolling (`storeScrolling`, off by default so nothing changes unasked)
+reads the list from page 1 through the current page (`readThrough`; earlier
+pages come from the list cache), drops a mod that turns up on two pages,
+and an invisible mark 420 px before the end asks for the next page when it
+scrolls into view. With the Filters panel on, the mark presses "Load more"
+only while each step still adds something, so filters that match rarely do
+not read the whole list unasked. The default order (`storeDefaultSort`) is
+what Reset returns to; the store's remembered order is written down only
+when it differs from the default, so changing the default shows in the
+store at once and after a restart.
 
 **A flaky interface check (found by CI on the 0.8.0 commit).** After a drop,
 the drag library gives the keyboard focus back to the drag handle a moment

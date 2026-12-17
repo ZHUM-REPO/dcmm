@@ -105,6 +105,8 @@ let settings: Settings = {
   enableNewMods: true,
   storeMapsTab: params.has("mapstab"),
   outdatedBefore: "2026-10-16",
+  storeScrolling: params.has("scrolling"),
+  storeDefaultSort: "default",
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves

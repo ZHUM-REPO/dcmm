@@ -4,7 +4,8 @@ import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../com
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
-import type { DeployMethod, LogLevel, NsfwMode } from "../lib/types";
+import { SORTS } from "../lib/storeSorts";
+import type { DeployMethod, GbSort, LogLevel, NsfwMode } from "../lib/types";
 import { readPref, writePref } from "../lib/prefs";
 import { useApp, type SettingsSection } from "../store/app";
 
@@ -329,6 +330,31 @@ export function SettingsPage() {
               if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) void saveSettings({ outdatedBefore: e.target.value });
             }}
           />
+        </Field>
+        <Field
+          inline
+          label="Default order"
+          hint="The order the store lists in until you choose another one there, and the one its Reset button goes back to."
+        >
+          <select
+            className="input"
+            aria-label="Default order"
+            value={settings.storeDefaultSort}
+            onChange={(e) => void saveSettings({ storeDefaultSort: e.target.value as GbSort })}
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          inline
+          label="Continuous scrolling"
+          hint="The store adds the next mods when you reach the end of the list, in place of page numbers."
+        >
+          <Toggle checked={settings.storeScrolling} label="Continuous scrolling in the Mods Store" onChange={(storeScrolling) => void saveSettings({ storeScrolling })} />
         </Field>
         <p className="muted small">
           The store always has tabs for Mods, Sounds and Works in progress. Favorites, the NSFW button and the filters are in the

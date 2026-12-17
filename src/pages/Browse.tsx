@@ -1,29 +1,16 @@
-import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
+import { SORTS } from "../lib/storeSorts";
 import { DATE_PERIODS, dateActive, dateRange, dayStart, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
 import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
-import { DEFAULT_STORE_FILTERS, useApp, type Favorite } from "../store/app";
+import { useApp, type Favorite } from "../store/app";
 
 const PER_PAGE = 24;
-
-const SORTS: { value: GbSort; label: string }[] = [
-  { value: "default", label: "Recently active" },
-  { value: "newest", label: "Newest" },
-  { value: "updated", label: "Last Updated" },
-  { value: "likes", label: "Most liked" },
-  { value: "views", label: "Most viewed" },
-  { value: "downloads", label: "Most downloaded" },
-  { value: "comments", label: "Most commented" },
-  { value: "latestComment", label: "Latest comment" },
-  { value: "oldest", label: "Oldest" },
-  { value: "name", label: "Name, A to Z" },
-  { value: "nameReverse", label: "Name, Z to A" },
-];
 
 /** GameBanana's list is read in pages of this size while DCMM filters it. */
 const SCAN_PER_PAGE = 50;
@@ -31,7 +18,45 @@ const SCAN_PER_PAGE = 50;
 const SCAN_PAGES_PER_STEP = 6;
 
 /** A page of results, with how far DCMM looked when it filtered the list itself. */
-type StorePage = GbPage & { scan?: { looked: number; done: boolean } };
+type StorePage = GbPage & { scan?: { looked: number; done: boolean }; more?: boolean };
+
+/** Continuous scrolling: the list from its start through page `upTo`, as one
+ *  page. Pages read before come from the list cache. */
+async function readThrough(query: GbQuery, upTo: number): Promise<StorePage> {
+  const records: GbSummary[] = [];
+  const seen = new Set<string>();
+  let last: GbPage | null = null;
+  for (let apiPage = 1; apiPage <= upTo; apiPage++) {
+    last = await api.gbList({ ...query, page: apiPage });
+    for (const mod of last.records) {
+      // The list moves while it is read: a mod can turn up on two pages.
+      const key = `${mod.model}-${mod.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push(mod);
+    }
+    if (last.isComplete || last.records.length === 0) break;
+  }
+  const more = !!last && !last.isComplete && last.records.length > 0;
+  return { records, total: last?.total ?? 0, page: 1, perPage: query.perPage ?? PER_PAGE, isComplete: !more, fullText: !!last?.fullText, more };
+}
+
+/** Invisible mark near the end of the list: asks for more when it scrolls into view. */
+function EndOfList({ active, onReach }: { active: boolean; onReach: () => void }) {
+  const mark = useRef<HTMLDivElement>(null);
+  const reach = useRef(onReach);
+  reach.current = onReach;
+  useEffect(() => {
+    const element = mark.current;
+    if (!active || !element) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) reach.current();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active]);
+  return <div ref={mark} className="end-of-list" aria-hidden />;
+}
 
 /** Reads GameBanana's list page by page and keeps what the filters let through,
  *  until `wanted` mods are found, `maxPages` pages were read, or the list ends. */
@@ -74,8 +99,8 @@ async function scanList(
  *  order as the live list, worked out here because nothing has to be fetched. */
 function favoritesPage(
   favorites: Favorite[],
-  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number; keep: (mod: GbSummary) => boolean },
-): GbPage {
+  q: { model: string; search: string; root: GbCategory | null; subName: string | null; sort: GbSort; page: number; keep: (mod: GbSummary) => boolean; scrolling: boolean },
+): StorePage {
   const needle = q.search.toLowerCase();
   const list = favorites.filter((f) => {
     if (f.model !== q.model || !q.keep(f)) return false;
@@ -96,6 +121,10 @@ function favoritesPage(
   else if (q.sort === "nameReverse") list.sort((a, b) => b.name.localeCompare(a.name));
   // "Latest comment" is not known for a saved favorite: most recently saved first, like the default.
   else by((f) => f.savedAt);
+  if (q.scrolling) {
+    const shown = q.page * PER_PAGE;
+    return { records: list.slice(0, shown), total: list.length, page: 1, perPage: PER_PAGE, isComplete: shown >= list.length, fullText: false, more: shown < list.length };
+  }
   const start = (q.page - 1) * PER_PAGE;
   return { records: list.slice(start, start + PER_PAGE), total: list.length, page: q.page, perPage: PER_PAGE, isComplete: start + PER_PAGE >= list.length, fullText: false };
 }
@@ -133,6 +162,10 @@ export function Browse() {
   const favorites = useApp((s) => s.favorites);
   const refreshFavorites = useApp((s) => s.refreshFavorites);
   const mapsTab = useApp((s) => s.settings.storeMapsTab);
+  const scrolling = useApp((s) => s.settings.storeScrolling);
+  const defaultSort = useApp((s) => s.settings.storeDefaultSort);
+  const view = useApp((s) => s.storeView);
+  const setView = useApp((s) => s.setStoreView);
   const { model, searchText, sort, page } = filters;
   // The Maps tab exists only while its setting is on.
   const maps = filters.maps && mapsTab && model === "Mod";
@@ -179,24 +212,29 @@ export function Browse() {
     () => {
       if (onlyFavorites || (maps && categoryId === null)) return Promise.resolve(null);
       const query = { model, page, perPage: PER_PAGE, sort, categoryId, search: search || null };
-      if (!narrowing) return api.gbList(query);
+      if (!narrowing) return scrolling ? readThrough(query, page) : api.gbList(query);
       // Newest first and "added since": the list can stop at the first older mod.
       const [addedFrom] = dateActive(narrow.added) ? dateRange(narrow.added, Math.floor(Date.now() / 1000)) : [null];
       const pastTheEnd = sort === "newest" && addedFrom !== null && !search ? (mod: GbSummary) => mod.dateAdded < addedFrom : null;
       return scanList(query, page * PER_PAGE, page * SCAN_PAGES_PER_STEP, keep, pastTheEnd);
     },
-    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore],
+    [model, page, sort, categoryId, search, onlyFavorites, maps, narrowKey, outdatedBefore, scrolling],
     "browse",
   );
   const subName = root?.children.find((c) => c.id === subId)?.name ?? null;
   const saved = useMemo(
-    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page, keep }) : null),
-    [onlyFavorites, favorites, model, search, root, subName, sort, page, keep],
+    () => (onlyFavorites ? favoritesPage(favorites, { model, search, root, subName, sort, page, keep, scrolling }) : null),
+    [onlyFavorites, favorites, model, search, root, subName, sort, page, keep, scrolling],
   );
   const results: { data: StorePage | null; loading: boolean; error: string | null; reload: () => void } = onlyFavorites
     ? { ...live, data: saved, loading: false, error: null }
     : live;
   const scan = !onlyFavorites ? (results.data?.scan ?? null) : null;
+  // Continuous scrolling: whether the list goes on after what is shown.
+  const more = scan ? !scan.done : !!results.data?.more;
+  // How many were shown when more were last asked for. A step that added
+  // nothing (filters that match rarely) is not repeated by itself.
+  const askedAt = useRef(-1);
   const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
   const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
   const heroNames = model === "Mod" ? (categories.data?.find((c) => c.name.trim().toLowerCase() === "skins")?.children.map((c) => c.name) ?? []) : [];
@@ -231,7 +269,7 @@ export function Browse() {
   // The page number is not a filter: turning pages offers no "Reset".
   const changed =
     searchText !== "" ||
-    sort !== DEFAULT_STORE_FILTERS.sort ||
+    sort !== defaultSort ||
     (!maps && (rootId !== null || subId !== null)) ||
     filters.nsfw !== null ||
     onlyFavorites ||
@@ -368,6 +406,14 @@ export function Browse() {
               Reset
             </Button>
           )}
+          <div className="view-toggle" role="group" aria-label="View">
+            <button type="button" className={view === "grid" ? "active" : ""} aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}>
+              <LayoutGrid size={15} aria-hidden />
+            </button>
+            <button type="button" className={view === "list" ? "active" : ""} aria-pressed={view === "list"} aria-label="List view" title="List view" onClick={() => setView("list")}>
+              <List size={15} aria-hidden />
+            </button>
+          </div>
           <Button icon={<RefreshCw size={15} aria-hidden className={results.loading ? "spin" : undefined} />} title="Load this list again" aria-label="Refresh" disabled={results.loading} onClick={results.reload} />
         </div>
       </div>
@@ -481,7 +527,7 @@ export function Browse() {
               popularity score.
             </Notice>
           )}
-          <div className={`mod-grid${results.loading ? " loading" : ""}`}>
+          <div className={`mod-grid${view === "list" ? " as-list" : ""}${results.loading && !scrolling ? " loading" : ""}`}>
             {records.map((mod) => (
               <ModCard key={`${mod.model}-${mod.id}`} mod={mod} nsfwMode={nsfwMode} showComments={sort === "comments" || sort === "latestComment"} />
             ))}
@@ -494,6 +540,19 @@ export function Browse() {
                 {scan.done && " · that is all of them"}
               </span>
               {!scan.done && (
+                <Button size="sm" busy={results.loading} onClick={() => setFilters({ page: page + 1 })}>
+                  Load more
+                </Button>
+              )}
+            </div>
+          ) : scrolling ? (
+            <div className="pager">
+              <span className="muted">
+                {records.length} of {plural(total, "result")} shown
+                {hiddenCount > 0 && ` · ${hiddenCount} hidden (NSFW)`}
+                {!more && " · that is all of them"}
+              </span>
+              {more && (
                 <Button size="sm" busy={results.loading} onClick={() => setFilters({ page: page + 1 })}>
                   Load more
                 </Button>
@@ -512,6 +571,15 @@ export function Browse() {
               Next <ChevronRight size={15} aria-hidden />
             </Button>
           </div>
+          )}
+          {scrolling && (
+            <EndOfList
+              active={more && !results.loading && (page === 1 || askedAt.current !== records.length)}
+              onReach={() => {
+                askedAt.current = records.length;
+                setFilters({ page: page + 1 });
+              }}
+            />
           )}
         </>
       )}

@@ -83,6 +83,12 @@ const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views",
 
 /** Section, sort order and category also survive a restart; the search text
  *  and the page number are for the running session only. */
+/** Whether an order was remembered from the last run. Without one, the
+ *  store starts with the default order from the settings. */
+let sortRemembered = false;
+
+export type StoreView = "grid" | "list";
+
 function rememberedStoreFilters(): StoreFilters {
   const filters = { ...DEFAULT_STORE_FILTERS };
   const raw = readPref("store-filters");
@@ -92,7 +98,10 @@ function rememberedStoreFilters(): StoreFilters {
     if (saved.model === "Mod" || saved.model === "Sound" || saved.model === "Wip") filters.model = saved.model;
     // The Maps tab is the Mods section narrowed to one category, found by name when the store opens.
     if (saved.maps === true && filters.model === "Mod") filters.maps = true;
-    if (saved.sort && STORE_SORTS.includes(saved.sort)) filters.sort = saved.sort;
+    if (saved.sort && STORE_SORTS.includes(saved.sort)) {
+      filters.sort = saved.sort;
+      sortRemembered = true;
+    }
     if (typeof saved.rootId === "number" && saved.rootId > 0) filters.rootId = saved.rootId;
     if (filters.rootId !== null && typeof saved.subId === "number" && saved.subId > 0) filters.subId = saved.subId;
     if (filters.maps) Object.assign(filters, { rootId: null, subId: null });
@@ -284,6 +293,8 @@ const DEFAULT_SETTINGS: Settings = {
   enableNewMods: true,
   storeMapsTab: false,
   outdatedBefore: "2026-10-16",
+  storeScrolling: false,
+  storeDefaultSort: "default",
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -388,6 +399,8 @@ interface AppStore {
   /** Brings saved favorites up to date with what a list just showed. */
   refreshFavorites: (seen: GbSummary[]) => void;
   resetStoreFilters: () => void;
+  storeView: StoreView;
+  setStoreView: (view: StoreView) => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   queueDownload: (request: DownloadRequest) => Promise<void>;
@@ -428,6 +441,7 @@ export const useApp = create<AppStore>((set, get) => ({
   quickQueued: {},
   sidebarCollapsed: readPref("sidebar") === "collapsed",
   libraryView: readPref("library-view") === "list" ? "list" : "grid",
+  storeView: readPref("store-view") === "list" ? "list" : "grid",
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
   launching: null,
@@ -531,6 +545,8 @@ export const useApp = create<AppStore>((set, get) => ({
           heroNames: boot.heroNames,
         },
         settings: boot.settings,
+        // No order remembered from the last run: the default order applies.
+        ...(sortRemembered ? {} : { storeFilters: { ...get().storeFilters, sort: boot.settings.storeDefaultSort } }),
         game: boot.game,
         library: boot.library,
         customThemes,
@@ -654,14 +670,23 @@ export const useApp = create<AppStore>((set, get) => ({
     const storeFilters = { ...get().storeFilters, ...patch };
     const { model, sort, rootId, subId, maps, narrow } = storeFilters;
     const { hideCategories, hideHeroes, hideOutdated } = narrow;
-    writePref("store-filters", JSON.stringify({ model, sort, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
+    // The default order is not written down, so the store follows the
+    // setting when that changes; any other order is remembered.
+    const kept = sort === get().settings.storeDefaultSort ? undefined : sort;
+    writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { hideCategories, hideHeroes, hideOutdated } }));
     set({ storeFilters });
+  },
+
+  setStoreView: (storeView) => {
+    writePref("store-view", storeView);
+    set({ storeView });
   },
 
   // Reset keeps the tab: the section, and whether it is the Maps tab.
   resetStoreFilters: () =>
     get().setStoreFilters({
       ...DEFAULT_STORE_FILTERS,
+      sort: get().settings.storeDefaultSort,
       model: get().storeFilters.model,
       maps: get().storeFilters.maps,
       narrowOpen: get().storeFilters.narrowOpen,
@@ -758,6 +783,8 @@ export const useApp = create<AppStore>((set, get) => ({
       if (!saved) return false;
       setCommandTracing(saved.settings.logLevel === "debug" || saved.settings.logLevel === "trace");
       set({ settings: saved.settings, game: saved.game });
+      // A new default order shows in the store at once.
+      if (patch.storeDefaultSort !== undefined) get().setStoreFilters({ sort: saved.settings.storeDefaultSort, page: 1 });
       get().setLibrary(saved.library);
       if (patch.theme !== undefined) {
         applyTheme(findTheme(saved.settings.theme, get().customThemes));

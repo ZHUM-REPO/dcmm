@@ -259,6 +259,12 @@ pub struct Settings {
     /// "Hide outdated mods" in the store leaves out what was not updated
     /// since this day (YYYY-MM-DD): the day of the last big game update.
     pub outdated_before: String,
+    /// The Mods Store adds the next mods when its end is reached, in place
+    /// of page numbers.
+    pub store_scrolling: bool,
+    /// The order the Mods Store uses until another one is chosen, and the
+    /// one its Reset button goes back to.
+    pub store_default_sort: crate::gamebanana::Sort,
 }
 
 impl Default for Settings {
@@ -283,6 +289,8 @@ impl Default for Settings {
             store_maps_tab: false,
             // The "Paint the Town" update of 16 October 2026.
             outdated_before: "2026-10-16".into(),
+            store_scrolling: false,
+            store_default_sort: crate::gamebanana::Sort::Default,
         }
     }
 }

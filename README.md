@@ -183,6 +183,13 @@ features DCMM does not have are listed under
   so when there is none). **Settings > Mods Store > Maps tab** adds a *Maps*
   tab that lists GameBanana's Maps category on its own; maps stay listed
   under Mods as well.
+- **Grid or list, pages or scrolling (since 0.10.0).** The two buttons at the
+  end of the toolbar switch between the grid of cards and a list with one
+  mod per line; the choice is remembered. **Settings > Mods Store** has
+  **Continuous scrolling** (the store adds the next mods when you reach the
+  end of the list, in place of page numbers; a "Load more" button is there
+  as well) and a **Default order**: the order the store uses until you
+  choose another one there, and the one **Reset** goes back to.
 - **Filters panel.** The *Filters* button opens a panel with what
   GameBanana's list cannot filter itself: categories and heroes to leave out
   (tick as many as you like), "Hide outdated" (not updated since the day set
@@ -712,7 +719,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 196 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 64 interface checks in a real browser
+npm run test:ui             # 65 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -731,7 +738,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.9.0. The test suites above pass, and the real application was run in
+Version 0.10.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

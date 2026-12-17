@@ -97,7 +97,10 @@ export function ModCard({
         <button type="button" className="mod-name" title={mod.name} onClick={open}>
           {mod.name}
         </button>
-        <div className="mod-meta truncate">{mod.author ? `By ${mod.author}` : "Unknown author"}</div>
+        <div className="mod-meta truncate">
+          <span className="mod-by">{mod.author ? `By ${mod.author}` : "Unknown author"}</span>
+          {tag && <span className="mod-meta-tag"> · {tag}</span>}
+        </div>
         <div className="mod-card-foot">
           <div className="mod-card-facts">
             <div className="mod-stats">

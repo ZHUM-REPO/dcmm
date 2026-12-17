@@ -160,6 +160,10 @@ export interface Settings {
   storeMapsTab: boolean;
   /** "Hide outdated mods" leaves out what was not updated since this day (YYYY-MM-DD). */
   outdatedBefore: string;
+  /** The store adds the next mods at its end, in place of page numbers. */
+  storeScrolling: boolean;
+  /** The store's order until another is chosen, and what Reset goes back to. */
+  storeDefaultSort: GbSort;
 }
 
 export interface Bootstrap {

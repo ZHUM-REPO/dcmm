@@ -907,7 +907,7 @@ try {
       if (document.querySelector(".mod-grid.loading") || document.querySelector(".page-inner .spinner")) return null;
       return [...document.querySelectorAll(".mod-grid .mod-card")].map((card) => ({
         name: card.querySelector(".mod-name")?.textContent?.trim() ?? "",
-        by: card.querySelector(".mod-meta")?.textContent?.trim() ?? "",
+        by: card.querySelector(".mod-by")?.textContent?.trim() ?? "",
         likes: Number(card.querySelector('.mod-stats span[title="Likes"]')?.textContent?.trim()),
         tag: card.querySelector(".mod-card-tag")?.textContent?.trim() ?? null,
         updated: Number(card.querySelector(".mod-date")?.getAttribute("data-time")),
@@ -1119,6 +1119,59 @@ try {
     });
     await page.click('.toolbar button:has-text("Reset")');
     await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
+  await check("store: list view, a default order from Settings, and continuous scrolling in place of pages", async () => {
+    // List view: one mod per line, and still so after leaving the store.
+    await page.click('.toolbar .view-toggle button[aria-label="List view"]');
+    await page.waitForSelector(".mod-grid.as-list .mod-card");
+    const lines = await page.locator(".mod-grid.as-list .mod-card").evaluateAll((cards) =>
+      cards.slice(0, 3).map((c) => {
+        const r = c.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      }),
+    );
+    expect(lines[0].x === lines[1].x && lines[1].y > lines[0].y && lines[0].w > lines[0].h * 4, `one mod per line: ${JSON.stringify(lines)}`);
+    expect(/ · \S/.test(await page.locator(".mod-grid.as-list .mod-card .mod-meta").first().innerText()), "the line names the category beside the author");
+    await nav(page, "Mods Library");
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid.as-list .mod-card");
+
+    // A default order: the store shows it at once, and Reset goes back to it.
+    await settingsSection(page, "Mods Store");
+    await page.selectOption('select[aria-label="Default order"]', "likes");
+    await page.click('.toggle[aria-label="Continuous scrolling in the Mods Store"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Continuous scrolling in the Mods Store"]')?.getAttribute("aria-checked") === "true");
+    await nav(page, "Mods Store");
+    await storeShows("the most liked first, as the default order says", (cards) => cards.length === 24 && byLikes(cards) && cards[0].likes > cards[23].likes);
+    expect((await storeSort().inputValue()) === "likes", "the store's order is the default order");
+    expect((await page.locator('.toolbar button:has-text("Reset")').count()) === 0, "the default order is not something to reset");
+    await storeSort().selectOption("newest");
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the default order again after Reset", (cards) => cards.length === 24 && byLikes(cards));
+    expect((await storeSort().inputValue()) === "likes", "Reset goes back to the default order");
+
+    // Continuous scrolling: no page buttons; the end of the list brings the next mods.
+    await page.waitForSelector('.pager:has-text("24 of 150 results shown")');
+    expect((await page.locator('.pager button:has-text("Next")').count()) === 0, "there are no page buttons");
+    await page.locator(".mod-grid .mod-card").last().scrollIntoViewIfNeeded();
+    await storeShows("the next mods below the first ones", (cards) => cards.length >= 48 && byLikes(cards));
+    // Nothing is listed twice where the pages meet.
+    const keys = await page.locator(".mod-grid .mod-card .mod-name").evaluateAll((names) => names.map((n) => `${n.textContent}|${n.closest(".mod-card").querySelector(".mod-date").getAttribute("data-added")}`));
+    expect(new Set(keys).size === keys.length, "no mod is listed twice");
+    const asked = (await page.evaluate(() => window.__dcmmPreview.listQueries)).filter((q) => q.sort === "likes").map((q) => q.page);
+    expect(asked.includes(2), `page 2 was asked for by scrolling: ${asked.join(", ")}`);
+
+    // Back to how it was for the checks that follow.
+    await page.click('.toolbar .view-toggle button[aria-label="Grid view"]');
+    await settingsSection(page, "Mods Store");
+    await page.selectOption('select[aria-label="Default order"]', "default");
+    await page.click('.toggle[aria-label="Continuous scrolling in the Mods Store"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Continuous scrolling in the Mods Store"]')?.getAttribute("aria-checked") === "false");
+    await nav(page, "Mods Store");
+    await storeShows("the usual first page with page buttons", (cards) => cards.length === 24);
+    await page.waitForSelector('.pager button:has-text("Next")');
+    expect((await page.locator(".mod-grid.as-list").count()) === 0, "the grid is back");
   });
 
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {
