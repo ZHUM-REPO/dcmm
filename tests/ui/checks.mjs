@@ -945,7 +945,17 @@ try {
       }));
     });
   /** Waits until the store shows a loaded list that `test` accepts. */
+  // A click changes the list only a moment later (a search waits 350 ms
+  // before it asks). Reading the list at once finds the old one, and a test
+  // as weak as "24 cards" then passes on it; on a slow machine that happened
+  // (CI, 0.15.0 commit). So every look at the list first lets that moment
+  // pass and then waits until no request for the list is on its way.
+  const storeSettled = async () => {
+    await page.waitForTimeout(600);
+    await page.waitForFunction(() => !document.querySelector(".mod-grid.loading") && !document.querySelector(".page-inner .spinner-box"), null, { timeout: 8000 }).catch(() => {});
+  };
   const storeShows = async (what, test) => {
+    await storeSettled();
     const deadline = Date.now() + 8000;
     for (;;) {
       const cards = await storeCards();
@@ -1328,9 +1338,10 @@ try {
 
   await check("author page: an author's name opens their mods with their details, and the store's tools still work there", async () => {
     await storeShows("the first page", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
-    const who = (await page.locator(".mod-grid .mod-card .author-link").first().innerText()).trim().replace(/^By /, "");
     await page.locator(".mod-grid .mod-card .author-link").first().click();
     await page.waitForSelector(".author-header");
+    // Who it is is read from the page that opened, not from the card before the click.
+    const who = (await page.locator(".author-header .author-name").innerText()).trim();
     await storeShows(`only mods by ${who}`, (cards) => cards.length === 24 && cards.every((c) => c.by === `By ${who}`));
     await page.waitForSelector('.author-header:has-text("Member since")');
     const header = (await page.locator(".author-header").innerText()).replace(/\s+/g, " ");
@@ -1353,9 +1364,10 @@ try {
     // The author's name on a mod's page leads there as well, and closes the page.
     await page.locator(".mod-grid .mod-card .mod-card-open").nth(2).click();
     await page.waitForSelector(".gb-details");
-    const other = (await page.locator(".gb-details .author-link").innerText()).trim();
     await page.locator(".gb-details .author-link").click();
     await page.waitForSelector(".gb-details", { state: "detached" });
+    await page.waitForSelector(".author-header");
+    const other = (await page.locator(".author-header .author-name").innerText()).trim();
     await storeShows(`only mods by ${other}`, (cards) => cards.length > 0 && cards.every((c) => c.by === `By ${other}`));
     await page.click('.author-header button:has-text("Back to the whole store")');
     await storeShows("the whole store", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
