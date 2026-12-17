@@ -3,6 +3,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  Clock,
+  Dices,
   Download,
   ExternalLink,
   Eye,
@@ -163,6 +165,67 @@ function Shelf({ icon, lead, accent, action, children }: { icon: ReactNode; lead
   );
 }
 
+/** The "Random" chip of Browse by Hero: one of the heroes, by chance. */
+function RandomHeroChip({ heroes }: { heroes: Hero[] }) {
+  const browseHero = useApp((s) => s.browseHero);
+  return (
+    <button
+      type="button"
+      className="hero-chip hero-chip-random"
+      title="Mods for a hero picked by chance"
+      onClick={() => {
+        const hero = heroes[Math.floor(Math.random() * heroes.length)];
+        logger.info(`random hero: ${hero.name}`);
+        void browseHero(hero.name);
+      }}
+    >
+      <span className="hero-chip-blank hero-chip-dice" aria-hidden>
+        <Dices size={26} />
+      </span>
+      <span className="truncate">Random</span>
+    </button>
+  );
+}
+
+/** The newest mods on GameBanana, as a short list. */
+function LatestMods({ mods, loading, onSeeAll }: { mods: GbSummary[]; loading: boolean; onSeeAll: () => void }) {
+  const showMod = useApp((s) => s.showMod);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  return (
+    <section className="card latest-mods" aria-label="Latest mods">
+      <div className="card-head">
+        <h2>
+          <Clock size={16} aria-hidden /> Latest mods
+        </h2>
+        <Button size="sm" variant="ghost" onClick={onSeeAll}>
+          See all <ArrowRight size={14} aria-hidden />
+        </Button>
+      </div>
+      {loading ? (
+        <Spinner label="Loading from GameBanana…" />
+      ) : mods.length === 0 ? (
+        <p className="muted">GameBanana listed no new mods just now.</p>
+      ) : (
+        <ul className="latest-list">
+          {mods.map((mod) => (
+            <li key={`${mod.model}-${mod.id}`}>
+              <button type="button" className="latest-item" onClick={() => showMod({ model: mod.model, id: mod.id })}>
+                <span className={`latest-thumb${mod.nsfw && nsfwMode !== "show" ? " veiled" : ""}`}>{mod.thumbnail && <img src={mod.thumbnail} alt="" loading="lazy" />}</span>
+                <span className="latest-text">
+                  <span className="latest-name truncate">{mod.name}</span>
+                  <span className="faint small truncate">
+                    {mod.author ? `By ${mod.author}` : "Unknown author"} · {mod.hero ?? mod.category ?? mod.rootCategory ?? "Mod"} · {timeAgo(mod.dateAdded)}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function HeroChip({ hero }: { hero: Hero }) {
   const browseHero = useApp((s) => s.browseHero);
   return (
@@ -194,6 +257,9 @@ export function Dashboard() {
   const patched = game.gameinfo?.patched ?? false;
 
   const browseFeatured = useApp((s) => s.browseFeatured);
+  const browseStore = useApp((s) => s.browseStore);
+  // The newest mods (a few more than shown: hidden mature ones are left out).
+  const latest = useAsync(() => api.gbList({ model: "Mod", page: 1, perPage: 8, sort: "newest", categoryId: null, search: null }), [], "latest mods");
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
   const patches = useAsync(() => api.getPatches(), [], "patch notes");
   // The most liked mods of the largest categories: the first of each goes
@@ -336,6 +402,7 @@ export function Dashboard() {
 
       {(heroes.data?.length ?? 0) > 0 && (
         <Shelf icon={<Users size={17} />} lead="Browse by" accent="Hero">
+          <RandomHeroChip heroes={heroes.data ?? []} />
           {(heroes.data ?? []).map((hero) => (
             <HeroChip key={hero.id} hero={hero} />
           ))}
@@ -377,7 +444,8 @@ export function Dashboard() {
             lead="Popular in"
             accent={category.name}
             action={
-              <Button size="sm" variant="ghost" onClick={() => navigate("browse")}>
+              // The store on this category, most liked first, like the row.
+              <Button size="sm" variant="ghost" onClick={() => browseStore({ rootId: category.id, sort: "likes" })}>
                 See all <ArrowRight size={14} aria-hidden />
               </Button>
             }
@@ -390,6 +458,7 @@ export function Dashboard() {
       })}
 
       <div className="dash-grid">
+        <LatestMods mods={(latest.data?.records ?? []).filter(allowed).slice(0, 5)} loading={latest.loading && !latest.data} onSeeAll={() => browseStore({ sort: "newest" })} />
         <section className="card">
           <div className="card-head">
             <h2>Updates</h2>

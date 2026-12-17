@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.19.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.20.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 77 interface checks pass |
+| `npm run test:ui` | 78 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -596,6 +596,17 @@ this form over a full local copy of GameBanana's list. Also in 0.16.0: the
 banner's picture of the week's top mod was the small one from the top list,
 blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
 that mod's own pictures.
+
+**0.20.0: the dashboard's latest mods, Random hero and See all.** DMM's
+dashboard has a "Latest mods" card (the five newest), a "Random" button in
+Browse by Hero, and "See all" on each row that opens the store with that
+row's filters (read from its dashboard components and interface text).
+DCMM's "See all" of a "Popular in ..." row opened the store as it was; it
+now opens it as the store starts, plus the row's category and "Most liked"
+(`browseStore`, which "Featured by GameBanana" uses too). The Latest mods
+card asks GameBanana for the eight newest mods and shows five, so that
+mature mods left out while NSFW is hidden do not shorten it; its "See all"
+is the store, newest first.
 
 **0.19.0: videos in the gallery; Reply on GameBanana; comments off.** DMM
 plays YouTube and Vimeo videos in its gallery, click to play (read from its

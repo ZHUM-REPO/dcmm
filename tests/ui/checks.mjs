@@ -614,8 +614,8 @@ try {
     await page.waitForSelector(".modal");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
-    const hero = (await page.locator(".hero-chip").first().innerText()).trim();
-    await page.locator(".hero-chip").first().click();
+    const hero = (await page.locator(".hero-chip:not(.hero-chip-random)").first().innerText()).trim();
+    await page.locator(".hero-chip:not(.hero-chip-random)").first().click();
     await page.waitForSelector('h1:has-text("Mods Store")');
     // The store opens on the hero's own category (Skins > hero), which also
     // lists mods whose name does not mention the hero.
@@ -1309,7 +1309,7 @@ try {
     expect(Math.abs(back - left) <= 4, `left at ${left}, came back to ${back}`);
     // Another list starts at its top: the position belongs to the list it was left in.
     await nav(page, "Dashboard");
-    await page.locator(".hero-chip").first().click();
+    await page.locator(".hero-chip:not(.hero-chip-random)").first().click();
     await page.waitForSelector('h1:has-text("Mods Store")');
     await storeShows("a hero's mods", (cards) => cards.length > 0);
     expect((await page.evaluate(() => document.querySelector("main.page").scrollTop)) === 0, "a different list opens at its top");
@@ -1476,6 +1476,47 @@ try {
     await storeShows(`only mods by ${other}`, (cards) => cards.length > 0 && cards.every((c) => c.by === `By ${other}`));
     await page.click('.author-header button:has-text("Back to the whole store")');
     await storeShows("the whole store", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
+  });
+
+  await check("dashboard: latest mods, a Random hero, and See all opens the store with the row's category and order", async () => {
+    await nav(page, "Dashboard");
+    // Latest mods: the newest five, newest first; one opens its page.
+    await page.waitForSelector(".latest-mods .latest-item");
+    const latest = await page.locator(".latest-mods .latest-name").allInnerTexts();
+    expect(latest.length === 5, `five of the newest mods are listed: ${latest.length}`);
+    await page.locator(".latest-mods .latest-item").first().click();
+    await page.waitForSelector(".gb-details");
+    expect((await page.locator(".modal h2").first().innerText()).trim() === latest[0].trim(), "the first of them opens its page");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    await page.locator('.latest-mods button:has-text("See all")').click();
+    await page.waitForSelector('h1:has-text("Mods Store")');
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Sort order"]')?.value === "newest");
+    const first = await storeShows("the newest first", (cards) => cards.length === 24 && cards.every((c, i) => i === 0 || cards[i - 1].added >= c.added));
+    expect(first[0].name === latest[0].trim(), `the store starts with the same newest mod: ${first[0].name}`);
+
+    // "Popular in Skins": See all opens Skins, most liked first.
+    await nav(page, "Dashboard");
+    const skins = page.locator(".shelf").filter({ has: page.locator('.shelf-title:has-text("Popular in")') }).filter({ hasText: "Skins" }).first();
+    await skins.locator('button:has-text("See all")').click();
+    await page.waitForSelector('h1:has-text("Mods Store")');
+    await storeShows("the most liked skins", (cards) => cards.length === 24 && byLikes(cards) && cards.every((c) => c.tag !== "Other/Misc" && c.tag !== "Maps"));
+    expect((await storeSort().inputValue()) === "likes", "the order is the row's order");
+    const root = await page.locator('select[aria-label="Category"]').evaluate((s) => s.selectedOptions[0]?.textContent?.trim() ?? "");
+    expect(root.startsWith("Skins"), `the category is Skins: ${root}`);
+
+    // Random: some hero's own category.
+    await nav(page, "Dashboard");
+    await page.locator(".hero-chip-random").click();
+    await page.waitForSelector('h1:has-text("Mods Store")');
+    await page.waitForFunction(() => {
+      const sub = document.querySelector('select[aria-label$="sub-category"]');
+      return !!sub && sub.selectedIndex > 0;
+    });
+    const hero = await page.locator('select[aria-label$="sub-category"]').evaluate((s) => s.selectedOptions[0].textContent.trim());
+    await storeShows(`skins for ${hero}`, (cards) => cards.length > 0 && cards.every((c) => c.tag === null || hero.startsWith(c.tag)));
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
   await check("store filters: categories and heroes can be left out, and the list fills up from further pages", async () => {

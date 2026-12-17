@@ -441,6 +441,8 @@ interface AppStore {
   wantCount: (model: string, id: number) => void;
   /** Opens the Mods Store on what GameBanana's staff featured. */
   browseFeatured: () => void;
+  /** Opens the Mods Store as it starts, with a dashboard row's own category and order. */
+  browseStore: (patch: Partial<StoreFilters>) => void;
   /** Opens the Mods Store on one author's submissions. */
   showAuthor: (author: { id: number; name: string }) => void;
   storeView: StoreView;
@@ -788,8 +790,12 @@ export const useApp = create<AppStore>((set, get) => ({
     }, 120);
   },
 
-  browseFeatured: () => {
-    get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, sort: get().settings.storeDefaultSort, nsfw: get().storeFilters.nsfw, featured: true });
+  browseFeatured: () => get().browseStore({ featured: true }),
+
+  // A "See all" of the dashboard: the store as it starts, plus what the row showed.
+  browseStore: (patch) => {
+    logger.debug(`store opened from the dashboard: ${JSON.stringify(patch)}`);
+    get().setStoreFilters({ ...DEFAULT_STORE_FILTERS, sort: get().settings.storeDefaultSort, nsfw: get().storeFilters.nsfw, ...patch });
     set({ page: "browse" });
   },
 
