@@ -1,12 +1,12 @@
 {
-  "version": "0.18.0",
-  "notes": "New in the Filters panel: show only the categories and heroes you tick (or leave them out, as before), and NSFW only.",
+  "version": "0.19.0",
+  "notes": "New on a mod's page: YouTube and Vimeo videos play in the gallery (nothing loads until you press play), Reply on GameBanana for each comment, and a clear note when the author turned comments off.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.18.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.18.0-setup.exe",
-    "size": 3272369,
-    "sha256": "227d806c30adf73466818f4a43ce8063cbfbede329dcb8922518c629bf829ed5"
+    "name": "DCMM-0.19.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.19.0-setup.exe",
+    "size": 3276631,
+    "sha256": "e05f88d07e25923dabd667b89e3e2cbebac8baa16eb426eec386df7b3f88c122"
   },
-  "signature": "4TCLIoHJF6U5nzKatQ0SParYe6dEqvxaSFzuq9aGUW4dH+FSfinGNpN4Q8R7klOg7enPaDL9mfDrIiXhJmYuCA=="
+  "signature": "wVHWMNuooln/P+j7tEdV4LtfMj4rYR3Sf89x+uA4W1Jpo5Eyn3PIkkZafkr2rapXO79h//pfO7/WcLD5l0w+Bg=="
 }
