@@ -1,12 +1,12 @@
 {
-  "version": "0.6.0",
-  "notes": "New: favorites. The bookmark on a mod's card, or \"Add to favorites\" on its page, saves it; the Favorites button in the Mods Store shows only what you saved.",
+  "version": "0.7.0",
+  "notes": "New: the Mods Store has a tab for works in progress (unfinished mods, with how far along they are), and an optional Maps tab for custom maps (Settings > Mods Store).",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.6.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.6.0-setup.exe",
-    "size": 3222251,
-    "sha256": "d5a198628d83c4f3780b4b90ee4796e1fc2de7d463ef0a3bbb9e5e65b6792c33"
+    "name": "DCMM-0.7.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.7.0-setup.exe",
+    "size": 3223487,
+    "sha256": "39e5356348586853b5e2d4efded2b81d3e55a1993cd23ca3e37b89c39fd15a8e"
   },
-  "signature": "lnMw5Xq0rIJUetYoMOIQyIbSMumoc03VjBr1H0/UqI9d7AxDBjIhBE1XK9JPhaPGBCAzjGEzoLwCKC9RuoUsDQ=="
+  "signature": "gi03Kz8JfdJJ001PSNsXa1XWF0GkS+/TfUPdZ6sELJ4jxB+/+7HaribsMGGkB7hMeF4HxjWpd6NfjkcFj2dBCQ=="
 }
