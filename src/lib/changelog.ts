@@ -59,8 +59,8 @@ export interface WhatsNewPlan {
  * Whether this start should show what is new, and since which version.
  *
  * - `updatedFrom` is set when this start finished an update: the notes since
- *   that version are shown, whatever was seen before (another copy of DCMM,
- *   such as a portable one, may already have shown them).
+ *   that version are shown, whatever was seen before (another copy of DCMM
+ *   that uses the same storage may already have shown them).
  * - Otherwise the last version whose notes were seen counts, which covers a
  *   newer version installed by hand.
  * - Neither known (a new user, or the first version with this window and no

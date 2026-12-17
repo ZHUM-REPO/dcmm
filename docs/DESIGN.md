@@ -109,7 +109,7 @@ How the test build was made: no build tools were installed on that PC.
 compilers, Rust's standard library built from source with `-Zbuild-std`,
 because the prebuilt Windows target could not be downloaded there). It needs
 `WebView2Loader.dll` next to it and the WebView2 runtime that Windows 11
-ships. The installers published so far (0.2.0, 0.3.0, 0.4.0) are these GNU
+ships. The installers published so far (0.2.0 to 0.21.0) are these GNU
 cross-builds packed with the plain NSIS script. `npm run tauri build` on
 Windows (MSVC, Tauri's own installer) passes in CI, but its output is not
 what the updater ships.
@@ -182,7 +182,7 @@ over, and how:
 | Sidebar groups General / Mods / Custom Servers / Customization, count badge on Mods Library, pale-blue selected entry, "Collapse menu" | Same groups and order. Mod Foundry and Performance do not exist in DCMM, so Customization is Crosshairs, Hero Skins, Stats. |
 | Settings with a searchable list of parts; autoexec editor and themes inside Settings | `SettingsShell` draws the list (Game, Autoexec.cfg, Mods, Application, Privacy & Content since 0.4.0, Themes, Backups, Logging, Information). Autoexec and Themes stay pages of their own (`autoexec`, `themes`) that are shown inside that frame; the sidebar keeps "Settings" selected for them. |
 | Dashboard: featured banner with category tabs, counters, "Browse by Hero", "Trending in ..." rows | Banner = the most liked mod of each of the six largest GameBanana categories (one request per category, failures of single categories are logged and skipped); counters; hero row from the Deadlock API (a click opens the hero's category in the store; until 0.4.0 it searched for the hero's name); "Popular in ..." rows for the three largest categories. It says "most liked"/"popular", because GameBanana's list API offers likes, not DMM's curated "featured" or "trending". Game folder state, updates and patch notes moved below. |
-| Store: tabs, search, filters, sort, refresh; cards with picture, "By author", counts, date, install button, NSFW veil | Same arrangement; six cards per row at the same window size. Likes and views instead of downloads. |
+| Store: tabs, search, filters, sort, refresh; cards with picture, "By author", counts, date, install button, NSFW veil | Same arrangement; six cards per row at the same window size. Likes and views; download counts since 0.16.0. |
 | Library empty state, Downloads with All / Active / Completed / Failed | Same. |
 | Status bar: "Status:", indicator icons, "Check for Updates" | Same idea: an icon alone while a state is fine (words in the tooltip and for screen readers), written out when it needs attention. |
 | Night-blue surfaces, periwinkle buttons, pale-blue selection, pattern behind the pages, sans text with a serif display face | Theme "Nocturne" (default) with the colours measured from DMM's screen; themes gained an optional `highlight` colour for the selected sidebar entry. The pattern is DCMM's own drawing (an SVG mask filled with the theme's text colour, so it follows every theme; it can be switched off). Fonts: Geist and Fraunces from npm (both OFL) instead of DMM's display font. |
@@ -214,7 +214,7 @@ quietly, install at the next start.
 
 Where things are: the source is on `main` of
 <https://github.com/ZHUM-REPO/dcmm>, the releases (`latest.json` and the
-installers, so far 0.2.0, 0.3.0 and 0.4.0) on its `updates` branch. The private
+installers, so far 0.2.0 to 0.21.0) on its `updates` branch. The private
 signing key is kept by the maintainer, outside the repository. Each update
 raises the middle number of the version, and the installer carries the version
 in its name.
@@ -402,7 +402,8 @@ and order together), the full-text fallback with its notice, leaving the
 store and coming back, a restart (category and order kept), "Browse by Hero",
 the settings search for "nsfw", Hidden / Blurred and the store's button. No
 warning or error in that log. Known gap: with "Most downloaded" the cards
-still show likes and views, not the download count the list is ordered by.
+still showed likes and views, not the download count the list is ordered by
+(closed in 0.16.0, when cards got download counts).
 
 Release: CI passed on the 0.4.0 commit (tests, clippy, UI checks, both
 `tauri build` jobs) before the signed release went to the `updates` branch;
@@ -673,8 +674,9 @@ are shown; otherwise the newest version whose notes were seen (interface
 preference `whats-new-seen`) counts, which covers a newer version installed
 by hand; a first run, or no known earlier version, shows nothing and
 records the running version. The update counts first because another copy
-(a portable one, which shares the WebView's storage) may already have
-marked the version as seen. Closing the window in any way marks it seen;
+of DCMM that uses the same storage (any copy that is not portable) may
+already have marked the version as seen; a portable copy keeps its own
+storage in `dcmm-data`. Closing the window in any way marks it seen;
 an older copy never lowers the mark. Settings > Application > What's new
 lists every version. The browser preview now runs as the version in
 `package.json` (Vite `define`), so the update checks use real numbers.
@@ -722,6 +724,11 @@ application code was involved.
   search ran against the live GameBanana on the PC). The launch dialog was
   only seen in the browser preview and its checks: pressing a launch button
   starts Deadlock, which was not done on that PC.
+- **The What's new window opening by itself on Windows.** It needs a start
+  that finished an update, which the portable test copy cannot do; on the PC
+  it was opened from Settings (0.21.0). The opening after an update is
+  covered by the interface checks, and the installed copy shows it when it
+  updates to 0.21.0.
 - **Checked on Linux only, not on Windows:** `dcmm:` links and dropping files
   on the window. (A second launch reaching the running window was seen on
   Windows, without files.)
@@ -729,9 +736,9 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). In short: favorites, works in
-progress and maps, richer filters and mod pages; pause and resume; Manage
-Files, bulk actions, reinstall, batch update review, import/export for other
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). The Mods Store and mod pages
+group was added in 0.6.0 to 0.20.0, apart from what needs DMM's servers. Still
+missing, in short: pause and resume; Manage Files, bulk actions, reinstall, batch update review, import/export for other
 managers, mod health after game updates; skin randomizer, 3D preview; profile
 sharing and cloud backup; community crosshairs, autoexec command library,
 languages, shortcuts; the `gameinfo.gi` panel, crash check,
@@ -745,5 +752,5 @@ picker, Discord presence, squads, plugins and mod sources.
 2. Download one small mod from GameBanana through the app on Windows, start
    Deadlock with it and confirm it loads; then "Launch without mods".
 3. Start the MSVC build from CI on Windows.
-4. The groups in [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md), in the order
-   suggested there (library and downloads first).
+4. The remaining groups in [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md), in the
+   order suggested there (library and downloads first).
