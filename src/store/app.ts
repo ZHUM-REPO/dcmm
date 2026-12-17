@@ -785,6 +785,8 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ settings: saved.settings, game: saved.game });
       // A new default order shows in the store at once.
       if (patch.storeDefaultSort !== undefined) get().setStoreFilters({ sort: saved.settings.storeDefaultSort, page: 1 });
+      // Pages and continuous scrolling count the page differently: start at the top.
+      if (patch.storeScrolling !== undefined) get().setStoreFilters({ page: 1 });
       get().setLibrary(saved.library);
       if (patch.theme !== undefined) {
         applyTheme(findTheme(saved.settings.theme, get().customThemes));

@@ -2184,6 +2184,8 @@ button.mod-name:hover {
 .mod-grid.as-list .mod-card {
   flex-direction: row;
   align-items: stretch;
+  /* Every line is as tall as the next, whatever the shape of the picture. */
+  height: 78px;
 }
 
 .mod-grid.as-list .mod-card-media {
@@ -2198,7 +2200,12 @@ button.mod-name:hover {
 
 .mod-grid.as-list .mod-card .thumb {
   aspect-ratio: auto;
-  min-height: 72px;
+}
+
+.mod-grid.as-list .mod-card .thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .mod-grid.as-list .mod-card-tag {

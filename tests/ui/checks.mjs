@@ -1132,6 +1132,7 @@ try {
       }),
     );
     expect(lines[0].x === lines[1].x && lines[1].y > lines[0].y && lines[0].w > lines[0].h * 4, `one mod per line: ${JSON.stringify(lines)}`);
+    expect(lines.every((l) => l.h === lines[0].h) && lines[0].h < 90, `every line is equally tall: ${lines.map((l) => l.h).join(", ")}`);
     expect(/ · \S/.test(await page.locator(".mod-grid.as-list .mod-card .mod-meta").first().innerText()), "the line names the category beside the author");
     await nav(page, "Mods Library");
     await nav(page, "Mods Store");
@@ -1171,6 +1172,8 @@ try {
     await nav(page, "Mods Store");
     await storeShows("the usual first page with page buttons", (cards) => cards.length === 24);
     await page.waitForSelector('.pager button:has-text("Next")');
+    // Scrolling had reached the second page; switched off, the store is at page 1 again.
+    await page.waitForSelector('.pager:has-text("Page 1 of")');
     expect((await page.locator(".mod-grid.as-list").count()) === 0, "the grid is back");
   });
 

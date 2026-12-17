@@ -72,7 +72,9 @@ function art(seed: number, label = ""): string {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  // Every fifth picture is a tall one, as on GameBanana, where pictures come in every shape.
+  const size = seed % 5 === 0 ? ' width="320" height="480" preserveAspectRatio="xMidYMid slice"' : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"${size}>
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 55% 22%)"/><stop offset="1" stop-color="hsl(${hue2} 60% 12%)"/></linearGradient></defs>
 <rect width="320" height="180" fill="url(#g)"/>
 <circle cx="${cx}" cy="${cy}" r="${50 + Math.floor(rand(seed + 4) * 40)}" fill="hsl(${hue2} 70% 55%)" opacity=".28"/>
