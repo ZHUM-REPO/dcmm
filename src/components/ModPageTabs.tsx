@@ -81,6 +81,8 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
   };
 
   useEffect(() => {
+    // Turned off by the author: GameBanana refuses to list them.
+    if (details.commentsHidden) return;
     if (tab === "comments" && !posts && !postsError && !morePosts) loadPosts(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, posts, postsError]);
@@ -90,7 +92,7 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
   const tabs: { id: Tab; label: string }[] = [
     { id: "description", label: "Description" },
     { id: "changelog", label: details.updateCount > 0 ? `Changelog (${details.updateCount})` : "Changelog" },
-    { id: "comments", label: (details.comments ?? 0) > 0 ? `Comments (${details.comments})` : "Comments" },
+    { id: "comments", label: !details.commentsHidden && (details.comments ?? 0) > 0 ? `Comments (${details.comments})` : "Comments" },
     { id: "license", label: "License" },
   ];
 
@@ -168,7 +170,9 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
 
       {tab === "comments" && (
         <div role="tabpanel" aria-label="Comments">
-          {!posts && postsError ? (
+          {details.commentsHidden ? (
+            <p className="muted comments-off">The author turned comments off for this {details.model === "Sound" ? "sound" : "mod"} on GameBanana.</p>
+          ) : !posts && postsError ? (
             <p className="muted">
               The comments could not be loaded: {postsError}{" "}
               <button type="button" className="link" onClick={() => loadPosts(1)}>
@@ -181,9 +185,7 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
             <p className="muted">No comments yet.</p>
           ) : (
             <>
-              <p className="faint small">
-                The most popular comments first. Replies are counted, not listed, and writing one is done on GameBanana.
-              </p>
+              <p className="faint small">The most popular comments first. Replies and new comments are written on GameBanana.</p>
               <ul className="post-list">
                 {posts.records.map((post) => (
                   <li key={post.id} className="post">
@@ -198,12 +200,15 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
                         </Badge>
                       )}
                       {post.replies > 0 && (
-                        <span className="faint small">
-                          <MessageSquare size={12} aria-hidden /> {plural(post.replies, "reply", "replies")}
-                        </span>
+                        <button type="button" className="link small post-replies" title={`Opens in your browser: ${post.profileUrl}`} onClick={() => void api.openExternal(post.profileUrl)}>
+                          <MessageSquare size={12} aria-hidden /> {plural(post.replies, "reply", "replies")} on GameBanana
+                        </button>
                       )}
                     </div>
                     <Rich html={post.textHtml} />
+                    <button type="button" className="link small post-reply" title={`Opens in your browser: ${post.profileUrl}`} onClick={() => void api.openExternal(post.profileUrl)}>
+                      Reply on GameBanana <ExternalLink size={11} aria-hidden />
+                    </button>
                   </li>
                 ))}
               </ul>

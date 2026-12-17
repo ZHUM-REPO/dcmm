@@ -133,6 +133,7 @@ if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
+const openedLinks: string[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
@@ -143,6 +144,7 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   listQueries,
   collectionQueries,
   countQueries,
+  openedLinks,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
 };
@@ -452,6 +454,8 @@ function gbDetails(id: number): GbDetails {
       removed: false,
       withheld: false,
       videos: [],
+      embeds: [],
+      commentsHidden: false,
       requirements: [],
       support: [],
       licenseTerms: { allowed: [], ask: [], forbidden: [] },
@@ -480,7 +484,19 @@ function gbDetails(id: number): GbDetails {
     removed: id % 29 === 13,
     withheld: id % 29 === 13,
     // Every fourth mod needs two others and something from elsewhere.
-    videos: id % 4 === 0 ? ["https://www.youtube.com/watch?v=preview"] : [],
+    // Every fourth mod has a YouTube video, every eighth also one on Vimeo,
+    // every twelfth also one on a site that does not play here.
+    videos: [
+      ...(id % 4 === 0 ? ["https://www.youtube.com/watch?v=preview0001"] : []),
+      ...(id % 8 === 0 ? ["https://vimeo.com/1203014251"] : []),
+      ...(id % 12 === 0 ? ["https://streamable.com/preview"] : []),
+    ],
+    embeds: [
+      ...(id % 4 === 0 ? [{ provider: "youtube" as const, id: "preview0001", hash: null, url: "https://www.youtube.com/watch?v=preview0001" }] : []),
+      ...(id % 8 === 0 ? [{ provider: "vimeo" as const, id: "1203014251", hash: null, url: "https://vimeo.com/1203014251" }] : []),
+    ],
+    // As on GameBanana, an author can turn comments off.
+    commentsHidden: summary.name === "Compact Kill Feed",
     requirements:
       id % 4 === 0
         ? [
@@ -556,7 +572,7 @@ function gbPosts(id: number, page: number): GbPostPage {
   const start = (page - 1) * 15;
   const records = Array.from({ length: Math.max(0, Math.min(15, total - start)) }, (_, i) => {
     const n = start + i + 1;
-    return { id: id * 100 + n, author: n % 7 === 0 ? null : `commenter${n}`, date: now() - n * 3600, textHtml: `<p>Comment ${n} on this mod. <script>window.__hacked = true</script><a href="https://example.com/c${n}">a link</a></p>`, replies: n % 3, pinned: n === 1 };
+    return { id: id * 100 + n, author: n % 7 === 0 ? null : `commenter${n}`, date: now() - n * 3600, textHtml: `<p>Comment ${n} on this mod. <script>window.__hacked = true</script><a href="https://example.com/c${n}">a link</a></p>`, replies: n % 3, pinned: n === 1, profileUrl: `https://gamebanana.com/posts/${id * 100 + n}` };
   });
   return { total, page, isComplete: start + 15 >= total, records };
 }
@@ -817,7 +833,10 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   ui_ready: () => [],
   open_folder: () => null,
-  open_external: (a: { url: string }) => void window.open(a.url, "_blank", "noopener"),
+  open_external: (a: { url: string }) => {
+    openedLinks.push(a.url);
+    window.open(a.url, "_blank", "noopener");
+  },
   read_log: () => `[2026-12-14][10:02:11][INFO][dcmm] DCMM 0.1.0 starting on windows (x86_64)\n[2026-12-14][10:02:11][INFO][dcmm_core::manager] library opened: ${mods.length} mod(s), 2 profile(s)\n[2026-12-14][10:02:12][INFO][dcmm_core::steam] Deadlock detected at D:\\SteamLibrary\\steamapps\\common\\Deadlock\n[2026-12-14][10:02:12][INFO][dcmm] startup complete\n[2026-12-14][10:03:40][INFO][dcmm_core::deploy] deployed 7 unit(s): kept 6, renamed 0, linked 1, copied 0, removed 0\n(browser preview: this is sample text)`,
   store_get: (a: { name: string }) => stores.get(a.name) ?? null,
   store_set: (a: { name: string; value: unknown }) => void stores.set(a.name, a.value),

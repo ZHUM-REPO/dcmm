@@ -85,6 +85,11 @@ export async function launchBrowser() {
 export async function openApp(browser, query = "", problems = []) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
   context.setDefaultTimeout(5000);
+  // The checks never reach the internet: YouTube's still pictures and the two
+  // video players are answered here (a 1x1 picture, an empty page).
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+  await context.route(/^https:\/\/i\.ytimg\.com\//, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
+  await context.route(/^https:\/\/(www\.youtube-nocookie\.com|player\.vimeo\.com)\//, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>player</title><p>player</p>" }));
   const page = await context.newPage();
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(`[console] ${m.text()}`);

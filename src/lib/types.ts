@@ -357,14 +357,28 @@ export interface GbDetails extends GbSummary {
   removed: boolean;
   /** GameBanana's staff are withholding it until the author fixes something. */
   withheld: boolean;
-  /** Videos the author attached: links, opened in the browser. */
+  /** Videos the author attached: links. */
   videos: string[];
+  /** The ones DCMM plays in the gallery (YouTube, Vimeo), once each. */
+  embeds: GbVideo[];
+  /** The author turned comments off: GameBanana refuses to list them. */
+  commentsHidden: boolean;
   requirements: GbRequirement[];
   /** Ways to support the author that are links. */
   support: { url: string; description: string }[];
   licenseTerms: { allowed: string[]; ask: string[]; forbidden: string[] };
   /** How many update notes the author has posted. */
   updateCount: number;
+}
+
+/** A video DCMM can play in a mod's gallery. */
+export interface GbVideo {
+  provider: "youtube" | "vimeo";
+  id: string;
+  /** Vimeo's key for an unlisted video. */
+  hash: string | null;
+  /** The link as the author gave it. */
+  url: string;
 }
 
 /** Something a mod needs, as its author listed it. */
@@ -397,6 +411,8 @@ export interface GbPost {
   textHtml: string;
   replies: number;
   pinned: boolean;
+  /** The comment's own page on GameBanana, where it can be answered. */
+  profileUrl: string;
 }
 
 export interface GbPostPage {

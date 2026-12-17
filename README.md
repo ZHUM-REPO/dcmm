@@ -220,13 +220,20 @@ features DCMM does not have are listed under
     are on GameBanana, DCMM says whether you have them ("Installed and on",
     "Installed, switched off", "Not installed") in the active profile, and
     **Show** opens that mod's page. DCMM does not install them for you.
-  - **Watch the video** and **Support the author** buttons, when the author
-    attached a video or a donation link. Both open in your browser.
+  - **Videos in the gallery (since 0.19.0).** YouTube and Vimeo videos the
+    author attached are in the gallery after the pictures. Nothing is
+    loaded from YouTube or Vimeo until you press play (only YouTube's still
+    picture), and the player cannot open windows or take DCMM elsewhere;
+    **Open on YouTube** opens the video in your browser. Videos on other
+    sites keep a **Watch the video** button that opens the browser.
+  - **Support the author** buttons, when the author added donation links
+    (they open in your browser).
   - Tabs: **Description**, **Changelog** (the author's update notes, the
-    newest ten), **Comments** (the most popular first, 15 at a time; replies
-    are counted, not listed, and you write comments on GameBanana) and
-    **License** (the licence text, and what the author allows, wants to be
-    asked about, or forbids).
+    newest ten), **Comments** (the most popular first, 15 at a time; each
+    has **Reply on GameBanana**, which opens that comment's own page, and
+    says how many replies it has there; when the author turned comments off,
+    the tab says so) and **License** (the licence text, and what the author
+    allows, wants to be asked about, or forbids).
 - **Download counts (since 0.16.0).** Cards show how often a mod was
   downloaded. GameBanana's lists do not carry that number, so DCMM asks for
   it separately: one request for all the mods of a page, remembered for a
@@ -768,9 +775,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 202 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 204 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 76 interface checks in a real browser
+npm run test:ui             # 77 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -789,7 +796,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.18.0. The test suites above pass, and the real application was run in
+Version 0.19.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

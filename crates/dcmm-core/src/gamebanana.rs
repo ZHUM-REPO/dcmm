@@ -376,6 +376,78 @@ pub fn https_host(url: &str) -> Option<String> {
     valid.then_some(host)
 }
 
+/// A video that DCMM can play inside a mod's gallery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoEmbed {
+    /// "youtube" or "vimeo".
+    pub provider: String,
+    pub id: String,
+    /// Vimeo's key for an unlisted video.
+    pub hash: Option<String>,
+    /// The link as the author gave it, for "Open in your browser".
+    pub url: String,
+}
+
+/// Recognises a YouTube or Vimeo link. The id goes into the player's
+/// address, so only ids of the exact shape each site uses are accepted.
+pub fn parse_video(url: &str) -> Option<VideoEmbed> {
+    let host = https_host(url)?;
+    let rest = url.trim().strip_prefix("https://")?;
+    let tail = &rest[rest.find(['/', '?', '#']).unwrap_or(rest.len())..];
+    let tail = tail.split('#').next().unwrap_or("");
+    let (path, query) = tail.split_once('?').unwrap_or((tail, ""));
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let param = |name: &str| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(name).and_then(|v| v.strip_prefix('=')))
+    };
+    let youtube = |id: &str| {
+        (id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| VideoEmbed {
+            provider: "youtube".into(),
+            id: id.to_string(),
+            hash: None,
+            url: url.trim().to_string(),
+        })
+    };
+    let digits = |s: &str| !s.is_empty() && s.len() <= 12 && s.chars().all(|c| c.is_ascii_digit());
+    let key = |s: &str| !s.is_empty() && s.len() <= 24 && s.chars().all(|c| c.is_ascii_alphanumeric());
+    let vimeo = |id: &str, hash: Option<&str>| {
+        (digits(id) && hash.is_none_or(key)).then(|| VideoEmbed {
+            provider: "vimeo".into(),
+            id: id.to_string(),
+            hash: hash.map(str::to_string),
+            url: url.trim().to_string(),
+        })
+    };
+    match host.as_str() {
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" => match segments.as_slice() {
+            ["watch"] => youtube(param("v")?),
+            ["embed" | "shorts" | "live" | "v", id] => youtube(id),
+            _ => None,
+        },
+        "youtu.be" => match segments.as_slice() {
+            [id] => youtube(id),
+            _ => None,
+        },
+        "youtube-nocookie.com" | "www.youtube-nocookie.com" => match segments.as_slice() {
+            ["embed", id] => youtube(id),
+            _ => None,
+        },
+        "vimeo.com" | "www.vimeo.com" => match segments.as_slice() {
+            [id] => vimeo(id, None),
+            [id, hash] => vimeo(id, Some(hash)),
+            _ => None,
+        },
+        "player.vimeo.com" => match segments.as_slice() {
+            ["video", id] => vimeo(id, param("h")),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Downloads are only ever made from GameBanana's own hosts.
 pub fn is_gamebanana_url(url: &str) -> bool {
     https_host(url).is_some_and(|h| h == "gamebanana.com" || h.ends_with(".gamebanana.com"))
@@ -463,6 +535,10 @@ pub struct ModDetails {
     pub withheld: bool,
     /// Videos the author attached (links, opened in the browser).
     pub videos: Vec<String>,
+    /// The videos DCMM can play in the gallery (YouTube, Vimeo), once each.
+    pub embeds: Vec<VideoEmbed>,
+    /// The author turned comments off: GameBanana refuses to list them.
+    pub comments_hidden: bool,
     /// What the author says this needs.
     pub requirements: Vec<Requirement>,
     /// Ways to support the author that are links.
@@ -609,6 +685,8 @@ pub struct Post {
     /// (Untrusted) HTML; the UI sanitises it before display.
     pub text_html: String,
     pub replies: u64,
+    /// The comment's own page on GameBanana, where it can be answered.
+    pub profile_url: String,
     pub pinned: bool,
 }
 
@@ -869,8 +947,9 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         n => n,
     };
 
-    // Videos: only links to an https page; they open in the browser.
-    let videos = v
+    // Videos: only links to an https page. YouTube and Vimeo play in the
+    // gallery (`embeds`); others open in the browser.
+    let videos: Vec<String> = v
         .get("_aEmbeddedMedia")
         .map(items)
         .unwrap_or_default()
@@ -940,6 +1019,16 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         credits,
         removed: is_removed(v),
         withheld: flag(v, "_bIsWithheld"),
+        embeds: {
+            let mut embeds: Vec<VideoEmbed> = Vec::new();
+            for video in videos.iter().filter_map(|u| parse_video(u)) {
+                if !embeds.iter().any(|e| e.provider == video.provider && e.id == video.id) {
+                    embeds.push(video);
+                }
+            }
+            embeds
+        },
+        comments_hidden: text(v, "_sCommentsMode").is_some_and(|m| matches!(m.as_str(), "hidden" | "disabled" | "off")),
         videos,
         requirements,
         support,
@@ -1160,6 +1249,7 @@ pub fn parse_posts(v: &Value, page: u32) -> PostPage {
                 date: int(r, "_tsDateAdded"),
                 text_html,
                 replies: uint(r, "_nReplyCount"),
+                profile_url: format!("https://gamebanana.com/posts/{}", uint(r, "_idRow")),
                 pinned: uint(r, "_iPinLevel") > 0,
             })
         })
@@ -1757,6 +1847,62 @@ mod tests {
         let kept: Vec<_> = items.records.iter().map(|m| (m.model.as_str(), m.id)).collect();
         assert_eq!(kept, vec![("Mod", 100), ("Sound", 102)]);
         assert!(parse_collection_items(&json!({"_aRecords": []}), 3).is_complete);
+    }
+
+    #[test]
+    fn video_links_are_recognised_strictly() {
+        let yt = |u: &str| parse_video(u).map(|v| (v.provider, v.id, v.hash));
+        let some = |p: &str, id: &str, h: Option<&str>| Some((p.to_string(), id.to_string(), h.map(str::to_string)));
+        assert_eq!(yt("https://www.youtube.com/watch?v=TbjLbQVN2kE"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://youtube.com/watch?feature=share&v=TbjLbQVN2kE&t=12"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://m.youtube.com/watch?v=TbjLbQVN2kE#t=3"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://youtu.be/TbjLbQVN2kE?si=abc"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://www.youtube.com/shorts/TbjLbQVN2kE"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://www.youtube-nocookie.com/embed/TbjLbQVN2kE"), some("youtube", "TbjLbQVN2kE", None));
+        assert_eq!(yt("https://vimeo.com/1203014251"), some("vimeo", "1203014251", None));
+        assert_eq!(yt("https://vimeo.com/1203014251/a1b2c3d4e5"), some("vimeo", "1203014251", Some("a1b2c3d4e5")));
+        assert_eq!(yt("https://player.vimeo.com/video/1203014251?h=a1b2c3"), some("vimeo", "1203014251", Some("a1b2c3")));
+        for bad in [
+            "http://www.youtube.com/watch?v=TbjLbQVN2kE",
+            "https://www.youtube.com/watch?v=short",
+            "https://www.youtube.com/watch?v=TbjLbQVN2k%22",
+            "https://www.youtube.com/watch?v=TbjLbQVN2kE<script>",
+            "https://www.youtube.com/channel/UC1234567890",
+            "https://evil.example/watch?v=TbjLbQVN2kE",
+            "https://youtube.com.evil.example/watch?v=TbjLbQVN2kE",
+            "https://vimeo.com/channels/staffpicks",
+            "https://vimeo.com/123/<script>",
+            "https://player.vimeo.com/video/1203014251?h=a1b2\"x",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(yt(bad), None, "{bad}");
+        }
+        assert_eq!(parse_video(" https://youtu.be/TbjLbQVN2kE ").unwrap().url, "https://youtu.be/TbjLbQVN2kE");
+    }
+
+    #[test]
+    fn the_gallery_plays_each_video_once_and_hidden_comments_are_noticed() {
+        let d = parse_details(
+            &json!({
+                "_idRow": 7, "_sName": "Skin", "_tsDateAdded": 1, "_sCommentsMode": "hidden",
+                "_aEmbeddedMedia": [
+                    "https://www.youtube.com/watch?v=TbjLbQVN2kE",
+                    "https://youtu.be/TbjLbQVN2kE",
+                    "https://vimeo.com/1203014251",
+                    "https://streamable.example/abc"
+                ]
+            }),
+            "Mod",
+        )
+        .unwrap();
+        assert_eq!(d.videos.len(), 4);
+        let embeds: Vec<_> = d.embeds.iter().map(|e| (e.provider.as_str(), e.id.as_str())).collect();
+        assert_eq!(embeds, vec![("youtube", "TbjLbQVN2kE"), ("vimeo", "1203014251")]);
+        assert!(d.comments_hidden);
+        let open = parse_details(&json!({"_idRow": 8, "_sName": "Open", "_tsDateAdded": 1, "_sCommentsMode": "open"}), "Mod").unwrap();
+        assert!(!open.comments_hidden && open.embeds.is_empty());
+        let posts = parse_posts(&json!({"_aRecords": [{"_idRow": 13650771, "_tsDateAdded": 5, "_sText": "Nice"}]}), 1);
+        assert_eq!(posts.records[0].profile_url, "https://gamebanana.com/posts/13650771");
     }
 
     #[test]

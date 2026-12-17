@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.18.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.19.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 202 tests pass (201 without RAR support) |
+| `cargo test -p dcmm-core` | 204 tests pass (203 without RAR support) |
 | `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 76 interface checks pass |
+| `npm run test:ui` | 77 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -596,6 +596,30 @@ this form over a full local copy of GameBanana's list. Also in 0.16.0: the
 banner's picture of the week's top mod was the small one from the top list,
 blown up (seen on the Windows test copy of 0.15.0); the banner now asks for
 that mod's own pictures.
+
+**0.19.0: videos in the gallery; Reply on GameBanana; comments off.** DMM
+plays YouTube and Vimeo videos in its gallery, click to play (read from its
+`video-embed.tsx`: the player loads only after a click, from
+youtube-nocookie.com or player.vimeo.com). DCMM does the same:
+`parse_video` in the core accepts only the link shapes of the two sites and
+ids of the exact form each uses (YouTube: 11 letters, digits, `-`, `_`;
+Vimeo: digits, and an alphanumeric key), because the id goes into the
+player's address (test `video_links_are_recognised_strictly`). The
+gallery's player is an iframe with `sandbox="allow-scripts
+allow-same-origin allow-presentation"`, so it can play and go full screen
+but cannot open windows or navigate DCMM; the window's content security
+policy now allows exactly those two players as frames (`frame-src`) and
+nothing else. "Open on YouTube/Vimeo" goes through the system browser
+instead of the player's own popups. Of 50 popular Deadlock mods (checked
+17 December 2026) 29 links were YouTube watch links and one was Vimeo.
+GameBanana gives each comment a page of its own (`https://gamebanana.com/
+posts/<id>`, its `_sProfileUrl`), which "Reply on GameBanana" opens. A mod
+whose author hides comments has `_sCommentsMode: "hidden"` and GameBanana
+answers its comment list with an error (`COMMENT_MODE_HIDDEN`), which the
+Comments tab showed as "could not be loaded"; it now says the comments are
+turned off and asks for nothing. The interface checks answer YouTube's and
+Vimeo's addresses themselves (`openApp` in `tests/ui/lib.mjs`), so they never
+reach the internet.
 
 **0.18.0: "Show only them" and NSFW only.** DMM's filter panel has a mode,
 Include or Exclude, for the categories and heroes ticked in it (read from its

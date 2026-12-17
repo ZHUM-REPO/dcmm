@@ -1235,7 +1235,7 @@ try {
     expect(/Brass Automaton Abrams.*Installed and on/.test(needs[0]), `an installed, enabled requirement says so: ${needs[0]}`);
     expect(/Not installed/.test(needs[1]) && /Show/.test(needs[1]), `a missing one says so and can be shown: ${needs[1]}`);
     expect(!/nstalled/.test(needs[2]) && /Open/.test(needs[2]), `one from elsewhere is not judged, only linked: ${needs[2]}`);
-    expect((await page.locator('.gb-details button:has-text("Watch the video")').count()) === 1, "the video has a button");
+    expect((await page.locator(".gb-details .gb-thumbs .video-tile").count()) >= 1, "the video is in the gallery");
     expect((await page.locator('.gb-details button:has-text("Support the author: Ko-fi Profile")').count()) === 1, "supporting the author has a button");
 
     const tab = (name) => page.locator(".mod-page-tabs .tab").filter({ hasText: name });
@@ -1313,6 +1313,62 @@ try {
     await page.waitForSelector('h1:has-text("Mods Store")');
     await storeShows("a hero's mods", (cards) => cards.length > 0);
     expect((await page.evaluate(() => document.querySelector("main.page").scrollTop)) === 0, "a different list opens at its top");
+    await page.click('.toolbar button:has-text("Reset")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
+  await check("mod page: a video plays in the gallery only after a click, in a sandbox; comments link to GameBanana or say they are off", async () => {
+    let found = false;
+    for (let i = 0; i < 12 && !found; i++) {
+      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+      await page.waitForSelector(".gb-details");
+      found = (await page.locator(".gb-details .gb-thumbs .video-tile").count()) > 0;
+      if (!found) {
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".gb-details", { state: "detached" });
+      }
+    }
+    expect(found, "no mod with a video among the first cards");
+    expect((await page.locator(".gb-details iframe").count()) === 0, "nothing is framed before a video is chosen");
+    await page.locator(".gb-details .gb-thumbs .video-tile").first().click();
+    await page.waitForSelector(".gb-details .video-start");
+    expect((await page.locator(".gb-details iframe").count()) === 0, "choosing the video loads no player yet");
+    await page.click(".gb-details .video-start");
+    const frame = page.locator(".gb-details iframe.video-frame");
+    await frame.waitFor();
+    const src = await frame.getAttribute("src");
+    expect(src.startsWith("https://www.youtube-nocookie.com/embed/preview0001?"), `the player is YouTube's privacy-enhanced one: ${src}`);
+    const sandbox = (await frame.getAttribute("sandbox")).split(/\s+/).sort().join(" ");
+    expect(sandbox === "allow-presentation allow-same-origin allow-scripts", `the player may not open windows or move DCMM: ${sandbox}`);
+    // Back to a picture: the player is gone, so the video stops.
+    await page.locator(".gb-details .gb-thumbs button").first().click();
+    await page.waitForFunction(() => !document.querySelector(".gb-details iframe"));
+
+    // Each comment links to its own page on GameBanana.
+    await page.evaluate(() => {
+      window.open = () => null;
+    });
+    await page.locator(".mod-page-tabs .tab").filter({ hasText: "Comments" }).click();
+    await page.waitForSelector(".post .post-reply");
+    const before = await page.evaluate(() => window.__dcmmPreview.openedLinks.length);
+    await page.locator(".post").first().locator(".post-reply").click();
+    await page.waitForFunction((n) => window.__dcmmPreview.openedLinks.length > n, before).catch(() => {});
+    const opened = await page.evaluate(() => window.__dcmmPreview.openedLinks.at(-1));
+    expect(/^https:\/\/gamebanana\.com\/posts\/\d+$/.test(opened ?? ""), `Reply on GameBanana opens the comment's page: ${opened}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+
+    // An author turned comments off: the tab says so, and no list is asked for.
+    await page.fill('input[aria-label="Search GameBanana"]', "Compact Kill Feed");
+    await storeShows("Compact Kill Feed", (cards) => cards.some((c) => c.name === "Compact Kill Feed"));
+    await page.locator(".mod-grid .mod-card").filter({ has: page.locator('.mod-name:text-is("Compact Kill Feed")') }).first().locator(".mod-card-open").click();
+    await page.waitForSelector(".gb-details");
+    expect((await page.locator(".mod-page-tabs .tab").filter({ hasText: "Comments" }).innerText()).trim() === "Comments", "the tab gives no count");
+    await page.locator(".mod-page-tabs .tab").filter({ hasText: "Comments" }).click();
+    await page.waitForSelector('.comments-off:has-text("turned comments off")');
+    expect((await page.locator(".post").count()) === 0, "no comments are listed");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
     await page.click('.toolbar button:has-text("Reset")');
     await storeShows("the usual first page", (cards) => cards.length === 24);
   });

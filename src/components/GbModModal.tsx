@@ -6,9 +6,10 @@ import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
-import type { GbDetails, GbRequirement, RemoteFile } from "../lib/types";
+import type { GbDetails, GbRequirement, GbVideo, RemoteFile } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { ModPageTabs } from "./ModPageTabs";
+import { VideoPlayer, providerName, videoStill } from "./VideoPlayer";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
 
 /** Details of a GameBanana submission with its files. Nothing is downloaded
@@ -71,6 +72,9 @@ export function GbModModal() {
     const request = buildDownloadRequest(details, file, replaceModId);
     void queueDownload(request);
   };
+
+  // Videos that do not play in the gallery (another site) open in the browser.
+  const elsewhere = details ? details.videos.filter((url) => !details.embeds.some((e) => e.url === url)) : [];
 
   /** Whether something this mod needs is installed, and switched on in the active profile. */
   const requirementState = (need: GbRequirement): "on" | "off" | "missing" | "unknown" => {
@@ -161,29 +165,57 @@ export function GbModModal() {
       ) : (
         <div className="gb-details">
           <div className="gb-media">
-            <div className="gb-main-image">
-              <Thumb src={details.images[image] ?? details.thumbnail} alt={details.name} blur={hidden} />
-              {hidden && (
-                <button type="button" className="reveal" onClick={() => setRevealed(true)}>
-                  Mature content · click to show
-                </button>
-              )}
-            </div>
-            {details.images.length > 1 && (
-              <div className="gb-thumbs">
-                {details.images.slice(0, 8).map((src, index) => (
-                  <button
-                    key={src}
-                    type="button"
-                    className={index === image ? "active" : ""}
-                    aria-label={`Image ${index + 1}`}
-                    onClick={() => setImage(index)}
-                  >
-                    <Thumb src={src} alt="" blur={hidden} />
-                  </button>
-                ))}
-              </div>
-            )}
+            {(() => {
+              // Pictures first, then the videos DCMM can play here.
+              const media: ({ kind: "image"; src: string } | { kind: "video"; video: GbVideo })[] = [
+                ...details.images.slice(0, 8).map((src) => ({ kind: "image" as const, src })),
+                ...details.embeds.slice(0, 4).map((video) => ({ kind: "video" as const, video })),
+              ];
+              const current = media[Math.min(image, Math.max(0, media.length - 1))];
+              return (
+                <>
+                  <div className="gb-main-image">
+                    {current?.kind === "video" && !hidden ? (
+                      <VideoPlayer key={`${current.video.provider}:${current.video.id}`} video={current.video} title={details.name} />
+                    ) : (
+                      <>
+                        <Thumb src={current?.kind === "image" ? current.src : current?.kind === "video" ? (videoStill(current.video) ?? details.thumbnail) : details.thumbnail} alt={details.name} blur={hidden} />
+                        {hidden && (
+                          <button type="button" className="reveal" onClick={() => setRevealed(true)}>
+                            Mature content · click to show
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {media.length > 1 && (
+                    <div className="gb-thumbs">
+                      {media.map((item, index) =>
+                        item.kind === "image" ? (
+                          <button key={item.src} type="button" className={index === image ? "active" : ""} aria-label={`Image ${index + 1}`} onClick={() => setImage(index)}>
+                            <Thumb src={item.src} alt="" blur={hidden} />
+                          </button>
+                        ) : (
+                          <button
+                            key={`${item.video.provider}:${item.video.id}`}
+                            type="button"
+                            className={`video-tile${index === image ? " active" : ""}`}
+                            aria-label={`Video on ${providerName(item.video)}`}
+                            title={`Video on ${providerName(item.video)}`}
+                            onClick={() => setImage(index)}
+                          >
+                            {videoStill(item.video) ? <Thumb src={videoStill(item.video) as string} alt="" blur={hidden} /> : <span className="video-provider">{providerName(item.video)}</span>}
+                            <span className="video-tile-play" aria-hidden>
+                              <PlayCircle size={20} />
+                            </span>
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             {details.audioUrl && (
               // biome-ignore lint/a11y/useMediaCaption: sound effect preview
               <audio className="gb-audio" controls preload="none" src={details.audioUrl} />
@@ -251,11 +283,11 @@ export function GbModModal() {
               </Button>
             </div>
 
-            {(details.videos.length > 0 || details.support.length > 0) && (
+            {(elsewhere.length > 0 || details.support.length > 0) && (
               <div className="row wrap mod-page-links">
-                {details.videos.map((url, index) => (
+                {elsewhere.map((url, index) => (
                   <Button key={url} size="sm" icon={<PlayCircle size={14} aria-hidden />} title={`Opens in your browser: ${url}`} onClick={() => void api.openExternal(url)}>
-                    {details.videos.length > 1 ? `Video ${index + 1}` : "Watch the video"}
+                    {elsewhere.length > 1 ? `Video ${index + 1}` : "Watch the video"}
                   </Button>
                 ))}
                 {details.support.map((way) => (
