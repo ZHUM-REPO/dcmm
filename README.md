@@ -53,7 +53,10 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   saved.
 - NSFW mods are hidden, blurred or shown: the default is chosen in
   **Settings > Privacy & Content**, and the store has a switch of its own.
-- Install with one button: download queue with progress, cancel and retry.
+- Install with one button: download queue with progress, pause and resume,
+  cancel and retry. A paused download, or one cut off by the connection,
+  continues where it stopped; downloads that were not finished when DCMM
+  closed come back paused. Every file is compared with GameBanana's checksum.
   Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files are supported, also by
   drag and drop, "Add mod files", or "Open with".
 - Library with load order (drag, or the arrow buttons), search and filters,
@@ -646,6 +649,12 @@ DCMM was used. A test in the core checks exactly this.
 
 - Downloads are accepted from GameBanana only, and the address is always
   built from the file's id, never taken from a link.
+- A download that continues after a pause asks only for the missing rest
+  (HTTP `Range`, with `If-Range` so a file that changed is sent whole), and
+  the server's answer must name exactly that rest before a byte of it is
+  kept. When the file is complete its MD5 checksum must match the one
+  GameBanana publishes; otherwise it is thrown away and Retry fetches it
+  again.
 - From an archive only `.vpk` members are extracted, under names DCMM chooses,
   so a crafted archive cannot write outside the mod's folder. Size and count
   limits apply.
@@ -683,7 +692,8 @@ Inside the data folder:
 | `backups/snapshots/` | snapshots of the addons folder |
 | `backups/gameinfo/`, `backups/autoexec/` | earlier versions of `gameinfo.gi` and `autoexec.cfg` |
 | `store/` | custom themes, crosshair presets, saved servers |
-| `downloads/`, `tmp/`, `cache/` | working files, safe to delete while the app is closed |
+| `downloads/` | downloads on their way: `parts/` holds what arrived of paused ones, `queue.json` the list that comes back after a restart |
+| `tmp/`, `cache/` | working files, safe to delete while the app is closed (deleting `downloads/` too drops paused downloads) |
 
 Set the environment variable `DCMM_DATA_DIR` to keep everything (logs
 included, in `logs/`) in a folder of your choice. Putting it on the same drive
@@ -782,9 +792,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 204 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 19 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 85 interface checks in a real browser
+cargo test -p dcmm-core     # 209 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 87 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -803,7 +813,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.21.0. The test suites above pass, and the real application was run in
+Version 0.22.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

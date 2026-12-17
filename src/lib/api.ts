@@ -178,6 +178,9 @@ export const api = {
   downloadMod: (request: DownloadRequest) => call<DownloadItem[]>("download_mod", { request }),
   cancelDownload: (id: string) => call<DownloadItem[]>("cancel_download", { id }),
   retryDownload: (id: string) => call<DownloadItem[]>("retry_download", { id }),
+  /** Stops a download and keeps what arrived; `resumeDownload` continues from there. */
+  pauseDownload: (id: string) => call<DownloadItem[]>("pause_download", { id }),
+  resumeDownload: (id: string) => call<DownloadItem[]>("resume_download", { id }),
   clearDownloads: () => call<DownloadItem[]>("clear_downloads"),
   checkUpdates: () => call<UpdateCheck>("check_updates"),
   updateMods: (id: string | null) => call<DownloadItem[]>("update_mods", { id }),

@@ -1,4 +1,4 @@
-import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, HandCoins, Heart, PlayCircle, RotateCcw } from "lucide-react";
+import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, HandCoins, Heart, Play, PlayCircle, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
@@ -25,6 +25,7 @@ export function GbModModal() {
   const showAuthor = useApp((s) => s.showAuthor);
   const favorite = useApp((s) => !!target && s.favorites.some((f) => f.model === target.model && f.id === target.id));
   const queueDownload = useApp((s) => s.queueDownload);
+  const resumeDownload = useApp((s) => s.resumeDownload);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
 
   const [loaded, setDetails] = useState<GbDetails | null>(null);
@@ -65,7 +66,7 @@ export function GbModModal() {
     library.mods.find((m) => m.source.type === "gameBanana" && m.source.fileId === file.id);
   const updateTargetFor = (file: RemoteFile) => library.mods.find((m) => m.update?.fileId === file.id);
   const downloadFor = (file: RemoteFile) =>
-    downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "waiting", "installing"].includes(d.status));
+    downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "paused", "waiting", "installing"].includes(d.status));
 
   const install = (file: RemoteFile, replaceModId: string | null) => {
     if (!details) return;
@@ -108,7 +109,17 @@ export function GbModModal() {
             </div>
           )}
         </div>
-        {active ? (
+        {active?.status === "paused" ? (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Play size={14} aria-hidden />}
+            title="Continue the download where it stopped"
+            onClick={() => void resumeDownload(active.id)}
+          >
+            Resume ({active.total > 0 ? Math.floor((active.received / active.total) * 100) : 0}%)
+          </Button>
+        ) : active ? (
           <Button size="sm" busy disabled>
             {active.status === "installing" ? "Installing" : active.status === "waiting" ? "Waiting for Deadlock to close" : "Downloading"}
           </Button>

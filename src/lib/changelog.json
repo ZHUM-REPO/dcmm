@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-17",
+    "added": [
+      "Pause and Resume on the Downloads page. A paused download keeps what has arrived and continues where it stopped; Resume is also on the mod's page.",
+      "Downloads that were not finished when DCMM closed come back paused after a restart.",
+      "Every downloaded file is compared with the checksum GameBanana publishes for it."
+    ],
+    "changed": [
+      "A download cut off by the connection keeps what arrived, so Retry continues where it stopped."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-17",
     "added": [

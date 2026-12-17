@@ -102,6 +102,9 @@ pub struct UpdateInfo {
     #[serde(default)]
     pub version: Option<String>,
     pub checked_at: i64,
+    /// GameBanana's MD5 checksum of the file (checked after downloading it).
+    #[serde(default)]
+    pub md5: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

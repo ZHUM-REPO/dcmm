@@ -35,6 +35,8 @@ export interface UpdateInfo {
   downloadUrl: string;
   version: string | null;
   checkedAt: number;
+  /** GameBanana's MD5 checksum of the file. */
+  md5?: string | null;
 }
 
 export interface InstalledMod {
@@ -441,6 +443,8 @@ export interface OneClick {
 export type DownloadStatus =
   | "queued"
   | "downloading"
+  /** Stopped on purpose (or by closing DCMM); what arrived is kept for Resume. */
+  | "paused"
   /** Downloaded; the update is installed once Deadlock has been closed. */
   | "waiting"
   | "installing"
@@ -484,6 +488,8 @@ export interface DownloadRequest {
   version: string | null;
   nsfw: boolean;
   replaceModId: string | null;
+  /** GameBanana's MD5 checksum of the file, compared once it has arrived. */
+  md5: string | null;
 }
 
 export interface UpdateCheck {

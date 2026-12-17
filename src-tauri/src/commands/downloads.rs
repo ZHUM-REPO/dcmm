@@ -38,6 +38,18 @@ pub fn cancel_download(app: AppHandle, state: State<'_, AppState>, id: String) -
 }
 
 #[tauri::command]
+pub fn pause_download(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Vec<DownloadItem>> {
+    state.downloads.pause(&app, &id).map_err(CmdError::invalid)?;
+    Ok(state.downloads.list())
+}
+
+#[tauri::command]
+pub fn resume_download(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Vec<DownloadItem>> {
+    state.downloads.resume(&app, &id).map_err(CmdError::invalid)?;
+    Ok(state.downloads.list())
+}
+
+#[tauri::command]
 pub fn retry_download(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -75,6 +87,7 @@ pub(crate) fn update_info(file: &RemoteFile, version: Option<String>, checked_at
         download_url: file.download_url.clone(),
         version,
         checked_at,
+        md5: file.md5.clone(),
     }
 }
 
@@ -191,6 +204,7 @@ fn update_request(m: &InstalledMod) -> Option<DownloadRequest> {
         version: update.version.clone(),
         nsfw: m.nsfw,
         replace_mod_id: Some(m.id.clone()),
+        md5: update.md5.clone(),
     })
 }
 

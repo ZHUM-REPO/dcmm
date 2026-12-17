@@ -207,12 +207,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(0);
     }
 
-    // Partial downloads from a previous run are useless.
-    if let Err(e) = util::remove_dir_if_exists(&data_dir.join("downloads")) {
-        log::warn!("could not clear old downloads: {e}");
-    }
-
-    let downloads = Arc::new(Downloads::default());
+    // Downloads that were not finished in the last run come back paused, with
+    // the bytes they had; everything else in the downloads folder is removed.
+    let downloads = Arc::new(Downloads::new(data_dir.join("downloads")));
+    downloads.restore();
     downloads.set_limit(manager.settings().concurrent_downloads);
 
     let state = AppState {
@@ -422,6 +420,8 @@ fn main() {
             commands::downloads::download_mod,
             commands::downloads::cancel_download,
             commands::downloads::retry_download,
+            commands::downloads::pause_download,
+            commands::downloads::resume_download,
             commands::downloads::clear_downloads,
             commands::downloads::check_updates,
             commands::downloads::update_mods,

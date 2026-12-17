@@ -42,7 +42,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| Pause and resume | cancel and retry |
+| Pause and resume | since 0.22.0: Pause and Resume on the Downloads page (and Resume on the mod's page); a paused download, or one cut off by the connection, continues where it stopped (HTTP Range, checked before use); unfinished downloads come back paused after a restart; every file is compared with GameBanana's MD5 checksum |
 | Choose files or variants in a picker when downloading | choose the file on the mod's page |
 | Optional faster downloads in four parts; other download servers when one fails | one connection |
 | "This is slow / GameBanana is limiting downloads" notices | progress and speed only |

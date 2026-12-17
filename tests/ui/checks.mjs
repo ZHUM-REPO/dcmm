@@ -461,6 +461,56 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
   });
 
+  await check("downloads: Pause keeps what arrived, and Resume on the mod's page continues from there", async () => {
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
+    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
+    const title = (await card.locator(".mod-name").innerText()).trim();
+    await card.locator(".mod-card-open").click();
+    await page.waitForSelector(".file-row");
+    await page.locator(".file-row button.btn-primary").first().click();
+    await page.keyboard.press("Escape");
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row").filter({ hasText: title });
+    // Some bytes first, so there is something to keep.
+    await page.waitForFunction(
+      (n) => [...document.querySelectorAll(".dl-row.dl-downloading")].some((r) => r.textContent.includes(n) && Number(r.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") ?? 0) >= 5),
+      title,
+      { timeout: 20_000 },
+    );
+    await row.locator('button:has-text("Pause")').click();
+    await page.waitForSelector(".dl-row.dl-paused");
+    const line = row.locator(".dl-paused-line");
+    const pausedAt = Number(((await line.innerText()).match(/Paused at (\d+)%/) ?? [])[1]);
+    expect(pausedAt >= 5 && pausedAt < 100, `the paused line should say how far it got: ${await line.innerText()}`);
+    await page.waitForTimeout(1200);
+    expect(Number(((await line.innerText()).match(/Paused at (\d+)%/) ?? [])[1]) === pausedAt, "nothing arrives while paused");
+    expect((await row.locator('button:has-text("Pause")').count()) === 0 && (await row.locator('button:has-text("Resume")').count()) === 1, "a paused download offers Resume");
+    expect((await page.locator(".dl-row.dl-downloading").count()) === 0, "a paused download frees its slot");
+
+    // The mod's page knows it is paused and continues it.
+    await nav(page, "Mods Store");
+    await page.locator(".mod-grid .mod-card").filter({ hasText: title }).first().locator(".mod-card-open").click();
+    const resume = page.locator(`.file-row button:has-text("Resume (${pausedAt}%)")`);
+    await resume.waitFor();
+    await resume.click();
+    await page.keyboard.press("Escape");
+    await nav(page, "Downloads");
+    // It goes on from where it stopped, not from 0, and finishes.
+    await page.waitForFunction(
+      ([n, at]) => [...document.querySelectorAll(".dl-row")].some((r) => r.textContent.includes(n) && (r.classList.contains("dl-done") || (r.classList.contains("dl-downloading") && Number(r.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") ?? -1) >= at))),
+      [title, pausedAt],
+      { timeout: 20_000 },
+    );
+    await page.waitForFunction(
+      (n) => [...document.querySelectorAll(".dl-row")].some((r) => r.textContent.includes(n) && r.classList.contains("dl-done")),
+      title,
+      { timeout: 45_000 },
+    );
+    await page.click('button:has-text("Clear finished")');
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
+  });
+
   // ---- themes ----------------------------------------------------------------------
   await check("themes: build one, save it, see it applied", async () => {
     await nav(page, "Themes");
@@ -708,6 +758,22 @@ try {
     await page.waitForSelector('.app-updates [role="status"]:has-text("Switch automatic updates on")');
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "nothing is downloaded, so nothing can be installed");
     await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} is available")`);
+  });
+  await page.context().close();
+
+  // ---- downloads left from the last run ---------------------------------------------
+  page = await openApp(browser, "?downloads", problems);
+  await check("downloads: one stopped by closing DCMM is listed paused with a note; Clear finished keeps it; Cancel ends it", async () => {
+    await nav(page, "Downloads");
+    const paused = page.locator(".dl-row.dl-paused").filter({ hasText: "Velvet Night Seven" });
+    await paused.waitFor();
+    await paused.locator(".dl-note:has-text(\"Stopped when DCMM closed\")").waitFor();
+    expect((await paused.locator(".dl-paused-line").innerText()).includes("Paused at 31%"), await paused.locator(".dl-paused-line").innerText());
+    await page.click('button:has-text("Clear finished")');
+    await page.waitForFunction(() => !document.querySelector(".dl-row.dl-done") && !document.querySelector(".dl-row.dl-failed"));
+    expect((await page.locator(".dl-row.dl-paused").count()) === 1, "Clear finished must keep a paused download");
+    await paused.locator('button:has-text("Cancel")').click();
+    await page.locator(".dl-row.dl-cancelled").filter({ hasText: "Velvet Night Seven" }).waitFor();
   });
   await page.context().close();
 

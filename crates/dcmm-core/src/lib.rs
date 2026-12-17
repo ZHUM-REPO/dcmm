@@ -32,6 +32,7 @@ pub mod manager;
 pub mod model;
 pub mod paths;
 pub mod profiles;
+pub mod resume;
 pub mod selfupdate;
 pub mod steam;
 pub mod updates;

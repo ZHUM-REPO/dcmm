@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.21.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.22.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 204 tests pass (203 without RAR support) |
-| `cargo test -p dcmm` | 18 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 209 tests pass (208 without RAR support) |
+| `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 85 interface checks pass |
+| `npm run test:ui` | 87 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -682,6 +682,36 @@ lists every version. The browser preview now runs as the version in
 `package.json` (Vite `define`), so the update checks use real numbers.
 Also: a download count asked for while an earlier request for it was still
 on its way was asked for again; such counts now wait for that answer.
+
+**0.22.0: pause and resume.** First item of the Downloads group. DMM
+pauses by stopping a transfer and keeping a part file with the server's
+validators, continues with a Range request whose answer it checks, and
+compares GameBanana's MD5 checksum when a file is complete (read from its
+`download_manager`; nothing of it is used). DCMM keeps a download's bytes in
+`downloads/parts/<file id>.part` with a record of the size, ETag and
+Last-Modified the server gave (`dcmm_core::resume::PartRecord`). Resume sends
+`Range: bytes=<part size>-` with `If-Range` (a strong ETag, else the date)
+and `Accept-Encoding: identity`; `resume::judge` accepts the answer only when
+it is a 206 whose `Content-Range` starts at the part's end, runs to the last
+byte, has the recorded total and matches its length. A 200 (the server
+ignores ranges, or the file changed) replaces the part; a 416 at the
+recorded size means the part is complete; any other 206 drops the part and
+fetches the file whole, once. A part that could be checked neither by
+`If-Range` nor by a checksum is not continued. A connection that breaks
+mid-way keeps its part, so Retry continues it too, as do 408, 429 and 5xx
+answers; other errors, a size beyond the file's and a checksum mismatch drop
+it. The MD5 comes with the request (`DownloadRequest.md5`, also kept on an
+update record). Downloads that have not arrived are written to
+`downloads/queue.json` at every change of state and listed as paused at the
+next start, those that were running with a note; the start no longer
+empties `downloads/` but removes only what no listed download needs. Pausing
+a running download sets a flag that the transfer reads after writing each
+chunk, so what arrived stays on disk; a paused download frees its slot.
+Installing a file that is paused (Install on a card or the mod's page)
+resumes it. Tested in the shell against a local HTTP server that honours or
+ignores ranges, sends a wrong range, changes the file, cuts the connection
+and stops at an exact byte so a pause lands there on any machine (10 tests);
+the rules in `resume.rs` have 5 tests of their own.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

@@ -457,6 +457,10 @@ interface AppStore {
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   queueDownload: (request: DownloadRequest) => Promise<void>;
+  /** Stops a download and keeps what arrived. */
+  pauseDownload: (id: string) => Promise<void>;
+  /** Continues a paused download where it stopped. */
+  resumeDownload: (id: string) => Promise<void>;
   /** The install button on a store card: installs right away when the mod has
    *  exactly one file to choose from, otherwise opens its details. */
   quickInstall: (mod: GbSummary) => Promise<void>;
@@ -1314,6 +1318,16 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ downloads });
       get().toast("info", `Downloading "${request.name}"`);
     }
+  },
+
+  pauseDownload: async (id) => {
+    const downloads = await get().run(`dl:${id}`, () => api.pauseDownload(id));
+    if (downloads) set({ downloads });
+  },
+
+  resumeDownload: async (id) => {
+    const downloads = await get().run(`dl:${id}`, () => api.resumeDownload(id));
+    if (downloads) set({ downloads });
   },
 
   quickInstall: async (mod) => {

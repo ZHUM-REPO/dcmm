@@ -25,6 +25,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dunce = "1"
 # Self-update: checksum of the downloaded installer and the release signature.
 sha2 = "0.10"
+# Downloads: GameBanana publishes an MD5 checksum for every file.
+md-5 = "0.10"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 base64 = "0.22"
 

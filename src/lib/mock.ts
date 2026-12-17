@@ -584,7 +584,8 @@ let downloads: DownloadItem[] = params.has("downloads")
       { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, error: null, note: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
       { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, error: null, note: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
       { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, error: null, note: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Try again.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, isUpdate: false, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -1216,6 +1217,13 @@ const commands: Record<string, (args: Args) => unknown> = {
   list_downloads: () => downloads,
   download_mod: (a: { request: DownloadRequest }) => {
     const r = a.request;
+    // The same file paused: it is resumed instead of being queued twice.
+    const paused = downloads.find((d) => d.fileId === r.fileId && d.status === "paused");
+    if (paused) {
+      Object.assign(paused, { status: "queued", note: null, error: null });
+      tick();
+      return downloads;
+    }
     const id = `dl-${Date.now().toString(36)}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
@@ -1225,17 +1233,34 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   cancel_download: (a: { id: string }) => {
     const item = downloads.find((d) => d.id === a.id);
-    if (item && ["queued", "downloading", "waiting"].includes(item.status)) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0, note: null });
+    if (item && ["queued", "downloading", "paused", "waiting"].includes(item.status)) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0, note: null });
+    return downloads;
+  },
+  pause_download: (a: { id: string }) => {
+    const item = downloads.find((d) => d.id === a.id);
+    if (!item) throw { code: "invalid", message: "that download is no longer listed" };
+    if (item.status === "queued" || item.status === "downloading") Object.assign(item, { status: "paused", speed: 0, note: null });
+    else if (item.status !== "paused") throw { code: "invalid", message: "only a download that has not arrived yet can be paused" };
+    emit("downloads://changed", downloads);
+    return downloads;
+  },
+  resume_download: (a: { id: string }) => {
+    const item = downloads.find((d) => d.id === a.id);
+    if (!item || item.status !== "paused") throw { code: "invalid", message: "that download is not paused" };
+    // Like the real queue: it continues from the bytes it has.
+    Object.assign(item, { status: "queued", note: null, error: null });
+    tick();
     return downloads;
   },
   retry_download: (a: { id: string }) => {
     const item = downloads.find((d) => d.id === a.id);
-    if (item) Object.assign(item, { status: "queued", received: 0, error: null, finishedAt: null });
+    // A download that was cut off keeps its bytes (the real queue keeps its part).
+    if (item) Object.assign(item, { status: "queued", received: item.status === "failed" ? item.received : 0, error: null, finishedAt: null });
     tick();
     return downloads;
   },
   clear_downloads: () => {
-    downloads = downloads.filter((d) => ["queued", "downloading", "waiting", "installing"].includes(d.status));
+    downloads = downloads.filter((d) => ["queued", "downloading", "paused", "waiting", "installing"].includes(d.status));
     return downloads;
   },
   check_updates: async () => {

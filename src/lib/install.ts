@@ -22,5 +22,6 @@ export function buildDownloadRequest(details: GbDetails, file: RemoteFile, repla
     version: details.version,
     nsfw: details.nsfw,
     replaceModId,
+    md5: file.md5,
   };
 }

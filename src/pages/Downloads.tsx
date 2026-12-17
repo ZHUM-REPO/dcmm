@@ -1,20 +1,26 @@
-import { CircleAlert, CircleCheck, Clock, Download, Hourglass, Info, RotateCcw, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, Download, Hourglass, Info, Pause, Play, RotateCcw, X } from "lucide-react";
 import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
 import type { DownloadItem } from "../lib/types";
 import { useState } from "react";
-import { activeDownloads, useApp } from "../store/app";
+import { useApp } from "../store/app";
 
 type Filter = "all" | "active" | "completed" | "failed";
 
-const ACTIVE = new Set(["queued", "downloading", "waiting", "installing"]);
+/** Not finished yet (a paused download too). */
+const ACTIVE = new Set(["queued", "downloading", "paused", "waiting", "installing"]);
 
 function matches(item: DownloadItem, filter: Filter): boolean {
   if (filter === "all") return true;
   if (filter === "active") return ACTIVE.has(item.status);
   if (filter === "completed") return item.status === "done";
   return item.status === "failed" || item.status === "cancelled";
+}
+
+/** "42%" of a download whose size is known. */
+function percent(item: DownloadItem): string {
+  return item.total > 0 ? `${Math.floor((item.received / item.total) * 100)}%` : "";
 }
 
 function eta(item: DownloadItem): string {
@@ -29,7 +35,10 @@ export function Downloads() {
   const run = useApp((s) => s.run);
   const navigate = useApp((s) => s.navigate);
   const showInstalled = useApp((s) => s.showInstalled);
-  const active = activeDownloads(downloads);
+  const pauseDownload = useApp((s) => s.pauseDownload);
+  const resumeDownload = useApp((s) => s.resumeDownload);
+  // Paused downloads are not "in progress", but they are not finished either.
+  const unfinished = downloads.filter((d) => ACTIVE.has(d.status)).length;
   const [filter, setFilter] = useState<Filter>("all");
   const count = (f: Filter) => downloads.filter((d) => matches(d, f)).length;
   const shown = downloads.filter((d) => matches(d, filter));
@@ -59,7 +68,7 @@ export function Downloads() {
                 </button>
               ))}
             </div>
-            <Button disabled={downloads.length === active} onClick={() => void act("downloads", () => api.clearDownloads())}>
+            <Button disabled={downloads.length === unfinished} onClick={() => void act("downloads", () => api.clearDownloads())}>
               Clear finished
             </Button>
           </>
@@ -107,6 +116,20 @@ export function Downloads() {
                       </div>
                     </>
                   )}
+                  {item.status === "paused" && (
+                    <>
+                      <Progress value={fraction} />
+                      <div className="faint small row dl-paused-line">
+                        <Pause size={12} aria-hidden /> Paused{percent(item) && ` at ${percent(item)}`} · {formatBytes(item.received)}
+                        {item.total > 0 && ` of ${formatBytes(item.total)}`}
+                      </div>
+                      {item.note && (
+                        <div className="small row dl-note">
+                          <Info size={13} aria-hidden /> {item.note}
+                        </div>
+                      )}
+                    </>
+                  )}
                   {item.status === "installing" && (
                     <>
                       <Progress value={null} />
@@ -141,7 +164,17 @@ export function Downloads() {
                   )}
                 </div>
                 <div className="row">
-                  {(item.status === "queued" || item.status === "downloading" || item.status === "waiting") && (
+                  {(item.status === "queued" || item.status === "downloading") && (
+                    <Button size="sm" variant="ghost" icon={<Pause size={14} aria-hidden />} title="Stop for now and keep what has arrived" onClick={() => void pauseDownload(item.id)}>
+                      Pause
+                    </Button>
+                  )}
+                  {item.status === "paused" && (
+                    <Button size="sm" icon={<Play size={14} aria-hidden />} title="Continue where it stopped" onClick={() => void resumeDownload(item.id)}>
+                      Resume
+                    </Button>
+                  )}
+                  {(item.status === "queued" || item.status === "downloading" || item.status === "paused" || item.status === "waiting") && (
                     <Button size="sm" variant="ghost" icon={<X size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.cancelDownload(item.id))}>
                       Cancel
                     </Button>
