@@ -1,12 +1,12 @@
 {
-  "version": "0.5.0",
-  "notes": "Mods that were added switched off because Deadlock was running are now switched on by themselves when you close the game (Settings > Mods can turn this off). The launch popup has a Cancel button.",
+  "version": "0.6.0",
+  "notes": "New: favorites. The bookmark on a mod's card, or \"Add to favorites\" on its page, saves it; the Favorites button in the Mods Store shows only what you saved.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.5.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.5.0-setup.exe",
-    "size": 3220109,
-    "sha256": "94e300814545a3436ade9284194810d19dd068ceb6006b3c509afaaa6046b214"
+    "name": "DCMM-0.6.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.6.0-setup.exe",
+    "size": 3222251,
+    "sha256": "d5a198628d83c4f3780b4b90ee4796e1fc2de7d463ef0a3bbb9e5e65b6792c33"
   },
-  "signature": "wGVtUlfya6BQr7SjNN0txVQuXGIrIS9hoe8uxbkQLQrivuouWa6+NN5XjdK1WS/alOS8PNop4j/Z4I+Dniq+AA=="
+  "signature": "lnMw5Xq0rIJUetYoMOIQyIbSMumoc03VjBr1H0/UqI9d7AxDBjIhBE1XK9JPhaPGBCAzjGEzoLwCKC9RuoUsDQ=="
 }
