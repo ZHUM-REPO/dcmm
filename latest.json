@@ -1,12 +1,12 @@
 {
-  "version": "0.12.0",
-  "notes": "New: mods are flagged when they are obsolete or outdated, and a mod's page says when it is withheld by GameBanana or was updated in the last 7 days.",
+  "version": "0.13.0",
+  "notes": "New: author pages. Click an author's name on a card or a mod's page to see who they are and everything they published for Deadlock.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.12.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.12.0-setup.exe",
-    "size": 3242155,
-    "sha256": "eb5049b364d0debc41bd53cfffa7e0b4a6f87ef6a0af9807f827fcb1d8e1f024"
+    "name": "DCMM-0.13.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.13.0-setup.exe",
+    "size": 3246587,
+    "sha256": "9558a34e33c9de14f1f1d85397f44b7ed4a08005a4cf4034d069775156227e76"
   },
-  "signature": "5QcU/Lw+/KO1WDZvlc/xLE9x+3Wd3QrldxdJ08IhWCKFU6ightLXYDK2jVHyapa178CwxkERprTzTBVJqs+7Dw=="
+  "signature": "0wd5mvwFwCp56p4D0UqpEX4HDz3SfBrlB8KenioblSthBzOWwAlbXjmPZErf0EYc+ML++LNEOQLbK8DeldaLCw=="
 }
