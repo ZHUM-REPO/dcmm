@@ -143,11 +143,15 @@ Marks used below:
 
 ## Suggested order
 
+Group 1 (Mods Store and mod pages) is done, in 0.6.0 to 0.20.0: what is left
+there needs DMM's servers (**S**) or was decided against (announcements, a
+full local copy of the catalogue). 0.21.0 added the What's new window from
+group 7, because it was asked for. Next:
+
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
    items): what is used every day.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
-3. **Store and mod pages** (group 1).
-4. **Hero Skins, profiles and customization** (groups 4 to 6), server-less
+3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less
    forms where needed.
-5. The separate features (group 8), one at a time.
+4. The separate features (group 8), one at a time.
