@@ -465,6 +465,19 @@ an error for this section. Maps are not a section on GameBanana but the
 narrowed to the category of that name; the setting `storeMapsTab` (off by
 default) shows the tab.
 
+**0.8.0: leaving out categories and heroes, outdated mods, dates.**
+GameBanana's list has no filter for any of this (`Mod/ListFilterConfig`,
+17 December 2026: name, one category, submitter, featured, release type,
+content ratings; several categories, a negated category and date filters are
+answered with 400). DMM filters a catalogue it keeps locally; DCMM has none,
+so `lib/storeFilter.ts` decides per mod (`keeps`) and `Browse.tsx::scanList`
+reads the list in pages of 50 until 24 more matches are found, six pages
+were read, or the list ends; "Load more" continues. Earlier pages come from
+the HTTP cache when the scan starts over. With "Newest" and an "added since"
+filter the scan stops at the first older mod. "Outdated" is DMM's rule (not
+updated since the game's last big update, 16 October 2026) with the day as a
+setting (`outdatedBefore`), because a built-in day goes stale.
+
 ## Not verified
 
 - **The uninstaller**, and the setup's update mode after a failed installation
