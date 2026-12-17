@@ -1,12 +1,12 @@
 {
-  "version": "0.10.0",
-  "notes": "New in the Mods Store: a list view beside the grid, and in Settings > Mods Store continuous scrolling and a default order.",
+  "version": "0.11.0",
+  "notes": "New: a mod's page shows what it requires and whether you have it, the author's changelog, the comments, the licence terms, and buttons for the author's video and donation links.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.10.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.10.0-setup.exe",
-    "size": 3228557,
-    "sha256": "2f9e4d40d5c22c6b2fd7d022074672b394b547f875f306a45ddd5ce23941a53d"
+    "name": "DCMM-0.11.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.11.0-setup.exe",
+    "size": 3241793,
+    "sha256": "38049d672443fbad57bfe487c11e8d61157f04c408351160f938a306876e2465"
   },
-  "signature": "BE96ri+PN6pFcoAIwHEP+WQbiUM7xJvndfWM9yb75lLlO0gtukF2lOvVscbxE48Vz+kv9xxRKpvYyqFIZu91DA=="
+  "signature": "8J2S3gxjYcxnBw0vfUJU0EjxjGwoi+ErCM6OSxsQ5eum6OwLB0rJkDtsmYfs5cyW9Qp8+c37OT7IcQpsDgiLAw=="
 }
