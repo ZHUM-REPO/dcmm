@@ -1,12 +1,12 @@
 {
-  "version": "0.9.0",
-  "notes": "New: more ways to order the Mods Store: by name (A to Z, Z to A), oldest first, most commented and latest comment.",
+  "version": "0.10.0",
+  "notes": "New in the Mods Store: a list view beside the grid, and in Settings > Mods Store continuous scrolling and a default order.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.9.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.9.0-setup.exe",
-    "size": 3227651,
-    "sha256": "c53032cf98c83cc30b6e424fcdd44c289a081e78b29c03b2c71f79f1ca58a06d"
+    "name": "DCMM-0.10.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.10.0-setup.exe",
+    "size": 3228557,
+    "sha256": "2f9e4d40d5c22c6b2fd7d022074672b394b547f875f306a45ddd5ce23941a53d"
   },
-  "signature": "82sRYDCkTJCkRsHWtjyjtLcWeuOL9K6Y7hB0yIbyS2j4BrITzZdTcKT0uCgVuErlaLRDG0Dd6w34rl2Q5phmAQ=="
+  "signature": "BE96ri+PN6pFcoAIwHEP+WQbiUM7xJvndfWM9yb75lLlO0gtukF2lOvVscbxE48Vz+kv9xxRKpvYyqFIZu91DA=="
 }
