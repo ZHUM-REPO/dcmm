@@ -105,7 +105,7 @@ How the test build was made: no build tools were installed on that PC.
 compilers, Rust's standard library built from source with `-Zbuild-std`,
 because the prebuilt Windows target could not be downloaded there). It needs
 `WebView2Loader.dll` next to it and the WebView2 runtime that Windows 11
-ships. The installers published so far (0.2.0, 0.3.0) are these GNU
+ships. The installers published so far (0.2.0, 0.3.0, 0.4.0) are these GNU
 cross-builds packed with the plain NSIS script. `npm run tauri build` on
 Windows (MSVC, Tauri's own installer) passes in CI, but its output is not
 what the updater ships.
@@ -398,6 +398,14 @@ store and coming back, a restart (category and order kept), "Browse by Hero",
 the settings search for "nsfw", Hidden / Blurred and the store's button. No
 warning or error in that log. Known gap: with "Most downloaded" the cards
 still show likes and views, not the download count the list is ordered by.
+
+Release: CI passed on the 0.4.0 commit (tests, clippy, UI checks, both
+`tauri build` jobs) before the signed release went to the `updates` branch;
+the live test (`cargo test -p dcmm live_update -- --ignored`) accepted it.
+The installed 0.3.0 on the test PC found 0.4.0 by itself, downloaded it and,
+after "Restart and install now", was 0.4.0 and reported itself as the newest
+version. `gameinfo.gi` kept its size and modification time through all of
+the 0.4.0 testing.
 
 ## Not verified
 

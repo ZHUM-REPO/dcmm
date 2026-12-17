@@ -756,6 +756,12 @@ test copy with live data, with Deadlock closed:
 | Settings search "nsfw"; NSFW mods Hidden / Blurred; the store's NSFW button | found Privacy & Content only; hidden mods were left out and counted ("5 hidden (NSFW)"); the store's button listed them blurred again |
 | Log of these runs | no warning or error |
 
+The installed 0.3.0 on that PC then found the published 0.4.0 by itself
+("DCMM 0.4.0 is downloaded and will be installed the next time you start
+DCMM", with the release notes), and "Restart and install now" brought it back
+as 0.4.0 ("DCMM 0.4.0 is the newest version"). `gameinfo.gi` was not touched
+by any of this: same size and modification time as before.
+
 **On GitHub** the workflow in `.github/workflows/build.yml` passes on every
 push: core tests with and without RAR support, clippy, the interface checks,
 and `npm run tauri build` on Windows (MSVC) and Ubuntu.
