@@ -1,12 +1,12 @@
 {
-  "version": "0.17.0",
-  "notes": "New: coming back to the Mods Store puts the list where you left it.",
+  "version": "0.18.0",
+  "notes": "New in the Filters panel: show only the categories and heroes you tick (or leave them out, as before), and NSFW only.",
   "published": "2026-12-17",
   "installer": {
-    "name": "DCMM-0.17.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.17.0-setup.exe",
-    "size": 3270434,
-    "sha256": "52284587c72680f359bc65bccc2d6b06867aac6db45352813dc1c61891612d09"
+    "name": "DCMM-0.18.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.18.0-setup.exe",
+    "size": 3272369,
+    "sha256": "227d806c30adf73466818f4a43ce8063cbfbede329dcb8922518c629bf829ed5"
   },
-  "signature": "bMFokf2hVaFpc9vAzDIeT1HC+gqZt1WzRZIJqq58yKLEdCq3DxrZMxy4XBucF7GkO2GdSXH6t18U7YH4f6p0BA=="
+  "signature": "4TCLIoHJF6U5nzKatQ0SParYe6dEqvxaSFzuq9aGUW4dH+FSfinGNpN4Q8R7klOg7enPaDL9mfDrIiXhJmYuCA=="
 }
