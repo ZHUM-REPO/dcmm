@@ -294,6 +294,44 @@ try {
     expect(back === all, `after clearing the search ${back} of ${all} rows are listed (the field holds "${await field.inputValue()}")`);
   });
 
+  await check("library: Recently downloaded lists the newest download first, keeps the load order, and is remembered", async () => {
+    const loadOrder = await rowNames();
+    // name -> position in the load order, in a fixed order so two lists compare.
+    const slots = async () =>
+      (
+        await page.locator(".mod-row").evaluateAll((rows) =>
+          rows.map((r) => `${r.querySelector(".row-name")?.textContent?.trim()} = ${r.querySelector(".slot")?.textContent?.trim()}`),
+        )
+      ).sort();
+    const before = await slots();
+    await page.selectOption('select[aria-label="Order"]', "recent");
+    await page.waitForSelector('.library-note:has-text("Newest download first")');
+    // Each row says how long ago it was downloaded; the list goes from newest to oldest.
+    const unit = { second: 1, minute: 60, hour: 3600, day: 86400, month: 2592000, year: 31104000 };
+    const ages = (await page.locator(".mod-row .row-meta").allInnerTexts()).map((t) => {
+      if (/(downloaded|added) just now/.test(t)) return 0;
+      const m = t.match(/(?:downloaded|added) (\d+) (second|minute|hour|day|month|year)s? ago/);
+      return m ? Number(m[1]) * unit[m[2]] : NaN;
+    });
+    expect(ages.length === loadOrder.length && ages.every((a) => Number.isFinite(a)), `every row should say when it was downloaded: ${ages.join(", ")}`);
+    expect(ages.every((a, i) => i === 0 || ages[i - 1] <= a), `newest first: ${ages.join(", ")}`);
+    expect(JSON.stringify(await rowNames()) !== JSON.stringify(loadOrder), "the preview's newest download is not first in the load order, so the order should change");
+    // The load order itself is untouched: every mod keeps its position number.
+    expect(JSON.stringify(await slots()) === JSON.stringify(before), "positions in the load order must not change");
+    expect((await page.locator(".mod-row .drag-handle:not(:disabled)").count()) === 0, "dragging is off while listed by download time");
+    // Remembered after leaving the page and after a restart of the window.
+    await nav(page, "Dashboard");
+    await toLibraryList(page);
+    expect((await page.locator('select[aria-label="Order"]').inputValue()) === "recent", "the order should be remembered when coming back");
+    // A restart reads it from the stored preferences (a reload here would also
+    // reset the preview's made-up library, which the checks after this need).
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.library-order"))) === "recent", "the order should be stored for the next start");
+    // Back to the load order: the same rows as before, dragging on again.
+    await page.selectOption('select[aria-label="Order"]', "load");
+    await page.waitForFunction((n) => JSON.stringify([...document.querySelectorAll(".mod-row .row-name")].map((e) => e.textContent.trim())) === n, JSON.stringify(loadOrder));
+    expect(await page.locator(".mod-row .drag-handle").first().isEnabled(), "dragging works again in Load order");
+  });
+
   await check("library: rename a mod in its dialog (Enter confirms)", async () => {
     await page.locator(".mod-row .row-open").first().click();
     await page.waitForSelector(".installed-head");

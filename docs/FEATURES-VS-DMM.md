@@ -53,6 +53,7 @@ Marks used below:
 |---|---|
 | A downloaded mod stays off until you enable it; views All / Downloaded / Installed | a mod is switched on when installed (since 0.4.0: switched off while Deadlock runs; since 0.5.0: switched on again when the game closes) |
 | Manage Files: change which files of an archive are installed, "needs download" | variants can be switched; no re-pick from the archive |
+| (not in DMM; asked for by the user) | since 0.24.0: the library can be listed by "Recently downloaded", newest download or update first |
 | Hero conflict warning when a second mod for a hero is enabled: swap, keep both | conflicts are shown, no question on enabling |
 | "Change Mods Order" dialog, including the order of VPKs inside one mod | drag in the list; no order inside a mod |
 | Select several mods and enable, disable or delete them together | all or one |

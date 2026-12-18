@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-18",
+    "added": [
+      "The Mods Library can list your mods by Recently downloaded: newest download or update first, with how long ago. Choose it next to the kind filter; DCMM remembers the choice, and your load order stays as it was."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-18",
     "added": [

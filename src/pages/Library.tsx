@@ -34,7 +34,9 @@ import {
 import { useMemo, useState } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
 import { api, pickModFiles, pickVpk } from "../lib/api";
-import { formatBytes, kindLabel, plural } from "../lib/format";
+import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
+import { logger } from "../lib/log";
+import { readPref, writePref } from "../lib/prefs";
 import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
 
@@ -43,16 +45,27 @@ const HELD_TITLE =
 
 type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local";
 
+/** How the mods are listed: the load order, or newest download first. */
+type LibraryOrder = "load" | "recent";
+const ORDER_PREF = "library-order";
+
+/** "downloaded 3 hours ago" (a mod added from a file was "added"). */
+function downloadedText(mod: InstalledMod): string {
+  return `${mod.source.type === "local" ? "added" : "downloaded"} ${timeAgo(mod.updatedAt)}`;
+}
+
 interface CardProps {
   mod: InstalledMod;
   enabled: boolean;
   priority: number | null;
   conflict: string | null;
+  /** Listed newest download first: show when it was downloaded. */
+  recent: boolean;
 }
 
 /** One installed mod in the grid view: picture, name, on/off switch, remove.
  *  The load order is changed in the list view. */
-function Card({ mod, enabled, priority, conflict }: CardProps) {
+function Card({ mod, enabled, priority, conflict, recent }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -98,6 +111,7 @@ function Card({ mod, enabled, priority, conflict }: CardProps) {
           {mod.author ? `By ${mod.author}` : kindLabel(mod.kind)}
           {mod.hero && ` · ${mod.hero}`}
         </div>
+        {recent && <div className="mod-meta faint small truncate downloaded-when">{downloadedText(mod)}</div>}
         <div className="mod-card-foot">
           <div className="mod-card-toggle">
             <Toggle
@@ -134,9 +148,11 @@ interface RowProps {
   first: boolean;
   last: boolean;
   onMove: (direction: -1 | 1) => void;
+  /** Listed newest download first: show when it was downloaded. */
+  recent: boolean;
 }
 
-function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove }: RowProps) {
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
     disabled: !sortable,
@@ -160,7 +176,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove }
         type="button"
         className="drag-handle"
         aria-label={`Reorder ${mod.name}`}
-        title={sortable ? "Drag to change the load order" : "Clear the search and filters to reorder"}
+        title={sortable ? "Drag to change the load order" : "Reordering works in Load order, with no search or filter"}
         disabled={!sortable}
         {...attributes}
         {...listeners}
@@ -179,6 +195,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove }
             {mod.hero && ` · ${mod.hero}`}
             {mod.author && ` · ${mod.author}`} · {formatBytes(mod.size)}
             {mod.units.length > 1 && ` · ${activeUnits}/${mod.units.length} VPKs`}
+            {recent && ` · ${downloadedText(mod)}`}
           </span>
         </span>
       </button>
@@ -288,6 +305,13 @@ export function Library() {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<ModKind | "all">("all");
+  // Remembered between visits and restarts.
+  const [order, setOrderState] = useState<LibraryOrder>(() => (readPref(ORDER_PREF) === "recent" ? "recent" : "load"));
+  const setOrder = (next: LibraryOrder) => {
+    logger.debug(`mods library order: ${next}`);
+    writePref(ORDER_PREF, next);
+    setOrderState(next);
+  };
   const [report, setReport] = useState<VpkReport | null>(null);
 
   const ordered = useMemo(() => orderedMods(library), [library]);
@@ -316,7 +340,7 @@ export function Library() {
   const localCount = ordered.filter(({ mod }) => mod.source.type === "local").length;
   const needle = text.trim().toLowerCase();
   const filtering = needle !== "" || status !== "all" || kind !== "all";
-  const shown = ordered.filter(({ mod, enabled }) => {
+  const matching = ordered.filter(({ mod, enabled }) => {
     if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
     if (kind !== "all" && mod.kind !== kind) return false;
     if (status === "enabled") return enabled;
@@ -326,6 +350,10 @@ export function Library() {
     if (status === "local") return mod.source.type === "local";
     return true;
   });
+  const recent = order === "recent";
+  // Newest download (or update) first; the load order itself is unchanged.
+  const shown = recent ? [...matching].sort((a, b) => b.mod.updatedAt - a.mod.updatedAt || b.mod.installedAt - a.mod.installedAt) : matching;
+  const reorderable = !filtering && !recent;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -470,6 +498,10 @@ export function Library() {
                 ...(localCount > 0 || status === "local" ? [{ value: "local" as const, label: `Local (${localCount})` }] : []),
               ]}
             />
+            <select className="input" aria-label="Order" title="How the mods are listed" value={order} onChange={(e) => setOrder(e.target.value as LibraryOrder)}>
+              <option value="load">Load order</option>
+              <option value="recent">Recently downloaded</option>
+            </select>
             <select className="input" aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as ModKind | "all")}>
               <option value="all">All kinds</option>
               {kinds.map((k) => (
@@ -502,10 +534,11 @@ export function Library() {
             </div>
           </div>
 
-          {filtering && (
-            <p className="faint small">
-              Showing {shown.length} of {library.mods.length}.
-              {view === "list" && " Reordering is available when no search or filter is active."}
+          {(filtering || recent) && (
+            <p className="faint small library-note">
+              {filtering && `Showing ${shown.length} of ${library.mods.length}. `}
+              {recent && "Newest download first. "}
+              {view === "list" && "Reordering works in Load order, with no search or filter."}
             </p>
           )}
 
@@ -520,6 +553,7 @@ export function Library() {
                   enabled={enabled}
                   priority={priorities.get(mod.id) ?? null}
                   conflict={conflictText.get(mod.id)?.join("\n") ?? null}
+                  recent={recent}
                 />
               ))}
             </ul>
@@ -534,10 +568,11 @@ export function Library() {
                       enabled={enabled}
                       priority={priorities.get(mod.id) ?? null}
                       conflict={conflictText.get(mod.id)?.join("\n") ?? null}
-                      sortable={!filtering && !busy.reorder}
+                      sortable={reorderable && !busy.reorder}
                       first={ids[0] === mod.id}
                       last={ids[ids.length - 1] === mod.id}
                       onMove={(direction) => move(mod.id, direction)}
+                      recent={recent}
                     />
                   ))}
                 </ul>

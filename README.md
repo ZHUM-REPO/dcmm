@@ -146,7 +146,10 @@ compared with side by side on Windows:
   with a picture, name, author, likes, views, date and an install button
   (a switch once the mod is installed).
 - **Mods Library** as cards or as a list (the list is where you drag to
-  reorder), **Downloads** with All / Active / Completed / Failed.
+  reorder), listed in load order or by **Recently downloaded** (newest
+  download or update first, with how long ago; the load order itself does not
+  change, and the choice is remembered), **Downloads** with All / Active /
+  Completed / Failed.
 - **Settings** has its own list on the left: Game, Autoexec.cfg, Mods Store,
   Mods, Application, Privacy & Content, Themes, Backups, Logging, Information. The
   autoexec editor and the theme builder live there, as in DMM. The search
@@ -798,7 +801,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 210 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 89 interface checks in a real browser
+npm run test:ui             # 90 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -817,7 +820,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.23.0. The test suites above pass, and the real application was run in
+Version 0.24.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
