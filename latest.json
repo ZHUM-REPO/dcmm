@@ -1,12 +1,12 @@
 {
-  "version": "0.23.0",
-  "notes": "New: tick several files on a mod's page and download them together, and choose which VPK files to use when a download holds several (all stay stored, so you can change it later in the Mods Library).",
+  "version": "0.24.0",
+  "notes": "New: the Mods Library can list your mods by Recently downloaded (newest first, with how long ago); your load order stays as it was.",
   "published": "2026-12-18",
   "installer": {
-    "name": "DCMM-0.23.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.23.0-setup.exe",
-    "size": 3317031,
-    "sha256": "d6d880c71fe86d53b0efef8d3172923da2d514c90361fbfa6e0deafe5d81e765"
+    "name": "DCMM-0.24.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.24.0-setup.exe",
+    "size": 3315433,
+    "sha256": "4b7335c10be935e889408cca16db01e4eb8d359a8ffd8fcec6c3d7e1ac86bb69"
   },
-  "signature": "NV0jLhcGB7Fqee550xVwAWJoenmkLU7hojxMDgFbrFly+W3ThfYE6nMeHqM6Y8BkDgwQH9uVvs1nu+MUJR2PCQ=="
+  "signature": "5lrhy6b0NkoVKjklFMCpddnxSNP1rfNq2f/hMystqSplmUlmHVSQ5b/usN75ClNpPFXTvbqGTHX0DLYU3eU+Aw=="
 }
