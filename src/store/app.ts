@@ -15,6 +15,7 @@ import type {
   AppUpdateStatus,
   DownloadItem,
   DownloadRequest,
+  FixChoice,
   GameStatus,
   GbModel,
   GbSort,
@@ -250,6 +251,35 @@ export interface Launching {
   open: boolean;
 }
 
+/** Before a launch with mods: switched-on mods that DCMM could fix are
+ *  offered a fix. False when the user cancels. */
+async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
+  const { library } = get();
+  const on = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
+  const fixable = library.health.filter((h) => h.status === "fixable" && on.has(h.modId));
+  if (fixable.length === 0) return true;
+  const names = fixable.map((h) => `"${library.mods.find((m) => m.id === h.modId)?.name ?? h.modId}"`);
+  const listed = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  const answer = await get().choose({
+    title: fixable.length === 1 ? "Fix an outdated mod first?" : `Fix ${fixable.length} outdated mods first?`,
+    message: `${listed} ${fixable.length === 1 ? "was" : "were"} made for an older version of Deadlock, so some text in the game can show up as raw names (of new heroes or items, for example). DCMM can fix this without changing the mod files. To stop this question for a mod, choose "Use original files" on its page.`,
+    confirmLabel: "Fix and launch",
+    altLabel: "Launch as they are",
+  });
+  if (answer === "cancel") {
+    logger.info("launch with mods: cancelled at the question about outdated mods");
+    return false;
+  }
+  if (answer === "alt") {
+    logger.info(`launch with mods: ${plural(fixable.length, "outdated mod")} launched as they are`);
+    return true;
+  }
+  return get().setFixChoice(
+    fixable.map((h) => h.modId),
+    "fix",
+  );
+}
+
 /** Counts launches, so an older one stops waiting when a newer one starts. */
 let launchNo = 0;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -303,6 +333,7 @@ const EMPTY_LIBRARY: LibraryState = {
   profiles: { active: "default", profiles: [{ id: "default", name: "Default", createdAt: 0, entries: [] }] },
   deploy: null,
   conflicts: [],
+  health: [],
   applyError: null,
 };
 
@@ -328,6 +359,7 @@ const DEFAULT_SETTINGS: Settings = {
   storeScrolling: false,
   storeDefaultSort: "default",
   storeDownloadCounts: true,
+  autoFixMods: false,
 };
 
 const EMPTY_GAME: GameStatus = {
@@ -417,6 +449,8 @@ interface AppStore {
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
   toggleMod: (id: string, enabled: boolean) => Promise<void>;
+  /** Fix outdated mods, keep their original files, or ask again. */
+  setFixChoice: (ids: string[], choice: FixChoice) => Promise<boolean>;
   removeMod: (mod: InstalledMod) => Promise<void>;
   reorder: (order: string[]) => Promise<void>;
   applyNow: () => Promise<void>;
@@ -1039,6 +1073,16 @@ export const useApp = create<AppStore>((set, get) => ({
     if (library) get().setLibrary(library);
   },
 
+  setFixChoice: async (ids, choice) => {
+    if (ids.length === 0) return false;
+    logger.info(`mod health: ${plural(ids.length, "mod")} set to "${choice}"`);
+    const done =
+      choice === "fix" ? `${plural(ids.length, "mod")} fixed` : choice === "original" ? `${plural(ids.length, "mod")} use their original files again` : undefined;
+    const library = await get().run("fix", () => api.setFixChoice(ids, choice), done);
+    if (library) get().setLibrary(library);
+    return !!library;
+  },
+
   setManyEnabled: async (ids, enabled) => {
     const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} switched ${enabled ? "on" : "off"}`);
     if (library) get().setLibrary(library);
@@ -1205,6 +1249,7 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ launching: { ...current, open: true } });
       return;
     }
+    if (modded && !(await askAboutOutdatedMods(get))) return;
     const mine = ++launchNo;
     const kind = modded ? "with mods" : "without mods";
     logger.info(`launch ${kind}: started`);

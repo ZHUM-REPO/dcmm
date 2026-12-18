@@ -10,6 +10,7 @@ use crate::deploy::{self, DeployReport, DeployStatus, DesiredUnit};
 use crate::error::{Error, IoContext, Result};
 use crate::game::GamePaths;
 use crate::gameinfo::{self, GameInfoStatus};
+use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
     DeployMethod, InstalledMod, LinkKind, ModMeta, ModSource, Settings, UpdateInfo, VpkUnit,
@@ -90,6 +91,8 @@ pub struct Manager {
     detected: Option<DetectedGame>,
     detect_attempted: bool,
     index_cache: HashMap<String, ModIndex>,
+    health: health::Checker,
+    fixes: FixesState,
 }
 
 impl Manager {
@@ -115,6 +118,13 @@ impl Manager {
         let profiles = util::read_json::<ProfilesState>(&paths.profiles_file())?
             .unwrap_or_default()
             .normalized();
+        // Only choices about fixes: a damaged file costs them, not the library.
+        let fixes = util::read_json::<FixesState>(&paths.fixes_file())
+            .unwrap_or_else(|e| {
+                log::warn!("ignoring {}: {e}", paths.fixes_file().display());
+                None
+            })
+            .unwrap_or_default();
 
         let mut manager = Manager {
             paths,
@@ -125,6 +135,8 @@ impl Manager {
             detected: None,
             detect_attempted: false,
             index_cache: HashMap::new(),
+            health: health::Checker::default(),
+            fixes,
         };
         manager.repair()?;
         log::info!(
@@ -222,6 +234,10 @@ impl Manager {
 
     pub(crate) fn save_profiles(&self) -> Result<()> {
         util::write_json(&self.paths.profiles_file(), &self.profiles)
+    }
+
+    fn save_fixes(&self) -> Result<()> {
+        util::write_json(&self.paths.fixes_file(), &self.fixes)
     }
 
     // -- settings ------------------------------------------------------------
@@ -590,11 +606,15 @@ impl Manager {
         util::remove_dir_if_exists(&self.paths.mod_dir(id))?;
         self.mods.retain(|m| m.id != id);
         self.index_cache.remove(id);
+        self.health.forget(id);
         for profile in &mut self.profiles.profiles {
             profile.remove(id);
         }
         self.save_library()?;
         self.save_profiles()?;
+        if self.fixes.choices.remove(id).is_some() {
+            self.save_fixes()?;
+        }
         log::info!("removed mod \"{name}\" ({id})");
         Ok(())
     }
@@ -1102,10 +1122,18 @@ impl Manager {
         out
     }
 
-    /// Syncs the addons folder with the active profile.
+    /// Syncs the addons folder with the active profile, with the fixes for
+    /// outdated mods (if any) ahead of every mod.
     pub fn deploy(&mut self) -> Result<DeployReport> {
         let game = self.game()?;
-        let desired = self.desired_units();
+        let mut desired = Vec::new();
+        match self.fixes_unit(&game, true) {
+            Ok(Some((unit, _))) => desired.push(unit),
+            Ok(None) => {}
+            // The game works without the fixes, so they do not stop the mods.
+            Err(e) => log::warn!("health: the fixes could not be built, deploying without them: {e}"),
+        }
+        desired.extend(self.desired_units());
         let prefer_link = self.settings.deploy_method == DeployMethod::Auto;
         deploy::deploy(
             &game.addons(),
@@ -1118,7 +1146,171 @@ impl Manager {
     /// Would [`Manager::deploy`] change anything? `None` if the game is unknown.
     pub fn deploy_status(&mut self) -> Option<DeployStatus> {
         let game = self.game().ok()?;
-        Some(deploy::status(&game.addons(), &self.desired_units()))
+        let mut desired = Vec::new();
+        let mut stale_fixes = false;
+        if let Ok(Some((unit, current))) = self.fixes_unit(&game, false) {
+            desired.push(unit);
+            stale_fixes = !current;
+        }
+        desired.extend(self.desired_units());
+        let mut status = deploy::status(&game.addons(), &desired);
+        if stale_fixes && status.in_sync {
+            // The fixes VPK has to be built again (the game or a mod changed).
+            status.in_sync = false;
+            status.pending += 1;
+        }
+        Some(status)
+    }
+
+    // -- mod health ------------------------------------------------------------
+
+    /// What the checker needs to know about a mod: its switched-on VPKs and
+    /// the in-game text files in each.
+    fn check_mod(&mut self, id: &str) -> Result<CheckMod> {
+        let text: Vec<Vec<String>> = self
+            .index(id)?
+            .units
+            .iter()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|IndexEntry(path, _, _)| crate::langfile::is_text_path(path))
+                    .map(|IndexEntry(path, _, _)| path.clone())
+                    .collect()
+            })
+            .collect();
+        let dir = self.paths.mod_dir(id);
+        let units = self
+            .get_mod(id)?
+            .enabled_units()
+            .map(|(i, unit)| CheckUnit {
+                unit: i,
+                dir_file: dir.join(&unit.file),
+                chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(),
+                text_paths: text.get(i).cloned().unwrap_or_default(),
+            })
+            .collect();
+        Ok(CheckMod { id: id.to_string(), units })
+    }
+
+    /// Checks every installed mod against the current game.
+    pub fn mod_health(&mut self) -> Vec<ModHealth> {
+        let citadel = self.game().ok().map(|g| g.citadel());
+        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.check_mod(&id) {
+                Ok(m) => out.extend(self.health.check(
+                    citadel.as_deref(),
+                    std::slice::from_ref(&m),
+                    &self.fixes,
+                    self.settings.auto_fix_mods,
+                )),
+                Err(e) => {
+                    log::warn!("health: mod {id} could not be checked: {e}");
+                    out.push(ModHealth {
+                        mod_id: id.clone(),
+                        status: health::HealthStatus::Unchecked,
+                        choice: self.fixes.choice(&id),
+                        outdated_text: Vec::new(),
+                        note: Some(format!("Its files could not be read: {e}")),
+                    });
+                }
+            }
+        }
+        let count = |s| out.iter().filter(|h| h.status == s).count();
+        log::debug!(
+            "health: {} mod(s) checked: {} fixable, {} fixed, {} with original files, {} not checked",
+            out.len(),
+            count(health::HealthStatus::Fixable),
+            count(health::HealthStatus::Fixed),
+            count(health::HealthStatus::OriginalFiles),
+            count(health::HealthStatus::Unchecked)
+        );
+        out
+    }
+
+    /// Sets what to do with outdated mods: fix them, keep their original
+    /// files, or ask (the default). Unknown ids are an error and nothing changes.
+    pub fn set_fix_choice(&mut self, ids: &[String], choice: FixChoice) -> Result<()> {
+        for id in ids {
+            self.get_mod(id)?;
+        }
+        for id in ids {
+            self.fixes.set(id, choice);
+        }
+        self.save_fixes()?;
+        log::info!("health: {} mod(s) set to {choice:?}: {}", ids.len(), ids.join(", "));
+        Ok(())
+    }
+
+    /// The switched-on mods of the active profile, in load order, as the
+    /// checker sees them.
+    fn active_check_mods(&mut self) -> Vec<CheckMod> {
+        let ids: Vec<String> = self
+            .profiles
+            .active()
+            .entries
+            .iter()
+            .filter(|e| e.enabled)
+            .map(|e| e.mod_id.clone())
+            .collect();
+        ids.iter()
+            .filter_map(|id| match self.check_mod(id) {
+                Ok(m) => Some(m),
+                Err(e) => {
+                    log::warn!("health: mod {id} is left out of the fixes: {e}");
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// The fixes VPK as a unit to deploy, `None` when no switched-on mod
+    /// needs a fix. With `build`, the VPK is written if it is missing or out
+    /// of date; without, the flag says whether the one on disk is current.
+    fn fixes_unit(&mut self, game: &GamePaths, build: bool) -> Result<Option<(DesiredUnit, bool)>> {
+        let mods = self.active_check_mods();
+        let plan = self
+            .health
+            .plan(&game.citadel(), &mods, &self.fixes, self.settings.auto_fix_mods);
+        if plan.is_empty() {
+            if build && self.fixes.built_key.is_some() {
+                // Nothing to fix any more: the old fixes VPK goes too.
+                util::remove_file_if_exists(&self.paths.fixes_vpk())?;
+                self.fixes.built_key = None;
+                self.save_fixes()?;
+                log::info!("health: no switched-on mod needs a fix any more; removed the fixes VPK");
+            }
+            return Ok(None);
+        }
+        let key = health::plan_key(&plan);
+        let file = self.paths.fixes_vpk();
+        let mut current = file.is_file() && self.fixes.built_key.as_deref() == Some(key.as_str());
+        if build && !current {
+            let files = health::build(&plan);
+            if let Some(dir) = file.parent() {
+                fs::create_dir_all(dir).ctx("create folder", dir)?;
+            }
+            vpk::write_vpk(&file, &files)?;
+            self.fixes.built_key = Some(key);
+            self.save_fixes()?;
+            log::info!(
+                "health: built {} with {} fixed text file(s)",
+                file.display(),
+                files.len()
+            );
+            current = true;
+        }
+        Ok(Some((
+            DesiredUnit {
+                mod_id: health::FIXES_ID.to_string(),
+                unit: 0,
+                dir_file: file,
+                chunk_files: Vec::new(),
+            },
+            current,
+        )))
     }
 
     /// Conflicts between the enabled mods of the active profile.

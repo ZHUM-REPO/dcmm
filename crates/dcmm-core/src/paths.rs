@@ -59,4 +59,15 @@ impl AppPaths {
     pub fn store_dir(&self) -> PathBuf {
         self.root.join("store")
     }
+
+    /// The user's choices about fixing outdated mods, and what the fixes VPK
+    /// was built from.
+    pub fn fixes_file(&self) -> PathBuf {
+        self.root.join("fixes.json")
+    }
+
+    /// The VPK of fixes DCMM deploys ahead of every mod.
+    pub fn fixes_vpk(&self) -> PathBuf {
+        self.root.join("fixes").join("dcmm_fixes.vpk")
+    }
 }

@@ -64,6 +64,17 @@ pub async fn set_unit_selection(state: State<'_, AppState>, id: String, enabled:
     state.change(move |m| m.set_units(&id, &enabled).map(|_| ())).await
 }
 
+/// What to do with outdated mods: `fix`, `original` (keep the mod's own
+/// files) or `ask`. Applied to the game folder at once when auto-apply is on.
+#[tauri::command]
+pub async fn set_fix_choice(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    choice: dcmm_core::health::FixChoice,
+) -> CmdResult<LibraryState> {
+    state.change(move |m| m.set_fix_choice(&ids, choice)).await
+}
+
 /// Sets the load order of the active profile (first id = highest priority).
 #[tauri::command]
 pub async fn reorder_mods(state: State<'_, AppState>, order: Vec<String>) -> CmdResult<LibraryState> {

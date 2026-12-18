@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.24.0"
+version = "0.25.0"
 dependencies = [
  "dcmm-core",
  "futures-util",
@@ -838,10 +838,11 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "0.24.0"
+version = "0.25.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "dunce",
  "ed25519-dalek",
  "log",

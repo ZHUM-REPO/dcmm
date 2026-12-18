@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-19",
+    "added": [
+      "DCMM checks every installed mod against the current game. A mod made for an older version of Deadlock, whose copy of the game's text lacks lines added since (so new heroes or items can show raw names), is marked Outdated, and a banner offers to fix it.",
+      "Fix fills in the missing lines from the game and keeps the mod's own text. The fix is a small VPK of DCMM's own, loaded ahead of your mods: the mod files are never changed, Use original files on the mod's page turns it off, and it follows game updates by itself.",
+      "Before a launch with outdated mods switched on, DCMM asks whether to fix them first. Settings > Mods can fix outdated mods automatically."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-18",
     "added": [

@@ -1,0 +1,609 @@
+//! Mod health: whether an installed mod still fits the current game, and the
+//! fixes DCMM can make without changing the mod's own files.
+//!
+//! Version 1 of the rules knows one problem. A mod that changes in-game text
+//! usually ships a whole copy of a text file (`resource/localization/...`),
+//! taken from the game version it was made for. In the game that copy replaces
+//! the current file, so every line Valve added since (a new hero's name, a new
+//! item's description) shows up as a raw key.
+//!
+//! The fix puts the mod's lines onto the game's current file
+//! ([`langfile::merge`]) and ships the result in a small VPK of DCMM's own,
+//! deployed ahead of every mod. The mod's files are never changed, so "Use
+//! original files" simply leaves the fix out, and the fix follows the game: it
+//! is built again whenever the game's file or the mod changes.
+//!
+//! Only the copy that wins in the game is fixed: when two switched-on mods
+//! ship the same text file, the one earlier in the load order wins, as it
+//! does without the fix.
+
+use crate::langfile::{self, LangFile};
+use crate::util;
+use crate::vpk;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Bumped when the checks or the fixes change, so fixes are built again.
+pub const RULES_VERSION: u32 = 1;
+
+/// The id the fixes VPK is deployed under. Library ids never start with a dot.
+pub const FIXES_ID: &str = ".dcmm-fixes";
+
+/// Text files larger than this are not read, so a hostile archive cannot make
+/// DCMM allocate without limit. The game's largest is about 6 MB.
+const MAX_TEXT_BYTES: u64 = 32 << 20;
+
+/// How many of the missing lines are named as examples.
+const EXAMPLES: usize = 3;
+
+/// What the user wants done with a mod that DCMM can fix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FixChoice {
+    /// Not decided: the mod is shown as fixable (or fixed, when fixing
+    /// automatically is switched on).
+    #[default]
+    Ask,
+    Fix,
+    /// Keep the mod exactly as it is.
+    Original,
+}
+
+impl FixChoice {
+    /// The choice that applies, given the "fix automatically" setting.
+    pub fn effective(self, auto_fix: bool) -> FixChoice {
+        match self {
+            FixChoice::Ask if auto_fix => FixChoice::Fix,
+            other => other,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HealthStatus {
+    /// Nothing DCMM knows to be out of date.
+    Works,
+    /// Out of date, and DCMM can fix it.
+    Fixable,
+    /// Out of date, and DCMM fixes it in the game.
+    Fixed,
+    /// Out of date, and the user chose to keep the mod as it is.
+    OriginalFiles,
+    /// Could not be checked (see the note).
+    Unchecked,
+}
+
+/// A text file whose copy in the mod is older than the game's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutdatedText {
+    /// Path inside the VPK, e.g. `resource/localization/citadel_gc/citadel_gc_english.txt`.
+    pub path: String,
+    /// Lines the game has and the mod's copy lacks.
+    pub missing: usize,
+    /// A few of those lines' keys.
+    pub examples: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModHealth {
+    pub mod_id: String,
+    pub status: HealthStatus,
+    pub choice: FixChoice,
+    pub outdated_text: Vec<OutdatedText>,
+    /// Why the mod could not be checked.
+    pub note: Option<String>,
+}
+
+/// The user's choices and what the fixes VPK was last built from
+/// (`fixes.json` in the data folder).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FixesState {
+    /// Mod id -> choice. "Ask" is not stored.
+    pub choices: BTreeMap<String, FixChoice>,
+    /// What the fixes VPK in the data folder holds (see [`plan_key`]).
+    pub built_key: Option<String>,
+}
+
+impl FixesState {
+    pub fn choice(&self, mod_id: &str) -> FixChoice {
+        self.choices.get(mod_id).copied().unwrap_or_default()
+    }
+
+    pub fn set(&mut self, mod_id: &str, choice: FixChoice) {
+        if choice == FixChoice::Ask {
+            self.choices.remove(mod_id);
+        } else {
+            self.choices.insert(mod_id.to_string(), choice);
+        }
+    }
+}
+
+/// A mod as the checker sees it: its switched-on VPKs, in its own order.
+#[derive(Debug, Clone)]
+pub struct CheckMod {
+    pub id: String,
+    pub units: Vec<CheckUnit>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CheckUnit {
+    pub unit: usize,
+    pub dir_file: PathBuf,
+    pub chunk_files: Vec<PathBuf>,
+    /// The in-game text files in this VPK (lower-case paths, from the mod's
+    /// file index).
+    pub text_paths: Vec<String>,
+}
+
+/// Size and modification time: enough to notice that a file was replaced.
+type Sig = (u64, i64);
+
+fn sig(path: &Path) -> Option<Sig> {
+    let meta = fs::metadata(path).ok()?;
+    meta.is_file().then(|| (meta.len(), util::mtime_millis(&meta)))
+}
+
+type Copies = Arc<Vec<(String, Arc<LangFile>)>>;
+
+/// One file of the fixes VPK: the winning mod's copy of a text file, put onto
+/// the game's current one.
+#[derive(Debug, Clone)]
+pub struct PlannedFix {
+    pub path: String,
+    pub mod_id: String,
+    pub unit: usize,
+    pub missing: usize,
+    copy: Arc<LangFile>,
+    game: Arc<LangFile>,
+    copy_sig: Sig,
+    game_sig: Sig,
+}
+
+/// Checks mods and plans fixes. Parsed files are kept between calls and read
+/// again only when they change on disk, so checking is cheap after the first
+/// time.
+#[derive(Default)]
+pub struct Checker {
+    game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
+    copies: HashMap<(String, usize), (Sig, Copies)>,
+}
+
+impl Checker {
+    /// Drops what is kept about a mod (it was removed).
+    pub fn forget(&mut self, mod_id: &str) {
+        self.copies.retain(|(id, _), _| id != mod_id);
+    }
+
+    /// The game's current copy of a text file with its signature, `None` if
+    /// the game has no such file or it cannot be read.
+    fn game_file(&mut self, citadel: &Path, path: &str) -> Option<(Arc<LangFile>, Sig)> {
+        let file = citadel.join(path);
+        let Some(s) = sig(&file) else {
+            self.game.remove(path);
+            return None;
+        };
+        if let Some((cached, parsed)) = self.game.get(path) {
+            if *cached == s {
+                return parsed.clone().map(|p| (p, s));
+            }
+        }
+        let parsed = match fs::read(&file) {
+            Ok(bytes) => match langfile::parse(&bytes) {
+                Ok(p) => Some(Arc::new(p)),
+                Err(e) => {
+                    log::warn!("health: the game's {} could not be read as text ({e}); mods are not compared with it", file.display());
+                    None
+                }
+            },
+            Err(e) => {
+                log::warn!("health: could not read the game's {}: {e}", file.display());
+                None
+            }
+        };
+        log::debug!(
+            "health: read the game's {path} ({} bytes, {} lines)",
+            s.0,
+            parsed.as_ref().map_or(0, |p| p.tokens.len())
+        );
+        self.game.insert(path.to_string(), (s, parsed.clone()));
+        parsed.map(|p| (p, s))
+    }
+
+    /// The text copies in one of a mod's VPKs, with the VPK's signature.
+    fn copies(&mut self, mod_id: &str, unit: &CheckUnit) -> std::result::Result<(Copies, Sig), String> {
+        let key = (mod_id.to_string(), unit.unit);
+        let s = sig(&unit.dir_file)
+            .ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
+        if let Some((cached, copies)) = self.copies.get(&key) {
+            if *cached == s {
+                return Ok((copies.clone(), s));
+            }
+        }
+        let wanted: HashSet<&str> = unit.text_paths.iter().map(String::as_str).collect();
+        let files = vpk::read_files(
+            &unit.dir_file,
+            &unit.chunk_files,
+            |p| wanted.contains(p),
+            MAX_TEXT_BYTES,
+        )
+        .map_err(|e| e.to_string())?;
+        let mut copies = Vec::new();
+        for (path, bytes) in files {
+            match langfile::parse(&bytes) {
+                Ok(p) => copies.push((path, Arc::new(p))),
+                Err(e) => log::warn!(
+                    "health: {path} in mod {mod_id} could not be read as text ({e}); it is left as it is"
+                ),
+            }
+        }
+        log::debug!(
+            "health: read {} text file(s) from unit {} of mod {mod_id}",
+            copies.len(),
+            unit.unit
+        );
+        let copies: Copies = Arc::new(copies);
+        self.copies.insert(key, (s, copies.clone()));
+        Ok((copies, s))
+    }
+
+    /// Checks `mods` against the game in `citadel` (`None`: the game folder
+    /// is not known).
+    pub fn check(
+        &mut self,
+        citadel: Option<&Path>,
+        mods: &[CheckMod],
+        state: &FixesState,
+        auto_fix: bool,
+    ) -> Vec<ModHealth> {
+        mods.iter()
+            .map(|m| self.check_one(citadel, m, state.choice(&m.id), auto_fix))
+            .collect()
+    }
+
+    fn check_one(
+        &mut self,
+        citadel: Option<&Path>,
+        m: &CheckMod,
+        choice: FixChoice,
+        auto_fix: bool,
+    ) -> ModHealth {
+        let unchecked = |note: String| ModHealth {
+            mod_id: m.id.clone(),
+            status: HealthStatus::Unchecked,
+            choice,
+            outdated_text: Vec::new(),
+            note: Some(note),
+        };
+        let mut outdated: Vec<OutdatedText> = Vec::new();
+        let has_text = m.units.iter().any(|u| !u.text_paths.is_empty());
+        if has_text {
+            let Some(citadel) = citadel else {
+                return unchecked("Deadlock's folder is not known, so the mod could not be compared with the game.".into());
+            };
+            for unit in m.units.iter().filter(|u| !u.text_paths.is_empty()) {
+                let copies = match self.copies(&m.id, unit) {
+                    Ok((copies, _)) => copies,
+                    Err(e) => {
+                        log::warn!("health: mod {} could not be checked: {e}", m.id);
+                        return unchecked(format!("Its files could not be read: {e}"));
+                    }
+                };
+                for (path, copy) in copies.iter() {
+                    if outdated.iter().any(|o| &o.path == path) {
+                        continue;
+                    }
+                    // A file the game does not have cannot be out of date.
+                    let Some((game, _)) = self.game_file(citadel, path) else {
+                        continue;
+                    };
+                    let missing = langfile::missing_from(&game, copy);
+                    if !missing.is_empty() {
+                        outdated.push(OutdatedText {
+                            path: path.clone(),
+                            missing: missing.len(),
+                            examples: missing.into_iter().take(EXAMPLES).collect(),
+                        });
+                    }
+                }
+            }
+        }
+        let status = if outdated.is_empty() {
+            HealthStatus::Works
+        } else {
+            match choice.effective(auto_fix) {
+                FixChoice::Ask => HealthStatus::Fixable,
+                FixChoice::Fix => HealthStatus::Fixed,
+                FixChoice::Original => HealthStatus::OriginalFiles,
+            }
+        };
+        ModHealth {
+            mod_id: m.id.clone(),
+            status,
+            choice,
+            outdated_text: outdated,
+            note: None,
+        }
+    }
+
+    /// The fixes for switched-on mods. `mods` come in load order (highest
+    /// priority first), each with only its switched-on VPKs; the result
+    /// holds one entry per text file whose winning copy is out of date and
+    /// belongs to a mod that is to be fixed.
+    pub fn plan(
+        &mut self,
+        citadel: &Path,
+        mods: &[CheckMod],
+        state: &FixesState,
+        auto_fix: bool,
+    ) -> Vec<PlannedFix> {
+        let mut decided: HashSet<String> = HashSet::new();
+        let mut planned = Vec::new();
+        for m in mods {
+            let fix = state.choice(&m.id).effective(auto_fix) == FixChoice::Fix;
+            for unit in &m.units {
+                // Paths this VPK wins: no VPK earlier in the order has them.
+                let won: Vec<&String> = unit
+                    .text_paths
+                    .iter()
+                    .filter(|p| decided.insert((*p).clone()))
+                    .collect();
+                if !fix || won.is_empty() {
+                    continue;
+                }
+                let (copies, copy_sig) = match self.copies(&m.id, unit) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        log::warn!("health: no fix for mod {}: {e}", m.id);
+                        continue;
+                    }
+                };
+                for path in won {
+                    let Some((_, copy)) = copies.iter().find(|(p, _)| p == path) else {
+                        continue;
+                    };
+                    let Some((game, game_sig)) = self.game_file(citadel, path) else {
+                        continue;
+                    };
+                    let missing = langfile::missing_from(&game, copy).len();
+                    if missing == 0 {
+                        continue;
+                    }
+                    planned.push(PlannedFix {
+                        path: path.clone(),
+                        mod_id: m.id.clone(),
+                        unit: unit.unit,
+                        missing,
+                        copy: copy.clone(),
+                        game,
+                        copy_sig,
+                        game_sig,
+                    });
+                }
+            }
+        }
+        planned
+    }
+}
+
+/// Identifies what a plan's VPK holds: when it matches the key of the VPK
+/// already built, nothing has to be written.
+pub fn plan_key(plan: &[PlannedFix]) -> String {
+    let mut key = format!("rules {RULES_VERSION}");
+    for p in plan {
+        key.push_str(&format!(
+            "|{}<{}#{}:{}/{}:{}/{}",
+            p.path, p.mod_id, p.unit, p.copy_sig.0, p.copy_sig.1, p.game_sig.0, p.game_sig.1
+        ));
+    }
+    key
+}
+
+/// The files of the fixes VPK for a plan.
+pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
+    plan.iter()
+        .map(|p| {
+            let merged = langfile::merge(&p.game, &[&p.copy]);
+            log::info!(
+                "health: fixed {} from mod {}: {} line(s) of the game restored, {} value(s) kept from the mod, {} line(s) only the mod has",
+                p.path,
+                p.mod_id,
+                merged.restored,
+                merged.replaced,
+                merged.added
+            );
+            (p.path.clone(), merged.bytes)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game text file with the given lines.
+    pub(crate) fn text(lines: &[(&str, &str)]) -> String {
+        let mut s = String::from("\u{feff}\"lang\"\r\n{\r\n\t\"Language\"\t\t\"english\"\r\n\t\"Tokens\"\r\n\t{\r\n");
+        for (k, v) in lines {
+            s.push_str(&format!("\t\t\"{k}\"\t\t\"{v}\"\r\n"));
+        }
+        s.push_str("\t}\r\n}\r\n");
+        s
+    }
+
+    const NAMES: &str = "resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt";
+    const MODS: &str = "resource/localization/citadel_mods/citadel_mods_english.txt";
+
+    struct World {
+        _tmp: tempfile::TempDir,
+        citadel: PathBuf,
+        store: PathBuf,
+    }
+
+    impl World {
+        fn new() -> World {
+            let tmp = tempfile::tempdir().unwrap();
+            let citadel = tmp.path().join("game/citadel");
+            let store = tmp.path().join("store");
+            fs::create_dir_all(&store).unwrap();
+            World { _tmp: tmp, citadel, store }
+        }
+
+        fn game(&self, path: &str, lines: &[(&str, &str)]) {
+            let file = self.citadel.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text(lines)).unwrap();
+        }
+
+        /// A mod with one VPK holding the given text files.
+        fn vpk(&self, name: &str, files: &[(&str, &[(&str, &str)])]) -> CheckUnit {
+            let dir_file = self.store.join(format!("{name}.vpk"));
+            let contents: Vec<(String, Vec<u8>)> = files
+                .iter()
+                .map(|(p, lines)| (p.to_string(), text(lines).into_bytes()))
+                .collect();
+            vpk::write_vpk(&dir_file, &contents).unwrap();
+            CheckUnit {
+                unit: 0,
+                dir_file,
+                chunk_files: Vec::new(),
+                text_paths: files.iter().map(|(p, _)| p.to_string()).collect(),
+            }
+        }
+    }
+
+    fn one(id: &str, unit: CheckUnit) -> CheckMod {
+        CheckMod { id: id.into(), units: vec![unit] }
+    }
+
+    #[test]
+    fn an_old_copy_of_a_text_file_is_found_and_a_current_one_is_not() {
+        let w = World::new();
+        w.game(NAMES, &[("hero_a:n", "A"), ("hero_b:n", "B"), ("hero_new:n", "New")]);
+        let old = one("old", w.vpk("old", &[(NAMES, &[("hero_a:n", "Renamed"), ("hero_b:n", "B")])]));
+        let current = one("current", w.vpk("current", &[(NAMES, &[("hero_a:n", "X"), ("hero_b:n", "B"), ("HERO_NEW:n", "N")])]));
+        let other = one("skin", CheckUnit { text_paths: Vec::new(), ..w.vpk("skin", &[]) });
+        let mut checker = Checker::default();
+        let state = FixesState::default();
+        let health = checker.check(Some(&w.citadel), &[old, current, other], &state, false);
+
+        assert_eq!(health[0].status, HealthStatus::Fixable);
+        assert_eq!(health[0].outdated_text, vec![OutdatedText {
+            path: NAMES.into(),
+            missing: 1,
+            examples: vec!["hero_new:n".into()],
+        }]);
+        // Keys are compared without regard to case, as the game does.
+        assert_eq!(health[1].status, HealthStatus::Works);
+        assert_eq!(health[2].status, HealthStatus::Works);
+        // Without the game folder a mod with text cannot be compared.
+        let unknown = checker.check(None, &[one("old", w.vpk("old2", &[(NAMES, &[("a", "b")])]))], &state, false);
+        assert_eq!(unknown[0].status, HealthStatus::Unchecked);
+        assert!(unknown[0].note.as_deref().unwrap().contains("folder is not known"));
+    }
+
+    #[test]
+    fn the_choice_decides_between_fixable_fixed_and_original_files() {
+        let w = World::new();
+        w.game(MODS, &[("a", "1"), ("b", "2")]);
+        let m = one("m", w.vpk("m", &[(MODS, &[("a", "x")])]));
+        let mut checker = Checker::default();
+        let mut state = FixesState::default();
+        let status = |c: &mut Checker, s: &FixesState, auto| c.check(Some(&w.citadel), std::slice::from_ref(&m), s, auto)[0].status;
+
+        assert_eq!(status(&mut checker, &state, false), HealthStatus::Fixable);
+        assert_eq!(status(&mut checker, &state, true), HealthStatus::Fixed);
+        state.set("m", FixChoice::Fix);
+        assert_eq!(status(&mut checker, &state, false), HealthStatus::Fixed);
+        state.set("m", FixChoice::Original);
+        assert_eq!(status(&mut checker, &state, true), HealthStatus::OriginalFiles);
+        state.set("m", FixChoice::Ask);
+        assert!(state.choices.is_empty(), "\"ask\" is not stored");
+    }
+
+    #[test]
+    fn a_game_update_is_noticed_without_being_told() {
+        let w = World::new();
+        w.game(MODS, &[("a", "1")]);
+        let m = one("m", w.vpk("m", &[(MODS, &[("a", "x")])]));
+        let mut checker = Checker::default();
+        let state = FixesState::default();
+        assert_eq!(checker.check(Some(&w.citadel), std::slice::from_ref(&m), &state, false)[0].status, HealthStatus::Works);
+        // The game adds a line: the file grows, so the cached copy is stale.
+        w.game(MODS, &[("a", "1"), ("b_added_by_valve", "2")]);
+        let after = checker.check(Some(&w.citadel), &[m], &state, false);
+        assert_eq!(after[0].status, HealthStatus::Fixable);
+        assert_eq!(after[0].outdated_text[0].examples, vec!["b_added_by_valve".to_string()]);
+    }
+
+    #[test]
+    fn only_the_winning_copy_is_fixed_and_only_when_its_mod_is_to_be_fixed() {
+        let w = World::new();
+        w.game(NAMES, &[("hero_a:n", "A"), ("hero_new:n", "New")]);
+        w.game(MODS, &[("item", "Item"), ("item_new", "New item")]);
+        let first = one("first", w.vpk("first", &[(NAMES, &[("hero_a:n", "First")])]));
+        let second = one("second", w.vpk("second", &[(NAMES, &[("hero_a:n", "Second")]), (MODS, &[("item", "Renamed")])]));
+        let mut checker = Checker::default();
+        let mut state = FixesState::default();
+        state.set("second", FixChoice::Fix);
+
+        // "first" wins the names file but is not to be fixed: its copy stays
+        // as it is, and "second" only gets its items file fixed.
+        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false);
+        let paths: Vec<(&str, &str)> = plan.iter().map(|p| (p.path.as_str(), p.mod_id.as_str())).collect();
+        assert_eq!(paths, vec![(MODS, "second")]);
+
+        state.set("first", FixChoice::Fix);
+        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false);
+        let paths: Vec<(&str, &str)> = plan.iter().map(|p| (p.path.as_str(), p.mod_id.as_str())).collect();
+        assert_eq!(paths, vec![(NAMES, "first"), (MODS, "second")]);
+
+        // "Original files" on the winner keeps the fix out of the names file.
+        state.set("first", FixChoice::Original);
+        let plan = checker.plan(&w.citadel, &[first, second], &state, true);
+        assert_eq!(plan.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), vec![MODS]);
+    }
+
+    #[test]
+    fn the_fixed_file_has_the_mods_text_and_the_games_new_lines() {
+        let w = World::new();
+        w.game(NAMES, &[("hero_a:n", "A"), ("hero_new:n", "New")]);
+        let m = one("m", w.vpk("m", &[(NAMES, &[("hero_a:n", "Renamed"), ("mod_only", "Mine")])]));
+        let mut checker = Checker::default();
+        let mut state = FixesState::default();
+        state.set("m", FixChoice::Fix);
+        let plan = checker.plan(&w.citadel, &[m], &state, false);
+        let files = build(&plan);
+        assert_eq!(files.len(), 1);
+        let fixed = langfile::parse(&files[0].1).unwrap();
+        let lines: Vec<(String, String)> = fixed.tokens.iter().map(|t| (t.key.clone(), t.raw_value.clone())).collect();
+        assert_eq!(lines, vec![
+            ("hero_a:n".to_string(), "\"Renamed\"".to_string()),
+            ("hero_new:n".to_string(), "\"New\"".to_string()),
+            ("mod_only".to_string(), "\"Mine\"".to_string()),
+        ]);
+        assert_eq!(fixed.language.as_deref(), Some("english"));
+    }
+
+    #[test]
+    fn the_plan_key_changes_with_the_game_and_with_the_mod() {
+        let w = World::new();
+        w.game(MODS, &[("a", "1"), ("b", "2")]);
+        let m = one("m", w.vpk("m", &[(MODS, &[("a", "x")])]));
+        let mut checker = Checker::default();
+        let mut state = FixesState::default();
+        state.set("m", FixChoice::Fix);
+        let key = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false));
+        assert_eq!(key, plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false)));
+        w.game(MODS, &[("a", "1"), ("b", "2"), ("c", "3")]);
+        let after_update = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false));
+        assert_ne!(key, after_update);
+        assert!(plan_key(&[]).starts_with("rules "));
+    }
+}

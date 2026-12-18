@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.24.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.25.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 210 tests pass (209 without RAR support) |
+| `cargo test -p dcmm-core` | 224 tests pass (223 without RAR support) |
 | `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 90 interface checks pass |
+| `npm run test:ui` | 94 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -742,6 +742,58 @@ changes how the list is shown: positions in the load order stay, and
 dragging and the move buttons are off until Load order is chosen again. The
 choice is an interface preference (`library-order`).
 
+**0.25.0: Mod health, and the fix for old copies of the game's text.**
+Asked for directly ("DMM had some kind of fix for older mods ... find out
+how they do it"). What DMM does, from its own documentation: the check runs
+on the user's computer with rules shipped in the app; it runs again after a
+game update (DMM reads the build from `steam.inf`), when mods change and
+when the rules change. Mods get a status (works, fixable, partly fixable, fixed, original
+files, needs an update by its author, not covered), a "Fix N mods" banner,
+a question at launch and a setting to fix automatically after game updates.
+Fixes go into a separate VPK placed before the addons, with a record of
+what was fixed; the mod files are never touched, and "Use original files"
+turns a fix off. Its repairs cover outdated copies of the game's text files
+and VData tables, the attachment points of hero models that the "Paint the
+Town" update of 16 October 2026 moved (camera and aim of skins made before
+it), the footstep sound class renamed in that update, and more skeleton and
+animation fixes. DCMM 0.25.0 has the check, the statuses, the banner, the
+question, the setting and the first repair: text.
+
+A mod that changes text ships a whole copy of a file such as
+`resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt`
+(Valve KeyValues, "lang" > "Tokens"). In the game the copy replaces the file
+whole, so every line Valve added since is missing. On the PC the game keeps
+these files loose in `game/citadel/resource/localization` (11 groups; the
+largest, `citadel_generated_vo_english.txt`, is 5.8 MB with 78,437 lines).
+`langfile` reads them (UTF-8 with or without a byte order mark, UTF-16, `//`
+comments), and a no-change merge of each of the game's ten English files gives
+back the same bytes. The check (`health::Checker`) compares, for every mod,
+each text file in its switched-on VPKs (found through the mod's file index)
+with the game's current file: lines the game has and the copy lacks (keys
+without regard to case, as the game reads them) make the mod outdated. It
+keeps what it parsed and reads a file again only when its size or time
+changes, so a game update is noticed without reading `steam.inf`, and a
+check after the first one costs a few file times.
+
+The fix is `merge(game, [winning copy])`: the game's current file with the
+mod's values put in place of the game's, and lines only the mod has added
+before the Tokens block's closing brace. Without the old game file DCMM
+cannot tell a line the mod changed from one it copied unchanged, so a copied
+line keeps its old wording, exactly as when the mod's file is used as it
+is; only missing lines come back. Only the copy that wins in the game is
+fixed: when two switched-on mods ship the same file, the one earlier in the
+load order wins as before, and a winner set to "original files" keeps the
+fix out of that file even if a later mod is set to be fixed. The fixed files
+go into `fixes/dcmm_fixes.vpk` in the data folder, deployed as the first unit
+(`pak01`, ahead of every mod; a VPK placed there by hand keeps its number and
+still wins). `fixes.json` keeps the choices ("ask" is not stored) and a key
+of what the VPK holds (rules version, files, mods, and the sizes and times
+of the VPKs and game files involved): deploying with an unchanged key writes
+nothing, a changed key builds the VPK again, and the status shows changes
+pending until then. With nothing left to fix the VPK is removed. A launch
+with mods always deploys, so the game never starts with a fix that is older
+than its own files. Choices are by mod id and go when the mod is removed.
+
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment
 later, so a check that looked at once and tested only "24 cards" passed on
@@ -788,6 +840,10 @@ application code was involved.
   it was opened from Settings (0.21.0). The opening after an update is
   covered by the interface checks, and the installed copy shows it when it
   updates to 0.21.0.
+- **The text fix in the running game.** It was tested with the game's real
+  text files and made-up mods (core tests) and in the interface checks; no
+  outdated mod from GameBanana was fixed on the PC and Deadlock was not
+  started with a fix in place.
 - **Checked on Linux only, not on Windows:** `dcmm:` links and dropping files
   on the window. (A second launch reaching the running window was seen on
   Windows, without files.)
@@ -797,8 +853,8 @@ application code was involved.
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). The Mods Store and mod pages
 group was added in 0.6.0 to 0.20.0, apart from what needs DMM's servers. Still
-missing, in short: pause and resume; Manage Files, bulk actions, reinstall, batch update review, import/export for other
-managers, mod health after game updates; skin randomizer, 3D preview; profile
+missing, in short: Manage Files, bulk actions, reinstall, batch update review, import/export for other
+managers, mod health's repairs for models and VData tables; skin randomizer, 3D preview; profile
 sharing and cloud backup; community crosshairs, autoexec command library,
 languages, shortcuts; the `gameinfo.gi` panel, crash check,
 "Find a broken mod", automatic backups, recovery tools, network settings;

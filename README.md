@@ -150,6 +150,16 @@ compared with side by side on Windows:
   download or update first, with how long ago; the load order itself does not
   change, and the choice is remembered), **Downloads** with All / Active /
   Completed / Failed.
+- **Outdated mods** (since 0.25.0): every mod is checked against the current
+  game. One made for an older version of Deadlock, whose copy of the game's
+  text lacks lines added since, is marked **Outdated**; **Fix** (or "Fix N
+  mods" for all of them) fills those lines in from the game and keeps the
+  mod's own text. The fix is a VPK of DCMM's own, loaded ahead of every mod,
+  so the mod files never change and **Use original files** turns it off. It
+  is built again by itself when the game updates. DCMM asks before a launch
+  with outdated mods, and Settings > Mods can fix them automatically. DMM's
+  repairs for skins made before the 16 October 2026 update are not in DCMM
+  yet.
 - **Settings** has its own list on the left: Game, Autoexec.cfg, Mods Store,
   Mods, Application, Privacy & Content, Themes, Backups, Logging, Information. The
   autoexec editor and the theme builder live there, as in DMM. The search
@@ -799,9 +809,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 210 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 224 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 90 interface checks in a real browser
+npm run test:ui             # 94 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -820,7 +830,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.24.0. The test suites above pass, and the real application was run in
+Version 0.25.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

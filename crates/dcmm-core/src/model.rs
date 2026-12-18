@@ -271,6 +271,9 @@ pub struct Settings {
     /// Cards show how often a mod was downloaded. GameBanana's lists do not
     /// carry that number, so it is asked for separately.
     pub store_download_counts: bool,
+    /// Mods that a game update left out of date are fixed without asking
+    /// (unless the user chose their original files).
+    pub auto_fix_mods: bool,
 }
 
 impl Default for Settings {
@@ -298,6 +301,7 @@ impl Default for Settings {
             store_scrolling: false,
             store_default_sort: crate::gamebanana::Sort::Default,
             store_download_counts: true,
+            auto_fix_mods: false,
         }
     }
 }

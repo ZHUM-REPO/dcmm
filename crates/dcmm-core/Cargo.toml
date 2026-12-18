@@ -27,6 +27,8 @@ dunce = "1"
 sha2 = "0.10"
 # Downloads: GameBanana publishes an MD5 checksum for every file.
 md-5 = "0.10"
+# VPK entries carry a CRC32 of their data (the fix layer DCMM writes).
+crc32fast = "1"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 base64 = "0.22"
 

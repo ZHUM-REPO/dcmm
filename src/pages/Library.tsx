@@ -30,6 +30,7 @@ import {
   Search,
   Swords,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
@@ -37,13 +38,42 @@ import { api, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
-import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
+import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
 
 const HELD_TITLE =
   "Added switched off because Deadlock was running. DCMM switches it on when the game is closed; switching it yourself cancels that.";
 
-type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local";
+type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local" | "outdated";
+
+/** Made for an older game version (whatever was decided about it). */
+const isOutdated = (health: ModHealth | undefined) =>
+  !!health && (health.status === "fixable" || health.status === "fixed" || health.status === "originalFiles");
+
+const missingLines = (health: ModHealth) => health.outdatedText.reduce((n, t) => n + t.missing, 0);
+
+/** "Outdated", "Fixed" or "Original files" on a mod made for an older game
+ *  version; nothing otherwise. Cards show it as a flag on the picture. */
+function HealthMark({ health, flag = false }: { health: ModHealth | undefined; flag?: boolean }) {
+  if (!health || !isOutdated(health)) return null;
+  const lines = plural(missingLines(health), "line");
+  const mark =
+    health.status === "fixable"
+      ? { label: "Outdated", tone: "warning" as const, cls: "flag flag-warning", title: `Made for an older version of Deadlock: ${lines} of the game's text missing. Open the mod to fix it.` }
+      : health.status === "fixed"
+        ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock. DCMM fills in the ${lines} in the game; the mod files are unchanged.` }
+        : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock. You chose to use its files as they are (${lines} of the game's text missing).` };
+  const icon = health.status === "originalFiles" ? null : <Wrench size={11} aria-hidden />;
+  return flag ? (
+    <span className={`${mark.cls} health-mark`} title={mark.title}>
+      {icon} {mark.label}
+    </span>
+  ) : (
+    <Badge tone={mark.tone} title={mark.title}>
+      {icon} {mark.label}
+    </Badge>
+  );
+}
 
 /** How the mods are listed: the load order, or newest download first. */
 type LibraryOrder = "load" | "recent";
@@ -61,11 +91,12 @@ interface CardProps {
   conflict: string | null;
   /** Listed newest download first: show when it was downloaded. */
   recent: boolean;
+  health: ModHealth | undefined;
 }
 
 /** One installed mod in the grid view: picture, name, on/off switch, remove.
  *  The load order is changed in the list view. */
-function Card({ mod, enabled, priority, conflict, recent }: CardProps) {
+function Card({ mod, enabled, priority, conflict, recent, health }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -89,6 +120,7 @@ function Card({ mod, enabled, priority, conflict, recent }: CardProps) {
               <Swords size={11} aria-hidden /> Conflict
             </span>
           )}
+          <HealthMark health={health} flag />
           {mod.hasVariants && <span className="flag">Variants</span>}
           {mod.source.type === "local" && <span className="flag">Local</span>}
           {mod.held && (
@@ -150,9 +182,10 @@ interface RowProps {
   onMove: (direction: -1 | 1) => void;
   /** Listed newest download first: show when it was downloaded. */
   recent: boolean;
+  health: ModHealth | undefined;
 }
 
-function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent }: RowProps) {
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
     disabled: !sortable,
@@ -210,6 +243,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
             <Swords size={11} aria-hidden /> Conflict
           </Badge>
         )}
+        <HealthMark health={health} />
         {mod.hasVariants && (
           <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
         )}
@@ -299,6 +333,7 @@ export function Library() {
   const checkUpdates = useApp((s) => s.checkUpdates);
   const updateMods = useApp((s) => s.updateMods);
   const ask = useApp((s) => s.ask);
+  const setFixChoice = useApp((s) => s.setFixChoice);
   const view = useApp((s) => s.libraryView);
   const setView = useApp((s) => s.setLibraryView);
 
@@ -315,6 +350,9 @@ export function Library() {
   const [report, setReport] = useState<VpkReport | null>(null);
 
   const ordered = useMemo(() => orderedMods(library), [library]);
+  const health = useMemo(() => new Map(library.health.map((h) => [h.modId, h])), [library]);
+  const fixable = library.health.filter((h) => h.status === "fixable");
+  const outdatedCount = library.health.filter(isOutdated).length;
   const updates = updateCount(library);
   const unmanaged = library.deploy?.unmanaged ?? [];
 
@@ -348,6 +386,7 @@ export function Library() {
     if (status === "updates") return !!mod.update;
     if (status === "conflicts") return conflictText.has(mod.id);
     if (status === "local") return mod.source.type === "local";
+    if (status === "outdated") return isOutdated(health.get(mod.id));
     return true;
   });
   const recent = order === "recent";
@@ -448,6 +487,33 @@ export function Library() {
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
       )}
+      {fixable.length > 0 && (
+        <Notice
+          tone="warning"
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Wrench size={14} aria-hidden />}
+                busy={busy.fix}
+                onClick={() => void setFixChoice(fixable.map((h) => h.modId), "fix")}
+              >
+                Fix {plural(fixable.length, "mod")}
+              </Button>
+              {status !== "outdated" && (
+                <Button size="sm" variant="ghost" onClick={() => setStatus("outdated")}>
+                  Show {fixable.length === 1 ? "it" : "them"}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock. Their copies of
+          the game's text lack lines Valve has added since, so new heroes, items or abilities can show up with raw names in the game.
+          DCMM can fix this without changing the mod files.
+        </Notice>
+      )}
       {!game.found && library.mods.length > 0 && (
         <Notice tone="warning">Deadlock has not been located, so mods cannot be applied yet. Set the folder in Settings.</Notice>
       )}
@@ -496,6 +562,8 @@ export function Library() {
                 { value: "conflicts", label: `Conflicts${conflictText.size ? ` (${conflictText.size})` : ""}` },
                 // Mods added from a file: the ones that can still be given their GameBanana page.
                 ...(localCount > 0 || status === "local" ? [{ value: "local" as const, label: `Local (${localCount})` }] : []),
+                // Mods made for an older game version.
+                ...(outdatedCount > 0 || status === "outdated" ? [{ value: "outdated" as const, label: `Outdated (${outdatedCount})` }] : []),
               ]}
             />
             <select className="input" aria-label="Order" title="How the mods are listed" value={order} onChange={(e) => setOrder(e.target.value as LibraryOrder)}>
@@ -554,6 +622,7 @@ export function Library() {
                   priority={priorities.get(mod.id) ?? null}
                   conflict={conflictText.get(mod.id)?.join("\n") ?? null}
                   recent={recent}
+                  health={health.get(mod.id)}
                 />
               ))}
             </ul>
@@ -573,6 +642,7 @@ export function Library() {
                       last={ids[ids.length - 1] === mod.id}
                       onMove={(direction) => move(mod.id, direction)}
                       recent={recent}
+                      health={health.get(mod.id)}
                     />
                   ))}
                 </ul>

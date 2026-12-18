@@ -1,9 +1,9 @@
-import { ArrowUpCircle, ExternalLink, FolderOpen, Link2, Link2Off, Search, Swords, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ExternalLink, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
-import type { InstalledMod, UnitFiles } from "../lib/types";
+import type { InstalledMod, ModHealth, UnitFiles } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
@@ -20,6 +20,92 @@ function sourceLine(mod: InstalledMod): string {
   if (mod.linkKind === "identical") return `Local file ${file}, identical to ${source.fileName} on GameBanana`;
   if (mod.linkKind === "otherVersion") return `Local file ${file}, another version of ${source.fileName} on GameBanana`;
   return `Local file ${file}, linked to a GameBanana page without a match`;
+}
+
+/** "citadel_gc_hero_names_english.txt" from the path inside the VPK. */
+const textFileName = (path: string) => path.split("/").pop() ?? path;
+
+/** Whether the mod still fits the current game, and the fix DCMM offers. */
+function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) {
+  const busy = useApp((s) => s.busy.fix);
+  const setFixChoice = useApp((s) => s.setFixChoice);
+  if (health.status === "works") return null;
+  if (health.status === "unchecked") {
+    return health.note ? (
+      <section>
+        <h3>
+          <Wrench size={15} aria-hidden /> Game version
+        </h3>
+        <Notice tone="info">DCMM could not compare this mod with the game. {health.note}</Notice>
+      </section>
+    ) : null;
+  }
+  const missing = plural(
+    health.outdatedText.reduce((n, t) => n + t.missing, 0),
+    "line",
+  );
+  const files = health.outdatedText.length;
+  const fix = (
+    <Button size="sm" variant="primary" icon={<Wrench size={14} aria-hidden />} busy={busy} onClick={() => void setFixChoice([mod.id], "fix")}>
+      Fix
+    </Button>
+  );
+  const original = (
+    <Button size="sm" busy={busy} onClick={() => void setFixChoice([mod.id], "original")}>
+      Use original files
+    </Button>
+  );
+  return (
+    <section className="game-version">
+      <h3>
+        <Wrench size={15} aria-hidden /> Game version
+      </h3>
+      {health.status === "fixable" && (
+        <Notice
+          tone="warning"
+          actions={
+            <>
+              {fix}
+              {original}
+            </>
+          }
+        >
+          This mod was made for an older version of Deadlock. {files === 1 ? "Its copy of a text file lacks" : `Its copies of ${files} text files lack`}{" "}
+          {missing} the game has now, so some text in the game can show up as raw names. DCMM can fix this without changing the mod files:
+          the missing lines come from the game, and the mod's own text stays.
+        </Notice>
+      )}
+      {health.status === "fixed" && (
+        <Notice tone="success" actions={original}>
+          DCMM fixes this mod in the game: the {missing} added to Deadlock since it was made are filled in, and the mod's own text stays. The
+          mod files are unchanged.
+        </Notice>
+      )}
+      {health.status === "originalFiles" && (
+        <Notice tone="info" actions={fix}>
+          This mod was made for an older version of Deadlock. You chose to use its files as they are, so {missing} of the game's text stay
+          missing.
+        </Notice>
+      )}
+      <ul className="game-version-list">
+        {health.outdatedText.map((t) => (
+          <li key={t.path}>
+            <span className="mono truncate" title={t.path}>
+              {textFileName(t.path)}
+            </span>
+            <span className="faint small nowrap">
+              {plural(t.missing, "line")} missing
+              {t.examples.length > 0 && (
+                <>
+                  , e.g. <span className="mono">{t.examples[0]}</span>
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Everything about one installed mod: files, variants, conflicts, notes. */
@@ -40,6 +126,7 @@ export function InstalledModal() {
   const ask = useApp((s) => s.ask);
 
   const mod = library.mods.find((m) => m.id === id) ?? null;
+  const health = library.health.find((h) => h.modId === id);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [files, setFiles] = useState<UnitFiles[] | null>(null);
@@ -152,6 +239,9 @@ export function InstalledModal() {
             {mod.hero && <Badge>{mod.hero}</Badge>}
             {mod.version && <Badge>{versionLabel(mod.version)}</Badge>}
             {mod.update && <Badge tone="info">Update available</Badge>}
+            {health?.status === "fixable" && <Badge tone="warning">Outdated</Badge>}
+            {health?.status === "fixed" && <Badge tone="success">Fixed</Badge>}
+            {health?.status === "originalFiles" && <Badge>Original files</Badge>}
             {mod.nsfw && <Badge tone="danger">NSFW</Badge>}
           </div>
           <div className="muted small">
@@ -206,6 +296,8 @@ export function InstalledModal() {
           A newer file is available: <strong>{mod.update.fileName}</strong> ({formatBytes(mod.update.fileSize)}).
         </Notice>
       )}
+
+      {health && <GameVersion mod={mod} health={health} />}
 
       <div className="form-grid">
         <label className="field">

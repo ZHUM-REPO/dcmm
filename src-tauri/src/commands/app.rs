@@ -3,7 +3,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::links;
 use crate::services::updater::UpdateStatus;
-use crate::state::{snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
@@ -79,11 +79,14 @@ pub async fn save_settings(
 ) -> CmdResult<SettingsSaved> {
     let saved = state
         .run(move |m| {
+            let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods;
             m.update_settings(settings)?;
+            // Fixing outdated mods by itself changes what goes into the game.
+            let apply_error = if fixing_changed { apply_if_auto(m) } else { None };
             Ok(SettingsSaved {
                 settings: m.settings().clone(),
                 game: m.game_status(),
-                library: snapshot(m, None),
+                library: snapshot(m, apply_error),
             })
         })
         .await?;

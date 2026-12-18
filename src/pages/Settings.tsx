@@ -291,6 +291,13 @@ export function SettingsPage() {
         <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back in Settings > Backups. The two most recent versions are kept.">
           <Toggle checked={settings.backupBeforeUpdate} label="Back up before update" onChange={(backupBeforeUpdate) => void saveSettings({ backupBeforeUpdate })} />
         </Field>
+        <Field
+          inline
+          label="Fix outdated mods automatically"
+          hint="When a mod was made for an older version of Deadlock (its copy of the game's text lacks lines added since), DCMM fixes it without asking. Mods set to use their original files are left alone, and the mod files are never changed."
+        >
+          <Toggle checked={settings.autoFixMods} label="Fix outdated mods automatically" onChange={(autoFixMods) => void saveSettings({ autoFixMods })} />
+        </Field>
         <Field inline label="How mods are placed in the game folder" hint="Hard links are instant and use no extra disk space; DCMM falls back to copying when the drives differ.">
           <select className="input" value={settings.deployMethod} onChange={(e) => void saveSettings({ deployMethod: e.target.value as DeployMethod })}>
             <option value="auto">Hard link when possible</option>

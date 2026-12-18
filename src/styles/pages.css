@@ -228,6 +228,13 @@ ul.mod-grid {
   color: #14100b;
 }
 
+/* A mod made for an older game version that DCMM fixes in the game. */
+.flag-success {
+  border-color: transparent;
+  background: var(--success);
+  color: #06140c;
+}
+
 .mod-card-veil {
   position: absolute;
   inset: 0;
@@ -578,6 +585,7 @@ button.mod-name:hover {
 
 .unit-list,
 .conflict-list,
+.game-version-list,
 .backup-list {
   list-style: none;
   margin: 8px 0 0;
@@ -589,6 +597,7 @@ button.mod-name:hover {
 
 .unit-list li,
 .conflict-list li,
+.game-version-list li,
 .backup-list li {
   display: flex;
   align-items: center;
@@ -600,12 +609,17 @@ button.mod-name:hover {
 
 .unit-list li + li,
 .conflict-list li + li,
+.game-version-list li + li,
 .backup-list li + li {
   border-top: 1px solid var(--border);
 }
 
 .conflict-list li {
   flex-wrap: wrap;
+}
+
+.game-version-list li {
+  justify-content: space-between;
 }
 
 .file-tree {

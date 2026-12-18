@@ -387,6 +387,7 @@ fn main() {
             commands::library::set_all_enabled,
             commands::library::set_unit_enabled,
             commands::library::set_unit_selection,
+            commands::library::set_fix_choice,
             commands::library::reorder_mods,
             commands::library::remove_mod,
             commands::library::remove_all_mods,

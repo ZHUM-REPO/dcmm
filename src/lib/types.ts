@@ -102,6 +102,30 @@ export interface Conflict {
   examples: string[];
 }
 
+/** What to do with a mod that was made for an older version of the game. */
+export type FixChoice = "ask" | "fix" | "original";
+
+/** works: nothing known to be out of date. fixable: out of date and DCMM can
+ *  fix it. fixed: DCMM fixes it in the game. originalFiles: the user keeps it
+ *  as it is. unchecked: it could not be compared with the game (see note). */
+export type HealthStatus = "works" | "fixable" | "fixed" | "originalFiles" | "unchecked";
+
+/** A text file whose copy in the mod is older than the game's. */
+export interface OutdatedText {
+  path: string;
+  /** Lines the game has and the mod's copy lacks. */
+  missing: number;
+  examples: string[];
+}
+
+export interface ModHealth {
+  modId: string;
+  status: HealthStatus;
+  choice: FixChoice;
+  outdatedText: OutdatedText[];
+  note: string | null;
+}
+
 export interface LibraryState {
   /** Grows with every snapshot the backend takes; higher means newer. */
   revision: number;
@@ -109,6 +133,8 @@ export interface LibraryState {
   profiles: ProfilesState;
   deploy: DeployStatus | null;
   conflicts: Conflict[];
+  /** Every installed mod checked against the current game. */
+  health: ModHealth[];
   applyError: string | null;
 }
 
@@ -168,6 +194,8 @@ export interface Settings {
   storeDefaultSort: GbSort;
   /** Cards show how often a mod was downloaded (asked from GameBanana separately). */
   storeDownloadCounts: boolean;
+  /** Mods a game update left out of date are fixed without asking. */
+  autoFixMods: boolean;
 }
 
 export interface Bootstrap {

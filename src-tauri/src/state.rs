@@ -9,6 +9,7 @@ use dcmm_core::conflicts::Conflict;
 use dcmm_core::deadlock_api::Hero;
 use dcmm_core::deploy::DeployStatus;
 use dcmm_core::gamebanana::OneClick;
+use dcmm_core::health::ModHealth;
 use dcmm_core::model::InstalledMod;
 use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
@@ -95,6 +96,8 @@ pub struct LibraryState {
     /// `None` while the game folder is unknown.
     pub deploy: Option<DeployStatus>,
     pub conflicts: Vec<Conflict>,
+    /// Every installed mod checked against the current game.
+    pub health: Vec<ModHealth>,
     /// Set when the change was saved but could not be applied to the game
     /// folder (for example because Deadlock is running).
     pub apply_error: Option<String>,
@@ -113,6 +116,7 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         profiles: m.profiles().clone(),
         deploy: m.deploy_status(),
         conflicts,
+        health: m.mod_health(),
         apply_error,
     }
 }

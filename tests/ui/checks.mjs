@@ -2098,6 +2098,115 @@ try {
   });
   await page.context().close();
 
+  // ---- mods made for an older version of the game ------------------------------------
+  page = await openApp(browser, "?outdated", problems);
+  await check("health: a launch with outdated mods asks first: Cancel stops, Launch as they are goes on, Fix and launch fixes them", async () => {
+    const question = '.modal h2:has-text("Fix 2 outdated mods first?")';
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector(question);
+    const message = await page.locator(".modal p").innerText();
+    expect(message.includes('"Minimal Health Bars"') && message.includes('"Clean Minimap"'), `the question names both mods: ${message}`);
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector(question, { state: "detached" });
+    expect((await page.locator(".launch-steps").count()) === 0, "Cancel starts no launch");
+
+    // Going on without fixing starts the launch and changes nothing about the mods.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.click('.modal-foot button:has-text("Launch as they are")');
+    await page.waitForSelector('.modal h2:has-text("Starting Deadlock with mods")');
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
+    await toLibraryList(page);
+    expect((await page.locator('.mod-row .badge:has-text("Outdated")').count()) === 2, "both mods are still outdated");
+
+    // Asked again next time; this time they are fixed first. (The pretend
+    // game of the launch before is still open, so this launch stops there.)
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.click('.modal-foot button:has-text("Fix and launch")');
+    await page.waitForSelector('.modal h2:has-text("Deadlock is already running")');
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector(".launch-steps", { state: "detached" });
+    await page.waitForFunction(() => document.querySelectorAll('.mod-row .badge').length > 0 && [...document.querySelectorAll(".mod-row .badge")].filter((b) => b.textContent.includes("Fixed")).length === 2);
+    expect((await page.locator('.notice:has-text("made for an older version of Deadlock")').count()) === 0, "nothing is left to fix, so the banner is gone");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?outdated", problems);
+  await check("health: outdated mods are marked and listed; a mod's page explains it; Fix N mods and Use original files work", async () => {
+    await toLibraryList(page);
+    const banner = '.notice:has-text("made for an older version of Deadlock")';
+    await page.waitForSelector(banner);
+    expect((await page.locator(`${banner} button:has-text("Fix 2 mods")`).count()) === 1, "the banner offers to fix both");
+    expect((await page.locator('.mod-row:has-text("Minimal Health Bars") .badge:has-text("Outdated")').count()) === 1, "Minimal Health Bars is marked");
+    expect((await page.locator('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")').count()) === 0, "a current mod is not marked");
+
+    // "Show them" lists only the outdated mods, through a filter of their own.
+    await page.click(`${banner} button:has-text("Show them")`);
+    await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 2);
+    expect((await rowNames()).sort().join(",") === "Clean Minimap,Minimal Health Bars", `the filter shows ${await rowNames()}`);
+    expect((await page.locator('.segmented button:has-text("Outdated (2)")').count()) === 1, "the filter says how many");
+
+    // The mod's page says what is wrong and names the file.
+    await page.click('.mod-row:has-text("Minimal Health Bars") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("older version of Deadlock") && said.includes("37 lines"), `the page says: ${said}`);
+    const file = await page.locator(".game-version-list li").first().innerText();
+    expect(file.includes("citadel_mods_english.txt") && file.includes("37 lines missing"), `the file line says: ${file}`);
+    await page.click('.game-version button:has-text("Use original files")');
+    await page.waitForSelector('.game-version .notice:has-text("You chose to use its files as they are")');
+    expect((await page.locator('.installed-head .badge:has-text("Original files")').count()) === 1, "the head of the page shows the choice");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.waitForSelector('.mod-row:has-text("Minimal Health Bars") .badge:has-text("Original files")');
+
+    // The banner now offers the one that is left.
+    await page.click(`${banner} button:has-text("Fix 1 mod")`);
+    await page.waitForSelector('.mod-row:has-text("Clean Minimap") .badge:has-text("Fixed")');
+    await page.waitForSelector(banner, { state: "detached" });
+    await page.waitForSelector('.toast:has-text("1 mod fixed")');
+    // Cards carry the same marks.
+    await page.click('.view-toggle button[aria-label="Grid view"]');
+    await page.waitForSelector('.mod-card:has-text("Clean Minimap") .flag-success:has-text("Fixed")');
+    await page.waitForSelector('.mod-card:has-text("Minimal Health Bars") .health-mark:has-text("Original files")');
+    await page.click('.view-toggle button[aria-label="List view"]');
+    await page.click('.segmented button:has-text("All")');
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?outdated", problems);
+  await check("health: fixing automatically is a setting: undecided mods count as fixed while it is on", async () => {
+    await toLibraryList(page);
+    await page.waitForFunction(() => [...document.querySelectorAll(".mod-row .badge")].filter((b) => b.textContent.includes("Outdated")).length === 2);
+    await settingsSection(page, "Mods");
+    const toggle = page.locator('.toggle[aria-label="Fix outdated mods automatically"]');
+    expect((await toggle.getAttribute("aria-checked")) === "false", "off by default");
+    await toggle.click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Fix outdated mods automatically"]')?.getAttribute("aria-checked") === "true");
+    await toLibraryList(page);
+    await page.waitForFunction(() => [...document.querySelectorAll(".mod-row .badge")].filter((b) => b.textContent.includes("Fixed")).length === 2);
+    expect((await page.locator('.notice:has-text("made for an older version of Deadlock")').count()) === 0, "no banner while fixing automatically");
+    // Off again: nothing was decided for them, so they are offered again.
+    await settingsSection(page, "Mods");
+    await page.locator('.toggle[aria-label="Fix outdated mods automatically"]').click();
+    await toLibraryList(page);
+    await page.waitForSelector('.notice:has-text("made for an older version of Deadlock") button:has-text("Fix 2 mods")');
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?outdated&autofix", problems);
+  await check("health: with fixing automatically on, outdated mods are fixed without a question", async () => {
+    await toLibraryList(page);
+    await page.waitForFunction(() => [...document.querySelectorAll(".mod-row .badge")].filter((b) => b.textContent.includes("Fixed")).length === 2);
+    expect((await page.locator('.notice:has-text("made for an older version of Deadlock")').count()) === 0, "no banner: nothing waits for a decision");
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Starting Deadlock with mods")');
+    expect((await page.locator('.modal h2:has-text("outdated")').count()) === 0, "no question before the launch");
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
+  });
+  await page.context().close();
+
   // ---- collections (last: the bulk download adds mods to the preview library) --------
   page = await openApp(browser, "", problems);
   await check("collections: the tab lists GameBanana's collections with search, order and a size filter", async () => {

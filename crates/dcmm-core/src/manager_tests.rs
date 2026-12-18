@@ -1355,3 +1355,120 @@ fn several_mods_can_be_switched_and_removed_together() {
     assert_eq!(w.manager.remove_many(&[a, b]).unwrap(), 2);
     assert_eq!(w.active_order(), vec![("c".to_string(), false)]);
 }
+
+/// A game text file with the given lines.
+fn lang(lines: &[(&str, &str)]) -> Vec<u8> {
+    let mut s = String::from("\u{feff}\"lang\"\r\n{\r\n\t\"Language\"\t\t\"english\"\r\n\t\"Tokens\"\r\n\t{\r\n");
+    for (k, v) in lines {
+        s.push_str(&format!("\t\t\"{k}\"\t\t\"{v}\"\r\n"));
+    }
+    s.push_str("\t}\r\n}\r\n");
+    s.into_bytes()
+}
+
+/// The lines of a text file inside a deployed VPK.
+fn deployed_lines(vpk: &Path, path: &str) -> Vec<(String, String)> {
+    let files = crate::vpk::read_files(vpk, &[], |p| p == path, 1 << 20).unwrap();
+    let parsed = crate::langfile::parse(&files[0].1).unwrap();
+    parsed.tokens.iter().map(|t| (t.key.clone(), t.raw_value.trim_matches('"').to_string())).collect()
+}
+
+#[test]
+fn outdated_text_is_fixed_in_a_vpk_of_its_own_ahead_of_every_mod() {
+    use crate::health::{FixChoice, HealthStatus};
+    let mut w = World::new();
+    let names = "resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt";
+    let game_file = w.game.citadel().join(names);
+    fs::create_dir_all(game_file.parent().unwrap()).unwrap();
+    fs::write(&game_file, lang(&[("hero_a:n", "A"), ("hero_new:n", "New")])).unwrap();
+    let old_copy = lang(&[("hero_a:n", "Renamed")]);
+    let old = w.install("Old names", &[(names, &old_copy)]);
+    let skin = w.install("Skin", &[("models/x.vmdl_c", b"skin")]);
+    let status = |w: &mut World, id: &str| {
+        w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap()
+    };
+
+    let found = status(&mut w, &old.id);
+    assert_eq!(found.status, HealthStatus::Fixable);
+    assert_eq!(found.outdated_text[0].missing, 1);
+    assert_eq!(status(&mut w, &skin.id).status, HealthStatus::Works);
+
+    // Until the user decides, the mod goes into the game as it is.
+    w.manager.deploy().unwrap();
+    let addons = w.game.addons();
+    assert_eq!(dir_entries(&addons).iter().filter(|n| n.ends_with("_dir.vpk")).count(), 2);
+
+    w.manager.set_fix_choice(std::slice::from_ref(&old.id), FixChoice::Fix).unwrap();
+    assert!(!w.manager.deploy_status().unwrap().in_sync, "the fix is pending");
+    w.manager.deploy().unwrap();
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+    assert_eq!(status(&mut w, &old.id).status, HealthStatus::Fixed);
+    // The fix wins over every mod (pak01); the mods follow in load order and
+    // the mod's own copy is untouched.
+    assert_eq!(
+        deployed_lines(&addons.join("pak01_dir.vpk"), names),
+        pairs(&[("hero_a:n", "Renamed"), ("hero_new:n", "New")])
+    );
+    assert_eq!(deployed_lines(&addons.join("pak03_dir.vpk"), names), pairs(&[("hero_a:n", "Renamed")]));
+    // Deploying again with nothing changed keeps the fix as it is.
+    let before = fs::metadata(w.manager.paths.fixes_vpk()).unwrap().modified().unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(fs::metadata(w.manager.paths.fixes_vpk()).unwrap().modified().unwrap(), before);
+
+    // A game update adds a line: the fix is out of date and is built again.
+    fs::write(&game_file, lang(&[("hero_a:n", "A"), ("hero_new:n", "New"), ("hero_newer:n", "Newer")])).unwrap();
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    w.manager.deploy().unwrap();
+    assert_eq!(
+        deployed_lines(&addons.join("pak01_dir.vpk"), names),
+        pairs(&[("hero_a:n", "Renamed"), ("hero_new:n", "New"), ("hero_newer:n", "Newer")])
+    );
+
+    // The choice survives a restart.
+    w.reopen();
+    assert_eq!(status(&mut w, &old.id).status, HealthStatus::Fixed);
+
+    // "Use original files" takes the fix out of the game again.
+    w.manager.set_fix_choice(std::slice::from_ref(&old.id), FixChoice::Original).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(status(&mut w, &old.id).status, HealthStatus::OriginalFiles);
+    assert_eq!(dir_entries(&addons).iter().filter(|n| n.ends_with("_dir.vpk")).count(), 2);
+    assert_eq!(deployed_lines(&addons.join("pak02_dir.vpk"), names), pairs(&[("hero_a:n", "Renamed")]));
+
+    // Unknown ids change nothing; removing the mod forgets its choice.
+    assert!(w.manager.set_fix_choice(&["nope".to_string()], FixChoice::Fix).is_err());
+    w.manager.remove_mod(&old.id).unwrap();
+    w.manager.deploy().unwrap();
+    let saved = fs::read_to_string(w.manager.paths.fixes_file()).unwrap();
+    assert!(!saved.contains(&old.id), "{saved}");
+    assert!(!w.manager.paths.fixes_vpk().exists(), "no fix is needed, so its VPK is gone");
+}
+
+#[test]
+fn fixing_automatically_needs_no_choice_but_respects_original_files() {
+    use crate::health::{FixChoice, HealthStatus};
+    let mut w = World::new();
+    let items = "resource/localization/citadel_mods/citadel_mods_english.txt";
+    let game_file = w.game.citadel().join(items);
+    fs::create_dir_all(game_file.parent().unwrap()).unwrap();
+    fs::write(&game_file, lang(&[("item", "Item"), ("item_new", "New")])).unwrap();
+    let a = w.install("A", &[(items, &lang(&[("item", "Renamed by A")]))]);
+    let settings = Settings { auto_fix_mods: true, ..w.manager.settings().clone() };
+    w.manager.update_settings(settings).unwrap();
+
+    assert_eq!(w.manager.mod_health()[0].status, HealthStatus::Fixed);
+    w.manager.deploy().unwrap();
+    let addons = w.game.addons();
+    assert_eq!(deployed_lines(&addons.join("pak01_dir.vpk"), items).len(), 2);
+
+    w.manager.set_fix_choice(std::slice::from_ref(&a.id), FixChoice::Original).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(w.manager.mod_health()[0].status, HealthStatus::OriginalFiles);
+    assert_eq!(deployed_lines(&addons.join("pak01_dir.vpk"), items), pairs(&[("item", "Renamed by A")]));
+
+    // A mod that is switched off gets no fix, and the fixes VPK goes away.
+    w.manager.set_fix_choice(std::slice::from_ref(&a.id), FixChoice::Ask).unwrap();
+    w.manager.set_enabled(&a.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!addons.exists() || dir_entries(&addons).iter().all(|n| !n.ends_with(".vpk")));
+}

@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, GameStatus, GbCategory, GbDetails, GbModel, GbPage, GbQuery, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UpdateCheck, VpkReport, GbUpdateNotes, GbPostPage, GbAuthor, GbCollection, GbCollectionPage, GbCollectionItems, GbSort, GbTopSub } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbCategory, GbDetails, GbModel, GbPage, GbQuery, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UpdateCheck, VpkReport, GbUpdateNotes, GbPostPage, GbAuthor, GbCollection, GbCollectionPage, GbCollectionItems, GbSort, GbTopSub } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -132,6 +132,8 @@ export const api = {
   setUnitSelection: (id: string, enabled: boolean[]) => call<LibraryState>("set_unit_selection", { id, enabled }),
   setUnitEnabled: (id: string, unit: number, enabled: boolean) =>
     call<LibraryState>("set_unit_enabled", { id, unit, enabled }),
+  /** Fix outdated mods, keep their original files, or ask again. */
+  setFixChoice: (ids: string[], choice: FixChoice) => call<LibraryState>("set_fix_choice", { ids, choice }),
   reorderMods: (order: string[]) => call<LibraryState>("reorder_mods", { order }),
   removeMod: (id: string) => call<LibraryState>("remove_mod", { id }),
   removeAllMods: () => call<LibraryState>("remove_all_mods"),

@@ -12,6 +12,7 @@ import type {
   CompareReport,
   Conflict,
   Crosshair,
+  FixChoice,
   DownloadItem,
   DownloadRequest,
   GameStatus,
@@ -26,6 +27,7 @@ import type {
   ItemRef,
   LibraryState,
   LinkSuggestion,
+  ModHealth,
   ModKind,
   Patch,
   Profile,
@@ -118,6 +120,7 @@ let settings: Settings = {
   storeScrolling: params.has("scrolling"),
   storeDefaultSort: "default",
   storeDownloadCounts: !params.has("nocounts"),
+  autoFixMods: params.has("autofix"),
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
@@ -281,6 +284,28 @@ function conflicts(): Conflict[] {
   return out;
 }
 
+// ?outdated: two of the made-up mods were made for an older game version.
+const OUTDATED = params.has("outdated") ? ["Minimal Health Bars", "Clean Minimap"] : [];
+const fixChoices = new Map<string, FixChoice>();
+
+function health(): ModHealth[] {
+  return mods.map((m) => {
+    const outdatedText = OUTDATED.includes(m.name)
+      ? [
+          {
+            path: "resource/localization/citadel_mods/citadel_mods_english.txt",
+            missing: m.name === "Clean Minimap" ? 1 : 37,
+            examples: ["citadel_mod_upgrade_new_item", "citadel_mod_upgrade_new_item_desc", "citadel_mod_spirit_new"].slice(0, m.name === "Clean Minimap" ? 1 : 3),
+          },
+        ]
+      : [];
+    const choice = fixChoices.get(m.id) ?? "ask";
+    const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
+    const status = outdatedText.length === 0 ? "works" : effective === "fix" ? "fixed" : effective === "original" ? "originalFiles" : "fixable";
+    return { modId: m.id, status, choice, outdatedText, note: null };
+  });
+}
+
 let pendingChanges = params.has("pending") ? 2 : 0;
 const unmanaged = params.has("unmanaged") ? ["pak07_dir.vpk"] : [];
 
@@ -295,6 +320,7 @@ function library(applyError: string | null = null): LibraryState {
     profiles,
     deploy: game.found ? { inSync: pendingChanges === 0, pending: pendingChanges, deployed, unmanaged } : null,
     conflicts: conflicts(),
+    health: health(),
     applyError,
   });
 }
@@ -1243,6 +1269,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     const item = downloads.find((d) => d.id === a.id);
     if (item && ["queued", "downloading", "paused", "waiting"].includes(item.status)) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0, note: null });
     return downloads;
+  },
+  set_fix_choice: (a: { ids: string[]; choice: FixChoice }) => {
+    for (const id of a.ids) if (!mods.some((m) => m.id === id)) throw { code: "not_found", message: `mod ${id} is not installed` };
+    for (const id of a.ids) {
+      if (a.choice === "ask") fixChoices.delete(id);
+      else fixChoices.set(id, a.choice);
+    }
+    return changed();
   },
   set_unit_selection: (a: { id: string; enabled: boolean[] }) => {
     const mod = mods.find((m) => m.id === a.id);
