@@ -73,9 +73,10 @@ pub fn decode(bytes: &[u8]) -> Result<(String, bool), String> {
         if !rest.len().is_multiple_of(2) {
             return Err("UTF-16 text with an odd number of bytes".into());
         }
-        let units: Vec<u16> = rest
-            .chunks_exact(2)
-            .map(|c| if little { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+        let (pairs, _) = rest.as_chunks::<2>();
+        let units: Vec<u16> = pairs
+            .iter()
+            .map(|&pair| if little { u16::from_le_bytes(pair) } else { u16::from_be_bytes(pair) })
             .collect();
         String::from_utf16(&units).map_err(|_| "not valid UTF-16 text".into())
     };
@@ -403,6 +404,12 @@ mod tests {
         }
         let parsed = parse(&utf16).unwrap();
         assert_eq!(parsed.tokens[0].raw_value, "\"é\"");
+        let mut big_endian = vec![0xfe, 0xff];
+        for unit in "\"lang\" { \"Tokens\" { \"a\" \"é\" } }".encode_utf16() {
+            big_endian.extend_from_slice(&unit.to_be_bytes());
+        }
+        assert_eq!(parse(&big_endian).unwrap().tokens[0].raw_value, "\"é\"");
+        assert!(parse(&[0xff, 0xfe, 0x22]).is_err(), "an odd number of bytes is not UTF-16");
 
         for broken in ["\"lang\" { \"Tokens\" { \"a\" \"b\" }", "\"lang\" { \"Tokens\" { \"a\" } }", "\"lang\" { \"Language\" \"x\" }", "\"lang\" { \"Tokens\" { \"a\" \"unclosed } }"] {
             assert!(parse(broken.as_bytes()).is_err(), "{broken}");
