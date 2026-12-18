@@ -1,12 +1,12 @@
 {
-  "version": "0.24.0",
-  "notes": "New: the Mods Library can list your mods by Recently downloaded (newest first, with how long ago); your load order stays as it was.",
+  "version": "0.25.0",
+  "notes": "New: DCMM checks your mods against the current game. Mods made for an older version of Deadlock are marked Outdated, and Fix fills in the game's missing text without changing the mod files (Use original files turns it off). DCMM asks before launching with outdated mods, and Settings > Mods can fix them automatically.",
   "published": "2026-12-18",
   "installer": {
-    "name": "DCMM-0.24.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.24.0-setup.exe",
-    "size": 3315433,
-    "sha256": "4b7335c10be935e889408cca16db01e4eb8d359a8ffd8fcec6c3d7e1ac86bb69"
+    "name": "DCMM-0.25.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.25.0-setup.exe",
+    "size": 3354040,
+    "sha256": "49d0741e2a2ec480696724c27fe219d1a05774977093ea2706773ae987ec9bb5"
   },
-  "signature": "5lrhy6b0NkoVKjklFMCpddnxSNP1rfNq2f/hMystqSplmUlmHVSQ5b/usN75ClNpPFXTvbqGTHX0DLYU3eU+Aw=="
+  "signature": "IAy8w9CcKVMBfoq6vkuZ2yHG77KhpiIAw8jT7pKTRHljAmq1vlw1Wo8cKoa2XCuvtnYv+o1nMRq+UXfP8c7wBA=="
 }
