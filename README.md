@@ -57,6 +57,10 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   cancel and retry. A paused download, or one cut off by the connection,
   continues where it stopped; downloads that were not finished when DCMM
   closed come back paused. Every file is compared with GameBanana's checksum.
+  On a mod's page several files can be ticked and downloaded together (each
+  becomes its own library entry, named after its file), and when a download
+  holds several VPK files DCMM asks which of them to use; all of them stay
+  stored, so the choice can be changed later on the mod's library page.
   Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files are supported, also by
   drag and drop, "Add mod files", or "Open with".
 - Library with load order (drag, or the arrow buttons), search and filters,
@@ -792,9 +796,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 209 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 210 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 87 interface checks in a real browser
+npm run test:ui             # 89 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -813,7 +817,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.22.0. The test suites above pass, and the real application was run in
+Version 0.23.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

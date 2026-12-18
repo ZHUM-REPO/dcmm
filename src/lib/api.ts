@@ -128,6 +128,8 @@ export const api = {
   setModEnabled: (id: string, enabled: boolean) =>
     call<LibraryState>("set_mod_enabled", { id, enabled }),
   setAllEnabled: (enabled: boolean) => call<LibraryState>("set_all_enabled", { enabled }),
+  /** Which of a mod's VPKs are used, all at once (one entry per file, at least one on). */
+  setUnitSelection: (id: string, enabled: boolean[]) => call<LibraryState>("set_unit_selection", { id, enabled }),
   setUnitEnabled: (id: string, unit: number, enabled: boolean) =>
     call<LibraryState>("set_unit_enabled", { id, unit, enabled }),
   reorderMods: (order: string[]) => call<LibraryState>("reorder_mods", { order }),

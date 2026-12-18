@@ -147,6 +147,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   openedLinks,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
+  /** Which VPKs of an installed mod are in use, by the mod's name. */
+  units: (name: string) => mods.find((m) => m.name === name)?.units.map((u) => u.enabled) ?? null,
 };
 const holding = () => gameRunning && settings.holdWhileGameRuns;
 function releaseHeld() {
@@ -638,6 +640,12 @@ function tick() {
         } else {
           const n = 50 + mods.length;
           const mod = installed(n, item.name, "skin", HEROES.find((h) => item.name.includes(h)) ?? null);
+          // The "without particle effects" files hold three colour variants,
+          // like archives that ship alternatives: the first is switched on.
+          if (/_no_fx_/.test(requests.get(item.id)?.fileName ?? "")) {
+            mod.units = ["Crimson", "Teal", "Gold"].map((colour, i) => ({ label: `${colour}/pak01_dir.vpk`, file: `u0${i}_pak01_dir.vpk`, chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
+            mod.hasVariants = true;
+          }
           // Like the real backend, the installed mod remembers which store
           // item and file it came from, so the store shows it as installed.
           const request = requests.get(item.id);
@@ -1235,6 +1243,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     const item = downloads.find((d) => d.id === a.id);
     if (item && ["queued", "downloading", "paused", "waiting"].includes(item.status)) Object.assign(item, { status: "cancelled", finishedAt: now(), speed: 0, note: null });
     return downloads;
+  },
+  set_unit_selection: (a: { id: string; enabled: boolean[] }) => {
+    const mod = mods.find((m) => m.id === a.id);
+    if (!mod) throw { code: "not_found", message: "that mod is not installed" };
+    if (a.enabled.length !== mod.units.length) throw { code: "invalid", message: `the mod has ${mod.units.length} file(s), the choice names ${a.enabled.length}` };
+    if (!a.enabled.some(Boolean)) throw { code: "invalid", message: "at least one file must stay selected; disable the mod instead" };
+    mod.units = mod.units.map((u, i) => ({ ...u, enabled: a.enabled[i] }));
+    return library();
   },
   pause_download: (a: { id: string }) => {
     const item = downloads.find((d) => d.id === a.id);

@@ -58,6 +58,12 @@ pub async fn set_unit_enabled(
         .await
 }
 
+/// Sets which of a mod's VPKs are used, all at once (the file picker).
+#[tauri::command]
+pub async fn set_unit_selection(state: State<'_, AppState>, id: String, enabled: Vec<bool>) -> CmdResult<LibraryState> {
+    state.change(move |m| m.set_units(&id, &enabled).map(|_| ())).await
+}
+
 /// Sets the load order of the active profile (first id = highest priority).
 #[tauri::command]
 pub async fn reorder_mods(state: State<'_, AppState>, order: Vec<String>) -> CmdResult<LibraryState> {

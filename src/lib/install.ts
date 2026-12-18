@@ -4,7 +4,20 @@
 import { htmlToText } from "./sanitize";
 import type { DownloadRequest, GbDetails, RemoteFile } from "./types";
 
-export function buildDownloadRequest(details: GbDetails, file: RemoteFile, replaceModId: string | null): DownloadRequest {
+/** A short name for one of a mod's files: the author's description of it
+ *  when that is short, otherwise its file name without the extension and the
+ *  code GameBanana appends (`_a1b2c`). */
+export function fileLabel(file: RemoteFile): string {
+  const description = file.description?.trim();
+  if (description && description.length <= 48) return description;
+  const stem = file.name.replace(/\.[^.]+$/, "").replace(/_[0-9a-z]{5}$/i, "");
+  return stem.replace(/_+/g, " ").trim() || file.name;
+}
+
+/** With `label`, the library entry is called "Mod name (label)": used when
+ *  more than one file of a mod ends up in the library, where they would
+ *  otherwise carry the same name. */
+export function buildDownloadRequest(details: GbDetails, file: RemoteFile, replaceModId: string | null, label?: string): DownloadRequest {
   return {
     model: details.model,
     itemId: details.id,
@@ -12,7 +25,7 @@ export function buildDownloadRequest(details: GbDetails, file: RemoteFile, repla
     fileName: file.name,
     fileSize: file.size,
     fileAdded: file.dateAdded,
-    name: details.name,
+    name: label ? `${details.name} (${label})` : details.name,
     author: details.author,
     category: details.rootCategory ?? details.category,
     hero: details.hero,

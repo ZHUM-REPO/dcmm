@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-18",
+    "added": [
+      "Tick several files on a mod's page and download them together with Download selected. Each becomes its own library entry, named after its file.",
+      "After a download that holds several VPK files, DCMM asks which of them to use. All of them stay stored, so the mod's page in the Mods Library can change the choice later."
+    ],
+    "changed": [
+      "A second file of a mod you already have is named after its file, so the two entries can be told apart."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-17",
     "added": [

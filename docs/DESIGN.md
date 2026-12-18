@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.22.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.23.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 209 tests pass (208 without RAR support) |
+| `cargo test -p dcmm-core` | 210 tests pass (209 without RAR support) |
 | `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 87 interface checks pass |
+| `npm run test:ui` | 89 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -712,6 +712,25 @@ resumes it. Tested in the shell against a local HTTP server that honours or
 ignores ranges, sends a wrong range, changes the file, cuts the connection
 and stops at an exact byte so a pause lands there on any machine (10 tests);
 the rules in `resume.rs` have 5 tests of their own.
+
+**0.23.0: choosing files and VPKs.** DMM opens one dialog to pick several
+of a mod's GameBanana files for download and another, after a download, to
+pick which VPKs of an archive to install (read from its
+`multi-file-download-dialog.tsx` and `file-selector-dialog.tsx`; nothing of
+them is used). DCMM's mod page shows tick boxes when at least two of its files
+can be downloaded (not installed, not on their way, readable) and queues the
+ticked ones with "Download selected". DCMM keeps one library entry per
+GameBanana file, so when two files of one mod end up in the library the new
+entry is called "Mod (label)", the label being the author's short file
+description or the file name without GameBanana's appended code
+(`fileLabel`). After a new mod is installed, the interface queues it in
+`filePicks`; a mod with one VPK is let go silently, one with several opens
+"Choose which files to use" with the installed switches preselected (only
+the first variant on). DMM installs only the picked VPKs; DCMM keeps them all
+in storage and applies the choice with `Manager::set_units` in one step
+(one save, one apply), so the library's per-file switches can change it
+later without downloading again. "Keep as it is" and closing leave the mod
+as installed.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

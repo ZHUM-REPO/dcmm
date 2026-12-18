@@ -2,7 +2,7 @@ import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, 
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
-import { buildDownloadRequest } from "../lib/install";
+import { buildDownloadRequest, fileLabel } from "../lib/install";
 import { logger } from "../lib/log";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
@@ -25,6 +25,7 @@ export function GbModModal() {
   const showAuthor = useApp((s) => s.showAuthor);
   const favorite = useApp((s) => !!target && s.favorites.some((f) => f.model === target.model && f.id === target.id));
   const queueDownload = useApp((s) => s.queueDownload);
+  const queueDownloads = useApp((s) => s.queueDownloads);
   const resumeDownload = useApp((s) => s.resumeDownload);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
 
@@ -39,6 +40,8 @@ export function GbModModal() {
   const [image, setImage] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  // Files ticked for "Download selected" (ids).
+  const [picked, setPicked] = useState<number[]>([]);
 
   useEffect(() => {
     if (!target) return;
@@ -48,6 +51,7 @@ export function GbModModal() {
     setImage(0);
     setRevealed(false);
     setShowArchived(false);
+    setPicked([]);
     api
       .gbDetails(target.model, target.id)
       .then((d) => !cancelled && setDetails(d))
@@ -68,10 +72,36 @@ export function GbModModal() {
   const downloadFor = (file: RemoteFile) =>
     downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "paused", "waiting", "installing"].includes(d.status));
 
+  /** Another file of this mod is in the library already: then the new one
+   *  carries its file's name, so the two can be told apart. */
+  const sharesName = (file: RemoteFile) =>
+    !!details &&
+    library.mods.some(
+      (m) => m.source.type === "gameBanana" && m.source.model === details.model && m.source.itemId === details.id && m.source.fileId !== file.id,
+    );
+
   const install = (file: RemoteFile, replaceModId: string | null) => {
     if (!details) return;
-    const request = buildDownloadRequest(details, file, replaceModId);
+    const request = buildDownloadRequest(details, file, replaceModId, sharesName(file) && !replaceModId ? fileLabel(file) : undefined);
     void queueDownload(request);
+  };
+
+  /** A file that can be ticked for "Download selected": not installed, not on its way, readable. */
+  const pickable = (file: RemoteFile) => !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
+
+  const downloadPicked = () => {
+    if (!details) return;
+    const files = details.files.filter((f) => picked.includes(f.id) && pickable(f));
+    if (files.length === 0) return;
+    // Several files of one mod become several library entries: each is named after its file.
+    const requests = files.map((file) => {
+      const updates = updateTargetFor(file);
+      const label = !updates && (files.length > 1 || sharesName(file)) ? fileLabel(file) : undefined;
+      return buildDownloadRequest(details, file, updates?.id ?? null, label);
+    });
+    setPicked([]);
+    if (requests.length === 1) void queueDownload(requests[0]);
+    else void queueDownloads(requests, details.name);
   };
 
   // Videos that do not play in the gallery (another site) open in the browser.
@@ -88,14 +118,33 @@ export function GbModModal() {
   const live = details?.files.filter((f) => !f.archived) ?? [];
   const archived = details?.files.filter((f) => f.archived) ?? [];
   const hidden = !!details?.nsfw && nsfwMode !== "show" && !revealed;
+  // Tick boxes appear when at least two files could be downloaded together.
+  const choices = [...live, ...(showArchived ? archived : [])].filter(pickable);
+  const choosing = choices.length >= 2;
+  const pickedFiles = choices.filter((f) => picked.includes(f.id));
+  const pickedSize = pickedFiles.reduce((n, f) => n + f.size, 0);
 
   const fileRow = (file: RemoteFile) => {
     const installed = installedFor(file);
     const updates = updateTargetFor(file);
     const active = downloadFor(file);
     const isRar = /\.rar$/i.test(file.name);
+    const tick = choosing && pickable(file);
     return (
-      <li key={file.id} className={`file-row${file.archived ? " archived" : ""}`}>
+      <li key={file.id} className={`file-row${file.archived ? " archived" : ""}${tick ? " pickable" : ""}`}>
+        {choosing && (
+          <input
+            type="checkbox"
+            className="file-pick"
+            aria-label={`Select ${file.name}`}
+            disabled={!tick}
+            checked={tick && picked.includes(file.id)}
+            onChange={(e) => {
+              const on = e.target.checked;
+              setPicked((p) => (on ? [...p, file.id] : p.filter((id) => id !== file.id)));
+            }}
+          />
+        )}
         <div className="grow">
           <div className="file-name">{file.name}</div>
           <div className="faint small">
@@ -354,6 +403,21 @@ export function GbModModal() {
             )}
 
             <h3>Files</h3>
+            {choosing && (
+              <div className="row wrap file-pick-bar">
+                <Button size="sm" variant="ghost" onClick={() => setPicked(pickedFiles.length === choices.length ? [] : choices.map((f) => f.id))}>
+                  {pickedFiles.length === choices.length ? "Select none" : "Select all"}
+                </Button>
+                <span className="faint small grow">
+                  {pickedFiles.length === 0
+                    ? "Tick files to download several at once."
+                    : `${countOf(pickedFiles.length, "file")} selected · ${formatBytes(pickedSize)}`}
+                </span>
+                <Button size="sm" variant="primary" icon={<Download size={14} aria-hidden />} disabled={pickedFiles.length === 0} onClick={downloadPicked}>
+                  Download selected
+                </Button>
+              </div>
+            )}
             {live.length === 0 ? (
               <p className="muted">
                 {details.model === "Wip"

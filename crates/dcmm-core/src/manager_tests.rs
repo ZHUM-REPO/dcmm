@@ -266,6 +266,34 @@ fn variants_in_one_archive_enable_only_the_first() {
 }
 
 #[test]
+fn a_whole_selection_of_files_is_set_at_once() {
+    let mut w = World::new();
+    let red = build_vpk(&[("materials/skin.vmat_c", b"red")]);
+    let blue = build_vpk(&[("materials/skin.vmat_c", b"blue")]);
+    let gold = build_vpk(&[("materials/skin.vmat_c", b"gold")]);
+    let zip = w.downloads().join("colours.zip");
+    write_zip(
+        &zip,
+        &[("Red/pak01_dir.vpk", &red), ("Blue/pak01_dir.vpk", &blue), ("Gold/pak01_dir.vpk", &gold)],
+    );
+    let m = w.manager.install(&zip, ModMeta::default(), None).unwrap();
+    assert_eq!(m.units.iter().map(|u| u.enabled).collect::<Vec<_>>(), [true, false, false]);
+
+    // The picker's answer replaces the whole selection in one step.
+    let chosen = w.manager.set_units(&m.id, &[false, false, true]).unwrap();
+    assert_eq!(chosen.units.iter().map(|u| u.enabled).collect::<Vec<_>>(), [false, false, true]);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "gold")]));
+
+    // Nothing selected, or a list of the wrong length, changes nothing.
+    assert!(w.manager.set_units(&m.id, &[false, false, false]).is_err());
+    assert!(w.manager.set_units(&m.id, &[true, true]).is_err());
+    assert!(w.manager.set_units("no-such-mod", &[true]).is_err());
+    let kept = w.manager.get_mod(&m.id).unwrap();
+    assert_eq!(kept.units.iter().map(|u| u.enabled).collect::<Vec<_>>(), [false, false, true]);
+}
+
+#[test]
 fn independent_vpks_in_one_archive_are_all_enabled() {
     let mut w = World::new();
     let model = build_vpk(&[("models/a.vmdl_c", b"model")]);

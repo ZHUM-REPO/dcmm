@@ -647,6 +647,35 @@ impl Manager {
     }
 
     /// Chooses which VPKs of a multi-file mod are deployed.
+    /// Sets which of a mod's VPKs are used, all at once: one entry per file,
+    /// at least one of them on (the file picker after a download).
+    pub fn set_units(&mut self, id: &str, enabled: &[bool]) -> Result<InstalledMod> {
+        let m = self.get_mod_mut(id)?;
+        let count = m.units.len();
+        if enabled.len() != count {
+            return Err(Error::invalid(format!(
+                "mod has {count} file(s), the choice names {}",
+                enabled.len()
+            )));
+        }
+        if !enabled.iter().any(|on| *on) {
+            return Err(Error::invalid(
+                "at least one file must stay selected; disable the mod instead",
+            ));
+        }
+        for (unit, on) in m.units.iter_mut().zip(enabled) {
+            unit.enabled = *on;
+        }
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!(
+            "mod \"{}\" ({id}): {} of {count} file(s) in use",
+            updated.name,
+            enabled.iter().filter(|on| **on).count()
+        );
+        Ok(updated)
+    }
+
     pub fn set_unit_enabled(&mut self, id: &str, unit: usize, enabled: bool) -> Result<InstalledMod> {
         let m = self.get_mod_mut(id)?;
         let count = m.units.len();

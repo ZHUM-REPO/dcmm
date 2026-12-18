@@ -43,7 +43,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Pause and resume | since 0.22.0: Pause and Resume on the Downloads page (and Resume on the mod's page); a paused download, or one cut off by the connection, continues where it stopped (HTTP Range, checked before use); unfinished downloads come back paused after a restart; every file is compared with GameBanana's MD5 checksum |
-| Choose files or variants in a picker when downloading | choose the file on the mod's page |
+| Choose files or variants in a picker when downloading | since 0.23.0: tick several files on a mod's page and press "Download selected" (each file becomes its own library entry, named after its file); after a download with several VPKs a picker asks which to use. Unlike DMM, files that are not picked are kept, so the choice can be changed later on the mod's library page |
 | Optional faster downloads in four parts; other download servers when one fails | one connection |
 | "This is slow / GameBanana is limiting downloads" notices | progress and speed only |
 

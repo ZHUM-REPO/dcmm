@@ -19,6 +19,32 @@ const minorStep = (version, by) => {
 const NEXT = minorStep(VERSION, 1);
 const PREVIOUS = minorStep(VERSION, -1);
 const RELEASES = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
+// The install button of a file whose archive holds one VPK. The preview's
+// "_no_fx_" files hold three variants and open the file picker after they
+// are installed; only the checks for that picker download them.
+const PLAIN_FILE_INSTALL = '.file-row:not(:has-text("_no_fx_")) button.btn-primary';
+
+/** Opens store cards until one has a plain file to install, installs it and
+ *  closes the mod's page. Returns the mod's name. */
+async function installPlainFile(page) {
+  await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
+  const cards = await page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).all();
+  for (const card of cards.slice(0, 24)) {
+    const name = (await card.locator(".mod-name").innerText()).trim();
+    await card.locator(".mod-card-open").click();
+    await page.waitForSelector(".file-row");
+    const install = page.locator(PLAIN_FILE_INSTALL);
+    if ((await install.count()) > 0) {
+      await install.first().click();
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".modal", { state: "detached" });
+      return name;
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  }
+  throw new Error("no mod on this page has a plain file left to install");
+}
 
 const failures = join(root, "tests", "ui", "failures");
 
@@ -442,11 +468,7 @@ try {
   });
 
   await check("downloads: cancel one, retry it, clear the finished ones", async () => {
-    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
-    await card.locator(".mod-card-open").click();
-    await page.waitForSelector(".file-row");
-    await page.locator(".file-row button.btn-primary").first().click();
-    await page.keyboard.press("Escape");
+    await installPlainFile(page);
     await nav(page, "Downloads");
     const row = page.locator(".dl-row").filter({ has: page.locator('button:has-text("Cancel")') }).first();
     const name = (await row.locator("strong").first().innerText()).trim();
@@ -463,13 +485,7 @@ try {
 
   await check("downloads: Pause keeps what arrived, and Resume on the mod's page continues from there", async () => {
     await nav(page, "Mods Store");
-    await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
-    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
-    const title = (await card.locator(".mod-name").innerText()).trim();
-    await card.locator(".mod-card-open").click();
-    await page.waitForSelector(".file-row");
-    await page.locator(".file-row button.btn-primary").first().click();
-    await page.keyboard.press("Escape");
+    const title = await installPlainFile(page);
     await nav(page, "Downloads");
     const row = page.locator(".dl-row").filter({ hasText: title });
     // Some bytes first, so there is something to keep.
@@ -507,6 +523,65 @@ try {
       title,
       { timeout: 45_000 },
     );
+    await page.click('button:has-text("Clear finished")');
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
+  });
+
+  await check("files: two files of a mod are ticked and downloaded together, each named after its file", async () => {
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid .mod-card");
+    // A mod with two files to choose from shows tick boxes on its page.
+    let title = null;
+    for (const card of (await page.locator(".mod-grid .mod-card").all()).slice(0, 24)) {
+      await card.locator(".mod-card-open").click();
+      await page.waitForSelector(".file-row");
+      if ((await page.locator(".file-pick-bar").count()) === 1 && (await page.locator(".file-row .file-pick:not(:disabled)").count()) >= 2) {
+        title = (await page.locator(".modal-head h2").innerText()).trim();
+        break;
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".modal", { state: "detached" });
+    }
+    expect(title, "no mod in the first cards has two files to choose from");
+    const bar = page.locator(".file-pick-bar");
+    expect((await bar.locator('button:has-text("Download selected")').isDisabled()), "nothing ticked, nothing to download");
+    await bar.locator('button:has-text("Select all")').click();
+    await bar.locator("text=/2 files selected/").waitFor();
+    await bar.locator('button:has-text("Download selected")').click();
+    await page.keyboard.press("Escape");
+    await nav(page, "Downloads");
+    for (const label of ["Main file", "Without particle effects"]) {
+      await page.locator(".dl-row").filter({ hasText: `${title} (${label})` }).first().waitFor();
+    }
+    await page.waitForFunction(
+      (n) => [...document.querySelectorAll(".dl-row.dl-done")].filter((r) => r.textContent.includes(n)).length === 2,
+      title,
+      { timeout: 60_000 },
+    );
+  });
+
+  await check("files: after a download that holds several VPKs, the picker asks which to use", async () => {
+    const name = (await page.locator(".dl-row.dl-done strong").allInnerTexts()).find((t) => t.endsWith("(Without particle effects)"));
+    expect(name, "the download with variants is not listed");
+    const dialog = page.locator('[role="dialog"]:has-text("Choose which files to use")');
+    await dialog.waitFor();
+    await dialog.locator(`text=${name}`).first().waitFor();
+    await dialog.locator("text=came with 3 VPK files").waitFor();
+    await dialog.locator("text=variants of each other").waitFor();
+    const boxes = dialog.locator('.pick-list input[type="checkbox"]');
+    expect((await boxes.count()) === 3, "one tick box per VPK");
+    expect((await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()) && !(await boxes.nth(2).isChecked()), "the first variant is on, as installed");
+    await dialog.locator('button:has-text("Select all")').click();
+    await dialog.locator('button:has-text("Use selected (3)")').waitFor();
+    await boxes.nth(2).uncheck();
+    await dialog.locator("text=/2 of 3 selected/").waitFor();
+    await dialog.locator('button:has-text("Use selected (2)")').click();
+    await dialog.waitFor({ state: "detached" });
+    const units = await page.evaluate((n) => window.__dcmmPreview.units(n), name);
+    expect(JSON.stringify(units) === "[true,true,false]", `the choice should be applied: ${JSON.stringify(units)}`);
+    // A mod with one VPK did not ask, and nothing asks again.
+    await page.waitForTimeout(500);
+    expect((await page.locator('[role="dialog"]').count()) === 0, "no other picker should open");
     await page.click('button:has-text("Clear finished")');
     await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
   });
@@ -875,13 +950,7 @@ try {
   page = await openApp(browser, "?gamerunning", problems);
   await check("game running: a mod downloaded now is added switched off, with a note instead of a warning", async () => {
     await nav(page, "Mods Store");
-    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
-    await card.waitFor();
-    const name = (await card.locator(".mod-name").innerText()).trim();
-    await card.locator(".mod-card-open").click();
-    await page.waitForSelector(".file-row");
-    await page.locator(".file-row button.btn-primary").first().click();
-    await page.keyboard.press("Escape");
+    const name = await installPlainFile(page);
     await page.waitForSelector(`.toast:has-text("switched off because Deadlock is running")`, { timeout: 45_000 });
     expect((await page.locator(`.toast:has-text('Installed "${name}"')`).count()) === 0, "the usual Installed message should give way to the note");
     expect((await page.locator(".toast-warning, .toast-error").count()) === 0, "nothing here is a warning or an error");
@@ -968,13 +1037,7 @@ try {
       () => document.querySelector('.toggle[aria-label="Keep new mods out of a running game"]')?.getAttribute("aria-checked") === "false",
     );
     await nav(page, "Mods Store");
-    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).first();
-    await card.waitFor();
-    const name = (await card.locator(".mod-name").innerText()).trim();
-    await card.locator(".mod-card-open").click();
-    await page.waitForSelector(".file-row");
-    await page.locator(".file-row button.btn-primary").first().click();
-    await page.keyboard.press("Escape");
+    const name = await installPlainFile(page);
     await page.waitForSelector(`.toast:has-text('Installed "${name}"')`, { timeout: 45_000 });
     await toLibraryList(page);
     const installed = page.locator(".mod-row").filter({ hasText: name });

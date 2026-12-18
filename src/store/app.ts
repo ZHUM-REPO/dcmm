@@ -457,6 +457,12 @@ interface AppStore {
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   queueDownload: (request: DownloadRequest) => Promise<void>;
+  /** Several files of one mod at once (the mod page's "Download selected"). */
+  queueDownloads: (requests: DownloadRequest[], modName: string) => Promise<void>;
+  /** Mods just installed whose archive held several VPKs: the picker asks which to use. */
+  filePicks: string[];
+  /** The picker is done with this mod (chosen, or kept as it was). */
+  donePicking: (modId: string) => void;
   /** Stops a download and keeps what arrived. */
   pauseDownload: (id: string) => Promise<void>;
   /** Continues a paused download where it stopped. */
@@ -553,6 +559,7 @@ export const useApp = create<AppStore>((set, get) => ({
   openLink: null,
   welcomeOpen: false,
   whatsNew: null,
+  filePicks: [],
   toasts: [],
   confirm: null,
   busy: {},
@@ -574,6 +581,12 @@ export const useApp = create<AppStore>((set, get) => ({
             if (announced.has(item.id)) continue;
             if (item.status === "done") {
               announced.add(item.id);
+              // A new mod may hold several VPKs: the picker asks which to use
+              // (it lets go of mods that turn out to have one).
+              const modId = item.modId;
+              if (!item.isUpdate && modId && !get().filePicks.includes(modId)) {
+                set((s) => ({ filePicks: [...s.filePicks, modId] }));
+              }
               if (item.note) {
                 // Added switched off because the game is running: say that
                 // instead of the usual "Installed".
@@ -1319,6 +1332,21 @@ export const useApp = create<AppStore>((set, get) => ({
       get().toast("info", `Downloading "${request.name}"`);
     }
   },
+
+  queueDownloads: async (requests, modName) => {
+    let downloads: DownloadItem[] | null = null;
+    for (const request of requests) {
+      const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
+      if (answer) downloads = answer;
+    }
+    if (downloads) {
+      set({ downloads });
+      logger.info(`queued ${requests.length} file(s) of "${modName}"`);
+      get().toast("info", `Downloading ${requests.length} files of "${modName}"`);
+    }
+  },
+
+  donePicking: (modId) => set((s) => ({ filePicks: s.filePicks.filter((id) => id !== modId) })),
 
   pauseDownload: async (id) => {
     const downloads = await get().run(`dl:${id}`, () => api.pauseDownload(id));
