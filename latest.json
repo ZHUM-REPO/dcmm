@@ -1,12 +1,12 @@
 {
-  "version": "0.22.0",
-  "notes": "New: pause and resume downloads. A paused download, or one cut off by the connection, continues where it stopped; unfinished downloads come back paused after a restart, and every file is checked against GameBanana's checksum.",
-  "published": "2026-12-17",
+  "version": "0.23.0",
+  "notes": "New: tick several files on a mod's page and download them together, and choose which VPK files to use when a download holds several (all stay stored, so you can change it later in the Mods Library).",
+  "published": "2026-12-18",
   "installer": {
-    "name": "DCMM-0.22.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.22.0-setup.exe",
-    "size": 3312272,
-    "sha256": "e64f9c84ca50c24a520a444f723f068cdcdd6d96637ee3a41fac19f086b943db"
+    "name": "DCMM-0.23.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.23.0-setup.exe",
+    "size": 3317031,
+    "sha256": "d6d880c71fe86d53b0efef8d3172923da2d514c90361fbfa6e0deafe5d81e765"
   },
-  "signature": "7ChK1yCSaIj8V9mOwLChbmks/OUNaiCoN94SR2Ziv7B2Oj4udsyjJr4PFgT3g+ratYI6jyna4Iu64uwd+h8kAA=="
+  "signature": "NV0jLhcGB7Fqee550xVwAWJoenmkLU7hojxMDgFbrFly+W3ThfYE6nMeHqM6Y8BkDgwQH9uVvs1nu+MUJR2PCQ=="
 }
