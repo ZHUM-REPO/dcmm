@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "dcmm-core",
  "futures-util",
@@ -838,7 +838,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -846,7 +846,9 @@ dependencies = [
  "dunce",
  "ed25519-dalek",
  "log",
+ "lz4_flex",
  "md-5",
+ "ruzstd",
  "serde",
  "serde_json",
  "sevenz-rust2",
@@ -2283,6 +2285,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lz4_flex"
+version = "0.11.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13591d77a9b6d941f7e6fcade7f9dfd9e801308752bde50c0a9bb5852778c22c"
+
+[[package]]
 name = "lzma-rust2"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3304,6 +3312,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
 
 [[package]]
 name = "same-file"

@@ -1472,3 +1472,49 @@ fn fixing_automatically_needs_no_choice_but_respects_original_files() {
     w.manager.deploy().unwrap();
     assert!(!addons.exists() || dir_entries(&addons).iter().all(|n| !n.ends_with(".vpk")));
 }
+
+/// A hero model with nothing but its metadata text.
+fn hero_model(metadata: &str) -> Vec<u8> {
+    use crate::kv3::testing::{encode, T};
+    use crate::resource::{Resource, ResourceBlock};
+    let data = encode(&T::Obj(vec![
+        ("m_name", T::S("models/heroes_staging/haze/haze.vmdl")),
+        ("m_modelInfo", T::Obj(vec![("m_keyValueText", T::S(metadata))])),
+    ]));
+    Resource { header_version: 12, type_version: 1, blocks: vec![ResourceBlock { kind: *b"DATA", data }] }.to_bytes()
+}
+
+#[test]
+fn a_skin_from_before_the_update_gets_its_footsteps_back() {
+    use crate::health::{FixChoice, HealthStatus};
+    let mut w = World::new();
+    let path = "models/heroes_staging/haze/haze.vmdl_c";
+    let old = "{\n\tCitadelTaggedSoundSettings_t = \n\t{\n\t\tm_taggedSounds = \n\t\t[\n\t\t\tresource:\"scripts/tagged_sounds/haze_anim_sounds.vdata\",\n\t\t]\n\t}\n}\n";
+    let skin = w.install("Old Haze", &[(path, &hero_model(old))]);
+    let current = w.install("New Haze", &[(path, &hero_model(&old.replace("Citadel", "")))]);
+    let health = |w: &mut World, id: &str| w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap();
+
+    let found = health(&mut w, &skin.id);
+    assert_eq!(found.status, HealthStatus::Fixable);
+    assert_eq!(found.outdated_models.len(), 1);
+    assert!(found.outdated_models[0].footsteps && !found.outdated_models[0].camera);
+    assert_eq!(health(&mut w, &current.id).status, HealthStatus::Works);
+
+    // The newer skin is on top and wins the model: nothing to fix in the game.
+    w.manager.set_fix_choice(std::slice::from_ref(&skin.id), FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!w.manager.paths.fixes_vpk().exists());
+
+    // With the old skin alone, its model is fixed in DCMM's own VPK.
+    w.manager.set_enabled(&current.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    let addons = w.game.addons();
+    let fixed = crate::vpk::read_files(&addons.join("pak01_dir.vpk"), &[], |p| p == path, 1 << 20).unwrap();
+    assert_eq!(fixed.len(), 1, "the fix is the first VPK");
+    let report = crate::modelfix::check(&fixed[0].1).unwrap();
+    assert!(!report.legacy_footsteps, "the block was renamed");
+    assert_eq!(health(&mut w, &skin.id).status, HealthStatus::Fixed);
+    // The mod's own file is unchanged.
+    let original = crate::vpk::read_files(&addons.join("pak02_dir.vpk"), &[], |p| p == path, 1 << 20).unwrap();
+    assert!(crate::modelfix::check(&original[0].1).unwrap().legacy_footsteps);
+}

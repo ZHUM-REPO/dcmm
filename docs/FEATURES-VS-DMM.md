@@ -65,7 +65,7 @@ Marks used below:
 | "Files missing" detection for files deleted outside the manager | repaired at start, no badge |
 | Report a broken mod; broken counts (**S**) | no |
 | Import from and export for other mod managers (Mod Interchange Format, Grimoire) | no |
-| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Not yet: DMM's repairs for models (camera and aim points and footstep sounds of skins made before the 16 October 2026 update) and for VData tables |
+| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed (fixed), and camera and aim points in the old frame are found and reported ("Needs update"). Not yet: converting those camera points, DMM's other model repairs (skeletons, animations, missing camera data) and VData tables |
 
 ## 4. Hero Skins
 

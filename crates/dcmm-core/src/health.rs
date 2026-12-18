@@ -18,6 +18,7 @@
 //! does without the fix.
 
 use crate::langfile::{self, LangFile};
+use crate::modelfix::{self, ModelReport};
 use crate::util;
 use crate::vpk;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,10 @@ pub const FIXES_ID: &str = ".dcmm-fixes";
 /// Text files larger than this are not read, so a hostile archive cannot make
 /// DCMM allocate without limit. The game's largest is about 6 MB.
 const MAX_TEXT_BYTES: u64 = 32 << 20;
+
+/// Models larger than this are not read; the game's largest hero model is
+/// about 13 MB.
+const MAX_MODEL_BYTES: u64 = 96 << 20;
 
 /// How many of the missing lines are named as examples.
 const EXAMPLES: usize = 3;
@@ -73,6 +78,8 @@ pub enum HealthStatus {
     Fixed,
     /// Out of date, and the user chose to keep the mod as it is.
     OriginalFiles,
+    /// Out of date in a way DCMM cannot fix: an update of the mod is needed.
+    NeedsUpdate,
     /// Could not be checked (see the note).
     Unchecked,
 }
@@ -89,6 +96,17 @@ pub struct OutdatedText {
     pub examples: Vec<String>,
 }
 
+/// A hero model made before the game update of 16 October 2026.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutdatedModel {
+    pub path: String,
+    /// Its footstep sounds use the old block name (DCMM can fix this).
+    pub footsteps: bool,
+    /// Its camera and aim points are in the old frame (DCMM cannot fix this yet).
+    pub camera: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModHealth {
@@ -96,6 +114,7 @@ pub struct ModHealth {
     pub status: HealthStatus,
     pub choice: FixChoice,
     pub outdated_text: Vec<OutdatedText>,
+    pub outdated_models: Vec<OutdatedModel>,
     /// Why the mod could not be checked.
     pub note: Option<String>,
 }
@@ -140,6 +159,8 @@ pub struct CheckUnit {
     /// The in-game text files in this VPK (lower-case paths, from the mod's
     /// file index).
     pub text_paths: Vec<String>,
+    /// The hero models in this VPK.
+    pub model_paths: Vec<String>,
 }
 
 /// Size and modification time: enough to notice that a file was replaced.
@@ -152,33 +173,71 @@ fn sig(path: &Path) -> Option<Sig> {
 
 type Copies = Arc<Vec<(String, Arc<LangFile>)>>;
 
-/// One file of the fixes VPK: the winning mod's copy of a text file, put onto
-/// the game's current one.
+/// One file of the fixes VPK.
 #[derive(Debug, Clone)]
 pub struct PlannedFix {
     pub path: String,
     pub mod_id: String,
     pub unit: usize,
-    pub missing: usize,
-    copy: Arc<LangFile>,
-    game: Arc<LangFile>,
+    kind: FixKind,
     copy_sig: Sig,
     game_sig: Sig,
+}
+
+#[derive(Debug, Clone)]
+enum FixKind {
+    /// The winning mod's copy of a text file, put onto the game's current one.
+    Text { copy: Arc<LangFile>, game: Arc<LangFile> },
+    /// The winning mod's model with its footstep block renamed.
+    Footsteps { dir_file: PathBuf, chunk_files: Vec<PathBuf> },
 }
 
 /// Checks mods and plans fixes. Parsed files are kept between calls and read
 /// again only when they change on disk, so checking is cheap after the first
 /// time.
+type Models = Arc<Vec<(String, ModelReport)>>;
+
 #[derive(Default)]
 pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
+    models: HashMap<(String, usize), (Sig, Models)>,
 }
 
 impl Checker {
     /// Drops what is kept about a mod (it was removed).
     pub fn forget(&mut self, mod_id: &str) {
         self.copies.retain(|(id, _), _| id != mod_id);
+        self.models.retain(|(id, _), _| id != mod_id);
+    }
+
+    /// What each hero model in one of a mod's VPKs needs.
+    fn models(&mut self, mod_id: &str, unit: &CheckUnit) -> std::result::Result<Models, String> {
+        let key = (mod_id.to_string(), unit.unit);
+        let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
+        if let Some((cached, models)) = self.models.get(&key) {
+            if *cached == s {
+                return Ok(models.clone());
+            }
+        }
+        let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).collect();
+        let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| wanted.contains(p), MAX_MODEL_BYTES)
+            .map_err(|e| e.to_string())?;
+        let mut reports = Vec::new();
+        for (path, bytes) in files {
+            match modelfix::check(&bytes) {
+                Ok(report) => {
+                    if report.is_outdated() {
+                        log::info!("health: {path} in mod {mod_id} is from before the October 2026 update: {report:?}");
+                    }
+                    reports.push((path, report));
+                }
+                Err(e) => log::debug!("health: {path} in mod {mod_id} was not checked: {e}"),
+            }
+        }
+        let models: Models = Arc::new(reports);
+        self.models.insert(key, (s, models.clone()));
+        Ok(models)
     }
 
     /// The game's current copy of a text file with its signature, `None` if
@@ -279,9 +338,26 @@ impl Checker {
             status: HealthStatus::Unchecked,
             choice,
             outdated_text: Vec::new(),
+            outdated_models: Vec::new(),
             note: Some(note),
         };
         let mut outdated: Vec<OutdatedText> = Vec::new();
+        let mut models: Vec<OutdatedModel> = Vec::new();
+        for unit in m.units.iter().filter(|u| !u.model_paths.is_empty()) {
+            match self.models(&m.id, unit) {
+                Ok(reports) => {
+                    for (path, report) in reports.iter().filter(|(_, r)| r.is_outdated()) {
+                        if !models.iter().any(|o| &o.path == path) {
+                            models.push(OutdatedModel { path: path.clone(), footsteps: report.legacy_footsteps, camera: report.old_camera });
+                        }
+                    }
+                }
+                Err(e) => {
+                    log::warn!("health: models of mod {} could not be checked: {e}", m.id);
+                    return unchecked(format!("Its files could not be read: {e}"));
+                }
+            }
+        }
         let has_text = m.units.iter().any(|u| !u.text_paths.is_empty());
         if has_text {
             let Some(citadel) = citadel else {
@@ -314,20 +390,24 @@ impl Checker {
                 }
             }
         }
-        let status = if outdated.is_empty() {
-            HealthStatus::Works
-        } else {
+        let fixable = !outdated.is_empty() || models.iter().any(|o| o.footsteps);
+        let status = if fixable {
             match choice.effective(auto_fix) {
                 FixChoice::Ask => HealthStatus::Fixable,
                 FixChoice::Fix => HealthStatus::Fixed,
                 FixChoice::Original => HealthStatus::OriginalFiles,
             }
+        } else if models.iter().any(|o| o.camera) {
+            HealthStatus::NeedsUpdate
+        } else {
+            HealthStatus::Works
         };
         ModHealth {
             mod_id: m.id.clone(),
             status,
             choice,
             outdated_text: outdated,
+            outdated_models: models,
             note: None,
         }
     }
@@ -348,7 +428,36 @@ impl Checker {
         for m in mods {
             let fix = state.choice(&m.id).effective(auto_fix) == FixChoice::Fix;
             for unit in &m.units {
-                // Paths this VPK wins: no VPK earlier in the order has them.
+                // Models this VPK wins: no VPK earlier in the order has them.
+                let won_models: Vec<&String> = unit
+                    .model_paths
+                    .iter()
+                    .filter(|p| decided.insert((*p).clone()))
+                    .collect();
+                if fix && !won_models.is_empty() {
+                    match self.models(&m.id, unit) {
+                        Ok(reports) => {
+                            for path in won_models {
+                                let legacy = reports.iter().any(|(p, r)| p == path && r.legacy_footsteps);
+                                if let (true, Some(copy_sig)) = (legacy, sig(&unit.dir_file)) {
+                                    planned.push(PlannedFix {
+                                        path: path.clone(),
+                                        mod_id: m.id.clone(),
+                                        unit: unit.unit,
+                                        kind: FixKind::Footsteps {
+                                            dir_file: unit.dir_file.clone(),
+                                            chunk_files: unit.chunk_files.clone(),
+                                        },
+                                        copy_sig,
+                                        game_sig: (0, 0),
+                                    });
+                                }
+                            }
+                        }
+                        Err(e) => log::warn!("health: no model fix for mod {}: {e}", m.id),
+                    }
+                }
+                // Text files this VPK wins.
                 let won: Vec<&String> = unit
                     .text_paths
                     .iter()
@@ -371,17 +480,14 @@ impl Checker {
                     let Some((game, game_sig)) = self.game_file(citadel, path) else {
                         continue;
                     };
-                    let missing = langfile::missing_from(&game, copy).len();
-                    if missing == 0 {
+                    if langfile::missing_from(&game, copy).is_empty() {
                         continue;
                     }
                     planned.push(PlannedFix {
                         path: path.clone(),
                         mod_id: m.id.clone(),
                         unit: unit.unit,
-                        missing,
-                        copy: copy.clone(),
-                        game,
+                        kind: FixKind::Text { copy: copy.clone(), game },
                         copy_sig,
                         game_sig,
                     });
@@ -408,17 +514,43 @@ pub fn plan_key(plan: &[PlannedFix]) -> String {
 /// The files of the fixes VPK for a plan.
 pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
     plan.iter()
-        .map(|p| {
-            let merged = langfile::merge(&p.game, &[&p.copy]);
-            log::info!(
-                "health: fixed {} from mod {}: {} line(s) of the game restored, {} value(s) kept from the mod, {} line(s) only the mod has",
-                p.path,
-                p.mod_id,
-                merged.restored,
-                merged.replaced,
-                merged.added
-            );
-            (p.path.clone(), merged.bytes)
+        .filter_map(|p| match &p.kind {
+            FixKind::Text { copy, game } => {
+                let merged = langfile::merge(game, &[copy]);
+                log::info!(
+                    "health: fixed {} from mod {}: {} line(s) of the game restored, {} value(s) kept from the mod, {} line(s) only the mod has",
+                    p.path,
+                    p.mod_id,
+                    merged.restored,
+                    merged.replaced,
+                    merged.added
+                );
+                Some((p.path.clone(), merged.bytes))
+            }
+            FixKind::Footsteps { dir_file, chunk_files } => {
+                let read = vpk::read_files(dir_file, chunk_files, |f| f == p.path, MAX_MODEL_BYTES);
+                let bytes = match read {
+                    Ok(mut files) if !files.is_empty() => files.swap_remove(0).1,
+                    Ok(_) => {
+                        log::warn!("health: {} is no longer in mod {}; not fixed", p.path, p.mod_id);
+                        return None;
+                    }
+                    Err(e) => {
+                        log::warn!("health: {} of mod {} could not be read: {e}", p.path, p.mod_id);
+                        return None;
+                    }
+                };
+                match modelfix::fix_footsteps(&bytes) {
+                    Ok(fixed) => {
+                        log::info!("health: fixed the footstep sounds of {} from mod {}", p.path, p.mod_id);
+                        Some((p.path.clone(), fixed))
+                    }
+                    Err(e) => {
+                        log::warn!("health: the footsteps of {} from mod {} were not fixed: {e}", p.path, p.mod_id);
+                        None
+                    }
+                }
+            }
         })
         .collect()
 }
@@ -474,6 +606,7 @@ mod tests {
                 dir_file,
                 chunk_files: Vec::new(),
                 text_paths: files.iter().map(|(p, _)| p.to_string()).collect(),
+                model_paths: Vec::new(),
             }
         }
     }

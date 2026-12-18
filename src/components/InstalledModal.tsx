@@ -23,7 +23,23 @@ function sourceLine(mod: InstalledMod): string {
 }
 
 /** "citadel_gc_hero_names_english.txt" from the path inside the VPK. */
-const textFileName = (path: string) => path.split("/").pop() ?? path;
+const fileName = (path: string) => path.split("/").pop() ?? path;
+
+/** What is out of date, in words: "37 lines of the game's text are missing
+ *  and a model plays no footstep sounds". */
+function problemWords(health: ModHealth, which: "fixable" | "all"): string {
+  const parts: string[] = [];
+  const lines = health.outdatedText.reduce((n, t) => n + t.missing, 0);
+  if (lines > 0) parts.push(`${plural(lines, "line")} of the game's text ${lines === 1 ? "is" : "are"} missing`);
+  const silent = health.outdatedModels.filter((m) => m.footsteps).length;
+  if (silent > 0) parts.push(silent === 1 ? "a model plays no footstep sounds" : `${silent} models play no footstep sounds`);
+  if (which === "all") {
+    const camera = health.outdatedModels.filter((m) => m.camera).length;
+    if (camera > 0) parts.push(camera === 1 ? "a model has its camera and aim points from before the 16 October 2026 update" : `${camera} models have their camera and aim points from before the 16 October 2026 update`);
+  }
+  if (parts.length <= 1) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
 
 /** Whether the mod still fits the current game, and the fix DCMM offers. */
 function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) {
@@ -40,11 +56,6 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       </section>
     ) : null;
   }
-  const missing = plural(
-    health.outdatedText.reduce((n, t) => n + t.missing, 0),
-    "line",
-  );
-  const files = health.outdatedText.length;
   const fix = (
     <Button size="sm" variant="primary" icon={<Wrench size={14} aria-hidden />} busy={busy} onClick={() => void setFixChoice([mod.id], "fix")}>
       Fix
@@ -55,6 +66,11 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       Use original files
     </Button>
   );
+  const fixText = health.outdatedText.length > 0;
+  const fixSteps = health.outdatedModels.some((m) => m.footsteps);
+  const fixWhat = fixText && fixSteps ? "the missing text and the footstep sounds" : fixText ? "the missing text" : "the footstep sounds";
+  const cameraLeft = health.outdatedModels.some((m) => m.camera);
+  const cameraNote = cameraLeft ? " DCMM cannot fix the camera and aim points yet; an update of the mod from its author would." : "";
   return (
     <section className="game-version">
       <h3>
@@ -70,28 +86,32 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
             </>
           }
         >
-          This mod was made for an older version of Deadlock. {files === 1 ? "Its copy of a text file lacks" : `Its copies of ${files} text files lack`}{" "}
-          {missing} the game has now, so some text in the game can show up as raw names. DCMM can fix this without changing the mod files:
-          the missing lines come from the game, and the mod's own text stays.
+          This mod was made for an older version of Deadlock: {problemWords(health, "all")}. DCMM can fix {fixWhat} without changing the
+          mod files.{cameraNote}
         </Notice>
       )}
       {health.status === "fixed" && (
         <Notice tone="success" actions={original}>
-          DCMM fixes this mod in the game: the {missing} added to Deadlock since it was made are filled in, and the mod's own text stays. The
-          mod files are unchanged.
+          DCMM fixes this mod in the game, and the mod files are unchanged. It was made for an older version of Deadlock:{" "}
+          {problemWords(health, "fixable")}.{cameraNote}
         </Notice>
       )}
       {health.status === "originalFiles" && (
         <Notice tone="info" actions={fix}>
-          This mod was made for an older version of Deadlock. You chose to use its files as they are, so {missing} of the game's text stay
-          missing.
+          This mod was made for an older version of Deadlock ({problemWords(health, "all")}). You chose to use its files as they are.
+        </Notice>
+      )}
+      {health.status === "needsUpdate" && (
+        <Notice tone="warning">
+          This mod was made for an older version of Deadlock: {problemWords(health, "all")}. DCMM cannot fix this yet, so the camera can
+          sit in the wrong place with this skin. An update of the mod from its author fixes it.
         </Notice>
       )}
       <ul className="game-version-list">
         {health.outdatedText.map((t) => (
           <li key={t.path}>
             <span className="mono truncate" title={t.path}>
-              {textFileName(t.path)}
+              {fileName(t.path)}
             </span>
             <span className="faint small nowrap">
               {plural(t.missing, "line")} missing
@@ -100,6 +120,16 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
                   , e.g. <span className="mono">{t.examples[0]}</span>
                 </>
               )}
+            </span>
+          </li>
+        ))}
+        {health.outdatedModels.map((m) => (
+          <li key={m.path}>
+            <span className="mono truncate" title={m.path}>
+              {fileName(m.path)}
+            </span>
+            <span className="faint small nowrap">
+              {[m.footsteps && "no footstep sounds", m.camera && "old camera and aim points (not fixable yet)"].filter(Boolean).join(", ")}
             </span>
           </li>
         ))}
@@ -242,6 +272,7 @@ export function InstalledModal() {
             {health?.status === "fixable" && <Badge tone="warning">Outdated</Badge>}
             {health?.status === "fixed" && <Badge tone="success">Fixed</Badge>}
             {health?.status === "originalFiles" && <Badge>Original files</Badge>}
+            {health?.status === "needsUpdate" && <Badge tone="warning">Needs update</Badge>}
             {mod.nsfw && <Badge tone="danger">NSFW</Badge>}
           </div>
           <div className="muted small">

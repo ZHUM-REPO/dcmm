@@ -107,8 +107,18 @@ export type FixChoice = "ask" | "fix" | "original";
 
 /** works: nothing known to be out of date. fixable: out of date and DCMM can
  *  fix it. fixed: DCMM fixes it in the game. originalFiles: the user keeps it
- *  as it is. unchecked: it could not be compared with the game (see note). */
-export type HealthStatus = "works" | "fixable" | "fixed" | "originalFiles" | "unchecked";
+ *  as it is. needsUpdate: out of date in a way DCMM cannot fix. unchecked: it
+ *  could not be compared with the game (see note). */
+export type HealthStatus = "works" | "fixable" | "fixed" | "originalFiles" | "needsUpdate" | "unchecked";
+
+/** A hero model made before the game update of 16 October 2026. */
+export interface OutdatedModel {
+  path: string;
+  /** Plays no footstep sounds (DCMM can fix this). */
+  footsteps: boolean;
+  /** Camera and aim points from before the update (DCMM cannot fix this yet). */
+  camera: boolean;
+}
 
 /** A text file whose copy in the mod is older than the game's. */
 export interface OutdatedText {
@@ -123,6 +133,7 @@ export interface ModHealth {
   status: HealthStatus;
   choice: FixChoice;
   outdatedText: OutdatedText[];
+  outdatedModels: OutdatedModel[];
   note: string | null;
 }
 

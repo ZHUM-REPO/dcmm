@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-19",
+    "added": [
+      "Skins made before the 16 October 2026 update are checked too. One that plays no footstep sounds (its sound block still has its old name) is marked Outdated, and Fix gives it its footsteps back in DCMM's own VPK; the mod files stay unchanged.",
+      "A skin whose camera and aim points are from before that update is marked Needs update: DCMM cannot fix that yet, and its page says so."
+    ],
+    "changed": [
+      "The Fix N mods banner and the question before a launch count only what DCMM can fix."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-19",
     "added": [

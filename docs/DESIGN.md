@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.25.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.26.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 224 tests pass (223 without RAR support) |
+| `cargo test -p dcmm-core` | 231 tests pass (230 without RAR support) |
 | `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 94 interface checks pass |
+| `npm run test:ui` | 95 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -794,6 +794,50 @@ pending until then. With nothing left to fix the VPK is removed. A launch
 with mods always deploys, so the game never starts with a fix that is older
 than its own files. Choices are by mod id and go when the mod is removed.
 
+**0.26.0: old skins.** The second part of DMM's fix, for hero models
+(`models/heroes*/*.vmdl_c`). A compiled model is a Source 2 resource: a
+header, a block table and blocks, most of them binary KeyValues3 (KV3).
+`resource` reads and writes the container (blocks are placed on 16-byte
+boundaries as the compiler places them; every block but the changed one is
+copied byte for byte). `kv3` reads versions 4 and 5: values in four lanes by
+size, a string table, a stream of type bytes and, in version 5, a second
+buffer with the main lanes and object sizes; LZ4 and Zstandard come from
+pure Rust crates (`lz4_flex`, `ruzstd`), so the Windows build needs no C
+compiler. Decoding insists that every byte of every lane and of the type
+stream is read; on the game's own Haze, Chrono and Nano models every KV3
+block without binary blobs (DATA, MDAT, CTRL, RED2, ASEQ, AGRP: 17 to 32 per
+model) decodes, is written again and decodes to the same values. Blocks
+with binary blobs (ANIM, PHYS, DSTF) are refused, which costs nothing: no
+repair touches them.
+
+Footsteps: a model's metadata text (`m_modelInfo.m_keyValueText`, a KV3
+text document kept as one string of the DATA block) binds its animation
+sounds in `TaggedSoundSettings_t`; models compiled before the update call
+the block `CitadelTaggedSoundSettings_t`, which the game no longer reads.
+`modelfix` renames it when the current name is absent, the old one appears
+once with exactly that spelling and its block holds only a list of
+`resource:"scripts/tagged_sounds/*.vdata"` tables (or empty slots); a
+multi-line string or a header anywhere but at the start makes the scanner
+decline. The new name is padded with seven spaces (allowed before `=`), so
+the string keeps its length, the KV3 block keeps its exact layout (only the
+string's bytes change), and the block is compressed again with LZ4 as
+before. The renamed text is read back before use. The fixed model goes into
+the fixes VPK like a fixed text file: only the model that wins in the game,
+only when its mod is set to be fixed. Checked on a copy of the game's Haze
+model with the block given its old name, and in a manager test with a small
+model built by a test-only KV3 writer.
+
+Camera and aim: the update moved the camera and aim attachment points on
+the `root_motion` bone into a frame turned by 120 degrees. In the current
+hero models (Haze, Chrono and Nano checked) `standing_pivot` and
+`crouching_pivot` have no rotation; a mesh whose pivot is turned more than
+60 degrees from that is in the old frame, and the mod is reported as
+"Needs update" (out of date, nothing DCMM can fix). Converting the points
+(DMM applies the inverse of the known old basis rotation to the mod's own
+offsets and rotations) waits for a real old skin to check the rotation
+against. The banner and the question before a launch count only mods with
+something DCMM can fix.
+
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment
 later, so a check that looked at once and tested only "24 cards" passed on
@@ -840,10 +884,11 @@ application code was involved.
   it was opened from Settings (0.21.0). The opening after an update is
   covered by the interface checks, and the installed copy shows it when it
   updates to 0.21.0.
-- **The text fix in the running game.** It was tested with the game's real
-  text files and made-up mods (core tests) and in the interface checks; no
-  outdated mod from GameBanana was fixed on the PC and Deadlock was not
-  started with a fix in place.
+- **The text and footstep fixes in the running game.** They were tested with
+  the game's real text files and models (made into "old" copies) and
+  made-up mods, and on the PC with a homemade test mod; no outdated mod from
+  GameBanana was fixed and Deadlock was not started with a fix in place. The
+  camera check has not met a real old skin yet.
 - **Checked on Linux only, not on Windows:** `dcmm:` links and dropping files
   on the window. (A second launch reaching the running window was seen on
   Windows, without files.)

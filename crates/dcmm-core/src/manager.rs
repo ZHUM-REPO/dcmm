@@ -1167,18 +1167,15 @@ impl Manager {
     /// What the checker needs to know about a mod: its switched-on VPKs and
     /// the in-game text files in each.
     fn check_mod(&mut self, id: &str) -> Result<CheckMod> {
-        let text: Vec<Vec<String>> = self
+        let pick = |entries: &[IndexEntry], keep: fn(&str) -> bool| -> Vec<String> {
+            entries.iter().filter(|IndexEntry(path, _, _)| keep(path)).map(|IndexEntry(path, _, _)| path.clone()).collect()
+        };
+        let (text, models): (Vec<Vec<String>>, Vec<Vec<String>>) = self
             .index(id)?
             .units
             .iter()
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter(|IndexEntry(path, _, _)| crate::langfile::is_text_path(path))
-                    .map(|IndexEntry(path, _, _)| path.clone())
-                    .collect()
-            })
-            .collect();
+            .map(|entries| (pick(entries, crate::langfile::is_text_path), pick(entries, crate::modelfix::is_hero_model)))
+            .unzip();
         let dir = self.paths.mod_dir(id);
         let units = self
             .get_mod(id)?
@@ -1188,6 +1185,7 @@ impl Manager {
                 dir_file: dir.join(&unit.file),
                 chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(),
                 text_paths: text.get(i).cloned().unwrap_or_default(),
+                model_paths: models.get(i).cloned().unwrap_or_default(),
             })
             .collect();
         Ok(CheckMod { id: id.to_string(), units })
@@ -1213,6 +1211,7 @@ impl Manager {
                         status: health::HealthStatus::Unchecked,
                         choice: self.fixes.choice(&id),
                         outdated_text: Vec::new(),
+                        outdated_models: Vec::new(),
                         note: Some(format!("Its files could not be read: {e}")),
                     });
                 }

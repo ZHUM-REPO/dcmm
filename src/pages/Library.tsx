@@ -48,22 +48,34 @@ type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "
 
 /** Made for an older game version (whatever was decided about it). */
 const isOutdated = (health: ModHealth | undefined) =>
-  !!health && (health.status === "fixable" || health.status === "fixed" || health.status === "originalFiles");
+  !!health && (health.status === "fixable" || health.status === "fixed" || health.status === "originalFiles" || health.status === "needsUpdate");
 
-const missingLines = (health: ModHealth) => health.outdatedText.reduce((n, t) => n + t.missing, 0);
+/** "37 lines of the game's text missing, a model without footstep sounds". */
+function problemsText(health: ModHealth): string {
+  const parts: string[] = [];
+  const lines = health.outdatedText.reduce((n, t) => n + t.missing, 0);
+  if (lines > 0) parts.push(`${plural(lines, "line")} of the game's text missing`);
+  const silent = health.outdatedModels.filter((m) => m.footsteps).length;
+  if (silent > 0) parts.push(silent === 1 ? "a model without footstep sounds" : `${silent} models without footstep sounds`);
+  const camera = health.outdatedModels.filter((m) => m.camera).length;
+  if (camera > 0) parts.push(camera === 1 ? "old camera and aim points" : `old camera and aim points in ${camera} models`);
+  return parts.join(", ");
+}
 
 /** "Outdated", "Fixed" or "Original files" on a mod made for an older game
  *  version; nothing otherwise. Cards show it as a flag on the picture. */
 function HealthMark({ health, flag = false }: { health: ModHealth | undefined; flag?: boolean }) {
   if (!health || !isOutdated(health)) return null;
-  const lines = plural(missingLines(health), "line");
+  const problems = problemsText(health);
   const mark =
     health.status === "fixable"
-      ? { label: "Outdated", tone: "warning" as const, cls: "flag flag-warning", title: `Made for an older version of Deadlock: ${lines} of the game's text missing. Open the mod to fix it.` }
+      ? { label: "Outdated", tone: "warning" as const, cls: "flag flag-warning", title: `Made for an older version of Deadlock (${problems}). Open the mod to fix it.` }
       : health.status === "fixed"
-        ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock. DCMM fills in the ${lines} in the game; the mod files are unchanged.` }
-        : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock. You chose to use its files as they are (${lines} of the game's text missing).` };
-  const icon = health.status === "originalFiles" ? null : <Wrench size={11} aria-hidden />;
+        ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock (${problems}). DCMM fixes what it can in the game; the mod files are unchanged.` }
+        : health.status === "needsUpdate"
+          ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot fix this yet; an update of the mod would.` }
+          : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). You chose to use its files as they are.` };
+  const icon = health.status === "fixable" || health.status === "fixed" ? <Wrench size={11} aria-hidden /> : null;
   return flag ? (
     <span className={`${mark.cls} health-mark`} title={mark.title}>
       {icon} {mark.label}
@@ -509,9 +521,9 @@ export function Library() {
             </>
           }
         >
-          {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock. Their copies of
-          the game's text lack lines Valve has added since, so new heroes, items or abilities can show up with raw names in the game.
-          DCMM can fix this without changing the mod files.
+          {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock: new heroes, items
+          or abilities can show up with raw names in the game, or a skin makes no footstep sounds. DCMM can fix this without changing
+          the mod files.
         </Notice>
       )}
       {!game.found && library.mods.length > 0 && (

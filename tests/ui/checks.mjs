@@ -2194,6 +2194,41 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?oldskins", problems);
+  await check("health: a skin without footstep sounds can be fixed; one with old camera points needs an update", async () => {
+    await toLibraryList(page);
+    await page.waitForSelector('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")');
+    await page.waitForSelector('.mod-row:has-text("Brass Automaton Abrams") .badge:has-text("Needs update")');
+    // Only what DCMM can fix is offered in the banner.
+    await page.waitForSelector('.notice:has-text("made for an older version of Deadlock") button:has-text("Fix 1 mod")');
+    expect((await page.locator('.segmented button:has-text("Outdated (2)")').count()) === 1, "both count as outdated in the filter");
+
+    await page.click('.mod-row:has-text("Neon Infernus") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("plays no footstep sounds") && said.includes("can fix the footstep sounds"), `the page says: ${said}`);
+    const file = await page.locator(".game-version-list li").first().innerText();
+    expect(file.includes("infernus.vmdl_c") && file.includes("no footstep sounds"), `the model line says: ${file}`);
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Brass Automaton Abrams") .row-open');
+    await page.waitForSelector(".game-version");
+    const camera = await page.locator(".game-version .notice").innerText();
+    expect(camera.includes("camera and aim points") && camera.includes("cannot fix this yet"), `the page says: ${camera}`);
+    expect((await page.locator(".game-version button").count()) === 0, "nothing to fix, so no Fix button");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // A mod DCMM cannot fix does not stop a launch with a question.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Starting Deadlock with mods")');
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
+  });
+  await page.context().close();
+
   page = await openApp(browser, "?outdated&autofix", problems);
   await check("health: with fixing automatically on, outdated mods are fixed without a question", async () => {
     await toLibraryList(page);

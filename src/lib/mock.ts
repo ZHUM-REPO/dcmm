@@ -286,10 +286,18 @@ function conflicts(): Conflict[] {
 
 // ?outdated: two of the made-up mods were made for an older game version.
 const OUTDATED = params.has("outdated") ? ["Minimal Health Bars", "Clean Minimap"] : [];
+// ?oldskins: one skin without footstep sounds, one with old camera points.
+const SILENT_SKIN = params.has("oldskins") ? "Neon Infernus" : "";
+const OLD_CAMERA_SKIN = params.has("oldskins") ? "Brass Automaton Abrams" : "";
 const fixChoices = new Map<string, FixChoice>();
 
 function health(): ModHealth[] {
   return mods.map((m) => {
+    const hero = (m.hero ?? "hero").toLowerCase();
+    const outdatedModels =
+      m.name === SILENT_SKIN || m.name === OLD_CAMERA_SKIN
+        ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, footsteps: m.name === SILENT_SKIN, camera: m.name === OLD_CAMERA_SKIN }]
+        : [];
     const outdatedText = OUTDATED.includes(m.name)
       ? [
           {
@@ -301,8 +309,17 @@ function health(): ModHealth[] {
       : [];
     const choice = fixChoices.get(m.id) ?? "ask";
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
-    const status = outdatedText.length === 0 ? "works" : effective === "fix" ? "fixed" : effective === "original" ? "originalFiles" : "fixable";
-    return { modId: m.id, status, choice, outdatedText, note: null };
+    const fixable = outdatedText.length > 0 || outdatedModels.some((o) => o.footsteps);
+    const status: ModHealth["status"] = fixable
+      ? effective === "fix"
+        ? "fixed"
+        : effective === "original"
+          ? "originalFiles"
+          : "fixable"
+      : outdatedModels.some((o) => o.camera)
+        ? "needsUpdate"
+        : "works";
+    return { modId: m.id, status, choice, outdatedText, outdatedModels, note: null };
   });
 }
 
