@@ -1,12 +1,12 @@
 {
-  "version": "0.26.0",
-  "notes": "New: skins made before the 16 October update are checked. A skin that plays no footstep sounds is marked Outdated and Fix gives its footsteps back (the mod files stay unchanged); a skin with camera and aim points from before the update is marked Needs update.",
-  "published": "2026-12-18",
+  "version": "0.27.0",
+  "notes": "New: fixing a skin made before the 16 October update now also moves its camera and aim points to where the game expects them today. Checked on a real skin from August 2026.",
+  "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.26.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.26.0-setup.exe",
-    "size": 3398197,
-    "sha256": "ac1058c76a76f8de026cca30d3cfcd00474b24731b679e3f4932116505ca05dc"
+    "name": "DCMM-0.27.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.27.0-setup.exe",
+    "size": 3404182,
+    "sha256": "7238dc0ed52e8b64f60fe4e618a69dff1a61a73e266fec22c4ba48cdd527f812"
   },
-  "signature": "Zeci16SnK6SykN2aiv23Yg8dJbvj1r53YmSZhl/XM27tJkApf2lhuMqnMmuY9YNWD35vkjHUp/J0uDy9naRqBA=="
+  "signature": "GL6pT2GGSJbXi7ou7hlvqs6q7+252aN3IROjoWj+oDzld8IVFisCFsH8FkaMd4jbcgbtI2GoSWxRyu03i7+mAg=="
 }
