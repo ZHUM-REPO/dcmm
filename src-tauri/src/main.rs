@@ -369,6 +369,8 @@ fn main() {
             commands::app::reveal_deployed,
             commands::app::export_interchange,
             commands::app::open_export_folder,
+            commands::app::preview_interchange,
+            commands::app::import_interchange,
             commands::app::open_external,
             commands::app::read_log,
             commands::app::store_get,

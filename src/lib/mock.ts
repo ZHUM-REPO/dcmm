@@ -41,6 +41,10 @@ import type {
   LocalPreview,
   ReplaceRequest,
   ExportSummary,
+  ImportDone,
+  ImportModPreview,
+  ImportOptions,
+  ImportPreview,
   Verdict,
   VpkReport,
   GbUpdateNotes,
@@ -148,6 +152,8 @@ const openedLinks: string[] = [];
 const revealed: string[] = [];
 /** What the interface asked to export. */
 const exports: { destination: string; profiles: boolean; crosshairs: boolean }[] = [];
+/** What the interface asked to import from a bundle. */
+const imports: { path: string; options: ImportOptions }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
@@ -162,11 +168,33 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   /** Unmanaged VPKs shown in the file manager. */
   revealed,
   exports,
+  imports,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
   /** Which VPKs of an installed mod are in use, by the mod's name. */
   units: (name: string) => mods.find((m) => m.name === name)?.units.map((u) => u.enabled) ?? null,
 };
+// A Mod Interchange bundle for the import dialog: two new mods, one the
+// library already has and one with a file missing; two profiles.
+const SAMPLE_BUNDLE_MODS: Omit<ImportModPreview, "status" | "reason">[] = [
+  { key: "gamebanana:mod:61001", name: "Ember Wraith", enabled: true, origin: "GameBanana", link: "https://gamebanana.com/mods/61001", hero: "Wraith", files: 1, size: 18_200_000 },
+  { key: "local:3f2a91", name: "Sunset Scoreboard", enabled: false, origin: "Local file", link: null, hero: null, files: 2, size: 2_400_000 },
+  { key: "gamebanana:mod:7003", name: "Brass Automaton Abrams", enabled: true, origin: "GameBanana", link: "https://gamebanana.com/mods/7003", hero: "Abrams", files: 1, size: 40_100_000 },
+  { key: "local:9c1d07", name: "Old Crosshair Pack", enabled: true, origin: "Local file", link: null, hero: null, files: 1, size: 300_000 },
+];
+const SAMPLE_BUNDLE_PROFILES = [
+  { key: "profile:default", name: "Default", active: true, mods: 3, keys: ["gamebanana:mod:61001", "local:3f2a91", "gamebanana:mod:7003"] },
+  { key: "profile:scrims", name: "Scrims", active: false, mods: 2, keys: ["gamebanana:mod:61001", "gamebanana:mod:7003"] },
+];
+/** The sample bundle's mods with what importing each would do now. */
+function bundleMods(): ImportModPreview[] {
+  return SAMPLE_BUNDLE_MODS.map((m) => {
+    const there = mods.find((x) => x.name === m.name);
+    if (there) return { ...m, status: "inLibrary", reason: `In your library as "${there.name}"` };
+    if (m.key === "local:9c1d07") return { ...m, status: "missing", reason: "1 of its files is not in the bundle" };
+    return { ...m, status: "new", reason: null };
+  });
+}
 const holding = () => gameRunning && settings.holdWhileGameRuns;
 function releaseHeld() {
   if (gameRunning || !settings.releaseHeldMods) return;
@@ -1240,6 +1268,72 @@ const commands: Record<string, (args: Args) => unknown> = {
       crosshairs: a.crosshairs ? presets : 0,
       skipped: mods.filter((m) => missing.has(m.id)).map((m) => `${m.name}: its files are missing`),
     };
+  },
+  preview_interchange: async (a: { path: string }): Promise<ImportPreview> => {
+    await delay(200);
+    if (/broken/i.test(a.path)) throw { code: "invalid", message: "this is not a Mod Interchange document (its format is not given)" };
+    const folder = a.path.replace(/[\\/]mod-interchange\.json$/i, "");
+    return {
+      path: folder,
+      source: "deadlock-mod-manager 2.4.0, profile Default",
+      mods: bundleMods(),
+      profiles: SAMPLE_BUNDLE_PROFILES.map((p) => ({ ...p, into: profiles.profiles.find((x) => x.name.toLowerCase() === p.name.toLowerCase())?.name ?? null })),
+      crosshairs: 2,
+      notes: ["From the exporting manager: 1 mod had no file on disk and was left out"],
+    };
+  },
+  import_interchange: async (a: { path: string; options: ImportOptions }): Promise<ImportDone> => {
+    if (gameRunning) throw { code: "invalid", message: "Deadlock is running: close it, then import" };
+    await delay(400);
+    imports.push(a);
+    const result: ImportDone["result"] = { imported: [], skipped: [], failed: [], profilesCreated: [], profilesUpdated: [], crosshairs: [], local: 0, strays: [] };
+    const placed = new Map<string, string>();
+    const fresh = new Set<string>();
+    for (const m of bundleMods()) {
+      const existing = mods.find((x) => x.name === m.name);
+      if (existing) placed.set(m.key, existing.id);
+      if (!a.options.keys.includes(m.key)) continue;
+      if (m.status !== "new") {
+        result.skipped.push(`${m.name}: ${m.status === "inLibrary" ? "already in your library" : "its files are not all in the bundle"}`);
+        continue;
+      }
+      const local = m.origin !== "GameBanana";
+      const mod = installed(80 + mods.length, m.name, "skin", m.hero, {
+        id: `imported-${mods.length}`,
+        ...(local ? { source: { type: "local" as const, originalPath: a.path }, author: null } : {}),
+      });
+      mods = [...mods, mod];
+      for (const p of profiles.profiles) p.entries.push({ modId: mod.id, enabled: p.id === profiles.active && m.enabled });
+      placed.set(m.key, mod.id);
+      fresh.add(mod.id);
+      result.imported.push(m.name);
+      if (local) result.local += 1;
+    }
+    if (a.options.profiles) {
+      for (const p of SAMPLE_BUNDLE_PROFILES) {
+        const target = profiles.profiles.find((x) => x.name.toLowerCase() === p.name.toLowerCase());
+        const wanted = p.keys.filter((k) => placed.has(k)).map((k) => ({ modId: placed.get(k) as string, enabled: true }));
+        if (target) {
+          // Only mods of this import move in a profile that exists.
+          const moving = wanted.filter((w) => fresh.has(w.modId));
+          target.entries = [...target.entries.filter((e) => !moving.some((w) => w.modId === e.modId)), ...moving];
+          result.profilesUpdated.push(p.name);
+        } else {
+          profiles.profiles.push({ id: `profile-${p.key}`, name: p.name, createdAt: now(), entries: [...mods.filter((x) => !wanted.some((w) => w.modId === x.id)).map((x) => ({ modId: x.id, enabled: false })), ...wanted] });
+          result.profilesCreated.push(p.name);
+        }
+      }
+    }
+    if (a.options.crosshairs) {
+      result.crosshairs = [{ name: "Small dot" }, { name: "Classic green" }];
+      const saved = Array.isArray(stores.get("crosshairs")) ? (stores.get("crosshairs") as unknown[]) : [];
+      stores.set("crosshairs", [...saved, ...result.crosshairs.map((c, i) => ({ id: `crosshair-imported-${i}`, name: c.name, crosshair: { gap: 2, width: 1.5, height: 6, pipOpacity: 1, pipBorder: true, pipGapStatic: false, dotOpacity: 1, dotOutlineOpacity: 0.4, red: 80, green: 255, blue: 120 } }))]);
+    }
+    if (result.imported.length > 0 && !unmanaged.includes("pak21_dir.vpk")) {
+      unmanaged.push("pak21_dir.vpk");
+      result.strays = ["pak21_dir.vpk"];
+    }
+    return { result, library: result.imported.length > 0 ? changed() : library() };
   },
   open_export_folder: (a: { path: string }) => {
     revealed.push(`export:${a.path}`);

@@ -2414,6 +2414,66 @@ try {
   });
   await page.context().close();
 
+  // ---- import from other mod managers --------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("import: a bundle's new mods and profiles come in after the library's own; mods already there or with files missing are left out; a leftover copy can be deleted; importing again adds nothing", async () => {
+    await toLibraryList(page);
+    const before = await rowNames();
+    await page.click('.bulk button:has-text("Import from other mod managers")');
+    const dialog = page.locator('.modal:has-text("Import from other mod managers")');
+    await dialog.waitFor();
+    await nextPickGlobal(["C:\\Exports\\deadlock-mods-export-20261201-101500"]);
+    await dialog.locator('button:has-text("Choose the exported folder")').click();
+    const rowOf = (name) => dialog.locator(".import-row").filter({ hasText: name });
+    await rowOf("Ember Wraith").waitFor();
+    expect(await rowOf("Ember Wraith").locator("input").isChecked(), "a new mod is picked");
+    expect(await rowOf("Sunset Scoreboard").locator("input").isChecked(), "every new mod is picked");
+    expect(await rowOf("Brass Automaton Abrams").locator("input").isDisabled(), "a mod in the library cannot be picked");
+    await rowOf("Brass Automaton Abrams").locator('text=In your library as "Brass Automaton Abrams"').waitFor();
+    expect(await rowOf("Old Crosshair Pack").locator("input").isDisabled(), "a mod with files missing cannot be picked");
+    await dialog.locator('.notice:has-text("1 mod had no file on disk")').waitFor();
+    await dialog.locator('.field:has-text("Scrims goes into a new profile")').waitFor();
+    await dialog.locator('.field:has-text("Default goes into your profile Default")').waitFor();
+    await dialog.locator('.toggle[aria-label="Import crosshair presets"]').click();
+    await rowOf("Sunset Scoreboard").locator("input").click();
+    await dialog.locator('button:has-text("Import 1 mod")').waitFor();
+    await rowOf("Sunset Scoreboard").locator("input").click();
+    await dialog.locator('button:has-text("Import 2 mods")').click();
+    await dialog.locator('.notice:has-text("Imported 2 mods and 1 new profile (Scrims)")').waitFor();
+    await dialog.locator('.notice:has-text("New mods were added to your profile Default")').waitFor();
+    const asked = await page.evaluate(() => window.__dcmmPreview.imports[0]);
+    expect(
+      asked.path === "C:\\Exports\\deadlock-mods-export-20261201-101500" && asked.options.keys.join() === "gamebanana:mod:61001,local:3f2a91" && asked.options.profiles && !asked.options.crosshairs,
+      JSON.stringify(asked),
+    );
+    expect((await page.evaluate(() => window.__dcmmPreview.stored("crosshairs"))) === null, "no crosshairs were asked for");
+    await dialog.locator("text=1 imported mod is a local file").waitFor();
+
+    const stray = dialog.locator(`.notice:has-text("pak21_dir.vpk in the game's addons folder is the same as a file you just imported")`);
+    await stray.waitFor();
+    await stray.locator('button:has-text("Delete it")').click();
+    const ask = page.locator('.modal:has-text("Delete pak21_dir.vpk?")');
+    await ask.waitFor();
+    expect((await ask.innerText()).includes("cannot be undone"), await ask.innerText());
+    await ask.locator('button:has-text("Delete")').click();
+    await dialog.locator('.notice:has-text("The leftover copy was deleted")').waitFor();
+    await dialog.locator('.modal-foot button:has-text("Done")').click();
+    await dialog.waitFor({ state: "detached" });
+    const after = await rowNames();
+    expect(after.join() === [...before, "Ember Wraith", "Sunset Scoreboard"].join(), after.join());
+
+    await page.click('.bulk button:has-text("Import from other mod managers")');
+    await dialog.waitFor();
+    await nextPickGlobal(["C:\\Exports\\deadlock-mods-export-20261201-101500\\mod-interchange.json"]);
+    await dialog.locator('button:has-text("Choose its mod-interchange.json")').click();
+    await rowOf("Ember Wraith").locator('text=In your library as "Ember Wraith"').waitFor();
+    expect((await dialog.locator(".import-row input:checked").count()) === 0, "nothing is picked the second time");
+    await dialog.locator('.modal-foot button:has-text("Import")').waitFor();
+    await dialog.locator('.modal-foot button:has-text("Cancel")').click();
+    await dialog.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
   // ---- right-click menu ----------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("right-click menu: copy a mod's link, show it in the game folder, select it; items fit the mod; Esc closes it", async () => {

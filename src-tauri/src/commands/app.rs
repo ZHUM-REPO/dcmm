@@ -298,6 +298,81 @@ fn crosshair_presets(state: &AppState) -> CmdResult<Vec<dcmm_core::interchange::
     Ok(out)
 }
 
+/// What a Mod Interchange bundle (its folder or its mod-interchange.json)
+/// holds, and what importing it would do.
+#[tauri::command]
+pub async fn preview_interchange(state: State<'_, AppState>, path: String) -> CmdResult<dcmm_core::interchange::ImportPreview> {
+    let path = PathBuf::from(path);
+    state
+        .run(move |m| {
+            let bundle = dcmm_core::interchange::read_bundle(&path)?;
+            Ok(dcmm_core::interchange::preview_import(m, &bundle))
+        })
+        .await
+}
+
+/// The result of an import, with the library after it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDone {
+    pub result: dcmm_core::interchange::ImportResult,
+    pub library: LibraryState,
+}
+
+/// Imports the chosen mods (and profiles and crosshairs) of a Mod
+/// Interchange bundle. Refused while Deadlock runs, as the game folder may
+/// change. Crosshairs are added to the saved crosshair presets.
+#[tauri::command]
+pub async fn import_interchange(
+    state: State<'_, AppState>,
+    path: String,
+    options: dcmm_core::interchange::ImportOptions,
+) -> CmdResult<ImportDone> {
+    if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {
+        log::info!("import refused: Deadlock is running as {process}");
+        return Err(CmdError::invalid("Deadlock is running: close it, then import"));
+    }
+    let path = PathBuf::from(path);
+    let (result, library) = state
+        .run(move |m| {
+            let bundle = dcmm_core::interchange::read_bundle(&path)?;
+            let result = dcmm_core::interchange::import(m, &bundle, &options)?;
+            let apply_error = if result.imported.is_empty() { None } else { apply_if_auto(m) };
+            Ok((result, snapshot(m, apply_error)))
+        })
+        .await?;
+    if !result.crosshairs.is_empty() {
+        add_crosshair_presets(&state, &result.crosshairs)?;
+    }
+    Ok(ImportDone { result, library })
+}
+
+/// Adds imported crosshairs to the saved presets, leaving out ones that are
+/// there already (same name and values) and ones that cannot be read.
+fn add_crosshair_presets(state: &AppState, crosshairs: &[dcmm_core::interchange::IxCrosshair]) -> CmdResult<()> {
+    let path = store_path(state, "crosshairs")?;
+    let mut saved = util::read_json::<Vec<Value>>(&path).map_err(CmdError::from)?.unwrap_or_default();
+    let mut added = 0;
+    for crosshair in crosshairs {
+        let code: Vec<String> = crosshair.convars.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        let Ok(parsed) = dcmm_core::crosshair::Crosshair::parse(&code.join("; ")) else {
+            log::warn!("interchange: the crosshair \"{}\" has no settings DCMM knows and is left out", crosshair.name);
+            continue;
+        };
+        let value = serde_json::to_value(parsed).map_err(CmdError::internal)?;
+        if saved.iter().any(|p| p.get("name").and_then(Value::as_str) == Some(&crosshair.name) && p.get("crosshair") == Some(&value)) {
+            continue;
+        }
+        saved.push(serde_json::json!({ "id": util::new_id("crosshair"), "name": crosshair.name, "crosshair": value }));
+        added += 1;
+    }
+    if added > 0 {
+        util::write_json(&path, &saved).map_err(CmdError::from)?;
+        log::info!("interchange: added {added} crosshair preset(s)");
+    }
+    Ok(())
+}
+
 /// Opens a bundle folder that DCMM exported (and nothing else).
 #[tauri::command]
 pub fn open_export_folder(app: AppHandle, path: String) -> CmdResult<()> {

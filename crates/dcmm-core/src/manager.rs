@@ -17,7 +17,7 @@ use crate::model::{
     Settings, UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
-use crate::profiles::ProfilesState;
+use crate::profiles::{ProfileEntry, ProfilesState};
 use crate::steam::{self, DetectedGame};
 use crate::util;
 use crate::vpk;
@@ -442,10 +442,13 @@ impl Manager {
         // Which library entry (if any) does this install replace?
         let existing_id: Option<String> = match replace {
             Some(id) => Some(self.get_mod(id)?.id.clone()),
+            // A file id of 0 means "not known" (a page linked by hand, an
+            // imported mod): it identifies nothing.
             None => meta
                 .source
                 .as_ref()
                 .and_then(|s| s.file_id())
+                .filter(|file_id| *file_id != 0)
                 .and_then(|file_id| {
                     self.mods
                         .iter()
@@ -1134,6 +1137,27 @@ impl Manager {
             self.profiles.active().entries.len()
         );
         log::debug!("new load order: {order:?}");
+        Ok(())
+    }
+
+    /// Puts mods at the end of a profile, in the order given and with the
+    /// on/off states given (how an imported profile's mods are placed after
+    /// the ones it already has). Unknown mods are left out.
+    pub fn place_in_profile(&mut self, profile_id: &str, entries: &[(String, bool)]) -> Result<()> {
+        let known: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        let profile = self
+            .profiles
+            .profiles
+            .iter_mut()
+            .find(|p| p.id == profile_id)
+            .ok_or_else(|| Error::invalid(format!("there is no profile {profile_id}")))?;
+        profile.entries.retain(|e| !entries.iter().any(|(id, _)| *id == e.mod_id));
+        for (id, enabled) in entries.iter().filter(|(id, _)| known.contains(id)) {
+            profile.entries.push(ProfileEntry { mod_id: id.clone(), enabled: *enabled });
+        }
+        let name = profile.name.clone();
+        self.save_profiles()?;
+        log::info!("placed {} mod(s) at the end of profile \"{name}\"", entries.len());
         Ok(())
     }
 

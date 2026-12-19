@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-12-19",
+    "added": [
+      "Import from other mod managers, at the bottom of the Mods Library (and on its empty page), brings in a library that Deadlock Mod Manager, Grimoire or another DCMM exported in the Mod Interchange format. Pick the exported folder or its mod-interchange.json: each mod is listed as new, already in your library or with files missing, and the ones you tick are copied in with their name, GameBanana link, on/off state and load order, after your own mods. Profiles go into yours of the same name or a new one, crosshair presets join your saved ones, and importing the same bundle again adds nothing.",
+      "After an import, copies the other mod manager left in the game's addons folder are found, and can be deleted so the game doesn't load those mods twice."
+    ],
+    "changed": [
+      "Export for other mod managers now keeps the names of a mod's VPKs (such as Red/pak01_dir.vpk), so DCMM shows them the same after importing."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.44.0",
     "date": "2026-12-19",
     "added": [

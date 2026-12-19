@@ -30,6 +30,7 @@ import {
   List,
   Package,
   PackageOpen,
+  PackagePlus,
   Plus,
   RefreshCw,
   Search,
@@ -45,6 +46,7 @@ import { AddLocalMod } from "../components/AddLocalMod";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { ModMenu, type ModMenuAt } from "../components/ModMenu";
 import { ExportDialog } from "../components/ExportDialog";
+import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -442,6 +444,7 @@ export function Library() {
   const [updating, setUpdating] = useState(false);
   const [menu, setMenu] = useState<ModMenuAt | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   // Selection mode: mods chosen to be switched, updated or removed together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -710,6 +713,9 @@ export function Library() {
               <Button icon={<FolderPlus size={15} aria-hidden />} onClick={() => setAddingLocal(true)}>
                 Add local mod
               </Button>
+              <Button icon={<PackagePlus size={15} aria-hidden />} title="Bring in a library exported by Deadlock Mod Manager, Grimoire or another DCMM" onClick={() => setImporting(true)}>
+                Import from another mod manager
+              </Button>
             </>
           }
         >
@@ -940,6 +946,15 @@ export function Library() {
             >
               Export for other mod managers
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<PackagePlus size={14} aria-hidden />}
+              title="Bring in mods, profiles and crosshairs that Deadlock Mod Manager, Grimoire or another DCMM exported"
+              onClick={() => setImporting(true)}
+            >
+              Import from other mod managers
+            </Button>
             <span className="grow" />
             <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={() => void removeAll()}>
               Remove all mods
@@ -953,6 +968,7 @@ export function Library() {
       {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
       {menu && <ModMenu at={menu} onClose={() => setMenu(null)} onSelect={selectFromMenu} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }

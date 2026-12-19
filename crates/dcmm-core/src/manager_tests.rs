@@ -993,6 +993,146 @@ fn the_library_is_exported_as_an_interchange_bundle() {
 }
 
 #[test]
+fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_nothing() {
+    use crate::interchange::{self, ExportOptions, ImportOptions, ImportStatus};
+    // The library to move.
+    let mut from = World::new();
+    from.manager
+        .install(&from.zip_with("Store skin", &[("a.txt", b"store")]), ModMeta { name: "Store skin".into(), hero: Some("Haze".into()), source: Some(gb_source(5, 6, "store.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    // Another file of the same submission is an entry of its own.
+    from.manager
+        .install(&from.zip_with("Store skin alt", &[("b.txt", b"alt")]), ModMeta { name: "Store skin alt".into(), source: Some(gb_source(5, 8, "alt.zip", 2)), ..ModMeta::default() }, None)
+        .unwrap();
+    let zip = from.downloads().join("variants.zip");
+    write_zip(&zip, &[("Red/pak01_dir.vpk", &build_vpk(&[("materials/s.vmat_c", b"red")])), ("Blue/pak01_dir.vpk", &build_vpk(&[("materials/s.vmat_c", b"blue")]))]);
+    from.manager.install(&zip, ModMeta { name: "Variants".into(), ..ModMeta::default() }, None).unwrap();
+    let off = from.install("Switched off", &[("c.txt", b"off")]);
+    from.manager.set_enabled(&off.id, false).unwrap();
+    let ranked = from.manager.create_profile("Ranked", None).unwrap();
+    from.manager.set_active_profile(&ranked).unwrap();
+    from.manager.set_enabled(&off.id, true).unwrap();
+    from.manager.set_active_profile("default").unwrap();
+    let out = from.dir.path().join("exports");
+    fs::create_dir_all(&out).unwrap();
+    let summary = interchange::export(&from.manager, &out, &ExportOptions { profiles: true, manager_version: "t".into(), ..ExportOptions::default() }).unwrap();
+
+    // Another library that already has a mod of its own, and in its game
+    // folder a copy of one of the bundle's VPKs that another manager left.
+    let mut to = World::new();
+    let mine = to.install("Mine", &[("m.txt", b"mine")]);
+    let bundle = interchange::read_bundle(Path::new(&summary.folder)).unwrap();
+    let red = bundle.document.mods.iter().find(|m| m.name == "Variants").unwrap().files[0].clone();
+    fs::create_dir_all(to.game.addons()).unwrap();
+    fs::copy(Path::new(&summary.folder).join(&red.path), to.game.addons().join("pak90_dir.vpk")).unwrap();
+    fs::write(to.game.addons().join("pak91_dir.vpk"), b"same size?").unwrap();
+    assert!(bundle.notes.is_empty(), "{:?}", bundle.notes);
+    let preview = interchange::preview_import(&to.manager, &bundle);
+    let listed: Vec<(&str, ImportStatus)> = preview.mods.iter().map(|m| (m.name.as_str(), m.status)).collect();
+    assert_eq!(listed.len(), 4, "{listed:?}");
+    assert!(listed.iter().all(|(_, s)| *s == ImportStatus::New), "{listed:?}");
+    assert_eq!(preview.profiles.iter().map(|p| (p.name.as_str(), p.into.as_deref())).collect::<Vec<_>>(), [("Default", Some("Default")), ("Ranked", None)]);
+    let keys: Vec<String> = preview.mods.iter().map(|m| m.key.clone()).collect();
+    let result = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys: keys.clone(), profiles: true, crosshairs: false }).unwrap();
+    let get = |w: &World, name: &str| w.manager.mods().iter().find(|m| m.name == name).unwrap().clone();
+    assert_eq!(result.imported.len(), 4, "{result:?}");
+    assert!(result.skipped.is_empty() && result.failed.is_empty());
+    assert_eq!((result.profiles_created.as_slice(), result.profiles_updated.as_slice()), (&["Ranked".to_string()][..], &["Default".to_string()][..]));
+    assert_eq!(result.strays, ["pak90_dir.vpk"], "the leftover copy is found, the other unmanaged file is not");
+    assert_eq!(result.local, 2);
+
+    // Its own mod first, then the bundle's in the bundle's order and states.
+    let order = to.active_order();
+    assert_eq!(order[0], ("Mine".into(), true));
+    assert_eq!(order[1..], from.active_order()[..], "the exported order and states");
+    assert!(matches!(&get(&to, "Store skin alt").source, ModSource::GameBanana { item_id: 5, file_id: 8, .. }));
+    let store = get(&to, "Store skin");
+    assert!(matches!(&store.source, ModSource::GameBanana { item_id: 5, file_id: 6, profile_url, .. } if profile_url == "https://gamebanana.com/mods/5"));
+    assert_eq!(store.hero.as_deref(), Some("Haze"));
+    let variants = get(&to, "Variants");
+    assert_eq!(variants.units.iter().map(|u| u.enabled).collect::<Vec<_>>(), [true, false], "the unused variant stays off");
+    assert_eq!(variants.units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(), ["Red/pak01_dir.vpk", "Blue/pak01_dir.vpk"], "DCMM's own export keeps the parts' names");
+    let ranked_to = to.manager.profiles().profiles.iter().find(|p| p.name == "Ranked").unwrap().clone();
+    let switched = get(&to, "Switched off");
+    assert!(ranked_to.is_enabled(&switched.id), "on in Ranked as in the bundle");
+    assert!(get(&to, "Mine").id == mine.id);
+    to.manager.deploy().unwrap();
+
+    // Importing the same bundle again adds nothing.
+    let preview = interchange::preview_import(&to.manager, &bundle);
+    assert!(preview.mods.iter().all(|m| m.status == ImportStatus::InLibrary), "{:?}", preview.mods);
+    let again = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys, profiles: true, crosshairs: false }).unwrap();
+    assert!(again.imported.is_empty() && again.profiles_created.is_empty());
+    assert_eq!(again.skipped.len(), 4);
+    assert_eq!(to.manager.mods().len(), 5);
+    assert_eq!(to.manager.profiles().profiles.len(), 2);
+}
+
+#[test]
+fn a_gamebanana_mod_with_no_known_file_replaces_nothing() {
+    let mut w = World::new();
+    let one = w.manager.install(&w.zip_with("One", &[("a.txt", b"1")]), ModMeta { name: "One".into(), source: Some(gb_source(1, 0, "", 0)), ..ModMeta::default() }, None).unwrap();
+    let two = w.manager.install(&w.zip_with("Two", &[("b.txt", b"2")]), ModMeta { name: "Two".into(), source: Some(gb_source(2, 0, "", 0)), ..ModMeta::default() }, None).unwrap();
+    assert_ne!(one.id, two.id);
+    assert_eq!(w.manager.mods().iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
+}
+
+#[test]
+fn a_bundle_from_elsewhere_is_read_with_care() {
+    use crate::interchange::{self, ImportOptions, ImportStatus};
+    let mut w = World::new();
+    let folder = w.dir.path().join("bundle");
+    fs::create_dir_all(folder.join("files/0000-good")).unwrap();
+    fs::write(folder.join("files/0000-good/pak01_dir.vpk"), build_vpk(&[("a.txt", b"good")])).unwrap();
+    let write = |doc: serde_json::Value| fs::write(folder.join(interchange::MANIFEST), serde_json::to_vec(&doc).unwrap()).unwrap();
+    let good = serde_json::json!({ "key": "local:good", "name": "Good", "enabled": true, "order": 0, "origin": { "provider": "local" },
+        "files": [{ "name": "pak01_dir.vpk", "path": "files/0000-good/pak01_dir.vpk" }] });
+    write(serde_json::json!({
+        "format": interchange::FORMAT, "version": 1, "contents": ["mods", "profiles"],
+        "mods": [
+            good,
+            { "key": "local:escape", "name": "Escape", "enabled": true, "order": 1, "origin": { "provider": "local" },
+              "files": [{ "name": "x.vpk", "path": "../outside.vpk" }, { "name": "y.vpk", "path": "C:/Windows/y.vpk" }] },
+            { "key": "steam:1", "name": "Elsewhere", "order": 2, "origin": { "provider": "steam" }, "files": [] },
+            { "key": "local:good", "name": "Twice", "enabled": true, "order": 3, "origin": { "provider": "local" }, "files": [] },
+            { "name": "Keyless", "origin": { "provider": "local" } },
+            { "key": "gamebanana:mod:7", "origin": { "provider": "gamebanana", "submissionId": 7, "fileName": "unnamed_skin.zip" }, "order": 4 }
+        ],
+        "profiles": [{ "key": "profile:p", "name": "P", "mods": [{ "modKey": "local:good", "enabled": true, "order": 0 }, { "modKey": "local:nowhere", "enabled": true, "order": 1 }] }],
+        "warnings": ["made by hand"]
+    }));
+    let bundle = interchange::read_bundle(&folder.join(interchange::MANIFEST)).unwrap();
+    assert_eq!(bundle.document.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Good", "Escape", "Elsewhere", "unnamed_skin"]);
+    assert!(bundle.document.mods[2].enabled, "enabled defaults to on");
+    assert!(matches!(&bundle.document.mods[3].origin, interchange::Origin::GameBanana { submission_id, submission_type, .. } if submission_id == "7" && submission_type == "mod"));
+    assert!(bundle.document.mods[1].files.is_empty(), "paths outside the bundle are dropped");
+    let notes = bundle.notes.join(" | ");
+    for expected in ["pointed outside the bundle", "Keyless could not be read", "is used twice", "named no mod", "From the exporting manager: made by hand"] {
+        assert!(notes.contains(expected), "{expected}: {notes}");
+    }
+    assert_eq!(bundle.document.profiles[0].mods.len(), 1);
+    let preview = interchange::preview_import(&w.manager, &bundle);
+    assert_eq!(preview.mods.iter().map(|m| m.status).collect::<Vec<_>>(), [ImportStatus::New, ImportStatus::Missing, ImportStatus::Missing, ImportStatus::Missing]);
+    assert_eq!(preview.mods[2].origin, "Other source");
+    let keys: Vec<String> = preview.mods.iter().map(|m| m.key.clone()).collect();
+    let result = interchange::import(&mut w.manager, &bundle, &ImportOptions { keys, profiles: false, crosshairs: false }).unwrap();
+    assert_eq!(result.imported, ["Good"]);
+    assert_eq!(result.skipped, ["Escape: its files are not all in the bundle", "Elsewhere: its files are not all in the bundle", "unnamed_skin: its files are not all in the bundle"]);
+    assert!(folder.join("files/0000-good/pak01_dir.vpk").is_file(), "the bundle is left as it is");
+
+    // Another format or version is refused; so is a folder without a document.
+    write(serde_json::json!({ "format": "something-else", "version": 1, "mods": [] }));
+    assert!(interchange::read_bundle(&folder).unwrap_err().to_string().contains("not a Mod Interchange document"));
+    write(serde_json::json!({ "format": interchange::FORMAT, "version": 2, "mods": [] }));
+    assert!(interchange::read_bundle(&folder).unwrap_err().to_string().contains("version 2"));
+    assert!(interchange::read_bundle(&w.dir.path().join("nothing")).is_err());
+    assert!(interchange::safe_path(&folder, "files/a.vpk").is_some());
+    for bad in ["", "/abs.vpk", "a/../b.vpk", "a\\b.vpk", "C:/x.vpk", "a//b.vpk", "./a.vpk"] {
+        assert!(interchange::safe_path(&folder, bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
 fn chunked_vpks_install_and_deploy_with_their_chunks() {
     let mut w = World::new();
     let dir_vpk = build_vpk_with(&[("sounds/big.vsnd_c", b"0123456789")], 0);

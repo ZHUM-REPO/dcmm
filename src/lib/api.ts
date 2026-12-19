@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -164,6 +164,10 @@ export const api = {
     call<ExportSummary>("export_interchange", { destination, profiles, crosshairs }),
   /** Opens a bundle folder DCMM wrote. */
   openExportFolder: (path: string) => call<void>("open_export_folder", { path }),
+  /** What a Mod Interchange bundle (its folder or mod-interchange.json) holds. */
+  previewInterchange: (path: string) => call<ImportPreview>("preview_interchange", { path }),
+  /** Imports the chosen mods (and profiles, crosshairs) of a bundle; refused while Deadlock runs. */
+  importInterchange: (path: string, options: ImportOptions) => call<ImportDone>("import_interchange", { path, options }),
   inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
 
   // profiles
@@ -273,6 +277,21 @@ export async function pickModFiles(): Promise<string[]> {
   });
   if (!picked) return [];
   return Array.isArray(picked) ? picked : [picked];
+}
+
+/** File picker for a bundle's mod-interchange.json; `null` when cancelled. */
+export async function pickInterchangeFile(): Promise<string | null> {
+  if (!isTauri) {
+    const next = previewPick();
+    return next ? (next[0] ?? null) : "/preview/bundle/mod-interchange.json";
+  }
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({
+    multiple: false,
+    title: "Choose the bundle's mod-interchange.json",
+    filters: [{ name: "Mod Interchange document", extensions: ["json"] }],
+  });
+  return typeof picked === "string" ? picked : null;
 }
 
 /** File picker for a single .vpk; `null` when cancelled. */

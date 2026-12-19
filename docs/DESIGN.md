@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.44.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.45.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 257 tests pass (256 without RAR support) |
+| `cargo test -p dcmm-core` | 260 tests pass (259 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 118 interface checks pass |
+| `npm run test:ui` | 119 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1235,7 +1235,8 @@ the format asks) and `interchange::export`, which makes a new
   (a folder per VPK when a mod has several, since variants often share the
   name `pak01_dir.vpk`), chunk files named after their directory file, and
   VPKs that are switched off marked `selected: false`;
-- DCMM's mod id under `extensions["deadlock-custom-mod-manager"]`;
+- DCMM's mod id under `extensions["deadlock-custom-mod-manager"]` (since
+  0.45.0 with the names of its VPKs, `labels`);
 - if chosen, every profile (keyed `profile:<id>`, its mods by key with
   their state and order) and the saved crosshair presets as
   `citadel_crosshair_*` convars, with `contents` saying which sections are
@@ -1250,6 +1251,56 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.45.0: import from other mod managers.** `interchange::read_bundle`
+takes a bundle's folder or its `mod-interchange.json` (the two forms the
+format allows) and treats everything in it as outside input: another
+`format`, or a major version other than 1, is refused; otherwise an entry
+that cannot be read costs only itself, with a note. File paths must stay
+inside the bundle (`safe_path`: no absolute paths, drive letters,
+backslashes, `.` or `..`). Profile entries that name no mod are dropped, a
+key used twice keeps its first entry, and reading is lenient where the
+format's own import rules ask for it: a missing name falls back to the
+source file's name, a missing `enabled` means on, an id written as a number
+is taken, an unknown `provider` is imported like a local mod (its files are
+there all the same), and crosshair values that are numbers become strings.
+`preview_import` marks each mod new, in the library or with files missing.
+"In the library" means, in order: the ledger says this key became that
+entry; the bundle is DCMM's own export of this library (its mod id in
+DCMM's extension); a library entry has the same GameBanana file (a file
+belongs to one submission, and installing it would replace that entry);
+or one from before the import has the same submission (so two files of
+one submission in a bundle, which DCMM keeps as two entries, both come
+in). `import` installs each chosen new mod from the bundle's files with
+`install_parts` (chunk files go with their directory file; a part keeps its
+name from DCMM's own export, now written in its extension, else its file
+name, with the folder in front when two share a name), switches off the
+VPKs marked `selected: false`, sets the on/off state, and puts the new mods
+after the active profile's own, in the bundle's order. Profiles go into
+the one they went into last time, else one of the same name, else a new
+one; in a profile that exists only the new mods move. Crosshairs are added
+to the saved presets (the shell does that, skipping ones already there),
+and `interchange-ledger.json` in DCMM's data folder keeps what became what,
+so importing again adds nothing. The bundle is never changed. Both managers
+use `citadel/addons`, so the other manager's copies of the same mods may
+still be there and would load besides DCMM's: `unmanaged_copies` compares
+the unmanaged VPKs with the imported files (sizes first, then SHA-256) and
+the dialog offers to delete the matches, asking first. The command is
+refused while Deadlock runs. Not taken over: reading another manager's
+files directly instead of a bundle, and DMM's hash lookup for local mods
+(it needs DMM's servers); local mods can be linked to GameBanana by hand,
+which the result points to. Found on the way: installing a GameBanana mod
+whose file id is 0 (unknown, as after linking by hand) matched any other
+entry with file id 0 and would have replaced it; no install did that before
+import, and file id 0 now matches nothing. Tested: a manager test exports a
+library (variants, a mod switched off, two files of one submission, two
+profiles) and imports it into another library that has a mod of its own
+and a leftover copy in `addons`, checking statuses, order, states, origins,
+part names, profiles, the leftover found and a second import that adds
+nothing; another reads a hand-written document with paths that leave the
+bundle, a duplicate key, an unknown provider, a nameless entry, a profile
+entry with no mod, and refuses another format and version; an interface
+check covers the dialog.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

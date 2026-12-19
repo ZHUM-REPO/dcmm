@@ -176,6 +176,13 @@ compared with side by side on Windows:
 - **Export for other mod managers** (since 0.44.0): the library as a Mod
   Interchange bundle (the open format Deadlock Mod Manager and Grimoire use),
   with profiles and crosshair presets if you like.
+- **Import from other mod managers** (since 0.45.0): brings in such a bundle
+  from Deadlock Mod Manager, Grimoire or another DCMM. Each mod is listed as
+  new, already in your library or with files missing before anything
+  happens; the chosen ones come in with their details, GameBanana link,
+  on/off state and order after your own mods, profiles go into yours of the
+  same name or new ones, and copies the other manager left in the game
+  folder can be deleted. Importing the same bundle again adds nothing.
 - **Files missing** (since 0.43.0): a mod whose files were deleted from
   DCMM's storage outside DCMM is marked and left out of the game until its
   files are downloaded again or replaced.
@@ -859,9 +866,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 257 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 260 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 118 interface checks in a real browser
+npm run test:ui             # 119 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -880,7 +887,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.44.0. The test suites above pass, and the real application was run in
+Version 0.45.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

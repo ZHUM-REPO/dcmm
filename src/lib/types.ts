@@ -147,6 +147,66 @@ export interface ExportSummary {
   skipped: string[];
 }
 
+/** A mod in a Mod Interchange bundle, before importing. */
+export interface ImportModPreview {
+  key: string;
+  name: string;
+  enabled: boolean;
+  /** "GameBanana", "Local file" or "Other source". */
+  origin: string;
+  link: string | null;
+  hero: string | null;
+  files: number;
+  size: number;
+  status: "new" | "inLibrary" | "missing";
+  /** Why it cannot be imported, or the library entry it already is. */
+  reason: string | null;
+}
+
+/** A profile in a bundle, with the DCMM profile it goes into (`null`: a new one). */
+export interface ImportProfilePreview {
+  key: string;
+  name: string;
+  active: boolean;
+  mods: number;
+  into: string | null;
+}
+
+/** What a Mod Interchange bundle holds and what importing it would do. */
+export interface ImportPreview {
+  path: string;
+  /** "deadlock-mod-manager 2.0.0, profile Default" */
+  source: string | null;
+  mods: ImportModPreview[];
+  profiles: ImportProfilePreview[];
+  crosshairs: number;
+  notes: string[];
+}
+
+export interface ImportOptions {
+  keys: string[];
+  profiles: boolean;
+  crosshairs: boolean;
+}
+
+export interface ImportResult {
+  imported: string[];
+  skipped: string[];
+  failed: string[];
+  profilesCreated: string[];
+  profilesUpdated: string[];
+  crosshairs: { name: string }[];
+  /** Imported mods that are local files (they can be linked to GameBanana). */
+  local: number;
+  /** VPKs in the addons folder that are copies of imported files. */
+  strays: string[];
+}
+
+export interface ImportDone {
+  result: ImportResult;
+  library: LibraryState;
+}
+
 /** "Replace files" on a mod added from files. */
 export interface ReplaceRequest {
   id: string;
