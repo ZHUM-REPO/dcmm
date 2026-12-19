@@ -13,8 +13,8 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, Settings,
-    UnmanagedFile, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, ReplaceRequest,
+    Settings, UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::ProfilesState;
@@ -1645,6 +1645,42 @@ impl Manager {
         let origin = parts[0].1.parent().unwrap_or(&parts[0].1).display().to_string();
         added.mods.push(self.install_parts(&parts, meta(name, origin), enable_new)?);
         Ok(added)
+    }
+
+    /// "Replace files": puts new files in place of a mod's VPKs. The mod
+    /// keeps its name, hero, details, place in the load order and on/off
+    /// state, and a VPK of the same name keeps its own on/off state. The old
+    /// files are kept as a backup when "Keep the previous version when
+    /// updating a mod" is on. Only mods added from files: a GameBanana mod's
+    /// files change with its updates.
+    pub fn replace_local(&mut self, request: &ReplaceRequest) -> Result<InstalledMod> {
+        let existing = self.get_mod(&request.id)?;
+        let (id, name) = (existing.id.clone(), existing.name.clone());
+        if !matches!(existing.source, ModSource::Local { .. }) {
+            return Err(Error::invalid(format!(
+                "\"{name}\" comes from GameBanana, so its files change with its updates"
+            )));
+        }
+        let (from, origin) = match (&request.archive, request.parts.first()) {
+            (Some(_), Some(_)) => {
+                return Err(Error::invalid("an archive is added on its own, not together with other files"))
+            }
+            (Some(archive), None) => (None, archive.clone()),
+            (None, Some(first)) => (
+                Some(request.parts.iter().map(|p| (p.label.clone(), PathBuf::from(&p.path))).collect::<Vec<_>>()),
+                PathBuf::from(&first.path).parent().map(|p| p.display().to_string()).unwrap_or_else(|| first.path.clone()),
+            ),
+            (None, None) => return Err(Error::invalid("no files were chosen")),
+        };
+        log::info!("replacing the files of \"{name}\" ({id}) with files from {origin}");
+        let meta = ModMeta {
+            source: Some(ModSource::Local { original_path: origin.clone() }),
+            ..ModMeta::default()
+        };
+        match from {
+            Some(parts) => self.install_from(InstallFrom::Parts(&parts), meta, Some(&id), true),
+            None => self.install_as(Path::new(&origin), meta, Some(&id), true),
+        }
     }
 
     /// Bytes used by the mod storage folder.

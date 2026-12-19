@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-19",
+    "added": [
+      "Replace files on the page of a mod added from files puts other VPKs (or an archive) in place of its own, such as a newer version you downloaded yourself. You see the current and the new files first and can change the order; the mod keeps its name, details, place in the load order and whether it is on, and the old files are kept as a backup when keeping the previous version is on."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-19",
     "added": [

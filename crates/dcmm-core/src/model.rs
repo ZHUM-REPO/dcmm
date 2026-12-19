@@ -106,6 +106,17 @@ pub struct LocalModRequest {
     pub separate: bool,
 }
 
+/// "Replace files" on a mod added from files: the new files, given the way
+/// "Add local mod" takes them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReplaceRequest {
+    pub id: String,
+    pub archive: Option<String>,
+    /// In this order: the first wins where two change the same file.
+    pub parts: Vec<LocalPartRef>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalPartRef {

@@ -60,7 +60,7 @@ Marks used below:
 | Copy the mod list (enabled mods or all) to the clipboard, also for a selection | since 0.35.0: **Copy enabled mods** and **Copy all mods** below the library, and **Copy** in the selection bar: one line per mod in load order with its GameBanana page; disabled mods are marked where they are listed, local mods say so |
 | Unrecognized files in `addons`: review, show in folder, delete one or all, analyze (**S**: matched against DMM's database) | since 0.36.0: **Review files** on the notice lists each unrecognized VPK with what it holds (kind, hero, files, size, chunk files), with Show in folder, Add to library and Delete (asked first), and Add all / Delete all; **Hide** keeps the notice away until the files change. Analyze needs DMM's database (**S**); instead a file added to the library can be linked to its page by comparing downloads (since 0.4.0) |
 | Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | since 0.37.0: **Add local mod** in the library: VPK files, one archive or a folder; each VPK is read first (kind, hero, files, chunk files), the order can be changed and files left out; one mod (in the order shown) or separate mods; name, category, hero, cover picture and description. The quick ways stay (Add mod files, drop, "Open with"). Not taken over: installing fonts that come with a mod into Windows |
-| Replace the VPKs of a local mod | no |
+| Replace the VPKs of a local mod | since 0.38.0: **Replace files** on a local mod's page: VPKs, an archive or a folder; the current and the new files are listed first (order can be changed, unreadable files are left out); the mod keeps its name, details, place and on/off state, and the old files are backed up when that setting is on. Refused while Deadlock runs. DMM wants one new VPK per installed one; DCMM takes any number |
 | Batch update dialog that lists what will be installed; Force Update; Reinstall Mod | "Update all" at once; no reinstall |
 | Right-click menu: share source link, show installed files | no |
 | "Files missing" detection for files deleted outside the manager | repaired at start, no badge |
@@ -156,12 +156,12 @@ servers followed in 0.28.0 and the download notices in 0.29.0, which
 finished group 2. Group 3 started with 0.30.0 (new mods can stay off) and
 0.31.0 (Manage files), 0.32.0 (the hero conflict question), 0.33.0 (the
 order of VPKs inside a mod), 0.34.0 (selecting several mods), 0.35.0
-(copying the mod list), 0.36.0 (reviewing unrecognized files) and 0.37.0
-(the Add local mod form). Next:
+(copying the mod list), 0.36.0 (reviewing unrecognized files), 0.37.0
+(the Add local mod form) and 0.38.0 (replacing a local mod's files). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
    items): what is used every day. Group 2 is done; group 3 goes on from
-   its row about replacing a local mod's VPKs.
+   its row about the batch update dialog.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

@@ -173,6 +173,8 @@ compared with side by side on Windows:
   (VPKs, one archive or a folder) that shows what each VPK holds before
   adding, lets you order them or add them as separate mods, and takes a name,
   category, hero, cover picture and description.
+- **Replace files** (since 0.38.0) on a mod added from files puts newer VPKs
+  in place of its own and keeps its name, details, place and on/off state.
 - **Unrecognized files** (since 0.36.0): VPKs in the game's addons folder
   that DCMM did not put there get a notice with **Review files**, which shows
   what each one holds (kind, hero, files, size) with Show in folder, Add to
@@ -842,9 +844,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 250 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 251 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 111 interface checks in a real browser
+npm run test:ui             # 112 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -863,7 +865,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.37.0. The test suites above pass, and the real application was run in
+Version 0.38.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -7,6 +7,7 @@ import type { InstalledMod, ModHealth, UnitFiles } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
 import { OtherFiles } from "./OtherFiles";
+import { ReplaceFiles } from "./ReplaceFiles";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -453,6 +454,8 @@ export function InstalledModal() {
           <OtherFiles mod={mod} />
         </section>
       )}
+
+      {source.type === "local" && <ReplaceFiles mod={mod} />}
 
       {conflicts.length > 0 && (
         <section>

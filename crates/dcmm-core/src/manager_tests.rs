@@ -4,7 +4,7 @@
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
 use crate::manager::{LinkRequest, Manager, ModPatch};
-use crate::model::{InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, Settings};
+use crate::model::{InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
 use std::fs;
@@ -823,6 +823,52 @@ fn local_vpks_can_be_added_as_separate_mods_and_bad_requests_are_refused() {
     assert_eq!((preview.archive.is_some(), preview.parts.len(), preview.name.as_str()), (true, 0, "Neon Infernus"));
     let added = w.manager.add_local(&LocalModRequest { archive: preview.archive, name: "Neon".into(), ..LocalModRequest::default() }, true).unwrap();
     assert_eq!((added.mods[0].name.as_str(), added.mods[0].hero.as_deref()), ("Neon", Some("Infernus")));
+}
+
+#[test]
+fn a_local_mods_files_can_be_replaced_and_it_keeps_its_details_place_and_state() {
+    let mut w = World::new();
+    let local = w.install("Old skin", &[("models/heroes_staging/haze/a.vmdl_c", b"old")]);
+    let other = w.install("Other", &[("b.txt", b"other")]);
+    w.manager.patch_mod(&local.id, ModPatch { name: Some("My Haze".into()), notes: Some("keep me".into()), ..ModPatch::default() }).unwrap();
+    w.manager.set_enabled(&local.id, false).unwrap();
+    let order = |w: &World| w.manager.profiles().active().entries.iter().map(|e| e.mod_id.clone()).collect::<Vec<_>>();
+    let before = order(&w);
+
+    let dir = w.downloads().join("new files");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("v2_dir.vpk"), build_vpk(&[("models/heroes_staging/haze/a.vmdl_c", b"new")])).unwrap();
+    fs::write(dir.join("extra.vpk"), build_vpk(&[("c.txt", b"extra")])).unwrap();
+    let part = |label: &str| LocalPartRef { label: label.into(), path: dir.join(label).display().to_string() };
+    let request = ReplaceRequest { id: local.id.clone(), parts: vec![part("v2_dir.vpk"), part("extra.vpk")], ..ReplaceRequest::default() };
+    let replaced = w.manager.replace_local(&request).unwrap();
+    assert_eq!(replaced.id, local.id);
+    assert_eq!((replaced.name.as_str(), replaced.notes.as_deref()), ("My Haze", Some("keep me")));
+    assert_eq!(replaced.units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(), ["v2_dir.vpk", "extra.vpk"]);
+    assert!(matches!(&replaced.source, ModSource::Local { original_path } if original_path.ends_with("new files")));
+    assert_eq!(order(&w), before, "same place in the load order");
+    assert!(!w.manager.profiles().active().entries.iter().find(|e| e.mod_id == local.id).unwrap().enabled, "still off");
+    assert_eq!(w.manager.list_mod_backups().len(), 1, "the old files are kept as a backup");
+    w.manager.set_enabled(&local.id, true).unwrap();
+    w.manager.deploy().unwrap();
+    let shown: Vec<String> = w.deployed().into_iter().map(|(_, marker)| marker).collect();
+    assert!(shown.contains(&"new".to_string()) && !shown.contains(&"old".to_string()), "{shown:?}");
+
+    // A GameBanana mod changes with its updates; bad requests are refused.
+    let gb = w
+        .manager
+        .install(&w.zip_with("Store mod", &[("d.txt", b"gb")]), ModMeta { name: "Store mod".into(), source: Some(gb_source(5, 6, "store.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    let to = |id: &str| ReplaceRequest { id: id.into(), parts: request.parts[..1].to_vec(), ..ReplaceRequest::default() };
+    assert!(w.manager.replace_local(&to(&gb.id)).unwrap_err().to_string().contains("comes from GameBanana"));
+    assert!(w.manager.replace_local(&to("missing")).is_err());
+    assert!(w.manager.replace_local(&ReplaceRequest { id: other.id.clone(), ..ReplaceRequest::default() }).is_err());
+    let both = ReplaceRequest { archive: Some("x.zip".into()), ..to(&other.id) };
+    assert!(w.manager.replace_local(&both).is_err());
+    // An archive replaces the files on its own.
+    let zip = w.zip_with("Other v2", &[("b.txt", b"other v2")]);
+    let replaced = w.manager.replace_local(&ReplaceRequest { id: other.id.clone(), archive: Some(zip.display().to_string()), ..ReplaceRequest::default() }).unwrap();
+    assert_eq!((replaced.name.as_str(), replaced.units.len()), ("Other", 1));
 }
 
 #[test]

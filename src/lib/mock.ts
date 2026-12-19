@@ -39,6 +39,7 @@ import type {
   LocalModRequest,
   LocalPart,
   LocalPreview,
+  ReplaceRequest,
   Verdict,
   VpkReport,
   GbUpdateNotes,
@@ -1161,6 +1162,17 @@ const commands: Record<string, (args: Args) => unknown> = {
     for (const error of errors) emit("app://toast", { level: "error", message: error });
     emit("library://changed", library());
     return { installed: installedNames, errors, held, release: settings.releaseHeldMods, keptOff: !settings.enableNewMods };
+  },
+  replace_local_mod: (a: { request: ReplaceRequest }) => {
+    if (gameRunning) throw { code: "invalid", message: "Deadlock is running: close it, then replace the files" };
+    const r = a.request;
+    const target = mods.find((m) => m.id === r.id);
+    if (!target) throw { code: "not_found", message: "this mod is not installed" };
+    if (target.source.type !== "local") throw { code: "invalid", message: `"${target.name}" comes from GameBanana, so its files change with its updates` };
+    const labels = r.archive ? [`${(r.archive.split(/[\\/]/).pop() ?? "mod").replace(/\.\w+$/, "")}/pak01_dir.vpk`] : r.parts.map((p) => p.label);
+    const units = labels.map((label, i) => ({ label, file: `u0${i}_${label.split("/").pop()}`, chunks: [], enabled: target.units.find((u) => u.label === label)?.enabled ?? true, size: 8_000_000, entryCount: 30, folders: { models: 10, materials: 20 } }));
+    mods = mods.map((m) => (m.id === r.id ? { ...m, units, size: units.length * 8_000_000, updatedAt: now(), source: { type: "local", originalPath: r.archive ?? r.parts[0]?.path ?? "" } } : m));
+    return changed();
   },
   import_unmanaged: (a: { files: string[] }) => {
     // Like the real backend: each stray VPK becomes a local mod at the end of the load order.

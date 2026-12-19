@@ -135,6 +135,13 @@ export interface LocalModRequest {
   separate: boolean;
 }
 
+/** "Replace files" on a mod added from files. */
+export interface ReplaceRequest {
+  id: string;
+  archive: string | null;
+  parts: { label: string; path: string }[];
+}
+
 /** A VPK in the addons folder that DCMM did not put there, for reviewing. */
 export interface UnmanagedFile {
   /** `pak05_dir.vpk` */

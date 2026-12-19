@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.37.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.38.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 250 tests pass (249 without RAR support) |
+| `cargo test -p dcmm-core` | 251 tests pass (250 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 111 interface checks pass |
+| `npm run test:ui` | 112 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1117,6 +1117,25 @@ folders, chunks and clashes, copying in another order; refusals), two
 manager tests (preview, one mod in the order chosen with all units on and
 the details, deploy order; separate mods with one failing, refusals, an
 archive) and two interface checks.
+
+**0.38.0: replacing a local mod's files.** DMM can swap the VPKs of an
+installed mod for new ones (one new file per installed one, refused while
+the game runs). DCMM uses its update path: `Manager::replace_local`
+installs the new files with the mod as the one to replace, so the mod keeps
+its id (and with it its place in every profile and its on/off state), its
+name, hero, details and notes, a VPK of the same name keeps its own on/off
+state, and the old folder goes to the mod backups when "Keep the previous
+version when updating a mod" is on. The new files are given as "Add local
+mod" takes them (`preview_local_mod` first, then an ordered list of parts or
+one archive), so any number of VPKs works. Only mods added from files can
+be changed this way: a GameBanana mod would no longer match the file DCMM
+checks for updates. `replace_local_mod` is refused while Deadlock runs, as
+the game holds the files. On the mod's page, Replace files lists the
+current and the new files side by side, with the order to change, files
+that cannot be read left out, and a line about the backup. Tested: a
+manager test (details, order, state, backup, deploy with the new files,
+GameBanana mods and bad requests refused, an archive) and an interface
+check.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

@@ -5,7 +5,7 @@ use crate::services::links::{self, ImportOutcome};
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
-use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, UnmanagedFile};
+use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, ReplaceRequest, UnmanagedFile};
 use dcmm_core::vpk;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -147,6 +147,17 @@ pub async fn preview_local_mod(state: State<'_, AppState>, paths: Vec<String>) -
 #[tauri::command]
 pub async fn add_local_mod(app: AppHandle, request: LocalModRequest) -> CmdResult<ImportOutcome> {
     Ok(links::add_local(&app, request).await)
+}
+
+/// "Replace files" on a mod added from files. Refused while Deadlock runs:
+/// the game holds the files that would change.
+#[tauri::command]
+pub async fn replace_local_mod(state: State<'_, AppState>, request: ReplaceRequest) -> CmdResult<LibraryState> {
+    if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {
+        log::info!("replacing files refused: Deadlock is running as {process}");
+        return Err(CmdError::invalid("Deadlock is running: close it, then replace the files"));
+    }
+    state.change(move |m| m.replace_local(&request).map(|_| ())).await
 }
 
 /// Turns VPKs that were copied into the addons folder by hand into regular

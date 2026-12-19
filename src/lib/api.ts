@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -148,6 +148,8 @@ export const api = {
   previewLocalMod: (paths: string[]) => call<LocalPreview>("preview_local_mod", { paths }),
   /** "Add local mod": adds them with the details from the form. */
   addLocalMod: (request: LocalModRequest) => call<ImportOutcome>("add_local_mod", { request }),
+  /** "Replace files" on a mod added from files (refused while Deadlock runs). */
+  replaceLocalMod: (request: ReplaceRequest) => call<LibraryState>("replace_local_mod", { request }),
   importUnmanaged: (files: string[]) => call<LibraryState>("import_unmanaged", { files }),
   /** The VPKs DCMM did not put in the addons folder, with what is known about each. */
   listUnmanaged: () => call<UnmanagedFile[]>("list_unmanaged"),

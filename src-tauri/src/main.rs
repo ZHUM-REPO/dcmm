@@ -401,6 +401,7 @@ fn main() {
             commands::library::list_unmanaged,
             commands::library::preview_local_mod,
             commands::library::add_local_mod,
+            commands::library::replace_local_mod,
             commands::library::delete_unmanaged,
             commands::library::inspect_vpk,
             commands::library::create_profile,

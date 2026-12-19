@@ -2324,6 +2324,36 @@ try {
     await dialog.waitFor({ state: "detached" });
     await page.waitForFunction(() => [...document.querySelectorAll(".mod-row .row-name")].some((n) => n.textContent.trim() === "Neon"));
   });
+  await check("replace files: a local mod's VPKs are replaced after a look at both lists, and it keeps its name and place", async () => {
+    await toLibraryList(page);
+    const place = (await rowNames()).indexOf("hit_sounds");
+    expect(place >= 0, "the preview's local mod");
+    await page.locator(".mod-row").filter({ hasText: "hit_sounds" }).locator(".row-open").click();
+    const section = page.locator(".modal .replace-files");
+    await section.waitFor();
+    await nextPick(["C:\\Mods\\hit_sounds_v2.vpk", "C:\\Mods\\extra_hud.vpk", "C:\\Mods\\broken.vpk"]);
+    await section.locator('button:has-text("Choose files")').click();
+    await section.locator(".replace-new").nth(2).waitFor();
+    const now = (await section.locator(".replace-compare > div").first().locator("li").allInnerTexts()).map((t) => t.trim());
+    expect(now.join() === "hit_sounds.vpk", `now: ${now}`);
+    await section.locator('p:has-text("1 file cannot be read and will be left out")').waitFor();
+    expect((await section.innerText()).includes("kept as a backup"), "says the old files are kept");
+    await section.locator('button[aria-label="Move extra_hud.vpk up"]').click();
+    await section.locator('button:has-text("Replace the files")').click();
+    await page.waitForSelector('.toast:has-text("The files of \\"hit_sounds\\" were replaced")');
+    await section.locator('button:has-text("Choose files")').waitFor();
+    const units = (await page.locator(".modal .manage-files .unit-list li .grow").allInnerTexts()).map((t) => t.trim());
+    expect(units.join() === "extra_hud.vpk,hit_sounds_v2.vpk", `the new files in the order chosen: ${units}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await rowNames()).indexOf("hit_sounds") === place, "same place in the library");
+    // A GameBanana mod gets its files from GameBanana.
+    await page.locator(".mod-row").filter({ hasText: "Noir Detective Haze" }).locator(".row-open").click();
+    await page.waitForSelector(".modal .manage-files");
+    expect((await page.locator(".modal .replace-files").count()) === 0, "no Replace files for a GameBanana mod");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
   await page.context().close();
 
   // ---- selecting several mods --------------------------------------------------------
