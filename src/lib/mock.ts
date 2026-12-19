@@ -113,6 +113,7 @@ const HEROES = ["Abrams", "Bebop", "Dynamo", "Haze", "Infernus", "Ivy", "Kelvin"
 
 let settings: Settings = {
   gamePath: null,
+  steamPath: null,
   launchOptions: "-novid",
   autoApply: true,
   checkUpdatesOnStart: false,
@@ -238,6 +239,8 @@ const game: GameStatus = {
   found: !params.has("nogame"),
   path: params.has("nogame") ? null : "D:\\SteamLibrary\\steamapps\\common\\Deadlock",
   manual: false,
+  steamPath: "C:\\Program Files (x86)\\Steam",
+  steamManual: false,
   addonsPath: "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons",
   gameinfo: params.has("nogame")
     ? null
@@ -1021,7 +1024,11 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
   save_settings: (a: { settings: Settings }) => {
-    settings = { ...a.settings };
+    const steam = a.settings.steamPath?.trim() || null;
+    // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
+    if (steam && !/steam/i.test(steam)) throw { code: "invalid", message: `${steam} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.` };
+    settings = { ...a.settings, steamPath: steam };
+    Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
     return { settings, game, library: library() };
   },

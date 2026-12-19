@@ -107,7 +107,10 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
 **Game**
 
 - Finds Deadlock through Steam (registry, default folders,
-  `libraryfolders.vdf`), or you choose the folder.
+  `libraryfolders.vdf`), or you choose the folder. Since 0.48.0 the Steam
+  folder can be chosen by hand too (Settings > Game > Steam folder): its
+  libraries are looked at first, and a folder without `steamapps` is
+  refused.
 - Patches `gameinfo.gi` so the game loads the `addons` folder, re-checks it
   before every modded launch (game updates reset the file), and removes
   exactly its own lines again for "Launch without mods".
@@ -902,9 +905,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 263 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 265 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 122 interface checks in a real browser
+npm run test:ui             # 123 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -923,7 +926,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.47.0. The test suites above pass, and the real application was run in
+Version 0.48.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

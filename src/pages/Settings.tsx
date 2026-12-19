@@ -145,6 +145,13 @@ export function SettingsPage() {
     const folder = await pickFolder("Select your Deadlock folder");
     if (folder && (await saveSettings({ gamePath: folder }))) toast("success", "Game folder saved");
   };
+  const chooseSteam = async () => {
+    const folder = await pickFolder("Select the folder Steam is installed in");
+    if (folder && (await saveSettings({ steamPath: folder }))) toast("success", "Steam folder saved: the game is looked for there first");
+  };
+  const autoSteam = async () => {
+    if (await saveSettings({ steamPath: null })) toast("success", "Steam is found automatically again");
+  };
   const detect = async () => {
     const saved = await run("detect", () => api.detectGame());
     if (!saved) return;
@@ -231,6 +238,24 @@ export function SettingsPage() {
             Open game folder
           </Button>
         </div>
+
+        <Field
+          label="Steam folder"
+          hint="Where Steam is installed. DCMM finds it by itself; choose it by hand if Steam lives somewhere unusual (another drive, a copied install), and the game is looked for in its libraries first."
+        >
+          <div className="row wrap steam-folder">
+            <span className="mono grow">{game.steamPath ?? "Steam was not found"}</span>
+            <Badge>{game.steamManual ? "chosen by hand" : game.steamPath ? "found automatically" : "not found"}</Badge>
+            <Button size="sm" icon={<FolderOpen size={14} aria-hidden />} busy={busy.settings} onClick={() => void chooseSteam()}>
+              Choose Steam folder…
+            </Button>
+            {game.steamManual && (
+              <Button size="sm" variant="ghost" onClick={() => void autoSteam()}>
+                Find it automatically
+              </Button>
+            )}
+          </div>
+        </Field>
 
         <Field
           inline

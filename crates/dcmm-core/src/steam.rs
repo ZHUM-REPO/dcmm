@@ -17,9 +17,25 @@ pub struct DetectedGame {
     pub steam_root: PathBuf,
 }
 
+/// Whether a folder is a Steam installation (or a copy of one): it has a
+/// `steamapps` folder.
+pub fn is_steam_root(path: &Path) -> bool {
+    path.join("steamapps").is_dir() || path.join("SteamApps").is_dir()
+}
+
 /// Finds Deadlock by walking every Steam library we can discover.
 pub fn detect_deadlock() -> Option<DetectedGame> {
-    let roots = candidate_steam_roots();
+    detect_deadlock_with(None)
+}
+
+/// [`detect_deadlock`], looking at a Steam folder chosen by hand first.
+pub fn detect_deadlock_with(custom: Option<&Path>) -> Option<DetectedGame> {
+    let mut roots = candidate_steam_roots();
+    if let Some(custom) = custom.filter(|p| p.is_dir()) {
+        let custom = util::real_path(custom);
+        roots.retain(|r| r != &custom);
+        roots.insert(0, custom);
+    }
     log::debug!("Steam root candidates: {roots:?}");
     let mut found = detect_deadlock_in(&roots);
     if found.is_none() {
@@ -345,6 +361,20 @@ mod tests {
         fake_game_at(&steam2.join("steamapps/common/Deadlock"), STOCK_GAMEINFO);
         let found = detect_deadlock_in(&[steam2]).unwrap();
         assert!(found.game.root().ends_with("Deadlock"));
+    }
+
+    #[test]
+    fn a_steam_folder_chosen_by_hand_is_looked_at_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam = dir.path().join("D-drive").join("Steam");
+        fake_game_at(&steam.join("steamapps/common/Deadlock"), STOCK_GAMEINFO);
+        assert!(is_steam_root(&steam));
+        assert!(!is_steam_root(dir.path()));
+        let found = detect_deadlock_with(Some(&steam)).expect("found through the chosen folder");
+        assert_eq!(found.steam_root, util::real_path(&steam));
+        assert!(found.game.root().ends_with("steamapps/common/Deadlock"));
+        // A chosen folder that is gone is simply skipped.
+        assert_eq!(detect_deadlock_with(Some(&dir.path().join("gone"))).map(|d| d.steam_root), detect_deadlock().map(|d| d.steam_root));
     }
 
     #[test]

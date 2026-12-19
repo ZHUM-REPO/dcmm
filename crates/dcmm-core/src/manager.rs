@@ -58,6 +58,11 @@ pub struct GameStatus {
     pub path: Option<String>,
     /// The folder was chosen by hand instead of auto-detected.
     pub manual: bool,
+    /// The Steam folder DCMM uses: chosen by hand, the one the game was
+    /// found through, or the first one found on this computer.
+    pub steam_path: Option<String>,
+    /// The Steam folder was chosen by hand.
+    pub steam_manual: bool,
     pub addons_path: Option<String>,
     pub gameinfo: Option<GameInfoStatus>,
     /// Why the game or its gameinfo.gi could not be used.
@@ -249,7 +254,26 @@ impl Manager {
     // -- settings ------------------------------------------------------------
 
     pub fn update_settings(&mut self, settings: Settings) -> Result<()> {
-        let settings = settings.sanitized();
+        let mut settings = settings.sanitized();
+        if let Some(path) = &settings.steam_path {
+            let path = PathBuf::from(path);
+            if !steam::is_steam_root(&path) {
+                return Err(Error::invalid(format!(
+                    "{} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.",
+                    path.display()
+                )));
+            }
+            settings.steam_path = Some(util::real_path(&path).display().to_string());
+        }
+        if settings.steam_path != self.settings.steam_path {
+            log::info!(
+                "Steam folder: {}",
+                settings.steam_path.as_deref().unwrap_or("found automatically")
+            );
+            // The game is looked for again with the new Steam folder first.
+            self.detect_attempted = false;
+            self.detected = None;
+        }
         if let Some(path) = &settings.game_path {
             // Store the normalised install folder, or fail loudly now.
             let game = GamePaths::new(path)?;
@@ -283,16 +307,30 @@ impl Manager {
             .ok_or(Error::GameNotFound)
     }
 
-    /// Runs Steam detection again (e.g. after the user installed the game).
+    /// Runs Steam detection again (e.g. after the user installed the game),
+    /// looking at a Steam folder chosen by hand first.
     pub fn redetect(&mut self) -> Option<GamePaths> {
         self.detect_attempted = true;
-        self.detected = steam::detect_deadlock();
+        let custom = self.settings.steam_path.clone().map(PathBuf::from);
+        self.detected = steam::detect_deadlock_with(custom.as_deref());
         self.detected.as_ref().map(|d| d.game.clone())
     }
 
-    /// Steam root the game was found through, if auto-detected.
+    /// The Steam folder in use: chosen by hand, else the one the game was
+    /// found through.
     pub fn steam_root(&self) -> Option<PathBuf> {
+        if let Some(path) = &self.settings.steam_path {
+            return Some(PathBuf::from(path));
+        }
         self.detected.as_ref().map(|d| d.steam_root.clone())
+    }
+
+    /// The Steam folder to show: [`Manager::steam_root`], else the first
+    /// Steam installation found on this computer.
+    fn steam_shown(&self) -> Option<String> {
+        self.steam_root()
+            .or_else(|| steam::candidate_steam_roots().into_iter().next())
+            .map(|p| p.display().to_string())
     }
 
     pub fn game_status(&mut self) -> GameStatus {
@@ -310,6 +348,8 @@ impl Manager {
                     found: true,
                     path: Some(game.root().display().to_string()),
                     manual,
+                    steam_path: self.steam_shown(),
+                    steam_manual: self.settings.steam_path.is_some(),
                     addons_path: Some(game.addons().display().to_string()),
                     gameinfo,
                     problem,
@@ -319,6 +359,8 @@ impl Manager {
                 found: false,
                 path: self.settings.game_path.clone(),
                 manual,
+                steam_path: self.steam_shown(),
+                steam_manual: self.settings.steam_path.is_some(),
                 addons_path: None,
                 gameinfo: None,
                 problem: Some(e.to_string()),

@@ -395,6 +395,7 @@ const EMPTY_LIBRARY: LibraryState = {
 
 const DEFAULT_SETTINGS: Settings = {
   gamePath: null,
+  steamPath: null,
   launchOptions: "",
   autoApply: true,
   checkUpdatesOnStart: true,
@@ -425,6 +426,8 @@ const EMPTY_GAME: GameStatus = {
   found: false,
   path: null,
   manual: false,
+  steamPath: null,
+  steamManual: false,
   addonsPath: null,
   gameinfo: null,
   problem: null,

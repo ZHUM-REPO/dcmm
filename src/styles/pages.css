@@ -847,6 +847,12 @@ button.mod-name:hover {
   margin: 12px 0;
 }
 
+/* The Steam folder in Settings > Game. */
+.steam-folder {
+  align-items: center;
+  gap: 8px;
+}
+
 /* gameinfo.gi tools in Settings > Game. */
 .gameinfo-tools {
   display: flex;

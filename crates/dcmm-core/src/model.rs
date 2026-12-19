@@ -328,6 +328,10 @@ pub enum NsfwMode {
 pub struct Settings {
     /// Manually chosen game folder; `None` means auto-detect through Steam.
     pub game_path: Option<String>,
+    /// Steam folder chosen by hand, looked at first when the game is
+    /// detected; `None` means Steam is found through the registry and the
+    /// usual places.
+    pub steam_path: Option<String>,
     /// Extra launch arguments, e.g. `-novid -high`.
     pub launch_options: String,
     /// Apply changes to the addons folder immediately.
@@ -391,6 +395,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             game_path: None,
+            steam_path: None,
             launch_options: String::new(),
             auto_apply: true,
             check_updates_on_start: true,
@@ -435,6 +440,9 @@ impl Settings {
             if path.trim().is_empty() {
                 self.game_path = None;
             }
+        }
+        if self.steam_path.as_ref().is_some_and(|p| p.trim().is_empty()) {
+            self.steam_path = None;
         }
         self.launch_options = self.launch_options.trim().to_string();
         self

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.47.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.48.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 263 tests pass (262 without RAR support) |
+| `cargo test -p dcmm-core` | 265 tests pass (264 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 122 interface checks pass |
+| `npm run test:ui` | 123 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,24 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.48.0: a Steam folder chosen by hand.** DMM has a "Use custom Steam
+path" switch for finding Steam. DCMM's detection walked the registry's
+Steam folder, the usual install folders and (as a last resort) the usual
+library folders on every drive; a copied or unusual install could only be
+reached by choosing the game folder itself. The new setting `steam_path`
+is looked at first by `steam::detect_deadlock_with` (its libraries from
+`libraryfolders.vdf`, then the usual places); `update_settings` refuses a
+folder without `steamapps`, stores its real spelling, and makes the next
+`game()` detect again when the folder changes. `GameStatus` now carries
+the Steam folder in use (chosen, else the one the game was found through,
+else the first found) and whether it was chosen, for Settings > Game,
+which shows it with Choose Steam folder and Find it automatically. The
+game is still started through `steam://` links, which Steam registers for
+itself, so launching does not depend on the folder. Tested: detection
+through a chosen folder that is not among the usual places (and a missing
+one skipped), a refused folder that saves nothing, the status shown, and
+going back to automatic; an interface check covers the field.
 
 **0.47.0: the gameinfo.gi tools.** DMM's game settings can validate
 gameinfo.gi, create and restore a backup, reset it to vanilla and open it

@@ -103,7 +103,7 @@ Marks used below:
 |---|---|
 | "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused. Since 0.46.0 **Launch modded** turns into **Stop game** while the game runs (asks first, then ends the game's processes), and with **Settings > Mods > Wait for Deadlock to close before changing its files** (on by default) every other change is saved and goes into the game folder by itself when the game closes; **Apply** asks first (Apply anyway / Cancel, DMM's "Change anyway"), and taking or deleting unrecognized files waits. DMM refuses the change instead of keeping it for later |
 | `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths. Since 0.47.0 **Settings > Game** checks the file (SearchPaths block, braces, stock paths, DCMM's lines, addons listed once and with Mod/Write when first, other tools' lines), lists the kept copies (mods on/off) with **Restore** (asks; the current file is kept first; unreadable copies refused) and **Back up now**, **Open in editor** (Notepad on Windows) and **Reset with Steam** (Steam's Verify integrity of game files; DMM downloads a stock file from its server, **S**) |
-| Custom Steam path | game folder can be chosen |
+| Custom Steam path | game folder can be chosen. Since 0.48.0 **Settings > Game > Steam folder** shows the Steam folder in use (found automatically, or the one the game was found through) and takes one chosen by hand: it must have a `steamapps` folder, its libraries are looked at first when the game is detected, and **Find it automatically** gives it up. DCMM starts the game through Steam's own `steam://` links, so the folder is not needed for launching |
 | Launch options as a list of switches plus your own; vanilla-mode option | one text field |
 | Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; Cancel since 0.5.0; no map warnings |
 | Notice while Steam is updating Deadlock; patch notes from the notice | patch notes on the dashboard |
@@ -163,7 +163,8 @@ order of VPKs inside a mod), 0.34.0 (selecting several mods), 0.35.0
 mod managers) and 0.45.0 (importing from them), which finished group 3: what
 is left there needs DMM's servers (**S**) or is the rest of DMM's model
 repairs (**L**). Group 7 started with 0.46.0 (Stop game, and changes that
-wait for the game to close) and 0.47.0 (the gameinfo.gi tools). Next:
+wait for the game to close), 0.47.0 (the gameinfo.gi tools) and 0.48.0 (a
+Steam folder chosen by hand). Next:
 
 1. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.

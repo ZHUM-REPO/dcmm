@@ -308,6 +308,10 @@ export interface GameStatus {
   found: boolean;
   path: string | null;
   manual: boolean;
+  /** The Steam folder DCMM uses (chosen by hand, found through, or the first found). */
+  steamPath: string | null;
+  /** The Steam folder was chosen by hand. */
+  steamManual: boolean;
   addonsPath: string | null;
   gameinfo: GameInfoStatus | null;
   problem: string | null;
@@ -346,6 +350,8 @@ export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 
 export interface Settings {
   gamePath: string | null;
+  /** Steam folder chosen by hand; null: found automatically. */
+  steamPath: string | null;
   launchOptions: string;
   autoApply: boolean;
   checkUpdatesOnStart: boolean;

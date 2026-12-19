@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.48.0",
+    "date": "2026-12-19",
+    "added": [
+      "A custom Steam folder in Settings > Game: DCMM finds Steam by itself, but if yours lives somewhere unusual (another drive, a copied install) you can choose it, and the game is looked for in its libraries first. The page shows which Steam folder is used and whether it was found or chosen."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.47.0",
     "date": "2026-12-19",
     "added": [

@@ -2415,6 +2415,35 @@ try {
   });
   await page.context().close();
 
+  // ---- the Steam folder -----------------------------------------------------------------
+  {
+  // Choosing a folder that is not Steam's logs one error; that line is expected.
+  const logged = [];
+  page = await openApp(browser, "", logged);
+  await check("steam folder: found automatically at first; a folder chosen by hand is checked, shown, and can be given up again", async () => {
+    await settingsSection(page, "Game");
+    const field = page.locator(".field").filter({ hasText: "Steam folder" });
+    await field.locator('.badge:has-text("found automatically")').waitFor();
+    expect((await field.innerText()).includes("C:\\Program Files (x86)\\Steam"), await field.innerText());
+    await nextPickGlobal(["E:\\Games\\Library"]);
+    await field.locator('button:has-text("Choose Steam folder")').click();
+    await page.waitForSelector('.toast:has-text("is not a Steam folder")');
+    expect((await field.locator('.badge:has-text("found automatically")').count()) === 1, "a wrong folder is not taken");
+    await nextPickGlobal(["E:\\Games\\Steam"]);
+    await field.locator('button:has-text("Choose Steam folder")').click();
+    await page.waitForSelector('.toast:has-text("Steam folder saved")');
+    await field.locator('.badge:has-text("chosen by hand")').waitFor();
+    expect((await field.innerText()).includes("E:\\Games\\Steam"), await field.innerText());
+    await field.locator('button:has-text("Find it automatically")').click();
+    await field.locator('.badge:has-text("found automatically")').waitFor();
+    expect((await field.locator('button:has-text("Find it automatically")').count()) === 0, "nothing to give up any more");
+  });
+  const unexpected = logged.filter((line) => !(line.startsWith("[console]") && line.includes("is not a Steam folder")));
+  expect(logged.length - unexpected.length === 1, `the refused folder should be logged once, got ${logged.length - unexpected.length}`);
+  problems.push(...unexpected);
+  await page.context().close();
+  }
+
   // ---- gameinfo.gi tools --------------------------------------------------------------
   page = await openApp(browser, "?gameinfobroken", problems);
   await check("gameinfo.gi: a check names damage that switching mods off and on mends; back up now, restore (asks first), open in editor and reset with Steam", async () => {

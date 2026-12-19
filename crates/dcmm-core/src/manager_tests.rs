@@ -1069,6 +1069,35 @@ fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_noth
 }
 
 #[test]
+fn a_steam_folder_chosen_by_hand_finds_the_game_and_is_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut manager = Manager::open(dir.path().join("data")).unwrap();
+    let steam = dir.path().join("Games").join("Steam");
+    crate::testutil::fake_game_at(&steam.join("steamapps/common/Deadlock"), crate::testutil::STOCK_GAMEINFO);
+
+    let mut settings = manager.settings().clone();
+    settings.steam_path = Some(dir.path().join("Games").display().to_string());
+    let refused = manager.update_settings(settings.clone()).unwrap_err().to_string();
+    assert!(refused.contains("not a Steam folder"), "{refused}");
+    assert!(manager.settings().steam_path.is_none(), "nothing was saved");
+
+    settings.steam_path = Some(steam.display().to_string());
+    manager.update_settings(settings).unwrap();
+    let game = manager.game().expect("found through the chosen Steam folder");
+    assert!(game.root().starts_with(crate::util::real_path(&steam)));
+    let status = manager.game_status();
+    assert!(status.found && status.steam_manual);
+    assert_eq!(status.steam_path, Some(crate::util::real_path(&steam).display().to_string()));
+
+    // Back to automatic: the chosen folder is no longer used.
+    let mut settings = manager.settings().clone();
+    settings.steam_path = Some("  ".into());
+    manager.update_settings(settings).unwrap();
+    assert!(manager.settings().steam_path.is_none());
+    assert!(!manager.game_status().steam_manual);
+}
+
+#[test]
 fn a_gamebanana_mod_with_no_known_file_replaces_nothing() {
     let mut w = World::new();
     let one = w.manager.install(&w.zip_with("One", &[("a.txt", b"1")]), ModMeta { name: "One".into(), source: Some(gb_source(1, 0, "", 0)), ..ModMeta::default() }, None).unwrap();
