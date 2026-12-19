@@ -1,12 +1,12 @@
 {
-  "version": "0.36.0",
-  "notes": "Unrecognized files in the addons folder can be reviewed, shown, added or deleted.",
+  "version": "0.37.0",
+  "notes": "Local mods can be added with a form: name, category, hero, cover, and several VPKs as one mod.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.36.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.36.0-setup.exe",
-    "size": 3461803,
-    "sha256": "ee0ee380b54983a8857c95be7d02893a49a3b0a5972cd61e6e22a26db6b7bc4f"
+    "name": "DCMM-0.37.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.37.0-setup.exe",
+    "size": 3489473,
+    "sha256": "0d6d522b184b09032c2a61c1cb63f4dc6422aa78ea33662921fe62143396e446"
   },
-  "signature": "kfEZ2LmAHXT6xtj36w2HsPQb5WTKEa3tcOS0LinoN3YBeHRTAhhs1mBo/BWAxFnOy3PmpVll0GV7KwD+47yfBw=="
+  "signature": "tNKKJW22oAhNaJ9ufaxXnJIw69SMyHdQbqanD7oH1ksTrh10avJgWlZJUXwpZhFdZbe1aZ0ZEIKlK+7INZJ7Cw=="
 }
