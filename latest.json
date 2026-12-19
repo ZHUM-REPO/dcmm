@@ -1,12 +1,12 @@
 {
-  "version": "0.40.0",
-  "notes": "Force update and Use instead put another file of a mod in place of yours.",
+  "version": "0.41.0",
+  "notes": "Reinstall downloads a GameBanana mod's file again.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.40.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.40.0-setup.exe",
-    "size": 3499738,
-    "sha256": "95506d53871fdddfffc56ea155e88e583279e53a2cfec4327dda26606547b311"
+    "name": "DCMM-0.41.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.41.0-setup.exe",
+    "size": 3499284,
+    "sha256": "d172c228d9b68d97e209a142611f6528867ead1d894f3bccc8e01a9a8fc7d091"
   },
-  "signature": "cd48TL7lIumoVpewh76+Tyw6Mn6ddGKt9q2NFlak5I6BjOrpRBp0bzyty4ujjyGMqRDcPJZNDc68WkxtHYljCg=="
+  "signature": "/acVAW9Vjr01JoMuKxop5BNLbbCcGrxVZck0rjrDxWxEFr7CS5N0XvN9FpzO/GeEmPCTJ6dtSRka2lwK8qg7Dw=="
 }
