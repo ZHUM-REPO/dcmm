@@ -1295,7 +1295,7 @@ impl Manager {
             self.fixes.built_key = Some(key);
             self.save_fixes()?;
             log::info!(
-                "health: built {} with {} fixed text file(s)",
+                "health: built {} with {} fixed file(s)",
                 file.display(),
                 files.len()
             );

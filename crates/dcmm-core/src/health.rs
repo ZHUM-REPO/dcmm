@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 1;
+pub const RULES_VERSION: u32 = 2;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -103,8 +103,10 @@ pub struct OutdatedModel {
     pub path: String,
     /// Its footstep sounds use the old block name (DCMM can fix this).
     pub footsteps: bool,
-    /// Its camera and aim points are in the old frame (DCMM cannot fix this yet).
+    /// Its camera and aim points are in the old frame.
     pub camera: bool,
+    /// ...and DCMM can convert them.
+    pub camera_fixable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -188,8 +190,9 @@ pub struct PlannedFix {
 enum FixKind {
     /// The winning mod's copy of a text file, put onto the game's current one.
     Text { copy: Arc<LangFile>, game: Arc<LangFile> },
-    /// The winning mod's model with its footstep block renamed.
-    Footsteps { dir_file: PathBuf, chunk_files: Vec<PathBuf> },
+    /// The winning mod's model with its footstep block renamed and its
+    /// camera points converted, as `report` found them.
+    Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: ModelReport },
 }
 
 /// Checks mods and plans fixes. Parsed files are kept between calls and read
@@ -348,7 +351,12 @@ impl Checker {
                 Ok(reports) => {
                     for (path, report) in reports.iter().filter(|(_, r)| r.is_outdated()) {
                         if !models.iter().any(|o| &o.path == path) {
-                            models.push(OutdatedModel { path: path.clone(), footsteps: report.legacy_footsteps, camera: report.old_camera });
+                            models.push(OutdatedModel {
+                                path: path.clone(),
+                                footsteps: report.legacy_footsteps,
+                                camera: report.old_camera,
+                                camera_fixable: report.camera_fixable,
+                            });
                         }
                     }
                 }
@@ -390,7 +398,7 @@ impl Checker {
                 }
             }
         }
-        let fixable = !outdated.is_empty() || models.iter().any(|o| o.footsteps);
+        let fixable = !outdated.is_empty() || models.iter().any(|o| o.footsteps || o.camera_fixable);
         let status = if fixable {
             match choice.effective(auto_fix) {
                 FixChoice::Ask => HealthStatus::Fixable,
@@ -438,15 +446,21 @@ impl Checker {
                     match self.models(&m.id, unit) {
                         Ok(reports) => {
                             for path in won_models {
-                                let legacy = reports.iter().any(|(p, r)| p == path && r.legacy_footsteps);
-                                if let (true, Some(copy_sig)) = (legacy, sig(&unit.dir_file)) {
+                                let Some((_, report)) = reports.iter().find(|(p, _)| p == path) else { continue };
+                                // What DCMM can fix; a camera it cannot convert stays as it is.
+                                let report = ModelReport { camera_fixable: report.camera_fixable, old_camera: report.camera_fixable, ..*report };
+                                if !report.is_outdated() {
+                                    continue;
+                                }
+                                if let Some(copy_sig) = sig(&unit.dir_file) {
                                     planned.push(PlannedFix {
                                         path: path.clone(),
                                         mod_id: m.id.clone(),
                                         unit: unit.unit,
-                                        kind: FixKind::Footsteps {
+                                        kind: FixKind::Model {
                                             dir_file: unit.dir_file.clone(),
                                             chunk_files: unit.chunk_files.clone(),
+                                            report,
                                         },
                                         copy_sig,
                                         game_sig: (0, 0),
@@ -527,7 +541,7 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                 );
                 Some((p.path.clone(), merged.bytes))
             }
-            FixKind::Footsteps { dir_file, chunk_files } => {
+            FixKind::Model { dir_file, chunk_files, report } => {
                 let read = vpk::read_files(dir_file, chunk_files, |f| f == p.path, MAX_MODEL_BYTES);
                 let bytes = match read {
                     Ok(mut files) if !files.is_empty() => files.swap_remove(0).1,
@@ -540,13 +554,19 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                         return None;
                     }
                 };
-                match modelfix::fix_footsteps(&bytes) {
+                match modelfix::fix_model(&bytes, report) {
                     Ok(fixed) => {
-                        log::info!("health: fixed the footstep sounds of {} from mod {}", p.path, p.mod_id);
+                        log::info!(
+                            "health: fixed {} from mod {} (footstep sounds: {}, camera and aim points: {})",
+                            p.path,
+                            p.mod_id,
+                            report.legacy_footsteps,
+                            report.old_camera
+                        );
                         Some((p.path.clone(), fixed))
                     }
                     Err(e) => {
-                        log::warn!("health: the footsteps of {} from mod {} were not fixed: {e}", p.path, p.mod_id);
+                        log::warn!("health: {} from mod {} was not fixed: {e}", p.path, p.mod_id);
                         None
                     }
                 }

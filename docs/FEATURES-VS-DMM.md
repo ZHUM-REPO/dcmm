@@ -65,7 +65,7 @@ Marks used below:
 | "Files missing" detection for files deleted outside the manager | repaired at start, no badge |
 | Report a broken mod; broken counts (**S**) | no |
 | Import from and export for other mod managers (Mod Interchange Format, Grimoire) | no |
-| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed (fixed), and camera and aim points in the old frame are found and reported ("Needs update"). Not yet: converting those camera points, DMM's other model repairs (skeletons, animations, missing camera data) and VData tables |
+| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed, and since 0.27.0 camera and aim points in the old frame are converted to the current one. Not yet: DMM's other model repairs (skeletons, animations, missing camera data for even older models) and VData tables |
 
 ## 4. Hero Skins
 
@@ -147,10 +147,14 @@ Marks used below:
 Group 1 (Mods Store and mod pages) is done, in 0.6.0 to 0.20.0: what is left
 there needs DMM's servers (**S**) or was decided against (announcements, a
 full local copy of the catalogue). 0.21.0 added the What's new window from
-group 7, because it was asked for. Next:
+group 7, because it was asked for. Group 2 started with pause and resume
+(0.22.0) and the file picker (0.23.0). Asked for in between: the "Recently
+downloaded" order (0.24.0) and DMM's fix for mods made before a game update
+(0.25.0 text, 0.26.0 hero models). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
-   items): what is used every day.
+   items): what is used every day. Next in group 2: faster downloads in parts
+   with other servers as a fallback, then the slow-download notice.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

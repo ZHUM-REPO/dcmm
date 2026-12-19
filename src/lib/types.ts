@@ -116,8 +116,10 @@ export interface OutdatedModel {
   path: string;
   /** Plays no footstep sounds (DCMM can fix this). */
   footsteps: boolean;
-  /** Camera and aim points from before the update (DCMM cannot fix this yet). */
+  /** Camera and aim points from before the update. */
   camera: boolean;
+  /** ...and DCMM can convert them. */
+  cameraFixable: boolean;
 }
 
 /** A text file whose copy in the mod is older than the game's. */

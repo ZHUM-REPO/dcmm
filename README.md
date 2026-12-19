@@ -160,8 +160,9 @@ compared with side by side on Windows:
   with outdated mods, and Settings > Mods can fix them automatically. Since
   0.26.0 hero skins made before the 16 October 2026 update are checked as
   well: Fix gives back the footstep sounds of a skin whose sound block still
-  has its old name, and a skin with camera and aim points from before the
-  update is marked **Needs update** (DCMM cannot convert those yet).
+  has its old name, and since 0.27.0 it also moves a skin's camera and aim
+  points from before the update into the current frame (a model whose
+  points cannot be changed in place is marked **Needs update**).
 - **Settings** has its own list on the left: Game, Autoexec.cfg, Mods Store,
   Mods, Application, Privacy & Content, Themes, Backups, Logging, Information. The
   autoexec editor and the theme builder live there, as in DMM. The search
@@ -811,7 +812,7 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 231 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 232 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
 npm run test:ui             # 95 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
@@ -832,7 +833,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.26.0. The test suites above pass, and the real application was run in
+Version 0.27.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

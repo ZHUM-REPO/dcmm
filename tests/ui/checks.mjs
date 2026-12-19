@@ -2195,13 +2195,14 @@ try {
   await page.context().close();
 
   page = await openApp(browser, "?oldskins", problems);
-  await check("health: a skin without footstep sounds can be fixed; one with old camera points needs an update", async () => {
+  await check("health: old skins: footsteps and camera points are fixed; a camera DCMM cannot convert needs an update", async () => {
     await toLibraryList(page);
     await page.waitForSelector('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")');
-    await page.waitForSelector('.mod-row:has-text("Brass Automaton Abrams") .badge:has-text("Needs update")');
+    await page.waitForSelector('.mod-row:has-text("Brass Automaton Abrams") .badge:has-text("Outdated")');
+    await page.waitForSelector('.mod-row:has-text("Midnight Haze") .badge:has-text("Needs update")');
     // Only what DCMM can fix is offered in the banner.
-    await page.waitForSelector('.notice:has-text("made for an older version of Deadlock") button:has-text("Fix 1 mod")');
-    expect((await page.locator('.segmented button:has-text("Outdated (2)")').count()) === 1, "both count as outdated in the filter");
+    await page.waitForSelector('.notice:has-text("made for an older version of Deadlock") button:has-text("Fix 2 mods")');
+    expect((await page.locator('.segmented button:has-text("Outdated (3)")').count()) === 1, "all three count as outdated in the filter");
 
     await page.click('.mod-row:has-text("Neon Infernus") .row-open');
     await page.waitForSelector(".game-version");
@@ -2217,15 +2218,23 @@ try {
     await page.click('.mod-row:has-text("Brass Automaton Abrams") .row-open');
     await page.waitForSelector(".game-version");
     const camera = await page.locator(".game-version .notice").innerText();
-    expect(camera.includes("camera and aim points") && camera.includes("cannot fix this yet"), `the page says: ${camera}`);
+    expect(camera.includes("camera and aim points") && camera.includes("can fix the camera and aim points"), `the page says: ${camera}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Midnight Haze") .row-open');
+    await page.waitForSelector(".game-version");
+    const stuck = await page.locator(".game-version .notice").innerText();
+    expect(stuck.includes("cannot convert these points"), `the page says: ${stuck}`);
     expect((await page.locator(".game-version button").count()) === 0, "nothing to fix, so no Fix button");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
-    // A mod DCMM cannot fix does not stop a launch with a question.
+    // The camera DCMM can fix is offered before a launch; nothing else is.
     await page.click('.titlebar button:has-text("Launch modded")');
-    await page.waitForSelector('.modal h2:has-text("Starting Deadlock with mods")');
-    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
-    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
+    await page.waitForSelector('.modal h2:has-text("Fix an outdated mod first?")');
+    const asked = await page.locator(".modal p").innerText();
+    expect(asked.includes('"Brass Automaton Abrams"') && !asked.includes("Midnight Haze"), `the question names: ${asked}`);
+    await page.click('.modal-foot button:has-text("Cancel")');
   });
   await page.context().close();
 

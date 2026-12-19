@@ -73,7 +73,7 @@ function HealthMark({ health, flag = false }: { health: ModHealth | undefined; f
       : health.status === "fixed"
         ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock (${problems}). DCMM fixes what it can in the game; the mod files are unchanged.` }
         : health.status === "needsUpdate"
-          ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot fix this yet; an update of the mod would.` }
+          ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot convert its camera points; an update of the mod would.` }
           : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). You chose to use its files as they are.` };
   const icon = health.status === "fixable" || health.status === "fixed" ? <Wrench size={11} aria-hidden /> : null;
   return flag ? (
@@ -522,8 +522,8 @@ export function Library() {
           }
         >
           {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock: new heroes, items
-          or abilities can show up with raw names in the game, or a skin makes no footstep sounds. DCMM can fix this without changing
-          the mod files.
+          or abilities can show up with raw names in the game, or a skin makes no footstep sounds or has its camera in the wrong place.
+          DCMM can fix this without changing the mod files.
         </Notice>
       )}
       {!game.found && library.mods.length > 0 && (

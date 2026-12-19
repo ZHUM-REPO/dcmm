@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.26.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.27.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,7 +76,7 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 231 tests pass (230 without RAR support) |
+| `cargo test -p dcmm-core` | 232 tests pass (231 without RAR support) |
 | `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
@@ -838,6 +838,33 @@ offsets and rotations) waits for a real old skin to check the rotation
 against. The banner and the question before a launch count only mods with
 something DCMM can fix.
 
+**0.27.0: old camera and aim points converted.** With a real skin made
+before the update ("Tec-9 bobbyakimbo Haze Refreshed", uploaded in August
+2026, downloaded with ZZ's permission into the PC test copy) the old frame
+could be measured instead of guessed. Its `standing_pivot` and
+`crouching_pivot` carry the rotation (-0.5, -0.5, -0.5, 0.5) (120 degrees
+about the diagonal), and every attachment on `root_motion` is the current
+Haze model's turned by it: offsets (x, y, z) are stored as (y, z, x).
+Applying the inverse rotation (0.5, 0.5, 0.5, 0.5) to the skin's offsets
+(rotating the vector) and rotations (multiplying in front) gives the
+current game's values for all 17 such attachments, to 0.00003. The
+conversion therefore changes the mod's own numbers rather than copying the
+game's, which keeps a skin's custom camera positioning.
+
+A mesh is converted only when its pivots are within 30 degrees of the old
+rotation; pivots near no rotation mean it is current, pivots in neither or
+both frames leave it alone, and a mesh without pivots is left as authored.
+Attachments blended over several bones are not touched. The numbers are
+packed 32-bit floats in KV3's auxiliary lane (typed arrays of
+`ARRAY_TYPE_AUXILIARY_BUFFER` elements), so `kv3` now records where each
+32-bit float lies (`Value::F32`) and `Block::set_f32` changes it in place;
+the layout and the type stream stay the same, and the mesh is read back
+before use (its pivots must then be current). A model whose numbers are not
+all stored that way is reported as "Needs update". `RULES_VERSION` went to
+2, so fixes built by 0.26.0 are built again. An older skin from December
+2024 (KV3 version 4) shows neither problem: it predates both the footstep
+block and the pivots, which is DMM's territory of deeper repairs.
+
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment
 later, so a check that looked at once and tested only "24 cards" passed on
@@ -888,7 +915,8 @@ application code was involved.
   the game's real text files and models (made into "old" copies) and
   made-up mods, and on the PC with a homemade test mod; no outdated mod from
   GameBanana was fixed and Deadlock was not started with a fix in place. The
-  camera check has not met a real old skin yet.
+  camera conversion was checked on a real skin from August 2026 outside the
+  game.
 - **Checked on Linux only, not on Windows:** `dcmm:` links and dropping files
   on the window. (A second launch reaching the running window was seen on
   Windows, without files.)

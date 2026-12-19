@@ -27,6 +27,9 @@ pub enum Value {
     Int(i64),
     UInt(u64),
     Float(f64),
+    /// A 32-bit float stored in a lane, with where it is, so it can be
+    /// changed in place ([`Block::set_f32`]).
+    F32 { value: f32, at: Pos },
     /// Index into the string table; `None` for the empty string.
     Str(Option<usize>),
     Blob,
@@ -53,6 +56,7 @@ impl Value {
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Value::Float(f) => Some(*f),
+            Value::F32 { value, .. } => Some(*value as f64),
             Value::Int(i) => Some(*i as f64),
             Value::UInt(u) => Some(*u as f64),
             _ => None,
@@ -66,6 +70,13 @@ impl Value {
             _ => None,
         }
     }
+}
+
+/// Where a value lies: buffer 1 or 2, and the byte offset in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pos {
+    buffer: u8,
+    offset: usize,
 }
 
 /// A block, decompressed, as it was read.
@@ -309,6 +320,26 @@ impl Block {
         Ok(())
     }
 
+    fn bases(&self) -> [(usize, usize); 2] {
+        [
+            (self.buffer1.as_ptr() as usize, self.buffer1.len()),
+            (self.buffer2.as_ptr() as usize, self.buffer2.len()),
+        ]
+    }
+
+    /// Changes a 32-bit float where it lies; nothing else moves.
+    pub fn set_f32(&mut self, at: Pos, value: f32) -> Result<(), String> {
+        let buffer = if at.buffer == 1 { &mut self.buffer1 } else { &mut self.buffer2 };
+        let slot = buffer.get_mut(at.offset..at.offset + 4).ok_or("no such value")?;
+        slot.copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+
+    /// Decodes the values again (after changes).
+    pub fn decode_again(&self) -> Result<Value, String> {
+        self.values()
+    }
+
     /// The block's bytes: compressed with LZ4 when it was (Zstandard and
     /// uncompressed blocks are written uncompressed, which every reader of
     /// the format accepts).
@@ -370,7 +401,7 @@ impl Block {
             if u32_at(&self.buffer2, end + count_types)? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 5, strings: &strings, types, object_sizes, main, aux }
+            Reader { version: 5, buffers: self.bases(), strings: &strings, types, object_sizes, main, aux }
         } else {
             let (mut main, end) = lanes(&self.buffer1, 0, [count1, count2, count4, count8], 4)?;
             main.b4.take(4)?;
@@ -383,7 +414,7 @@ impl Block {
             if u32_at(&self.buffer1, strings_end + types_len)? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 4, strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
+            Reader { version: 4, buffers: self.bases(), strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
         };
         let (kind, _) = reader.kind()?;
         let root = reader.value(kind, Which::Main)?;
@@ -409,6 +440,8 @@ enum Which {
 
 struct Reader<'a> {
     version: u8,
+    /// Address and length of each buffer, to say where a value was read.
+    buffers: [(usize, usize); 2],
     strings: &'a [&'a str],
     types: Lane<'a>,
     object_sizes: Lane<'a>,
@@ -428,6 +461,16 @@ impl<'a> Reader<'a> {
             self.types.u8()?;
         }
         Ok((byte & 0x3F, flag))
+    }
+
+    fn pos(&self, bytes: &[u8]) -> Result<Pos, String> {
+        let address = bytes.as_ptr() as usize;
+        for (i, (base, len)) in self.buffers.iter().enumerate() {
+            if address >= *base && address + bytes.len() <= base + len {
+                return Ok(Pos { buffer: i as u8 + 1, offset: address - base });
+            }
+        }
+        Err("a value lies outside the buffers".into())
     }
 
     fn lanes(&mut self, which: Which) -> &mut Lanes<'a> {
@@ -474,7 +517,10 @@ impl<'a> Reader<'a> {
                 let b = self.lanes(which).b4.take(4)?;
                 Value::UInt(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64)
             }
-            19 => Value::Float(f4(self.lanes(which).b4.take(4)?)),
+            19 => {
+                let b = self.lanes(which).b4.take(4)?;
+                Value::F32 { value: f4(b) as f32, at: self.pos(b)? }
+            }
             3..=5 => {
                 let b = self.lanes(which).b8.take(8)?;
                 let raw = [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]];

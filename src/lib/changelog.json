@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-19",
+    "added": [
+      "Fixing a skin made before the 16 October 2026 update now also moves its camera and aim points into the frame the game uses today, so the camera sits where it should. On a real skin from August 2026 the converted points match the current Haze model exactly, and the skin's own adjustments are kept."
+    ],
+    "changed": [
+      "A skin with old camera points is marked Outdated and can be fixed. Needs update is left for a model whose points DCMM cannot change in place."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-19",
     "added": [

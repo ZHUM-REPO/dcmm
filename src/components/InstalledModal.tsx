@@ -33,10 +33,8 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
   if (lines > 0) parts.push(`${plural(lines, "line")} of the game's text ${lines === 1 ? "is" : "are"} missing`);
   const silent = health.outdatedModels.filter((m) => m.footsteps).length;
   if (silent > 0) parts.push(silent === 1 ? "a model plays no footstep sounds" : `${silent} models play no footstep sounds`);
-  if (which === "all") {
-    const camera = health.outdatedModels.filter((m) => m.camera).length;
-    if (camera > 0) parts.push(camera === 1 ? "a model has its camera and aim points from before the 16 October 2026 update" : `${camera} models have their camera and aim points from before the 16 October 2026 update`);
-  }
+  const camera = health.outdatedModels.filter((m) => m.camera && (which === "all" || m.cameraFixable)).length;
+  if (camera > 0) parts.push(camera === 1 ? "a model has its camera and aim points from before the 16 October 2026 update" : `${camera} models have their camera and aim points from before the 16 October 2026 update`);
   if (parts.length <= 1) return parts.join("");
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
@@ -66,11 +64,13 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       Use original files
     </Button>
   );
-  const fixText = health.outdatedText.length > 0;
-  const fixSteps = health.outdatedModels.some((m) => m.footsteps);
-  const fixWhat = fixText && fixSteps ? "the missing text and the footstep sounds" : fixText ? "the missing text" : "the footstep sounds";
-  const cameraLeft = health.outdatedModels.some((m) => m.camera);
-  const cameraNote = cameraLeft ? " DCMM cannot fix the camera and aim points yet; an update of the mod from its author would." : "";
+  const fixes: string[] = [];
+  if (health.outdatedText.length > 0) fixes.push("the missing text");
+  if (health.outdatedModels.some((m) => m.footsteps)) fixes.push("the footstep sounds");
+  if (health.outdatedModels.some((m) => m.camera && m.cameraFixable)) fixes.push("the camera and aim points");
+  const fixWhat = fixes.length <= 1 ? fixes.join("") : `${fixes.slice(0, -1).join(", ")} and ${fixes[fixes.length - 1]}`;
+  const cameraLeft = health.outdatedModels.some((m) => m.camera && !m.cameraFixable);
+  const cameraNote = cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : "";
   return (
     <section className="game-version">
       <h3>
@@ -103,8 +103,8 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       )}
       {health.status === "needsUpdate" && (
         <Notice tone="warning">
-          This mod was made for an older version of Deadlock: {problemWords(health, "all")}. DCMM cannot fix this yet, so the camera can
-          sit in the wrong place with this skin. An update of the mod from its author fixes it.
+          This mod was made for an older version of Deadlock: {problemWords(health, "all")}. DCMM cannot convert these points, so the
+          camera can sit in the wrong place with this skin. An update of the mod from its author fixes it.
         </Notice>
       )}
       <ul className="game-version-list">
@@ -129,7 +129,9 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
               {fileName(m.path)}
             </span>
             <span className="faint small nowrap">
-              {[m.footsteps && "no footstep sounds", m.camera && "old camera and aim points (not fixable yet)"].filter(Boolean).join(", ")}
+              {[m.footsteps && "no footstep sounds", m.camera && (m.cameraFixable ? "old camera and aim points" : "old camera and aim points (not fixable)")]
+                .filter(Boolean)
+                .join(", ")}
             </span>
           </li>
         ))}
