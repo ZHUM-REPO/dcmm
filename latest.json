@@ -1,12 +1,12 @@
 {
-  "version": "0.41.0",
-  "notes": "Reinstall downloads a GameBanana mod's file again.",
+  "version": "0.42.0",
+  "notes": "Mods in the library have a right-click menu.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.41.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.41.0-setup.exe",
-    "size": 3499284,
-    "sha256": "d172c228d9b68d97e209a142611f6528867ead1d894f3bccc8e01a9a8fc7d091"
+    "name": "DCMM-0.42.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.42.0-setup.exe",
+    "size": 3505525,
+    "sha256": "67cd00f5367aa09cd758f2615583211a55bc36acbb3c8981b35521ea874756b8"
   },
-  "signature": "/acVAW9Vjr01JoMuKxop5BNLbbCcGrxVZck0rjrDxWxEFr7CS5N0XvN9FpzO/GeEmPCTJ6dtSRka2lwK8qg7Dw=="
+  "signature": "oG2qn2XL1rwcjlRAm/0Val0MSU5zDWPaVAKyQ6i4geHZPAGwTVgKF0rX/h79UFHmGDLqZyBya5Hh2Ws3WB65Dw=="
 }
