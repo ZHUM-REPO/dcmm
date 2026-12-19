@@ -719,14 +719,18 @@ function tick() {
             mod.thumbnail = request.thumbnail ?? mod.thumbnail;
           }
           mods = [...mods.filter((m) => m.name !== item.name), mod];
-          // While the game runs a new mod is added switched off.
-          const held = holding();
+          // While the game runs a new mod is added switched off, and with
+          // "Switch new mods on" off it always is.
+          const wanted = settings.enableNewMods;
+          const held = holding() && wanted;
           if (held) {
             item.note = heldNote();
             mod.held = true;
+          } else if (!wanted) {
+            item.note = "Added switched off, as Settings > Mods > Switch new mods on is off. Switch it on in the Mods Library.";
           }
           for (const p of profiles.profiles) {
-            p.entries = [{ modId: mod.id, enabled: p.id === profiles.active && !held }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
+            p.entries = [{ modId: mod.id, enabled: p.id === profiles.active && wanted && !held }, ...p.entries.filter((e) => mods.some((m) => m.id === e.modId) && e.modId !== mod.id)];
           }
           item.modId = mod.id;
         }

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.29.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.30.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 99 interface checks pass |
+| `npm run test:ui` | 100 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -965,6 +965,19 @@ many were tried. Tested with a server that answers 429 with Retry-After (no
 other server is asked), one that holds an answer for three seconds (the
 silence is reported, nothing moves) and the slowness rule on made-up
 timings; two interface checks show the notices.
+
+**0.30.0: new mods can stay off.** DMM leaves a downloaded mod switched
+off until it is enabled, with library views All, Downloaded and Installed.
+DCMM has switched new mods on since 0.1 and had a `enable_new_mods` setting
+in its settings file since 0.5.0 (honoured by downloads and local files),
+but no switch for it. Settings > Mods now shows it as "Switch new mods on",
+on by default so nothing changes for those who do not touch it. Off, every
+new mod is added switched off in the active profile (an update keeps the
+mod's state, as before), the download's row says so with where to switch it
+on, and adding local files says "Added ... switched off". "Switch held mods
+on when Deadlock closes" is greyed out then: with nothing switched on there
+is nothing to hold back. DMM's Downloaded and Installed views are the
+library's Disabled and Enabled filters.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

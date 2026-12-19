@@ -521,6 +521,31 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
   });
 
+  await check("new mods: with Switch new mods on off, a downloaded mod stays off and its download says so", async () => {
+    await settingsSection(page, "Mods");
+    const toggle = page.locator('.toggle[aria-label="Switch new mods on"]');
+    expect((await toggle.getAttribute("aria-checked")) === "true", "on by default, as before");
+    await toggle.click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Switch new mods on"]')?.getAttribute("aria-checked") === "false");
+    expect((await page.locator('.toggle[aria-label="Switch held mods on when Deadlock closes"]').getAttribute("aria-disabled")) === "true" || (await page.locator('.toggle[aria-label="Switch held mods on when Deadlock closes"]').isDisabled()), "nothing is held back, so that switch has nothing to do");
+    await nav(page, "Mods Store");
+    const title = await installPlainFile(page);
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row.dl-done").filter({ hasText: title });
+    await row.waitFor({ timeout: 45_000 });
+    await row.locator('.dl-note:has-text("Added switched off")').waitFor();
+    await nav(page, "Mods Library");
+    const card = page.locator(".mod-grid .mod-card, .mod-row").filter({ hasText: title }).first();
+    await card.waitFor();
+    expect((await card.locator('.toggle').getAttribute("aria-checked")) === "false", "the new mod is off");
+    // Back to the default for the checks that follow.
+    await settingsSection(page, "Mods");
+    await page.locator('.toggle[aria-label="Switch new mods on"]').click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Switch new mods on"]')?.getAttribute("aria-checked") === "true");
+    await nav(page, "Downloads");
+    await page.click('button:has-text("Clear finished")');
+  });
+
   await check("downloads: Pause keeps what arrived, and Resume on the mod's page continues from there", async () => {
     await nav(page, "Mods Store");
     const title = await installPlainFile(page);

@@ -557,6 +557,8 @@ export interface ImportOutcome {
   errors: string[];
   /** The mods were added switched off because Deadlock is running. */
   held: boolean;
+  /** "Switch new mods on" is off: the mods were added switched off. */
+  keptOff?: boolean;
 }
 
 // -- linking a local mod to its GameBanana page -------------------------------

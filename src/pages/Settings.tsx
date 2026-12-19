@@ -275,12 +275,19 @@ export function SettingsPage() {
         </Field>
         <Field
           inline
+          label="Switch new mods on"
+          hint="Off: a mod you download or add stays switched off in the Mods Library until you switch it on, the way Deadlock Mod Manager does it. An update keeps a mod on or off as it was either way."
+        >
+          <Toggle checked={settings.enableNewMods} label="Switch new mods on" onChange={(enableNewMods) => void saveSettings({ enableNewMods })} />
+        </Field>
+        <Field
+          inline
           label="Switch held mods on when Deadlock closes"
           hint="A mod that was added switched off because the game was running is switched on, and applied, a few seconds after you close Deadlock. Switching the mod yourself first cancels that."
         >
           <Toggle
             checked={settings.releaseHeldMods}
-            disabled={!settings.holdWhileGameRuns}
+            disabled={!settings.holdWhileGameRuns || !settings.enableNewMods}
             label="Switch held mods on when Deadlock closes"
             onChange={(releaseHeldMods) => void saveSettings({ releaseHeldMods })}
           />

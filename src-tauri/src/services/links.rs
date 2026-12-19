@@ -140,6 +140,8 @@ pub struct ImportOutcome {
     pub held: bool,
     /// The held mods are switched on by DCMM when the game closes.
     pub release: bool,
+    /// "Switch new mods on" is off: the new mods stay off until switched on.
+    pub kept_off: bool,
 }
 
 /// Installs local mod files one after another and tells the UI about it.
@@ -164,6 +166,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
         let wanted_on = m.settings().enable_new_mods;
         // With "Switch new mods on" off there is nothing to hold back.
         outcome.held = outcome.held && wanted_on;
+        outcome.kept_off = !wanted_on;
         outcome.release = m.settings().release_held_mods;
         for file in &files {
             log::info!("importing local file {}", file.display());
@@ -208,6 +211,8 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
             for name in &outcome.installed {
                 if outcome.held {
                     toast(app, "info", format!("\"{name}\": {}", hold::held_note(outcome.release)));
+                } else if outcome.kept_off {
+                    toast(app, "success", format!("Added \"{name}\" switched off: switch it on in the Mods Library"));
                 } else {
                     toast(app, "success", format!("Installed \"{name}\""));
                 }
@@ -226,8 +231,7 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
             ImportOutcome {
                 installed: Vec::new(),
                 errors: vec!["importing crashed unexpectedly".into()],
-                held: false,
-                release: false,
+                ..ImportOutcome::default()
             }
         }
     }

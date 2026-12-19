@@ -43,6 +43,8 @@ const INTERRUPTED_NOTE: &str = "Stopped when DCMM closed. Resume continues where
 /// With "faster downloads", no piece is smaller than this, so files from
 /// 8 MB on are split (into four pieces from 16 MB on).
 const MIN_PIECE: u64 = 4 * 1024 * 1024;
+/// On a new mod that "Switch new mods on" left switched off.
+const KEPT_OFF_NOTE: &str = "Added switched off, as Settings > Mods > Switch new mods on is off. Switch it on in the Mods Library.";
 /// A server that sends nothing for this long is left for another one.
 const STALL: Duration = Duration::from_secs(20);
 /// GameBanana's list of file servers is read at most this often.
@@ -762,6 +764,7 @@ async fn run(
             m.mark_held(&installed.id)?;
         }
         let release = m.settings().release_held_mods;
+        let kept_off = is_new && !wanted_on;
         let apply_error = if hold.is_some() {
             // The game is running: the game folder is not touched at all.
             log::info!(
@@ -774,13 +777,13 @@ async fn run(
         } else {
             apply_if_auto(&mut m)
         };
-        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), snapshot(&mut m, apply_error)))
+        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), kept_off, snapshot(&mut m, apply_error)))
     })
     .await;
     let _ = tokio::fs::remove_file(&path).await;
 
     match outcome {
-        Ok(Ok((mod_id, held_off, library))) => {
+        Ok(Ok((mod_id, held_off, kept_off, library))) => {
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about the new mod: {e}");
             }
@@ -788,6 +791,8 @@ async fn run(
                 // The UI shows this note in place of the usual "Installed".
                 state.downloads.update(&id, |item| item.note = Some(hold::held_note(release).into()));
                 hold::watch_for_release(&app);
+            } else if kept_off {
+                state.downloads.update(&id, |item| item.note = Some(KEPT_OFF_NOTE.into()));
             }
             finish(&app, &id, Status::Done, None, Some(mod_id));
         }

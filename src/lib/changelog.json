@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.30.0",
+    "date": "2026-12-19",
+    "added": [
+      "Settings > Mods > Switch new mods on. Turned off, a mod you download or add stays switched off in the Mods Library until you switch it on, the way Deadlock Mod Manager does it; its download says so. It stays on by default, and an update keeps a mod on or off as it was."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.29.0",
     "date": "2026-12-19",
     "added": [

@@ -414,6 +414,9 @@ out of a running game** (on by default) DCMM does not go there:
   waiting. If DCMM is closed first, it catches up at its next start.
   **Settings > Mods > Switch held mods on when Deadlock closes** turns this
   off; the mods then stay off until you enable them.
+- With **Settings > Mods > Switch new mods on** turned off (since 0.30.0;
+  on by default), every new mod stays off until you switch it on, game
+  running or not, as in Deadlock Mod Manager; nothing is held back then.
 - An **update** of a mod that is already installed is downloaded and then
   **waits**: its row on the Downloads page says "Waiting for Deadlock to
   close" and can be cancelled. When the game is closed the update is installed
@@ -822,7 +825,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 241 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 46 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 99 interface checks in a real browser
+npm run test:ui             # 100 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -841,7 +844,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.29.0. The test suites above pass, and the real application was run in
+Version 0.30.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
