@@ -1,12 +1,12 @@
 {
-  "version": "0.34.0",
-  "notes": "Several mods can be selected in the Mods Library and changed together.",
+  "version": "0.35.0",
+  "notes": "The mod list can be copied to share it.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.34.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.34.0-setup.exe",
-    "size": 3447383,
-    "sha256": "9f2e69a9065f3d315155019b8901a497126e6fdd1fce03f4968e3c80fd412af9"
+    "name": "DCMM-0.35.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.35.0-setup.exe",
+    "size": 3448106,
+    "sha256": "a20f9c145aebb11553acadbcb36e27089559092a7449fb79503e1c24904e7b17"
   },
-  "signature": "4DL7p7VcShQHN3fKQ570F+/Y7K/52+lbvvWe3YXbeSeybYuYZi8pg55JRkXXL6J77aWz3VZkxKuxQHucNH7sBg=="
+  "signature": "U7Ok5mIQms9EJEGQKH1BXyd6b1as8fiuEj8dfKKww0LkzykBtckdZ0xvDIQwsbmFxn8sPJinSqweKHK9Ar2GCw=="
 }
