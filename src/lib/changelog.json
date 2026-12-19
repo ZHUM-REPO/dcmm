@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-19",
+    "added": [
+      "Switching on a skin while another skin for the same hero is on asks what to do: Swap (the other one goes off), Keep both, or Cancel, like Deadlock Mod Manager's hero conflict warning. Settings > Mods can turn the question off; the Hero Skins page keeps swapping without asking."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-19",
     "added": [

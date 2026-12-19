@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
-import { formatBytes, plural } from "../lib/format";
+import { formatBytes, heroKey, plural } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { gameWatch, launchTiming } from "../lib/launchTiming";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
@@ -280,6 +280,30 @@ async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
   );
 }
 
+/** Switching on a skin while another skin for the same hero is on: swap
+ *  them, keep both, or neither ("cancel"). "none" when nothing is in the way. */
+async function askAboutHeroConflict(get: () => AppStore, id: string): Promise<"none" | "swap" | "keep" | "cancel"> {
+  const { library } = get();
+  const mod = library.mods.find((m) => m.id === id);
+  if (!mod?.hero || !isSkin(mod)) return "none";
+  const key = heroKey(mod.hero);
+  const on = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
+  const others = library.mods.filter((m) => m.id !== id && on.has(m.id) && isSkin(m) && !!m.hero && heroKey(m.hero) === key);
+  if (others.length === 0) return "none";
+  const names = others.map((m) => `"${m.name}"`);
+  const listed = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  const one = others.length === 1;
+  const answer = await get().choose({
+    title: `Another ${mod.hero} skin is on`,
+    message: `${listed} ${one ? "is" : "are"} already switched on for ${mod.hero}. Swap switches ${one ? "it" : "them"} off and "${mod.name}" on. Keep both switches "${mod.name}" on as well: where two skins change the same files, the one higher in the Mods Library wins. Settings > Mods can turn this question off.`,
+    confirmLabel: "Swap",
+    altLabel: "Keep both",
+  });
+  const choice = answer === "confirm" ? "swap" : answer === "alt" ? "keep" : "cancel";
+  logger.info(`hero conflict for ${mod.hero}: "${mod.name}" against ${listed}: ${choice}`);
+  return choice;
+}
+
 /** Counts launches, so an older one stops waiting when a newer one starts. */
 let launchNo = 0;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -355,6 +379,7 @@ const DEFAULT_SETTINGS: Settings = {
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
+  heroConflictWarning: true,
   storeMapsTab: false,
   outdatedBefore: "2026-10-16",
   storeScrolling: false,
@@ -1070,6 +1095,18 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   toggleMod: async (id, enabled) => {
+    if (enabled && get().settings.heroConflictWarning) {
+      const conflict = await askAboutHeroConflict(get, id);
+      if (conflict === "cancel") return;
+      if (conflict === "swap") {
+        const mod = get().library.mods.find((m) => m.id === id);
+        if (mod?.hero) {
+          const library = await get().run(`mod:${id}`, () => api.selectHeroSkin(mod.hero ?? "", id), `"${mod.name}" is on for ${mod.hero}`);
+          if (library) get().setLibrary(library);
+          return;
+        }
+      }
+    }
     const library = await get().run(`mod:${id}`, () => api.setModEnabled(id, enabled));
     if (library) get().setLibrary(library);
   },

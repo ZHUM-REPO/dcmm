@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.31.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.32.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 102 interface checks pass |
+| `npm run test:ui` | 103 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -995,6 +995,22 @@ off the last VPK that is on switches the mod off in the active profile
 instead of being refused, and the VPK stays chosen for next time; the
 backend's rule that one VPK stays selected is unchanged. Two interface
 checks.
+
+**0.32.0: the hero conflict question.** DMM, with "Hero Conflict
+Warning" on, asks when another mod for the same hero is enabled: swap mods,
+keep both, or cancel. DCMM asks in `toggleMod`, which every switch for one
+mod goes through (library rows and cards, store cards, the mod's page), when
+the mod is a skin with a hero and another skin for that hero (same
+`heroKey`, which leaves out "The", case and punctuation) is on in the active
+profile. Swap uses the Hero Skins page's own call (`select_hero_skin`), which
+switches the hero's other skins off and this one on in one change; Keep both
+switches it on as before; Cancel changes nothing. Switching on many mods at
+once (Enable all, a collection, a profile) does not ask, nor does a new mod
+that "Switch new mods on" switches on as it arrives (with that setting off,
+as in DMM, the question comes when it is switched on), nor the Hero Skins
+page, which always swaps. The setting
+(`hero_conflict_warning`, on by default) is in Settings > Mods. One
+interface check goes through Cancel, Keep both, Swap and the setting.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

@@ -116,6 +116,7 @@ let settings: Settings = {
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
+  heroConflictWarning: true,
   storeMapsTab: params.has("mapstab"),
   outdatedBefore: "2026-10-16",
   storeScrolling: params.has("scrolling"),

@@ -74,6 +74,9 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   download*, with a Download button for each.
   Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files are supported, also by
   drag and drop, "Add mod files", or "Open with".
+- Switching on a skin while another skin for the same hero is on asks:
+  **Swap**, **Keep both** or Cancel (since 0.32.0; Settings > Mods can turn the
+  question off).
 - Library with load order (drag, or the arrow buttons), search and filters,
   enable or disable per mod, rename, hero tag, notes.
 - Mods that ship several VPKs are recognised: alternatives ("variants") are
@@ -828,7 +831,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 241 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 46 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 102 interface checks in a real browser
+npm run test:ui             # 103 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -847,7 +850,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.31.0. The test suites above pass, and the real application was run in
+Version 0.32.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

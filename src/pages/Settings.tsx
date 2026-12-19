@@ -292,6 +292,13 @@ export function SettingsPage() {
             onChange={(releaseHeldMods) => void saveSettings({ releaseHeldMods })}
           />
         </Field>
+        <Field
+          inline
+          label="Ask when a second skin for a hero is switched on"
+          hint="Switching on a skin while another skin for the same hero is on asks whether to swap them or keep both, as Deadlock Mod Manager's hero conflict warning does. The Hero Skins page always swaps."
+        >
+          <Toggle checked={settings.heroConflictWarning} label="Ask when a second skin for a hero is switched on" onChange={(heroConflictWarning) => void saveSettings({ heroConflictWarning })} />
+        </Field>
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>

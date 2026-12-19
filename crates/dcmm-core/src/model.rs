@@ -260,6 +260,9 @@ pub struct Settings {
     /// A newly installed mod is switched on. Off: it stays switched off in
     /// the library until the user enables it.
     pub enable_new_mods: bool,
+    /// Switching on a skin while another skin for the same hero is on asks
+    /// whether to swap them or keep both.
+    pub hero_conflict_warning: bool,
     /// The Mods Store shows a tab of its own for custom maps.
     pub store_maps_tab: bool,
     /// "Hide outdated mods" in the store leaves out what was not updated
@@ -299,6 +302,7 @@ impl Default for Settings {
             hold_while_game_runs: true,
             release_held_mods: true,
             enable_new_mods: true,
+            hero_conflict_warning: true,
             store_maps_tab: false,
             // The "Paint the Town" update of 16 October 2026.
             outdated_before: "2026-10-16".into(),

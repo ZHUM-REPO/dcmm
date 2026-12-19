@@ -199,6 +199,8 @@ export interface Settings {
   releaseHeldMods: boolean;
   /** A newly installed mod is switched on. */
   enableNewMods: boolean;
+  /** Switching on a second skin for a hero asks: swap, or keep both. */
+  heroConflictWarning: boolean;
   /** The Mods Store has a tab for custom maps. */
   storeMapsTab: boolean;
   /** "Hide outdated mods" leaves out what was not updated since this day (YYYY-MM-DD). */

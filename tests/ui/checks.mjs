@@ -476,6 +476,61 @@ try {
     await page.waitForSelector('button:has-text("Update all")', { state: "detached", timeout: 8000 });
   });
 
+  await check("hero conflict: switching on a second skin for a hero asks: Cancel, Keep both or Swap; the question can be turned off", async () => {
+    await toLibraryList(page);
+    const row = (name) => page.locator(".mod-row").filter({ hasText: name });
+    const isOn = async (name) => (await row(name).locator(".toggle").first().getAttribute("aria-checked")) === "true";
+    const waitOn = (name, on) =>
+      page.waitForFunction(
+        ([n, o]) => [...document.querySelectorAll(".mod-row")].some((r) => r.textContent.includes(n) && r.querySelector(".toggle")?.getAttribute("aria-checked") === String(o)),
+        [name, on],
+      );
+    const noir = "Noir Detective Haze";
+    const midnight = "Midnight Haze";
+    expect((await isOn(noir)) && !(await isOn(midnight)), "one Haze skin is on to begin with");
+    const question = page.locator('.modal:has-text("Another Haze skin is on")');
+
+    await row(midnight).locator(".toggle").first().click();
+    await question.waitFor();
+    const said = await question.innerText();
+    expect(said.includes(`"${noir}" is already switched on for Haze`) && said.includes("higher in the Mods Library wins"), said);
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    expect(!(await isOn(midnight)), "Cancel leaves it off");
+
+    await row(midnight).locator(".toggle").first().click();
+    await question.locator('button:has-text("Keep both")').click();
+    await waitOn(midnight, true);
+    expect(await isOn(noir), "Keep both leaves the other on");
+    await row(midnight).locator(".toggle").first().click();
+    await waitOn(midnight, false);
+
+    await row(midnight).locator(".toggle").first().click();
+    await question.locator('button:has-text("Swap")').click();
+    await waitOn(noir, false);
+    expect(await isOn(midnight), "Swap switches the new one on");
+    // Back as it was, with a swap the other way.
+    await row(noir).locator(".toggle").first().click();
+    await question.locator('button:has-text("Swap")').click();
+    await waitOn(midnight, false);
+    await waitOn(noir, true);
+
+    // Without the question, both are simply on.
+    await settingsSection(page, "Mods");
+    await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Ask when a second skin for a hero is switched on"]')?.getAttribute("aria-checked") === "false");
+    await toLibraryList(page);
+    await row(midnight).locator(".toggle").first().click();
+    await waitOn(midnight, true);
+    expect((await question.count()) === 0 && (await isOn(noir)), "no question with the setting off");
+    await row(midnight).locator(".toggle").first().click();
+    await waitOn(midnight, false);
+    await settingsSection(page, "Mods");
+    await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Ask when a second skin for a hero is switched on"]')?.getAttribute("aria-checked") === "true");
+    await toLibraryList(page);
+  });
+
   // ---- skins ---------------------------------------------------------------------
   await check("skins: picking another skin switches the hero's current one off", async () => {
     await nav(page, "Hero Skins");
@@ -1141,6 +1196,11 @@ try {
     // It is a normal mod otherwise: switching it on is one click, and then
     // it no longer waits for anything.
     await installed.locator(".toggle").click();
+    // A skin for a hero that has one switched on already asks first (0.32.0).
+    const question = page.locator('.modal:has-text("skin is on")');
+    if (await question.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+      await question.locator('button:has-text("Keep both")').click();
+    }
     await page.waitForFunction(
       (n) => {
         const found = [...document.querySelectorAll(".mod-row")].find((r) => r.textContent.includes(n));
