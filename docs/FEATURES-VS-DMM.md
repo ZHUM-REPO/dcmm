@@ -52,7 +52,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | A downloaded mod stays off until you enable it; views All / Downloaded / Installed | since 0.30.0: **Settings > Mods > Switch new mods on** (on by default, as before) keeps every new mod off until it is switched on, and its download says so (the setting has been in DCMM's settings file since 0.5.0, without a switch). The library's Enabled and Disabled filters are DMM's Installed and Downloaded views. Since 0.4.0 a new mod is switched off while Deadlock runs, since 0.5.0 switched on when the game closes |
-| Manage Files: change which files of an archive are installed, "needs download" | variants can be switched; no re-pick from the archive |
+| Manage Files: change which files of an archive are installed, "needs download" | since 0.31.0: **Manage files** on a library mod's page counts the VPKs switched on (all of an archive's VPKs are kept since 0.23.0, so any can be switched on later) and, for a GameBanana mod, lists its other files there as In your library or needs download, with Download (each GameBanana file is a library entry of its own in DCMM) and archived files on request. Switching off the last VPK switches the mod off, as unticking everything does in DMM |
 | (not in DMM; asked for by the user) | since 0.24.0: the library can be listed by "Recently downloaded", newest download or update first |
 | Hero conflict warning when a second mod for a hero is enabled: swap, keep both | conflicts are shown, no question on enabling |
 | "Change Mods Order" dialog, including the order of VPKs inside one mod | drag in the list; no order inside a mod |
@@ -152,11 +152,12 @@ group 7, because it was asked for. Group 2 started with pause and resume
 downloaded" order (0.24.0) and DMM's fix for mods made before a game update
 (0.25.0 text, 0.26.0 and 0.27.0 hero models). Faster downloads and other
 servers followed in 0.28.0 and the download notices in 0.29.0, which
-finished group 2. Group 3 started with 0.30.0 (new mods can stay off). Next:
+finished group 2. Group 3 started with 0.30.0 (new mods can stay off) and
+0.31.0 (Manage files). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
    items): what is used every day. Group 2 is done; group 3 goes on from
-   its second row.
+   its hero conflict row.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

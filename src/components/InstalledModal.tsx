@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ExternalLink, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, ExternalLink, Files, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -6,6 +6,7 @@ import { logger } from "../lib/log";
 import type { InstalledMod, ModHealth, UnitFiles } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
+import { OtherFiles } from "./OtherFiles";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -207,7 +208,14 @@ export function InstalledModal() {
     const updated = await run(key, () => api.patchMod(mod.id, change));
     if (updated) setLibrary(updated);
   };
+  const usedUnits = mod.units.filter((u) => u.enabled).length;
   const setUnit = async (unit: number, on: boolean) => {
+    // As in Deadlock Mod Manager: nothing left switched on means the mod is
+    // off. Its last VPK stays chosen for when it is switched on again.
+    if (!on && usedUnits <= 1 && mod.units[unit].enabled) {
+      if (enabled) await toggleMod(mod.id, false);
+      return;
+    }
     const updated = await run(key, () => api.setUnitEnabled(mod.id, unit, on));
     if (updated) setLibrary(updated);
   };
@@ -380,27 +388,41 @@ export function InstalledModal() {
         </label>
       </div>
 
-      {mod.units.length > 1 && (
-        <section>
-          <h3>Files in this mod</h3>
-          {mod.hasVariants && (
-            <Notice tone="warning">
-              These VPKs replace the same game files, so they look like variants. Keep only the one you want switched on.
-            </Notice>
+      {(mod.units.length > 1 || source.type === "gameBanana") && (
+        <section className="manage-files">
+          <h3>
+            <Files size={15} aria-hidden /> Manage files
+          </h3>
+          {mod.units.length > 1 && (
+            <>
+              <div className="row manage-files-head">
+                <strong className="small">VPKs in this download</strong>
+                <span className="faint small">
+                  {usedUnits} of {mod.units.length} switched on
+                </span>
+              </div>
+              {mod.hasVariants && (
+                <Notice tone="warning">
+                  These VPKs replace the same game files, so they look like variants. Keep only the one you want switched on.
+                </Notice>
+              )}
+              <ul className="unit-list">
+                {mod.units.map((unit, index) => (
+                  <li key={unit.file}>
+                    <Toggle checked={unit.enabled} label={`Use ${unit.label}`} disabled={busy[key]} onChange={(on) => void setUnit(index, on)} />
+                    <span className="grow truncate" title={unit.label}>
+                      {unit.label}
+                    </span>
+                    <span className="faint small nowrap">
+                      {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="faint small">Switching off the last VPK that is on switches the whole mod off.</p>
+            </>
           )}
-          <ul className="unit-list">
-            {mod.units.map((unit, index) => (
-              <li key={unit.file}>
-                <Toggle checked={unit.enabled} label={`Use ${unit.label}`} disabled={busy[key]} onChange={(on) => void setUnit(index, on)} />
-                <span className="grow truncate" title={unit.label}>
-                  {unit.label}
-                </span>
-                <span className="faint small nowrap">
-                  {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <OtherFiles mod={mod} />
         </section>
       )}
 

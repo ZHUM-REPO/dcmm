@@ -586,6 +586,7 @@ button.mod-name:hover {
 .unit-list,
 .conflict-list,
 .game-version-list,
+.other-file-list,
 .backup-list {
   list-style: none;
   margin: 8px 0 0;
@@ -598,6 +599,7 @@ button.mod-name:hover {
 .unit-list li,
 .conflict-list li,
 .game-version-list li,
+.other-file-list li,
 .backup-list li {
   display: flex;
   align-items: center;
@@ -610,8 +612,37 @@ button.mod-name:hover {
 .unit-list li + li,
 .conflict-list li + li,
 .game-version-list li + li,
+.other-file-list li + li,
 .backup-list li + li {
   border-top: 1px solid var(--border);
+}
+
+/* Manage files on a library mod's page: its VPKs, then the mod's other
+   files on GameBanana. */
+.manage-files-head,
+.other-files-head {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.other-files {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.other-files .other-file-list {
+  align-self: stretch;
+}
+
+.other-file-list li.archived {
+  opacity: 0.75;
+}
+
+.other-file-list .file-name {
+  font-size: 13px;
 }
 
 .conflict-list li {

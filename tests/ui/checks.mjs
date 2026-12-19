@@ -360,6 +360,67 @@ try {
     await page.keyboard.press("Escape");
   });
 
+  await check("manage files: the VPKs of a download are counted, and switching off the last one switches the mod off", async () => {
+    await page.click('.mod-row:has-text("Variants") .row-open');
+    await page.waitForSelector(".manage-files .unit-list");
+    const toggles = page.locator(".manage-files .unit-list .toggle");
+    const count = await toggles.count();
+    // Leave one switched on.
+    for (let i = 1; i < count; i++) {
+      if ((await toggles.nth(i).getAttribute("aria-checked")) === "true") {
+        await toggles.nth(i).click();
+        await page.waitForFunction((n) => document.querySelectorAll(".manage-files .unit-list .toggle")[n]?.getAttribute("aria-checked") === "false", i);
+      }
+    }
+    if ((await toggles.nth(0).getAttribute("aria-checked")) !== "true") {
+      await toggles.nth(0).click();
+      await page.waitForFunction(() => document.querySelector(".manage-files .unit-list .toggle")?.getAttribute("aria-checked") === "true");
+    }
+    await page.locator(`.manage-files-head:has-text("1 of ${count} switched on")`).waitFor();
+    const modSwitch = page.locator(".installed-head .toggle");
+    expect((await modSwitch.getAttribute("aria-checked")) === "true", "the mod starts switched on");
+    // The last one off: the mod goes off, and its last VPK stays chosen.
+    await toggles.nth(0).click();
+    await page.waitForFunction(() => document.querySelector(".installed-head .toggle")?.getAttribute("aria-checked") === "false");
+    expect((await toggles.nth(0).getAttribute("aria-checked")) === "true", "the last VPK stays chosen for next time");
+    await modSwitch.click();
+    await page.waitForFunction(() => document.querySelector(".installed-head .toggle")?.getAttribute("aria-checked") === "true");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+
+  await check("manage files: a GameBanana mod lists its other files; one that needs downloading is fetched as an entry of its own", async () => {
+    await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
+    const others = page.locator(".manage-files .other-files");
+    await others.locator('.other-files-head:has-text("Other files of this mod on GameBanana")').waitFor();
+    const rows = others.locator(".other-file-list li");
+    await rows.first().waitFor();
+    // Its pending update is offered as that, not as another file.
+    await others.locator('li:has-text("noir_haze_v2_d4e5f.zip") .badge:has-text("Update for this mod")').waitFor();
+    expect((await others.locator('.badge:has-text("needs download")').count()) === (await rows.count()) - 1, "the rest needs downloading");
+    expect((await others.locator("li.archived").count()) === 0, "archived files are left out at first");
+    const live = await rows.count();
+    await others.locator('button:has-text("Show 1 archived file")').click();
+    const archived = others.locator("li.archived");
+    await archived.waitFor();
+    expect((await rows.count()) === live + 1, "the archived file is listed on request");
+    await archived.locator('button:has-text("Download")').click();
+    await archived.locator('.badge:has-text("In your library")').waitFor({ timeout: 45_000 });
+    await archived.locator('button:has-text("Show")').click();
+    // Its own entry opens, named after its file.
+    await page.waitForFunction(() => {
+      const title = document.querySelector(".modal-head h2")?.textContent ?? "";
+      return title.includes("(") && title !== "Noir Detective Haze";
+    });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // Leave no finished download behind for the update check that follows.
+    await nav(page, "Downloads");
+    await page.click('button:has-text("Clear finished")');
+    await page.waitForFunction(() => !document.querySelector(".dl-row.dl-done"));
+    await toLibraryList(page);
+  });
+
   await check("library: removing asks first, Cancel keeps the mod", async () => {
     const count = await page.locator(".mod-row").count();
     const name = (await page.locator(".mod-row .row-name").last().innerText()).trim();

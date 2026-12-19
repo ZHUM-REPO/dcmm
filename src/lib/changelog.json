@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-19",
+    "added": [
+      "Manage files on a library mod's page: its VPKs with how many are switched on, and for a GameBanana mod its other files there, marked In your library or needs download. Download fetches one as a library entry of its own; archived files show on request.",
+      "Switching off the last VPK that is on switches the mod off, as in Deadlock Mod Manager; that VPK stays chosen for when the mod is switched on again."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-19",
     "added": [

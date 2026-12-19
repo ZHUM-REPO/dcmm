@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.30.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.31.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 100 interface checks pass |
+| `npm run test:ui` | 102 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -978,6 +978,23 @@ on, and adding local files says "Added ... switched off". "Switch held mods
 on when Deadlock closes" is greyed out then: with nothing switched on there
 is nothing to hold back. DMM's Downloaded and Installed views are the
 library's Disabled and Enabled filters.
+
+**0.31.0: Manage files.** DMM's Manage Files dialog chooses which
+variants and files a mod installs, says how many are selected, marks files
+that are not on disk "needs download" (fetched from their archives on
+Apply), and disables the mod when nothing is left selected. DCMM keeps every
+VPK of an archive (0.23.0) and makes each GameBanana file a library entry of
+its own, so the same choices sit on the library mod's page under "Manage
+files": the VPKs of this download with their switches and "N of M switched
+on", and, for a GameBanana mod, the submission's other files (from the same
+details request the store's mod page makes), each marked In your library
+(Show opens that entry), on its way (Resume for a paused one) or needs
+download, with Download queueing it as its own entry named after its file,
+as "Download selected" does. Archived files are listed on request. Switching
+off the last VPK that is on switches the mod off in the active profile
+instead of being refused, and the VPK stays chosen for next time; the
+backend's rule that one VPK stays selected is unchanged. Two interface
+checks.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment
