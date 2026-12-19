@@ -1,12 +1,12 @@
 {
-  "version": "0.42.0",
-  "notes": "Mods in the library have a right-click menu.",
+  "version": "0.43.0",
+  "notes": "Mods with files deleted outside DCMM are marked instead of dropped.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.42.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.42.0-setup.exe",
-    "size": 3505525,
-    "sha256": "67cd00f5367aa09cd758f2615583211a55bc36acbb3c8981b35521ea874756b8"
+    "name": "DCMM-0.43.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.43.0-setup.exe",
+    "size": 3507199,
+    "sha256": "db9fd2e297d93e6ce558a8aa0695a8b6ca2064fe62ca4a73e7f9317cb7e8b1df"
   },
-  "signature": "oG2qn2XL1rwcjlRAm/0Val0MSU5zDWPaVAKyQ6i4geHZPAGwTVgKF0rX/h79UFHmGDLqZyBya5Hh2Ws3WB65Dw=="
+  "signature": "1nuCFYbJ16KXT+N9OHhhsIMQIrEPHaqDnM36CHUyH1N7tku5b0QIBrGYTKoi+dr1A0hQ8qGma3EvWAM8qvFVAQ=="
 }
