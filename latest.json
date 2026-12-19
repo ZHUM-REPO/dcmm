@@ -1,12 +1,12 @@
 {
-  "version": "0.29.0",
-  "notes": "Notices for slow and silent downloads; GameBanana's download limit is respected.",
+  "version": "0.30.0",
+  "notes": "New mods can stay switched off until you switch them on.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.29.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.29.0-setup.exe",
-    "size": 3439447,
-    "sha256": "cf4b2e4dd1b42a1f96512f2cca5eb9a9e96b5a3a75fb4e76b2ba70d8ddf722ad"
+    "name": "DCMM-0.30.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.30.0-setup.exe",
+    "size": 3438355,
+    "sha256": "e40481938e8c76ec98311b78ea87832d3a7167d9e4b6dbbd2d7c9a1d871ec938"
   },
-  "signature": "9DyjKeRyvNxur+E+Cuw+gtWb+TL//+7AdtBiu+4P8HWI/+Q9W3VK7HtMbUocmIQS7J+HbCz5P7GinVPqDMbOCA=="
+  "signature": "T1+m9KX7zSTit9tn20UKwpM+8I1AfJmSblp1dhkz1a+/AaSFPfuWqQpn+HuGDKt6RSrbFVwIA4xA12bJvBfYBw=="
 }
