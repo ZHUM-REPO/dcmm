@@ -1,12 +1,12 @@
 {
-  "version": "0.31.0",
-  "notes": "Manage files on a library mod's page.",
+  "version": "0.32.0",
+  "notes": "The hero conflict question.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.31.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.31.0-setup.exe",
-    "size": 3440651,
-    "sha256": "13b9357ad586fbb5622e2581dccdc5367325d6d8ea0a5faa5781ccbadbf58607"
+    "name": "DCMM-0.32.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.32.0-setup.exe",
+    "size": 3441647,
+    "sha256": "efb4e5436d490227c2283e9bfa19ade90532b51639c318f445be6b64182bdb6b"
   },
-  "signature": "gdYv8jVCiSEcD+XdVIqkaYG4qsd+9RQHHIcPHbzfejq8aPEkXoAdgU5OxWgbV2e6GUuNx28z9p+TREhUA3EJAw=="
+  "signature": "Ri6mRF6XNmjA6+SxtfHGFvqCw6JWBkI181C2K98HCDd7NWepAJVvADJW0WwPqGvojHwU9S4gz7mHrRM68daKBg=="
 }
