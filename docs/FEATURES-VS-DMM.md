@@ -65,7 +65,7 @@ Marks used below:
 | Right-click menu: share source link, show installed files | since 0.42.0: right-click (or the menu key) on a library row or card: Open, Enable/Disable, Select, **Copy link**, **Show in game folder** (the mod's VPK in `addons`), Open storage folder, and Update, Reinstall and Remove where they apply |
 | "Files missing" detection for files deleted outside the manager | since 0.43.0: such a mod stays in the library marked **Files missing** (badge, notice, filter, a note on its page) and is left out of the game until **Download again** (GameBanana) or **Replace files** (local) puts its files back; before, it was dropped at start without a word |
 | Report a broken mod; broken counts (**S**) | no |
-| Import from and export for other mod managers (Mod Interchange Format, Grimoire) | no |
+| Import from and export for other mod managers (Mod Interchange Format, Grimoire) | since 0.44.0: **Export for other mod managers** writes a Mod Interchange bundle (mods with every VPK, keys, origin, on/off state and order; optionally profiles and crosshair presets). Import: not yet |
 | Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed, and since 0.27.0 camera and aim points in the old frame are converted to the current one. Not yet: DMM's other model repairs (skeletons, animations, missing camera data for even older models) and VData tables |
 
 ## 4. Hero Skins
@@ -159,11 +159,12 @@ order of VPKs inside a mod), 0.34.0 (selecting several mods), 0.35.0
 (copying the mod list), 0.36.0 (reviewing unrecognized files), 0.37.0
 (the Add local mod form), 0.38.0 (replacing a local mod's files), 0.39.0
 (the update dialog), 0.40.0 (Force update), 0.41.0 (Reinstall), 0.42.0
-(the right-click menu) and 0.43.0 (files missing). Next:
+(the right-click menu), 0.43.0 (files missing) and 0.44.0 (export for other
+mod managers). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
-   items): what is used every day. Group 2 is done; group 3 goes on from
-   its row about import and export for other mod managers.
+   items): what is used every day. Group 2 is done; group 3 goes on with
+   importing a Mod Interchange bundle.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

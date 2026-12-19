@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.43.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.44.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 254 tests pass (253 without RAR support) |
+| `cargo test -p dcmm-core` | 257 tests pass (256 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 117 interface checks pass |
+| `npm run test:ui` | 118 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1215,6 +1215,41 @@ Tested: the old repair test now expects the mod kept and marked, deployed
 without it, and removable; a new test deletes one VPK, finds the mod left
 out and brings it back by installing in place; an interface check covers
 the marks, the filter, Download again and Replace files.
+
+**0.44.0: export for other mod managers.** DMM and Grimoire move libraries
+between each other with the Deadlock Mod Interchange format, an open,
+documented format: a folder with `mod-interchange.json` and the VPKs under
+`files/`. DCMM's `interchange` module has the document's types (written
+from the published description; unknown fields are ignored on reading, as
+the format asks) and `interchange::export`, which makes a new
+`deadlock-mods-export-<time>` folder and writes:
+- every mod once, in the active profile's order (then mods it does not
+  hold), with its on/off state there, name, author, category, hero,
+  description, NSFW flag, a web thumbnail (a cover made in DCMM is a data
+  URL and stays out), the GameBanana link and origin (submission type and
+  id, file id and name) or a local origin with DCMM's id;
+- the key `gamebanana:mod:<id>` or `gamebanana:sound:<id>`, or
+  `local:<DCMM id>` for a mod added from files and for a second library
+  entry made from the same submission (keys must be unique);
+- every VPK, copied with its SHA-256 and size under `files/<index>-<slug>/`
+  (a folder per VPK when a mod has several, since variants often share the
+  name `pak01_dir.vpk`), chunk files named after their directory file, and
+  VPKs that are switched off marked `selected: false`;
+- DCMM's mod id under `extensions["deadlock-custom-mod-manager"]`;
+- if chosen, every profile (keyed `profile:<id>`, its mods by key with
+  their state and order) and the saved crosshair presets as
+  `citadel_crosshair_*` convars, with `contents` saying which sections are
+  there;
+- mods whose files are missing are left out, listed in the result and as a
+  warning in the document.
+The document is written last; a failed export removes its folder. The
+dialog (bottom of the library) shows what will be included, and afterwards
+the result with Open folder (`open_export_folder` opens only folders named
+like an export). Tested: the document's shape both ways, slugs, and a
+manager test that exports variants, a GameBanana mod, a mod switched off
+and a mod with missing files, checks keys, order, origins, paths, the
+hashes, the profiles and the crosshair, and an export without the optional
+sections; an interface check covers the dialog.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

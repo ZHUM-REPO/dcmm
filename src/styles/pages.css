@@ -840,6 +840,13 @@ button.mod-name:hover {
   padding-top: 4px;
 }
 
+/* Export for other mod managers. */
+.export-options {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
 /* The update dialog. */
 .update-list {
   display: flex;

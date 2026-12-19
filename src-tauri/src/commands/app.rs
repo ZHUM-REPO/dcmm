@@ -255,6 +255,65 @@ pub fn store_set(state: State<'_, AppState>, name: String, value: Value) -> CmdR
     util::write_json(&path, &value).map_err(CmdError::from)
 }
 
+/// Exports the library as a Mod Interchange bundle, which other mod managers
+/// (Deadlock Mod Manager, Grimoire) can import, in a new folder inside
+/// `destination`. Crosshairs are DCMM's saved crosshair presets.
+#[tauri::command]
+pub async fn export_interchange(
+    state: State<'_, AppState>,
+    destination: String,
+    profiles: bool,
+    crosshairs: bool,
+) -> CmdResult<dcmm_core::interchange::ExportSummary> {
+    let presets = if crosshairs { Some(crosshair_presets(&state)?) } else { None };
+    let options = dcmm_core::interchange::ExportOptions {
+        profiles,
+        crosshairs: presets,
+        manager_version: env!("CARGO_PKG_VERSION").to_string(),
+    };
+    let destination = PathBuf::from(destination);
+    state.run(move |m| dcmm_core::interchange::export(m, &destination, &options)).await
+}
+
+/// The saved crosshair presets as interchange crosshairs (their convars).
+fn crosshair_presets(state: &AppState) -> CmdResult<Vec<dcmm_core::interchange::IxCrosshair>> {
+    let saved = util::read_json::<Vec<Value>>(&store_path(state, "crosshairs")?)
+        .map_err(CmdError::from)?
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for (index, preset) in saved.iter().enumerate() {
+        let name = preset.get("name").and_then(Value::as_str).unwrap_or("Crosshair").to_string();
+        let id = preset.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| index.to_string());
+        let Some(crosshair) = preset.get("crosshair").cloned().and_then(|c| serde_json::from_value::<dcmm_core::crosshair::Crosshair>(c).ok()) else {
+            log::warn!("interchange: the crosshair preset \"{name}\" could not be read and is left out");
+            continue;
+        };
+        let convars = crosshair
+            .commands()
+            .iter()
+            .filter_map(|line| line.split_once(' ').map(|(k, v)| (k.to_string(), v.to_string())))
+            .collect();
+        out.push(dcmm_core::interchange::IxCrosshair { key: format!("crosshair:{id}"), name, active: false, convars });
+    }
+    Ok(out)
+}
+
+/// Opens a bundle folder that DCMM exported (and nothing else).
+#[tauri::command]
+pub fn open_export_folder(app: AppHandle, path: String) -> CmdResult<()> {
+    let folder = PathBuf::from(&path);
+    let exported = folder
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("deadlock-mods-export-"));
+    if !exported || !folder.is_dir() {
+        return Err(CmdError::invalid("that is not a folder DCMM exported"));
+    }
+    log::info!("opening folder {}", folder.display());
+    app.opener()
+        .open_path(folder.display().to_string(), None::<&str>)
+        .map_err(|e| CmdError::new("io", format!("could not open {}: {e}", folder.display())))
+}
+
 /// What is known about DCMM's own updates.
 #[tauri::command]
 pub fn app_update_status(state: State<'_, AppState>) -> UpdateStatus {

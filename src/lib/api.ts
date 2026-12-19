@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -159,6 +159,11 @@ export const api = {
   revealUnmanaged: (file: string) => call<void>("reveal_unmanaged", { file }),
   /** Shows a mod's VPK in the game's addons folder, selected. */
   revealDeployed: (id: string) => call<void>("reveal_deployed", { id }),
+  /** Writes the library as a Mod Interchange bundle in a new folder inside `destination`. */
+  exportInterchange: (destination: string, profiles: boolean, crosshairs: boolean) =>
+    call<ExportSummary>("export_interchange", { destination, profiles, crosshairs }),
+  /** Opens a bundle folder DCMM wrote. */
+  openExportFolder: (path: string) => call<void>("open_export_folder", { path }),
   inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
 
   // profiles

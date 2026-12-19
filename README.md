@@ -173,6 +173,9 @@ compared with side by side on Windows:
   (VPKs, one archive or a folder) that shows what each VPK holds before
   adding, lets you order them or add them as separate mods, and takes a name,
   category, hero, cover picture and description.
+- **Export for other mod managers** (since 0.44.0): the library as a Mod
+  Interchange bundle (the open format Deadlock Mod Manager and Grimoire use),
+  with profiles and crosshair presets if you like.
 - **Files missing** (since 0.43.0): a mod whose files were deleted from
   DCMM's storage outside DCMM is marked and left out of the game until its
   files are downloaded again or replaced.
@@ -856,9 +859,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 254 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 257 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 117 interface checks in a real browser
+npm run test:ui             # 118 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -877,7 +880,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.43.0. The test suites above pass, and the real application was run in
+Version 0.44.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -137,6 +137,16 @@ export interface LocalModRequest {
   separate: boolean;
 }
 
+/** A Mod Interchange bundle that was written. */
+export interface ExportSummary {
+  folder: string;
+  mods: number;
+  profiles: number;
+  crosshairs: number;
+  /** Mods left out, with why. */
+  skipped: string[];
+}
+
 /** "Replace files" on a mod added from files. */
 export interface ReplaceRequest {
   id: string;

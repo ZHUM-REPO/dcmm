@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.44.0",
+    "date": "2026-12-19",
+    "added": [
+      "Export for other mod managers, at the bottom of the Mods Library, saves your library in the Mod Interchange format that Deadlock Mod Manager and Grimoire can import: every mod with its VPKs, name, GameBanana link, on/off state and load order, and if you like your profiles and crosshair presets. It goes into a new folder inside the one you choose."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.43.0",
     "date": "2026-12-19",
     "added": [

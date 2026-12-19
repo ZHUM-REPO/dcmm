@@ -925,6 +925,74 @@ fn a_mods_files_in_the_game_folder_can_be_found() {
 }
 
 #[test]
+fn the_library_is_exported_as_an_interchange_bundle() {
+    use crate::interchange::{self, Document, ExportOptions, IxCrosshair, Origin};
+    let mut w = World::new();
+    let store = w
+        .manager
+        .install(&w.zip_with("Store skin", &[("a.txt", b"store")]), ModMeta { name: "Store skin".into(), source: Some(gb_source(5, 6, "store.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    let red = build_vpk(&[("materials/skin.vmat_c", b"red")]);
+    let blue = build_vpk(&[("materials/skin.vmat_c", b"blue")]);
+    let zip = w.downloads().join("variants.zip");
+    write_zip(&zip, &[("Red/pak01_dir.vpk", &red), ("Blue/pak01_dir.vpk", &blue)]);
+    let variants = w.manager.install(&zip, ModMeta { name: "Haze: Variants!".into(), ..ModMeta::default() }, None).unwrap();
+    let off = w.install("Switched off", &[("c.txt", b"off")]);
+    w.manager.set_enabled(&off.id, false).unwrap();
+    let gone = w.install("Gone", &[("d.txt", b"gone")]);
+    fs::remove_dir_all(w.manager.paths().mod_dir(&gone.id)).unwrap();
+    w.manager.create_profile("Ranked", None).unwrap();
+
+    let out = w.dir.path().join("exports");
+    fs::create_dir_all(&out).unwrap();
+    let crosshair = IxCrosshair { key: "crosshair:dot".into(), name: "Dot".into(), active: false, convars: [("citadel_crosshair_pip_gap".to_string(), "4".to_string())].into() };
+    let options = ExportOptions { profiles: true, crosshairs: Some(vec![crosshair]), manager_version: "0.44.0".into() };
+    let summary = interchange::export(&w.manager, &out, &options).unwrap();
+    assert_eq!((summary.mods, summary.profiles, summary.crosshairs), (3, 2, 1));
+    assert_eq!(summary.skipped, ["Gone: its files are missing"]);
+    let folder = PathBuf::from(&summary.folder);
+    assert!(folder.file_name().unwrap().to_string_lossy().starts_with("deadlock-mods-export-"));
+
+    let doc: Document = serde_json::from_slice(&fs::read(folder.join(interchange::MANIFEST)).unwrap()).unwrap();
+    assert_eq!((doc.format.as_str(), doc.version), (interchange::FORMAT, 1));
+    assert_eq!(doc.contents, ["mods", "profiles", "crosshairs"]);
+    assert_eq!(doc.source.as_ref().unwrap().profile_name.as_deref(), Some("Default"));
+    assert_eq!(doc.warnings.len(), 1);
+    // The active profile's order: newest installs first in DCMM.
+    let names: Vec<&str> = doc.mods.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Switched off", "Haze: Variants!", "Store skin"]);
+    let by_name = |n: &str| doc.mods.iter().find(|m| m.name == n).unwrap();
+    assert_eq!(by_name("Store skin").key, "gamebanana:mod:5");
+    assert!(matches!(&by_name("Store skin").origin, Origin::GameBanana { submission_id, file_id: Some(6), .. } if submission_id == "5"));
+    assert_eq!(by_name("Store skin").link.as_deref(), Some("https://gamebanana.com/mods/5"));
+    assert_eq!(by_name("Switched off").key, format!("local:{}", off.id));
+    assert!(!by_name("Switched off").enabled && by_name("Store skin").enabled);
+    assert_eq!(by_name("Store skin").extensions[interchange::MANAGER_ID]["modId"], store.id.as_str());
+    // Variants: one folder each, the one not in use unselected.
+    let files = &by_name("Haze: Variants!").files;
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["files/0001-haze_variants/00/pak01_dir.vpk", "files/0001-haze_variants/01/pak01_dir.vpk"]);
+    assert_eq!(files.iter().map(|f| f.is_selected()).collect::<Vec<_>>(), [true, false]);
+    for f in files {
+        let bytes = fs::read(folder.join(&f.path)).unwrap();
+        let hash: String = <sha2::Sha256 as sha2::Digest>::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!((f.sha256.as_deref(), f.size), (Some(hash.as_str()), Some(bytes.len() as u64)));
+    }
+    let _ = variants;
+    // Profiles refer to mods by key; the missing mod is in none of them.
+    assert_eq!(doc.profiles.len(), 2);
+    let default = doc.profiles.iter().find(|p| p.active).unwrap();
+    assert_eq!(default.mods.len(), 3);
+    assert!(default.mods.iter().any(|e| e.mod_key == format!("local:{}", off.id) && !e.enabled));
+    assert_eq!(doc.crosshairs[0].convars["citadel_crosshair_pip_gap"], "4");
+
+    // Without profiles and crosshairs the sections are left out.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let plain = interchange::export(&w.manager, &out, &ExportOptions { manager_version: "x".into(), ..ExportOptions::default() }).unwrap();
+    let doc: Document = serde_json::from_slice(&fs::read(PathBuf::from(&plain.folder).join(interchange::MANIFEST)).unwrap()).unwrap();
+    assert_eq!((doc.contents.as_slice(), doc.profiles.len()), (&["mods".to_string()][..], 0));
+}
+
+#[test]
 fn chunked_vpks_install_and_deploy_with_their_chunks() {
     let mut w = World::new();
     let dir_vpk = build_vpk_with(&[("sounds/big.vsnd_c", b"0123456789")], 0);

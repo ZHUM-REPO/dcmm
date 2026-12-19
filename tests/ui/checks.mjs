@@ -2387,6 +2387,33 @@ try {
   });
   await page.context().close();
 
+  // ---- export for other mod managers ---------------------------------------------------
+  page = await openApp(browser, "?missing", problems);
+  await check("export: the library is saved as a Mod Interchange bundle with the chosen parts; mods with missing files are left out", async () => {
+    await toLibraryList(page);
+    await page.click('.bulk button:has-text("Export for other mod managers")');
+    const dialog = page.locator('.modal:has-text("Export for other mod managers")');
+    await dialog.waitFor();
+    await dialog.locator('.field:has-text("Mods (7)")').waitFor();
+    await dialog.locator('.field:has-text("Profiles (2)")').waitFor();
+    await page.waitForFunction(() => !document.querySelector(".modal")?.textContent?.includes("Crosshair presets (…)"));
+    await dialog.locator('p:has-text("2 mods with files missing are left out")').waitFor();
+    await dialog.locator('.toggle[aria-label="Include crosshair presets"]').click();
+    await nextPickGlobal(["C:\\Exports"]);
+    await dialog.locator('button:has-text("Choose a folder and export")').click();
+    const done = dialog.locator('.notice:has-text("Exported 7 mods, 2 profiles and 0 crosshairs")');
+    await done.waitFor();
+    expect((await done.innerText()).includes("deadlock-mods-export-"), await done.innerText());
+    expect((await dialog.locator('.notice:has-text("Left out: Neon Infernus: its files are missing")').count()) === 1, "says what was left out");
+    const asked = await page.evaluate(() => window.__dcmmPreview.exports[0]);
+    expect(asked.destination === "C:\\Exports" && asked.profiles === true && asked.crosshairs === false, JSON.stringify(asked));
+    await dialog.locator('button:has-text("Open folder")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.some((r) => r.startsWith("export:") && r.includes("deadlock-mods-export-")));
+    await dialog.locator('.modal-foot button:has-text("Close")').click();
+    await dialog.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
   // ---- right-click menu ----------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("right-click menu: copy a mod's link, show it in the game folder, select it; items fit the mod; Esc closes it", async () => {

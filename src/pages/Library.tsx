@@ -29,6 +29,7 @@ import {
   LayoutGrid,
   List,
   Package,
+  PackageOpen,
   Plus,
   RefreshCw,
   Search,
@@ -43,6 +44,7 @@ import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { ModMenu, type ModMenuAt } from "../components/ModMenu";
+import { ExportDialog } from "../components/ExportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -439,6 +441,7 @@ export function Library() {
   const [addingLocal, setAddingLocal] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [menu, setMenu] = useState<ModMenuAt | null>(null);
+  const [exporting, setExporting] = useState(false);
   // Selection mode: mods chosen to be switched, updated or removed together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -928,6 +931,15 @@ export function Library() {
             >
               Copy all mods
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<PackageOpen size={14} aria-hidden />}
+              title="Save the library in the Mod Interchange format for Deadlock Mod Manager, Grimoire and others"
+              onClick={() => setExporting(true)}
+            >
+              Export for other mod managers
+            </Button>
             <span className="grow" />
             <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={() => void removeAll()}>
               Remove all mods
@@ -940,6 +952,7 @@ export function Library() {
       {addingLocal && <AddLocalMod onClose={() => setAddingLocal(false)} />}
       {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
       {menu && <ModMenu at={menu} onClose={() => setMenu(null)} onSelect={selectFromMenu} />}
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </div>
   );
 }

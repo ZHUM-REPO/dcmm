@@ -40,6 +40,7 @@ import type {
   LocalPart,
   LocalPreview,
   ReplaceRequest,
+  ExportSummary,
   Verdict,
   VpkReport,
   GbUpdateNotes,
@@ -145,6 +146,8 @@ const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
 const revealed: string[] = [];
+/** What the interface asked to export. */
+const exports: { destination: string; profiles: boolean; crosshairs: boolean }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
@@ -158,6 +161,7 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   openedLinks,
   /** Unmanaged VPKs shown in the file manager. */
   revealed,
+  exports,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
   /** Which VPKs of an installed mod are in use, by the mod's name. */
@@ -1222,6 +1226,24 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (missing) throw { code: "invalid", message: `${missing} is not an unmanaged VPK in the addons folder` };
     unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !a.files.includes(f)));
     return changed();
+  },
+  export_interchange: async (a: { destination: string; profiles: boolean; crosshairs: boolean }): Promise<ExportSummary> => {
+    await delay(300);
+    const missing = new Set(library().missing);
+    const exported = mods.filter((m) => !missing.has(m.id));
+    const presets = Array.isArray(stores.get("crosshairs")) ? (stores.get("crosshairs") as unknown[]).length : 0;
+    exports.push(a);
+    return {
+      folder: `${a.destination}\\deadlock-mods-export-20261219-120000`,
+      mods: exported.length,
+      profiles: a.profiles ? profiles.profiles.length : 0,
+      crosshairs: a.crosshairs ? presets : 0,
+      skipped: mods.filter((m) => missing.has(m.id)).map((m) => `${m.name}: its files are missing`),
+    };
+  },
+  open_export_folder: (a: { path: string }) => {
+    revealed.push(`export:${a.path}`);
+    return null;
   },
   reveal_deployed: (a: { id: string }) => {
     const mod = mods.find((m) => m.id === a.id);
