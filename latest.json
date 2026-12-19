@@ -1,12 +1,12 @@
 {
-  "version": "0.38.0",
-  "notes": "A local mod's files can be replaced, keeping its details and place.",
+  "version": "0.39.0",
+  "notes": "Update all opens a dialog to review, leave out or skip updates.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.38.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.38.0-setup.exe",
-    "size": 3495172,
-    "sha256": "fa08f19febfc0b0d95d404eb8f6e14769fe57bafa5eca59ee4fe4eb2fef8d914"
+    "name": "DCMM-0.39.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.39.0-setup.exe",
+    "size": 3499267,
+    "sha256": "c15b7804417c3c17dfff9394d73f02254c40eea6b4ceccb117b86405be19150f"
   },
-  "signature": "Eu4BLXzbu5v5U3SSq4ZVejxLDSs/71sKoWhGNUxmbP3QyzWYAPPbAM/EQGOFFtGbEpTE+8WkP3oA7N5ivPG4Ag=="
+  "signature": "VzNcsFPBr1n2B+KiUNLeY8zsp6EPbRHxmgiSlqqRLe1i9wgsuNtNx5+Ty+hoLQ7aPmCH69oJryboEi/I9kl+BA=="
 }
