@@ -288,6 +288,8 @@ export interface LibraryState {
   /** Ids of mods whose files were deleted outside DCMM (left out of the game). */
   missing: string[];
   applyError: string | null;
+  /** Saved changes wait for Deadlock to close before they go into the game folder. */
+  waitingForGame: boolean;
 }
 
 export interface SearchPath {
@@ -336,6 +338,8 @@ export interface Settings {
   holdWhileGameRuns: boolean;
   /** Switch held mods on once Deadlock has been closed. */
   releaseHeldMods: boolean;
+  /** While Deadlock is running, changes are saved and applied when it closes. */
+  waitWhileGameRuns: boolean;
   /** A newly installed mod is switched on. */
   enableNewMods: boolean;
   /** Switching on a second skin for a hero asks: swap, or keep both. */

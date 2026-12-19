@@ -112,7 +112,8 @@ export const api = {
   gameStatus: () => call<GameStatus>("game_status"),
   detectGame: () => call<SettingsSaved>("detect_game"),
   setModsEnabled: (enabled: boolean) => call<GameStatus>("set_mods_enabled", { enabled }),
-  applyMods: () => call<LibraryState>("apply_mods"),
+  /** Applies the active profile; `force` goes ahead while Deadlock runs. */
+  applyMods: (force = false) => call<LibraryState>("apply_mods", { force }),
   launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
   /** Whether Deadlock's process is running right now. */
   gameRunning: () => call<boolean>("game_running"),

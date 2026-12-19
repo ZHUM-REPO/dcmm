@@ -2767,11 +2767,15 @@ try {
     await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
     expect((await stepState("wait")) === "done", "the wait ended");
     await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
-    expect(!(await page.locator('.titlebar button:has-text("Launch without mods")').isDisabled()), "both buttons work again");
+    // While the game runs, Stop game takes the launch buttons' place.
+    await page.waitForSelector('.titlebar button:has-text("Stop game")');
+    expect((await page.locator('.titlebar button:has-text("Launch without mods"), .titlebar button:has-text("Launch modded")').count()) === 0, "no launch buttons while the game runs");
   });
+  await page.context().close();
 
+  // The game was started outside DCMM and the interface has not seen it yet.
+  page = await openApp(browser, "?gamerunning&nowatch", problems);
   await check("launch: with Deadlock already running nothing is changed and the dialog says so", async () => {
-    // The pretend game of the check before is still open.
     await page.click('.titlebar button:has-text("Launch modded")');
     await page.waitForSelector('.modal h2:has-text("Deadlock is already running")');
     expect((await stepState("check")) === "failed", "the first step is the one that stopped the launch");
@@ -2868,6 +2872,74 @@ try {
   });
   await page.context().close();
 
+  // ---- while Deadlock runs: Stop game, and changes wait for it to close ---------------
+  page = await openApp(browser, "?gamerunning", problems);
+  await check("stop game: while Deadlock runs, Launch modded turns into Stop game, which asks first; the launch buttons come back after", async () => {
+    const stop = page.locator('.titlebar button:has-text("Stop game")');
+    await stop.waitFor();
+    expect((await page.locator('.titlebar button:has-text("Launch without mods")').count()) === 0, "nothing to launch while the game runs");
+    await stop.click();
+    const ask = page.locator('.modal:has-text("Close Deadlock?")');
+    await ask.waitFor();
+    expect((await ask.innerText()).includes("A match in progress is left"), await ask.innerText());
+    await page.keyboard.press("Escape");
+    await ask.waitFor({ state: "detached" });
+    await page.waitForTimeout(900);
+    expect((await stop.count()) === 1, "Esc keeps the game running");
+    await stop.click();
+    await ask.waitFor();
+    await ask.locator('button:has-text("Stop game")').click();
+    await page.waitForSelector('.toast:has-text("Deadlock was closed.")');
+    await page.waitForSelector('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.titlebar button:has-text("Launch without mods")');
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?gamerunning", problems);
+  await check("waiting: while Deadlock runs a change is saved and waits; Apply asks first; closing the game applies it; with the setting off it applies at once", async () => {
+    await page.waitForSelector('.titlebar button:has-text("Stop game")');
+    await toLibraryList(page);
+    const toggleOf = (name) => page.locator(".mod-row").filter({ hasText: name }).locator(".toggle");
+    await toggleOf("Minimal Health Bars").click();
+    await page.waitForSelector('.toast:has-text("Deadlock is running: your changes are saved and go into the game when you close it.")');
+    const apply = page.locator('.titlebar button:has-text("Apply 1 change")');
+    await apply.waitFor();
+    expect((await apply.getAttribute("title")).includes("Waiting for Deadlock to close"), await apply.getAttribute("title"));
+    await apply.click();
+    const ask = page.locator('.modal:has-text("Deadlock is running")');
+    await ask.waitFor();
+    await ask.locator('button:has-text("Cancel")').click();
+    await ask.waitFor({ state: "detached" });
+    expect((await apply.count()) === 1, "Cancel leaves the change waiting");
+    // The game closes: the change goes in by itself.
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector('.toast:has-text("Deadlock is closed: your changes are in the game now.")');
+    await apply.waitFor({ state: "detached" });
+
+    // Running again: Apply anyway goes ahead at once.
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
+    await page.waitForSelector('.titlebar button:has-text("Stop game")');
+    await toggleOf("Minimal Health Bars").click();
+    await apply.waitFor();
+    await apply.click();
+    await ask.waitFor();
+    await ask.locator('button:has-text("Apply anyway")').click();
+    await page.waitForSelector('.toast:has-text("Mods applied to the game folder")');
+    await apply.waitFor({ state: "detached" });
+
+    // With the setting off, a change goes in at once as before.
+    await settingsSection(page, "Mods");
+    const wait = page.locator('.toggle[aria-label="Wait for Deadlock to close before changing its files"]');
+    expect((await wait.getAttribute("aria-checked")) === "true", "waiting is on by default");
+    await wait.click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Wait for Deadlock to close before changing its files"]')?.getAttribute("aria-checked") === "false");
+    await toLibraryList(page);
+    await toggleOf("Minimal Health Bars").click();
+    await page.waitForTimeout(600);
+    expect((await page.locator('.titlebar button:has-text("Apply")').count()) === 0, "nothing waits with the setting off");
+  });
+  await page.context().close();
+
   // ---- mods made for an older version of the game ------------------------------------
   page = await openApp(browser, "?outdated", problems);
   await check("health: a launch with outdated mods asks first: Cancel stops, Launch as they are goes on, Fix and launch fixes them", async () => {
@@ -2889,13 +2961,14 @@ try {
     await toLibraryList(page);
     expect((await page.locator('.mod-row .badge:has-text("Outdated")').count()) === 2, "both mods are still outdated");
 
-    // Asked again next time; this time they are fixed first. (The pretend
-    // game of the launch before is still open, so this launch stops there.)
+    // Asked again next time (once the pretend game is closed); this time
+    // they are fixed first.
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector('.titlebar button:has-text("Launch modded")');
     await page.click('.titlebar button:has-text("Launch modded")');
     await page.click('.modal-foot button:has-text("Fix and launch")');
-    await page.waitForSelector('.modal h2:has-text("Deadlock is already running")');
-    await page.click('.modal-foot button:has-text("Close")');
-    await page.waitForSelector(".launch-steps", { state: "detached" });
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 10_000 });
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 8000 });
     await page.waitForFunction(() => document.querySelectorAll('.mod-row .badge').length > 0 && [...document.querySelectorAll(".mod-row .badge")].filter((b) => b.textContent.includes("Fixed")).length === 2);
     expect((await page.locator('.notice:has-text("made for an older version of Deadlock")').count()) === 0, "nothing is left to fix, so the banner is gone");
   });

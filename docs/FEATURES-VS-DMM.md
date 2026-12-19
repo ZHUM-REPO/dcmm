@@ -101,7 +101,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused; other changes are applied at once; no "Stop Game" |
+| "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused. Since 0.46.0 **Launch modded** turns into **Stop game** while the game runs (asks first, then ends the game's processes), and with **Settings > Mods > Wait for Deadlock to close before changing its files** (on by default) every other change is saved and goes into the game folder by itself when the game closes; **Apply** asks first (Apply anyway / Cancel, DMM's "Change anyway"), and taking or deleting unrecognized files waits. DMM refuses the change instead of keeping it for later |
 | `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths; backups are kept but not listed |
 | Custom Steam path | game folder can be chosen |
 | Launch options as a list of switches plus your own; vanilla-mode option | one text field |
@@ -162,7 +162,8 @@ order of VPKs inside a mod), 0.34.0 (selecting several mods), 0.35.0
 (the right-click menu), 0.43.0 (files missing), 0.44.0 (export for other
 mod managers) and 0.45.0 (importing from them), which finished group 3: what
 is left there needs DMM's servers (**S**) or is the rest of DMM's model
-repairs (**L**). Next:
+repairs (**L**). Group 7 started with 0.46.0 (Stop game, and changes that
+wait for the game to close). Next:
 
 1. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.

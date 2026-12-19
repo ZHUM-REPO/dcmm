@@ -390,6 +390,7 @@ const EMPTY_LIBRARY: LibraryState = {
   health: [],
   missing: [],
   applyError: null,
+  waitingForGame: false,
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -409,6 +410,7 @@ const DEFAULT_SETTINGS: Settings = {
   autoUpdateApp: true,
   holdWhileGameRuns: true,
   releaseHeldMods: true,
+  waitWhileGameRuns: true,
   enableNewMods: true,
   heroConflictWarning: true,
   storeMapsTab: false,
@@ -620,6 +622,8 @@ export function parseCounts(value: unknown): Record<string, DownloadCount> {
   return out;
 }
 let lastApplyError: string | null = null;
+/** Saved changes waited for the game in the last snapshot (said once). */
+let lastWaiting = false;
 
 function describeError(error: unknown): string {
   if (error instanceof AppError) return error.message;
@@ -1097,6 +1101,11 @@ export const useApp = create<AppStore>((set, get) => ({
       get().toast("warning", `Saved, but not applied to the game yet: ${library.applyError}`);
     }
     lastApplyError = library.applyError;
+    if (library.waitingForGame && !lastWaiting) {
+      logger.info("changes wait for Deadlock to close");
+      get().toast("info", "Deadlock is running: your changes are saved and go into the game when you close it.");
+    }
+    lastWaiting = library.waitingForGame;
   },
 
   saveSettings: (patch) => {
@@ -1315,7 +1324,21 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   applyNow: async () => {
-    const library = await get().run("apply", () => api.applyMods(), "Mods applied to the game folder");
+    // While the game runs the change waits for it to close; going ahead
+    // anyway is the user's call.
+    const waits = get().settings.waitWhileGameRuns && (get().gameRunning || get().library.waitingForGame);
+    if (waits) {
+      const anyway = await get().ask({
+        title: "Deadlock is running",
+        message:
+          "Deadlock keeps its mod files open while it runs, so changing them now can fail halfway and leave your mods half applied. Your changes go into the game by themselves when you close it.",
+        confirmLabel: "Apply anyway",
+        danger: true,
+      });
+      if (!anyway) return;
+      logger.warn("apply: going ahead although Deadlock is running (Apply anyway)");
+    }
+    const library = await get().run("apply", () => api.applyMods(waits), "Mods applied to the game folder");
     if (library) get().setLibrary(library);
     else {
       const fresh = await api.getLibrary().catch(() => null);

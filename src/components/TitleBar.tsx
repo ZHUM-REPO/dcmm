@@ -1,4 +1,4 @@
-import { Copy, Loader2, Minus, Play, RefreshCw, Square, X } from "lucide-react";
+import { Copy, Hourglass, Loader2, Minus, OctagonX, Play, RefreshCw, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isTauri, onMaximizedChange, windowAction, type WindowAction } from "../lib/api";
 import { plural } from "../lib/format";
@@ -66,6 +66,8 @@ export function TitleBar() {
   // A launch that is under way; its button shows it and opens its dialog again.
   const launching = useApp((s) => (s.launching?.outcome === "working" ? s.launching : null));
   const applyNow = useApp((s) => s.applyNow);
+  const gameRunning = useApp((s) => s.gameRunning);
+  const stopGame = useApp((s) => s.stopGame);
 
   const enabled = activeProfile(library).entries.filter((e) => e.enabled).length;
   const pending = library.deploy && !library.deploy.inSync ? library.deploy.pending : 0;
@@ -83,36 +85,59 @@ export function TitleBar() {
       {game.found && pending > 0 && (
         <Button
           size="sm"
-          icon={<RefreshCw size={14} aria-hidden />}
+          icon={library.waitingForGame ? <Hourglass size={14} aria-hidden /> : <RefreshCw size={14} aria-hidden />}
           busy={busy.apply}
-          title={library.applyError ?? "Copy the active profile into the game's addons folder"}
+          title={
+            library.applyError ??
+            (library.waitingForGame
+              ? "Waiting for Deadlock to close: the changes go into the game then. Click to apply them now anyway."
+              : "Copy the active profile into the game's addons folder")
+          }
           onClick={() => void applyNow()}
         >
           Apply {plural(pending, "change")}
         </Button>
       )}
-      <Button
-        size="sm"
-        icon={launchIcon(false)}
-        aria-busy={launching?.modded === false}
-        disabled={!game.found || launching?.modded === true}
-        title={launchHint ?? (launching?.modded === false ? underWay : "Start Deadlock without loading any mod")}
-        onClick={() => void launch(false)}
-      >
-        Launch without mods
-      </Button>
-      <Button
-        size="sm"
-        variant="primary"
-        className="launch"
-        icon={launchIcon(true)}
-        aria-busy={launching?.modded === true}
-        disabled={!game.found || launching?.modded === false}
-        title={launchHint ?? (launching?.modded === true ? underWay : "Apply the active profile and start Deadlock")}
-        onClick={() => void launch(true)}
-      >
-        Launch modded{enabled > 0 && <span className="launch-count">{plural(enabled, "mod")}</span>}
-      </Button>
+      {gameRunning && !launching ? (
+        // While the game runs there is nothing to launch; DMM's toolbar turns
+        // its launch button into Stop Game the same way.
+        <Button
+          size="sm"
+          variant="danger"
+          className="launch stop-game"
+          icon={<OctagonX size={14} aria-hidden />}
+          busy={busy["stop-game"]}
+          title="Close Deadlock at once (asks first)"
+          onClick={() => void stopGame()}
+        >
+          Stop game
+        </Button>
+      ) : (
+        <>
+          <Button
+            size="sm"
+            icon={launchIcon(false)}
+            aria-busy={launching?.modded === false}
+            disabled={!game.found || launching?.modded === true}
+            title={launchHint ?? (launching?.modded === false ? underWay : "Start Deadlock without loading any mod")}
+            onClick={() => void launch(false)}
+          >
+            Launch without mods
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            className="launch"
+            icon={launchIcon(true)}
+            aria-busy={launching?.modded === true}
+            disabled={!game.found || launching?.modded === false}
+            title={launchHint ?? (launching?.modded === true ? underWay : "Apply the active profile and start Deadlock")}
+            onClick={() => void launch(true)}
+          >
+            Launch modded{enabled > 0 && <span className="launch-count">{plural(enabled, "mod")}</span>}
+          </Button>
+        </>
+      )}
       <WindowControls />
     </header>
   );

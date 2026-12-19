@@ -4,11 +4,13 @@
 //! game folder alone: a mod that arrives is added to the library switched
 //! off, and an update waits until the game has been closed. Mods that were
 //! held back are switched on again once the game is closed (second setting).
+//! Changes made while the game runs are saved and applied when it closes
+//! ("Wait for Deadlock to close", see `state::apply_if_auto`).
 
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::game_process::running_game;
 use crate::services::links::toast;
-use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
+use crate::state::{apply_if_auto, lock, snapshot, waiting_for_game, AppState, SharedManager};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -65,33 +67,44 @@ pub fn held_note(release: bool) -> &'static str {
     }
 }
 
-/// Starts the watch that switches held mods on once Deadlock is closed.
-/// Does nothing if the watch already runs, nothing is held, or the setting
-/// is off. Safe to call often: after a held install, at start, after a
-/// settings change.
+/// What waits for Deadlock to close: held mods to switch on (when that
+/// setting is on) and saved changes to apply.
+fn waiting_work(manager: &SharedManager) -> (bool, bool) {
+    let m = lock(manager);
+    (m.settings().release_held_mods && m.has_held(), waiting_for_game())
+}
+
+/// Starts the watch that switches held mods on and applies saved changes
+/// once Deadlock is closed. Does nothing if the watch already runs or
+/// nothing waits. Safe to call often: after a held install, at start, after
+/// a settings change, when a change starts to wait. Takes the manager's
+/// lock, so never call it while holding that.
 pub fn watch_for_release(app: &AppHandle) {
     let state = app.state::<AppState>();
-    {
-        let m = lock(&state.manager);
-        if !m.settings().release_held_mods || !m.has_held() {
-            return;
-        }
+    let (held, changes) = waiting_work(&state.manager);
+    if !held && !changes {
+        return;
     }
     if state.release_watch.swap(true, Ordering::SeqCst) {
         return;
     }
-    log::info!("held mods wait for Deadlock to close; looking every {} s", LOOK_EVERY.as_secs());
+    log::info!(
+        "{} wait for Deadlock to close; looking every {} s",
+        match (held, changes) {
+            (true, true) => "held mods and saved changes",
+            (true, false) => "held mods",
+            _ => "saved changes",
+        },
+        LOOK_EVERY.as_secs()
+    );
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let manager = state.manager.clone();
         loop {
-            let (wanted, waiting) = {
-                let m = lock(&manager);
-                (m.settings().release_held_mods, m.has_held())
-            };
-            if !wanted || !waiting {
-                log::info!("release watch ends: {}", if wanted { "nothing is held any more" } else { "the setting was switched off" });
+            let (held, changes) = waiting_work(&manager);
+            if !held && !changes {
+                log::info!("the watch for Deadlock closing ends: nothing waits any more");
                 break;
             }
             if game_process_async(&manager).await.is_none() {
@@ -106,28 +119,41 @@ pub fn watch_for_release(app: &AppHandle) {
     });
 }
 
-/// Switches the held mods on, applies them and tells the UI.
+/// Switches the held mods on, applies them and the saved changes, and tells
+/// the UI.
 async fn release(app: &AppHandle, manager: &SharedManager) {
     let manager = manager.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut m = lock(&manager);
-        let names = m.release_held()?;
-        let apply_error = if names.is_empty() { None } else { apply_if_auto(&mut m) };
-        Ok::<_, dcmm_core::Error>((names, snapshot(&mut m, apply_error)))
+        let names = if m.settings().release_held_mods { m.release_held()? } else { Vec::new() };
+        let changes = waiting_for_game();
+        let apply_error = if names.is_empty() && !changes { None } else { apply_if_auto(&mut m) };
+        Ok::<_, dcmm_core::Error>((names, changes, snapshot(&mut m, apply_error)))
     })
     .await;
     match outcome {
-        Ok(Ok((names, library))) => {
-            if names.is_empty() {
+        Ok(Ok((names, changes, library))) => {
+            if names.is_empty() && !changes {
                 return;
             }
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about released mods: {e}");
             }
-            let message = match names.as_slice() {
-                [one] => format!("Deadlock is closed: \"{one}\" is switched on now."),
-                many => format!("Deadlock is closed: {} mods that were waiting are switched on now.", many.len()),
+            if let Some(error) = &library.apply_error {
+                log::warn!("applying after Deadlock closed failed: {error}");
+                return;
+            }
+            let switched = match names.as_slice() {
+                [] => None,
+                [one] => Some(format!("\"{one}\" is switched on")),
+                many => Some(format!("{} mods that were waiting are switched on", many.len())),
             };
+            let message = match (switched, changes) {
+                (Some(switched), true) => format!("Deadlock is closed: {switched}, and your changes are in the game now."),
+                (Some(switched), false) => format!("Deadlock is closed: {switched} now."),
+                (None, _) => "Deadlock is closed: your changes are in the game now.".to_string(),
+            };
+            log::info!("{message}");
             toast(app, "success", message);
         }
         Ok(Err(e)) => {

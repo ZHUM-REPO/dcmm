@@ -3,6 +3,6 @@
  *  mock backend) can shorten the wait for its checks. */
 export const launchTiming = { waitMs: 120_000, pollMs: 1500 };
 
-/** How often the interface asks whether Deadlock is running. 0 = never:
- *  nothing in the interface depends on the answer yet ("Stop game" will). */
-export const gameWatch = { everyMs: 0 };
+/** How often the interface asks whether Deadlock is running: the title bar
+ *  shows Stop game instead of the launch buttons while it does. 0 = never. */
+export const gameWatch = { everyMs: 4000 };

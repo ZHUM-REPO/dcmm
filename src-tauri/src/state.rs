@@ -15,10 +15,31 @@ use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use tauri::AppHandle;
 
 pub type SharedManager = Arc<Mutex<Manager>>;
+
+/// The running application, for work that starts where no handle is passed
+/// (a change that has to wait for the game to close). Set once at start.
+pub static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// A change was saved but not applied because Deadlock is running; it goes
+/// into the game folder when the game closes.
+static WAITING: AtomicBool = AtomicBool::new(false);
+
+/// Whether a saved change waits for Deadlock to close.
+pub fn waiting_for_game() -> bool {
+    WAITING.load(Ordering::SeqCst)
+}
+
+/// The running Deadlock process (`name (pid)`) for code that already holds
+/// the manager's lock. Reads the process list.
+pub fn running_game_of(m: &mut Manager) -> Option<String> {
+    let root = m.game().ok().map(|game| game.root().to_path_buf());
+    crate::services::game_process::running_game(root.as_deref())
+}
 
 pub struct AppState {
     pub manager: SharedManager,
@@ -103,6 +124,9 @@ pub struct LibraryState {
     /// Set when the change was saved but could not be applied to the game
     /// folder (for example because Deadlock is running).
     pub apply_error: Option<String>,
+    /// Saved changes wait for Deadlock to close before they go into the game
+    /// folder ("Wait for Deadlock to close" in Settings).
+    pub waiting_for_game: bool,
 }
 
 static REVISION: AtomicU64 = AtomicU64::new(0);
@@ -112,15 +136,23 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         log::warn!("could not compute conflicts: {e}");
         Vec::new()
     });
+    let deploy = m.deploy_status();
+    // Once the game folder matches the library (applied, or the change was
+    // undone) nothing waits any more.
+    let in_sync = deploy.as_ref().is_none_or(|d| d.in_sync);
+    if in_sync && WAITING.swap(false, Ordering::SeqCst) {
+        log::info!("nothing waits for Deadlock to close any more");
+    }
     LibraryState {
         revision: REVISION.fetch_add(1, Ordering::Relaxed) + 1,
         mods: m.mods().to_vec(),
         profiles: m.profiles().clone(),
-        deploy: m.deploy_status(),
+        deploy,
         conflicts,
         health: m.mod_health(),
         missing: m.missing_files(),
         apply_error,
+        waiting_for_game: !in_sync && WAITING.load(Ordering::SeqCst),
     }
 }
 
@@ -130,6 +162,20 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
 pub fn apply_if_auto(m: &mut Manager) -> Option<String> {
     if !m.settings().auto_apply {
         return None;
+    }
+    // While Deadlock runs the change waits: the game has the VPKs open.
+    if m.settings().wait_while_game_runs {
+        if let Some(process) = running_game_of(m) {
+            if m.deploy_status().is_some_and(|d| !d.in_sync) && !WAITING.swap(true, Ordering::SeqCst) {
+                log::info!("Deadlock is running as {process}: changes are saved and go into the game folder when it closes");
+                // The watch takes the manager's lock, which the caller holds.
+                if let Some(app) = APP.get() {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn_blocking(move || crate::services::hold::watch_for_release(&app));
+                }
+            }
+            return None;
+        }
     }
     match m.deploy() {
         Ok(_) => None,

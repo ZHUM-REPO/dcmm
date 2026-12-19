@@ -58,7 +58,21 @@ pub async fn set_mods_enabled(state: State<'_, AppState>, enabled: bool) -> CmdR
 
 /// Syncs the addons folder with the active profile right now.
 #[tauri::command]
-pub async fn apply_mods(state: State<'_, AppState>) -> CmdResult<LibraryState> {
+pub async fn apply_mods(state: State<'_, AppState>, force: Option<bool>) -> CmdResult<LibraryState> {
+    // With "Wait for Deadlock to close" on, applying while the game runs
+    // needs the user's "Apply anyway" (force).
+    if !force.unwrap_or(false) && lock(&state.manager).settings().wait_while_game_runs {
+        if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {
+            log::info!("apply refused: Deadlock is running as {process}");
+            return Err(CmdError::new(
+                "game_running",
+                "Deadlock is running and keeps its mod files open, so a change now can fail halfway. Close the game first, or apply anyway.",
+            ));
+        }
+    }
+    if force.unwrap_or(false) {
+        log::warn!("applying to the game folder although Deadlock may be running (Apply anyway)");
+    }
     state
         .run(|m| {
             m.deploy()?;

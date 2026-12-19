@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.46.0",
+    "date": "2026-12-19",
+    "added": [
+      "Stop game: while Deadlock runs, Launch modded in the title bar turns into Stop game, which closes the game at once after asking. The launch buttons come back when the game is closed.",
+      "Changes wait for Deadlock to close: while the game runs, switching, ordering or removing mods is saved in DCMM, and goes into the game folder by itself when you close the game, so a half-done change can't leave your mods half applied. The title bar shows the waiting changes, and Apply asks first if you want them in at once. Settings > Mods > Wait for Deadlock to close before changing its files turns it off."
+    ],
+    "changed": [
+      "Adding or deleting unrecognized files in the game's addons folder waits until Deadlock is closed (with that setting on)."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.45.0",
     "date": "2026-12-19",
     "added": [

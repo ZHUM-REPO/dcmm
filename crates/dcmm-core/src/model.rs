@@ -358,6 +358,10 @@ pub struct Settings {
     pub hold_while_game_runs: bool,
     /// Switch the mods that were held back on once Deadlock has been closed.
     pub release_held_mods: bool,
+    /// While Deadlock is running, changes are saved in the library but the
+    /// game folder is left alone until the game closes: the game keeps its
+    /// VPKs open, and a half-done change can break the load order.
+    pub wait_while_game_runs: bool,
     /// A newly installed mod is switched on. Off: it stays switched off in
     /// the library until the user enables it.
     pub enable_new_mods: bool,
@@ -402,6 +406,7 @@ impl Default for Settings {
             auto_update_app: true,
             hold_while_game_runs: true,
             release_held_mods: true,
+            wait_while_game_runs: true,
             enable_new_mods: true,
             hero_conflict_warning: true,
             store_maps_tab: false,

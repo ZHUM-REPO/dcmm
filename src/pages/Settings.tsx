@@ -294,6 +294,13 @@ export function SettingsPage() {
         </Field>
         <Field
           inline
+          label="Wait for Deadlock to close before changing its files"
+          hint="While the game is open, switching, ordering or removing mods is saved in DCMM and goes into the game folder when you close Deadlock: the game keeps its mod files open, and a change that fails halfway can leave your mods half applied. Apply asks first if you want it done at once."
+        >
+          <Toggle checked={settings.waitWhileGameRuns} label="Wait for Deadlock to close before changing its files" onChange={(waitWhileGameRuns) => void saveSettings({ waitWhileGameRuns })} />
+        </Field>
+        <Field
+          inline
           label="Ask when a second skin for a hero is switched on"
           hint="Switching on a skin while another skin for the same hero is on asks whether to swap them or keep both, as Deadlock Mod Manager's hero conflict warning does. The Hero Skins page always swaps."
         >

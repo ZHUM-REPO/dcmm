@@ -167,6 +167,7 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     install_panic_hook();
+    let _ = state::APP.set(app.handle().clone());
 
     let (data_dir, log_dir) = match data_dir_override() {
         Some(dir) => (dir.clone(), dir.join("logs")),

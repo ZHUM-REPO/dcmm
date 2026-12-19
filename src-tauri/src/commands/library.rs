@@ -2,7 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
-use crate::state::{snapshot, AppState, LibraryState};
+use crate::state::{lock, snapshot, AppState, LibraryState};
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
 use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, ReplaceRequest, UnmanagedFile};
@@ -173,6 +173,7 @@ pub async fn import_unmanaged(
     state: State<'_, AppState>,
     files: Vec<String>,
 ) -> CmdResult<LibraryState> {
+    refuse_while_game_runs(&state, "take files from the game folder").await?;
     state
         .change(move |m| m.import_unmanaged(&files).map(|_| ()))
         .await
@@ -189,7 +190,21 @@ pub async fn list_unmanaged(state: State<'_, AppState>) -> CmdResult<Vec<Unmanag
 /// files. The interface asks first: this cannot be undone.
 #[tauri::command]
 pub async fn delete_unmanaged(state: State<'_, AppState>, files: Vec<String>) -> CmdResult<LibraryState> {
+    refuse_while_game_runs(&state, "delete files in the game folder").await?;
     state.change(move |m| m.delete_unmanaged(&files).map(|_| ())).await
+}
+
+/// With "Wait for Deadlock to close" on, files in the addons folder are not
+/// moved or deleted while the game runs: it keeps them open.
+async fn refuse_while_game_runs(state: &State<'_, AppState>, what: &str) -> CmdResult<()> {
+    if !lock(&state.manager).settings().wait_while_game_runs {
+        return Ok(());
+    }
+    if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {
+        log::info!("refused to {what}: Deadlock is running as {process}");
+        return Err(CmdError::new("game_running", format!("Deadlock is running and keeps these files open: close the game, then {what}.")));
+    }
+    Ok(())
 }
 
 /// What a `.vpk` on disk contains (the VPK inspector).

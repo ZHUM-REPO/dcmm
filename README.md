@@ -472,12 +472,31 @@ The game counts as running when a process is called `project8.exe` or
 `deadlock.exe`, when a process runs from the `game` folder of the Deadlock
 installation DCMM uses, or (Proton) when a process was started with the game's
 executable as an argument. The list of processes is read with the
-[`sysinfo`](https://crates.io/crates/sysinfo) crate, only when a mod arrives
-and while an update waits. If the list cannot be read, DCMM behaves as with
+[`sysinfo`](https://crates.io/crates/sysinfo) crate when a mod arrives, when
+a change would go into the game folder, while something waits, and every few
+seconds for the title bar. If the list cannot be read, DCMM behaves as with
 the setting off. The log names the process it found.
 
-Switching mods on or off, reordering and "Apply" are not held back; they act
-on the game folder immediately, as before.
+Since 0.46.0 the other changes wait too, with **Settings > Mods > Wait for
+Deadlock to close before changing its files** (on by default):
+
+- Switching mods on or off, reordering, removing, switching profiles and the
+  other library changes are **saved in DCMM at once**, but the game folder is
+  left alone while the game runs. DCMM says so once ("Deadlock is running:
+  your changes are saved and go into the game when you close it."), and the
+  title bar shows **Apply N changes** with an hourglass.
+- **When the game is closed** the changes are applied by themselves, a few
+  seconds later ("Deadlock is closed: your changes are in the game now.").
+- **Apply** while the game runs asks first (**Apply anyway** or Cancel), as
+  Deadlock Mod Manager's protection does; taking unrecognized files from the
+  `addons` folder into the library, or deleting them, waits for the game to
+  close.
+- With the setting off, changes go into the game folder at once, as before.
+
+While Deadlock runs, **Launch modded** in the title bar turns into **Stop
+game**, which closes the game at once after asking (a match in progress is
+left), like ending it in the Task Manager; the launch buttons come back when
+the game is closed.
 
 ## Local mods and their GameBanana page
 
@@ -868,7 +887,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 260 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 119 interface checks in a real browser
+npm run test:ui             # 121 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -887,7 +906,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.45.0. The test suites above pass, and the real application was run in
+Version 0.46.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -3,7 +3,7 @@
 // developed and previewed without building the desktop app. Nothing here
 // touches the network or the disk, and all "mods" are made up.
 
-import { launchTiming } from "./launchTiming";
+import { gameWatch, launchTiming } from "./launchTiming";
 import type {
   AppUpdateStatus,
   Autoexec,
@@ -124,6 +124,7 @@ let settings: Settings = {
   onboarded: !params.has("welcome"),
   autoUpdateApp: true,
   holdWhileGameRuns: true,
+  waitWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
   heroConflictWarning: true,
@@ -145,6 +146,9 @@ let launchCancelled = false;
 const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed right after.";
 // ?launchslow: the pretend game never opens, so the wait is cut short.
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
+// The checks see the game open and close sooner; ?nowatch: the interface
+// never asks (so it can be made to launch while the game is open).
+Object.assign(gameWatch, { everyMs: params.has("nowatch") ? 0 : 700 });
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
@@ -197,7 +201,18 @@ function bundleMods(): ImportModPreview[] {
 }
 const holding = () => gameRunning && settings.holdWhileGameRuns;
 function releaseHeld() {
-  if (gameRunning || !settings.releaseHeldMods) return;
+  if (gameRunning) return;
+  if (waitingForGame) {
+    // The saved changes go in now (with any held mods below).
+    waitingForGame = false;
+    pendingChanges = 0;
+    if (!settings.releaseHeldMods || !mods.some((m) => m.held)) {
+      emit("library://changed", library());
+      emit("app://toast", { level: "success", message: "Deadlock is closed: your changes are in the game now." });
+      return;
+    }
+  }
+  if (!settings.releaseHeldMods) return;
   const held = mods.filter((m) => m.held);
   if (held.length === 0) return;
   const profile = profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
@@ -376,6 +391,8 @@ function health(): ModHealth[] {
 }
 
 let pendingChanges = params.has("pending") ? 2 : 0;
+/** Changes saved while the game ran wait for it to close. */
+let waitingForGame = false;
 // ?unmanaged: one VPK placed by hand in the addons folder; ?unmanaged=3: three
 // (a Haze skin, a sound pack in three parts and a file that is no VPK).
 const unmanaged = params.has("unmanaged") ? (params.get("unmanaged") === "3" ? ["pak07_dir.vpk", "pak08_dir.vpk", "pak11_dir.vpk"] : ["pak07_dir.vpk"]) : [];
@@ -403,11 +420,17 @@ function library(applyError: string | null = null): LibraryState {
     health: health(),
     missing: mods.filter((m) => missingNames.has(m.name)).map((m) => m.id),
     applyError,
+    waitingForGame: waitingForGame && pendingChanges > 0,
   });
 }
 
 function changed(): LibraryState {
   if (!settings.autoApply) pendingChanges += 1;
+  else if (gameRunning && settings.waitWhileGameRuns) {
+    // Like the real app: saved, and applied when the game closes.
+    pendingChanges += 1;
+    waitingForGame = true;
+  }
   return library();
 }
 
@@ -1003,8 +1026,12 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.enabled, managed: a.enabled });
     return game;
   },
-  apply_mods: () => {
+  apply_mods: (a?: { force?: boolean }) => {
+    if (!a?.force && gameRunning && settings.waitWhileGameRuns) {
+      throw { code: "game_running", message: "Deadlock is running and keeps its mod files open, so a change now can fail halfway. Close the game first, or apply anyway." };
+    }
     pendingChanges = 0;
+    waitingForGame = false;
     return library();
   },
   // Starting the game: the steps arrive one by one, then "Deadlock" opens a
