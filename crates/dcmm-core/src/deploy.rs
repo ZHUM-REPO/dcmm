@@ -273,6 +273,8 @@ pub fn deploy(
     }
     fs::create_dir_all(addons).ctx("create folder", addons)?;
     let manifest = load_manifest(addons);
+    let had_manifest = addons.join(MANIFEST_NAME).is_file();
+    let previous = (manifest.profile.clone(), manifest.units.clone());
     let unmanaged = unmanaged_files(addons, &manifest);
     let targets = plan_targets(desired, &unmanaged)?;
 
@@ -303,7 +305,16 @@ pub fn deploy(
         units: current,
     };
     report.deployed = new_manifest.units.len();
-    let saved = save_manifest(addons, &new_manifest);
+    // A deployment that changed nothing leaves the folder exactly as it was,
+    // manifest and its time included.
+    let unchanged = had_manifest
+        && !new_manifest.units.is_empty()
+        && previous == (new_manifest.profile.clone(), new_manifest.units.clone());
+    let saved = if unchanged {
+        Ok(())
+    } else {
+        save_manifest(addons, &new_manifest)
+    };
     result?;
     saved?;
 
@@ -626,11 +637,22 @@ mod tests {
     fn redeploy_is_a_noop_when_nothing_changed() {
         let fx = Fixture::new();
         fx.deploy(&["a", "b"]);
+        // The manifest is left as it was too, its time included (it used to
+        // be written again, so the folder changed whenever a second passed).
+        let path = fx.addons.join(MANIFEST_NAME);
+        let mut manifest = load_manifest(&fx.addons);
+        manifest.deployed_at = 1;
+        util::write_json(&path, &manifest).unwrap();
+        let before = fs::read(&path).unwrap();
         let report = fx.deploy(&["a", "b"]);
         assert_eq!(
             (report.kept, report.renamed, report.linked, report.copied, report.removed),
             (2, 0, 0, 0, 0)
         );
+        assert_eq!(fs::read(&path).unwrap(), before, "the manifest is not written again");
+        // A change is recorded, with the time of the deployment.
+        fx.deploy(&["b", "a"]);
+        assert!(load_manifest(&fx.addons).deployed_at > 1);
     }
 
     #[test]

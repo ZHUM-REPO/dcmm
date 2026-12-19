@@ -10,7 +10,9 @@
       "A mod's page speaks of one model with both old footsteps and old camera points as one model.",
       "The hint for Fix outdated mods automatically now names skins too."
     ],
-    "fixed": []
+    "fixed": [
+      "Applying mods when nothing has changed no longer rewrites DCMM's record in the game's addons folder."
+    ]
   },
   {
     "version": "0.27.0",
