@@ -3,9 +3,9 @@
 
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::hold;
-use crate::state::{apply_if_auto, lock, snapshot, AppState};
+use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::{self, OneClick};
-use dcmm_core::model::ModMeta;
+use dcmm_core::model::{LocalModRequest, ModMeta};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
@@ -202,7 +202,64 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
         (outcome, snapshot(&mut m, apply_error))
     })
     .await;
+    report_import(app, result)
+}
 
+/// Adds a mod from the "Add local mod" form and tells the UI about it, the
+/// way `install_files` does (added switched off while Deadlock runs or when
+/// "Switch new mods on" is off).
+pub async fn add_local(app: &AppHandle, request: LocalModRequest) -> ImportOutcome {
+    let state = app.state::<AppState>();
+    let manager = state.manager.clone();
+    let held = hold::must_hold_async(&manager).await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut m = lock(&manager);
+        let wanted_on = m.settings().enable_new_mods;
+        let mut outcome = ImportOutcome {
+            held: held.is_some() && wanted_on,
+            kept_off: !wanted_on,
+            release: m.settings().release_held_mods,
+            ..ImportOutcome::default()
+        };
+        log::info!(
+            "add local mod \"{}\": {} part(s){}{}",
+            request.name.trim(),
+            request.parts.len(),
+            if request.archive.is_some() { ", an archive" } else { "" },
+            if request.separate { ", as separate mods" } else { "" }
+        );
+        match m.add_local(&request, wanted_on && held.is_none()) {
+            Ok(added) => {
+                for installed in added.mods {
+                    if outcome.held {
+                        if let Err(e) = m.mark_held(&installed.id) {
+                            log::warn!("\"{}\" could not be marked as waiting for the game to close: {e}", installed.name);
+                        }
+                    }
+                    outcome.installed.push(installed.name);
+                }
+                for (label, why) in added.failed {
+                    outcome.errors.push(format!("{label} was not added: {why}"));
+                }
+            }
+            Err(e) => outcome.errors.push(format!("Not added: {e}")),
+        }
+        let apply_error = if outcome.installed.is_empty() || held.is_some() {
+            None
+        } else {
+            apply_if_auto(&mut m)
+        };
+        (outcome, snapshot(&mut m, apply_error))
+    })
+    .await;
+    report_import(app, result)
+}
+
+/// Sends the library and the notifications of an import to the UI.
+fn report_import(
+    app: &AppHandle,
+    result: Result<(ImportOutcome, LibraryState), tauri::Error>,
+) -> ImportOutcome {
     match result {
         Ok((outcome, library)) => {
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {

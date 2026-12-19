@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-19",
+    "added": [
+      "Add local mod in the Mods Library adds files from your computer with a form: choose .vpk files, one archive or a folder, see what each VPK holds (kind, hero, number of files, chunk files), change their order or leave one out, and give the mod a name, category, hero, cover picture and description.",
+      "Several VPKs can be added as one mod, loading in the order shown (all of them switched on), or as separate mods named after their files."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.36.0",
     "date": "2026-12-19",
     "added": [

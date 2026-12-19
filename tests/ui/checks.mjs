@@ -2254,6 +2254,78 @@ try {
   });
   await page.context().close();
 
+  // ---- add local mod ------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const nextPick = (paths) => page.evaluate((p) => (window.__dcmmNextPick = p), paths);
+  // A 2x2 red PNG for the cover.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==", "base64");
+
+  await check("add local mod: a folder's VPKs are read first, put in order and added as one mod with a name, category and cover", async () => {
+    await toLibraryList(page);
+    const before = (await rowNames()).length;
+    await page.click('.page-head button:has-text("Add local mod")');
+    const dialog = page.locator('.modal:has-text("Add local mod")');
+    await dialog.waitFor();
+    expect(await dialog.locator('.modal-foot button:has-text("Add mod")').isDisabled(), "nothing to add before files are chosen");
+    await nextPick(["C:\\Mods\\Haze Miku"]);
+    await dialog.locator('button:has-text("Choose a folder")').click();
+    await dialog.locator(".local-part").nth(1).waitFor();
+    const labels = async () => (await dialog.locator(".local-part .mono").allInnerTexts()).map((t) => t.trim());
+    expect((await labels()).join() === "Blue/pak01_dir.vpk,Red/pak01_dir.vpk", (await labels()).join());
+    const blue = await dialog.locator(".local-part").first().innerText();
+    expect(blue.includes("+ 1 chunk file") && blue.includes("Skin · Haze · 120 files"), blue);
+    expect((await dialog.locator('input[aria-label="Name"]').inputValue()) === "Haze Miku", "the folder's name to start from");
+    expect((await dialog.locator('select[aria-label="Hero"] option').first().innerText()).includes("Haze (found in the files)"), "the hero found");
+    await dialog.locator('button[aria-label="Move Red/pak01_dir.vpk up"]').click();
+    expect((await labels()).join() === "Red/pak01_dir.vpk,Blue/pak01_dir.vpk", `moved: ${await labels()}`);
+    await dialog.locator('input[aria-label="Name"]').fill("Miku pack");
+    await dialog.locator('select[aria-label="Category"]').selectOption("Skins");
+    await dialog.locator('input[aria-label="Cover picture file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: png });
+    await dialog.locator('img.local-cover-preview[src^="data:image/jpeg"]').waitFor();
+    await dialog.locator('.modal-foot button:has-text("Add mod")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-row").length === n + 1, before);
+    const row = page.locator(".mod-row").filter({ hasText: "Miku pack" });
+    expect((await row.locator('img[src^="data:image/jpeg"]').count()) === 1, "the cover is the mod's picture");
+    await row.locator(".row-open").click();
+    const units = (await page.locator(".manage-files .unit-list li .grow").allInnerTexts()).map((t) => t.trim());
+    expect(units.join() === "Red/pak01_dir.vpk,Blue/pak01_dir.vpk", `the order chosen: ${units}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+
+  await check("add local mod: separate mods are named after their files, an unreadable one is left out, and an archive is added alone", async () => {
+    const before = (await rowNames()).length;
+    await page.click('.page-head button:has-text("Add local mod")');
+    const dialog = page.locator('.modal:has-text("Add local mod")');
+    await nextPick(["C:\\Mods\\haze_skin.vpk", "C:\\Mods\\clean_hud.vpk", "C:\\Mods\\broken.vpk"]);
+    await dialog.locator('button:has-text("Choose files")').click();
+    await dialog.locator(".local-part").nth(2).waitFor();
+    expect((await dialog.locator(".local-part").nth(2).innerText()).includes("Cannot be read, so it is left out"), "the unreadable file says so");
+    await dialog.locator('p:has-text("1 file cannot be read and is left out")').waitFor();
+    await dialog.locator('button[role="radio"]:has-text("2 separate mods")').click();
+    expect((await dialog.locator('input[aria-label="Name"]').count()) === 0, "separate mods are named after their files");
+    await dialog.locator('.modal-foot button:has-text("Add 2 mods")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-row").length === n + 2, before);
+    const names = await rowNames();
+    expect(names.includes("haze_skin") && names.includes("clean_hud"), `${names}`);
+
+    await page.click('.page-head button:has-text("Add local mod")');
+    await nextPick(["C:\\Mods\\Neon Abrams.zip"]);
+    await dialog.locator('button:has-text("Choose files")').click();
+    await dialog.locator('span:has-text("Archive: Neon Abrams.zip")').waitFor();
+    const nameField = dialog.locator('input[aria-label="Name"]');
+    expect((await nameField.inputValue()) === "Neon Abrams", await nameField.inputValue());
+    await nameField.fill(" ");
+    expect(await dialog.locator('.modal-foot button:has-text("Add mod")').isDisabled(), "a mod needs a name");
+    await nameField.fill("Neon");
+    await dialog.locator('.modal-foot button:has-text("Add mod")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction(() => [...document.querySelectorAll(".mod-row .row-name")].some((n) => n.textContent.trim() === "Neon"));
+  });
+  await page.context().close();
+
   // ---- selecting several mods --------------------------------------------------------
   page = await openApp(browser, "", problems);
   const selectionCount = () => page.locator(".selection-count").innerText();

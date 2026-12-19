@@ -169,6 +169,10 @@ compared with side by side on Windows:
   update or remove together. Since 0.35.0 **Copy enabled mods**, **Copy all
   mods** and the selection's **Copy** put a list of names and GameBanana
   pages on the clipboard, to share what you play with.
+- **Add local mod** (since 0.37.0): a form for files from your computer
+  (VPKs, one archive or a folder) that shows what each VPK holds before
+  adding, lets you order them or add them as separate mods, and takes a name,
+  category, hero, cover picture and description.
 - **Unrecognized files** (since 0.36.0): VPKs in the game's addons folder
   that DCMM did not put there get a notice with **Review files**, which shows
   what each one holds (kind, hero, files, size) with Show in folder, Add to
@@ -838,9 +842,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 246 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 250 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 109 interface checks in a real browser
+npm run test:ui             # 111 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -859,7 +863,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.36.0. The test suites above pass, and the real application was run in
+Version 0.37.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

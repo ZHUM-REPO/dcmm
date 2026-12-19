@@ -4,7 +4,7 @@
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
 use crate::manager::{LinkRequest, Manager, ModPatch};
-use crate::model::{InstalledMod, LinkKind, ModKind, ModMeta, ModSource, Settings};
+use crate::model::{InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, Settings};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
 use std::fs;
@@ -737,6 +737,92 @@ fn a_chunk_file_the_manifest_owns_is_not_counted_as_part_of_an_unmanaged_vpk() {
     fs::write(addons.join("pak09_001.vpk"), b"stray").unwrap();
     assert_eq!(deploy::unmanaged_chunks(&addons, &manifest, 9), ["pak09_001.vpk"]);
     assert!(deploy::unmanaged_chunks(&addons, &manifest, 3).is_empty());
+}
+
+#[test]
+fn local_vpks_are_previewed_then_added_as_one_mod_in_the_order_chosen() {
+    let mut w = World::new();
+    let folder = w.downloads().join("Haze Miku");
+    fs::create_dir_all(folder.join("Red")).unwrap();
+    fs::create_dir_all(folder.join("Blue")).unwrap();
+    fs::write(folder.join("Red/pak01_dir.vpk"), build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"red")])).unwrap();
+    fs::write(folder.join("Blue/pak01_dir.vpk"), build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"blue")])).unwrap();
+
+    let preview = w.manager.preview_local(std::slice::from_ref(&folder)).unwrap();
+    assert_eq!(preview.name, "Haze Miku");
+    assert!(preview.archive.is_none());
+    assert_eq!(preview.parts.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), ["Blue/pak01_dir.vpk", "Red/pak01_dir.vpk"]);
+    assert_eq!((preview.kind, preview.hero.as_deref()), (Some(ModKind::Skin), Some("Haze")));
+    assert_eq!((preview.parts[0].entries, preview.parts[0].chunks), (Some(1), 0));
+
+    // Red first: it wins, and both stay on (chosen by hand, not alternatives).
+    let red = &preview.parts[1];
+    let blue = &preview.parts[0];
+    let request = LocalModRequest {
+        parts: vec![
+            LocalPartRef { label: red.label.clone(), path: red.path.clone() },
+            LocalPartRef { label: blue.label.clone(), path: blue.path.clone() },
+        ],
+        name: "  Miku pack ".into(),
+        category: Some("Skins".into()),
+        thumbnail: Some("data:image/jpeg;base64,AAAA".into()),
+        description: Some(" ".into()),
+        ..LocalModRequest::default()
+    };
+    let added = w.manager.add_local(&request, true).unwrap();
+    assert!(added.failed.is_empty());
+    let m = &added.mods[0];
+    assert_eq!(m.name, "Miku pack");
+    assert_eq!(m.units.iter().map(|u| (u.label.as_str(), u.enabled)).collect::<Vec<_>>(), [("Red/pak01_dir.vpk", true), ("Blue/pak01_dir.vpk", true)]);
+    assert_eq!((m.category.as_deref(), m.hero.as_deref()), (Some("Skins"), Some("Haze")), "the hero is found when none is given");
+    assert_eq!(m.thumbnail.as_deref(), Some("data:image/jpeg;base64,AAAA"));
+    assert_eq!(m.description, None, "blank details are left out");
+    assert!(matches!(&m.source, ModSource::Local { original_path } if original_path.ends_with("Red")));
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "red"), ("pak02_dir.vpk", "blue")]));
+    assert!(folder.join("Red/pak01_dir.vpk").exists(), "the chosen files stay where they are");
+}
+
+#[test]
+fn local_vpks_can_be_added_as_separate_mods_and_bad_requests_are_refused() {
+    let mut w = World::new();
+    let dir = w.downloads().join("loose");
+    fs::create_dir_all(dir.join("Gold")).unwrap();
+    fs::write(dir.join("haze_skin.vpk"), build_vpk(&[("models/heroes_staging/haze/a.vmdl_c", b"h")])).unwrap();
+    fs::write(dir.join("Gold/pak03_dir.vpk"), build_vpk(&[("sounds/a.vsnd_c", b"g")])).unwrap();
+    fs::write(dir.join("broken.vpk"), b"not a vpk").unwrap();
+    let part = |label: &str, path: PathBuf| LocalPartRef { label: label.into(), path: path.display().to_string() };
+    let request = LocalModRequest {
+        parts: vec![
+            part("haze_skin.vpk", dir.join("haze_skin.vpk")),
+            part("Gold/pak03_dir.vpk", dir.join("Gold/pak03_dir.vpk")),
+            part("broken.vpk", dir.join("broken.vpk")),
+        ],
+        hero: Some("Haze".into()),
+        separate: true,
+        ..LocalModRequest::default()
+    };
+    let added = w.manager.add_local(&request, false).unwrap();
+    assert_eq!(added.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["haze_skin", "Gold"]);
+    assert!(added.mods.iter().all(|m| m.hero.as_deref() == Some("Haze")), "the details apply to every mod");
+    assert_eq!(added.failed.len(), 1);
+    assert_eq!(added.failed[0].0, "broken.vpk");
+    assert!(w.manager.profiles().active().entries.iter().all(|e| !e.enabled), "added switched off when asked");
+
+    let named = |name: &str| LocalModRequest { name: name.into(), parts: request.parts[..1].to_vec(), ..LocalModRequest::default() };
+    assert!(w.manager.add_local(&named(" "), true).is_err(), "one mod needs a name");
+    let with_archive = LocalModRequest { archive: Some("x.zip".into()), ..named("A") };
+    assert!(w.manager.add_local(&with_archive, true).is_err(), "an archive goes alone");
+    let bad_cover = LocalModRequest { thumbnail: Some("https://example.com/a.png".into()), ..named("A") };
+    assert!(w.manager.add_local(&bad_cover, true).is_err(), "only a picture made by the interface");
+    assert!(w.manager.add_local(&LocalModRequest { name: "A".into(), ..LocalModRequest::default() }, true).is_err());
+
+    // An archive is shown as one and added on its own.
+    let zip = w.zip_with("Neon Infernus", &[("models/heroes_staging/inferno_v4/inferno.vmdl_c", b"n")]);
+    let preview = w.manager.preview_local(std::slice::from_ref(&zip)).unwrap();
+    assert_eq!((preview.archive.is_some(), preview.parts.len(), preview.name.as_str()), (true, 0, "Neon Infernus"));
+    let added = w.manager.add_local(&LocalModRequest { archive: preview.archive, name: "Neon".into(), ..LocalModRequest::default() }, true).unwrap();
+    assert_eq!((added.mods[0].name.as_str(), added.mods[0].hero.as_deref()), ("Neon", Some("Infernus")));
 }
 
 #[test]

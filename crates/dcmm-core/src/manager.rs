@@ -13,7 +13,8 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, ModMeta, ModSource, Settings, UnmanagedFile, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, Settings,
+    UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::ProfilesState;
@@ -364,8 +365,26 @@ impl Manager {
         replace: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
+        self.install_from(InstallFrom::File(source), meta, replace, enable_new)
+    }
+
+    /// Installs VPKs chosen by hand as one new mod, in the order given (the
+    /// first wins where two change the same file): `(name in the mod, path)`,
+    /// each `*_dir.vpk` with the chunk files next to it.
+    pub fn install_parts(&mut self, parts: &[(String, PathBuf)], meta: ModMeta, enable_new: bool) -> Result<InstalledMod> {
+        self.install_from(InstallFrom::Parts(parts), meta, None, enable_new)
+    }
+
+    fn install_from(
+        &mut self,
+        from: InstallFrom<'_>,
+        meta: ModMeta,
+        replace: Option<&str>,
+        enable_new: bool,
+    ) -> Result<InstalledMod> {
+        let source = from.origin();
         let tmp = self.paths.tmp_dir().join(util::new_id("install"));
-        let result = self.install_inner(source, &tmp, meta, replace, enable_new);
+        let result = self.install_inner(from, &tmp, meta, replace, enable_new);
         if let Err(e) = util::remove_dir_if_exists(&tmp) {
             log::warn!("could not clean up {}: {e}", tmp.display());
         }
@@ -398,13 +417,21 @@ impl Manager {
 
     fn install_inner(
         &mut self,
-        source: &Path,
+        from: InstallFrom<'_>,
         tmp: &Path,
         meta: ModMeta,
         replace: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        let extracted = archive::extract_vpks(source, &tmp.join("extract"), Limits::default())?;
+        let source = from.origin();
+        let source = source.as_path();
+        // An archive's VPKs that change the same files are alternatives: only
+        // the first starts switched on. VPKs chosen by hand are all wanted.
+        let pick_one = matches!(from, InstallFrom::File(_));
+        let extracted = match from {
+            InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Parts(parts) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+        };
         let staged = stage_units(extracted, source)?;
 
         // Which library entry (if any) does this install replace?
@@ -447,7 +474,7 @@ impl Manager {
         };
 
         let has_variants = index.units_overlap();
-        if has_variants && previous.is_none() {
+        if has_variants && previous.is_none() && pick_one {
             // "Pick one" variants: enable only the first.
             for unit in units.iter_mut().skip(1) {
                 unit.enabled = false;
@@ -1505,9 +1532,173 @@ impl Manager {
         Ok(file_names.len())
     }
 
+    /// What a selection for "Add local mod" holds: an archive (read when it
+    /// is added), or VPKs and folders, each VPK read now for its kind and hero.
+    pub fn preview_local(&self, paths: &[PathBuf]) -> Result<LocalPreview> {
+        let first = paths.first().ok_or_else(|| Error::invalid("no files were chosen"))?;
+        if paths.len() == 1 && first.is_file() && archive::sniff(first)? != archive::ArchiveKind::Vpk {
+            return Ok(LocalPreview {
+                archive: Some(first.display().to_string()),
+                parts: Vec::new(),
+                name: suggested_name(first),
+                kind: None,
+                hero: None,
+            });
+        }
+        let planned = archive::plan_vpk_parts(paths)?;
+        let mut all: Vec<String> = Vec::new();
+        let mut parts = Vec::with_capacity(planned.len());
+        for p in planned {
+            let mut part = LocalPart {
+                label: p.label,
+                path: p.path.display().to_string(),
+                chunks: p.chunks.len(),
+                size: p.size,
+                kind: None,
+                hero: None,
+                entries: None,
+                problem: None,
+            };
+            match vpk::read_directory(&p.path) {
+                Ok(directory) => {
+                    let names = || directory.entries.iter().map(|e| e.path.as_str());
+                    part.kind = Some(heroes::classify(&heroes::folder_counts(names())));
+                    part.hero = self.heroes.detect(names());
+                    part.entries = Some(directory.entries.len());
+                    all.extend(directory.entries.iter().map(|e| e.path.clone()));
+                }
+                Err(e) => {
+                    log::warn!("could not read {}: {e}", part.label);
+                    part.problem = Some(e.to_string());
+                }
+            }
+            parts.push(part);
+        }
+        let names = || all.iter().map(String::as_str);
+        log::info!("add local mod: {} VPK(s) chosen from {} place(s)", parts.len(), paths.len());
+        Ok(LocalPreview {
+            archive: None,
+            name: suggested_name(first),
+            kind: (!all.is_empty()).then(|| heroes::classify(&heroes::folder_counts(names()))),
+            hero: self.heroes.detect(names()),
+            parts,
+        })
+    }
+
+    /// "Add local mod": adds the archive, or the chosen VPKs as one mod in
+    /// the order given, or each VPK as a mod of its own (named after its
+    /// file), with the details given. Separate mods that cannot be added are
+    /// listed in `failed`; the others are still added.
+    pub fn add_local(&mut self, request: &LocalModRequest, enable_new: bool) -> Result<LocalAdded> {
+        const MAX_COVER: usize = 2 * 1024 * 1024;
+        if let Some(cover) = &request.thumbnail {
+            if !cover.starts_with("data:image/") || cover.len() > MAX_COVER {
+                return Err(Error::invalid("the cover must be a picture of at most 2 MB"));
+            }
+        }
+        let clean = |value: &Option<String>| value.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let meta = |name: String, origin: String| ModMeta {
+            name,
+            category: clean(&request.category),
+            hero: clean(&request.hero),
+            thumbnail: request.thumbnail.clone(),
+            description: clean(&request.description),
+            source: Some(ModSource::Local { original_path: origin }),
+            ..ModMeta::default()
+        };
+        let name = request.name.trim().to_string();
+        let mut added = LocalAdded::default();
+        if let Some(archive) = &request.archive {
+            if !request.parts.is_empty() {
+                return Err(Error::invalid("an archive is added on its own, not together with other files"));
+            }
+            if name.is_empty() {
+                return Err(Error::invalid("the mod needs a name"));
+            }
+            added.mods.push(self.install_as(Path::new(archive), meta(name, archive.clone()), None, enable_new)?);
+            return Ok(added);
+        }
+        if request.parts.is_empty() {
+            return Err(Error::invalid("no files were chosen"));
+        }
+        let parts: Vec<(String, PathBuf)> = request.parts.iter().map(|p| (p.label.clone(), PathBuf::from(&p.path))).collect();
+        if request.separate {
+            for part in &parts {
+                let origin = part.1.display().to_string();
+                match self.install_parts(std::slice::from_ref(part), meta(name_from_label(&part.0), origin), enable_new) {
+                    Ok(m) => added.mods.push(m),
+                    Err(e) => {
+                        log::warn!("add local mod: {} was not added: {e}", part.0);
+                        added.failed.push((part.0.clone(), e.to_string()));
+                    }
+                }
+            }
+            if added.mods.is_empty() {
+                let reason = added.failed.first().map(|(_, e)| e.clone()).unwrap_or_default();
+                return Err(Error::invalid(format!("nothing could be added: {reason}")));
+            }
+            return Ok(added);
+        }
+        if name.is_empty() {
+            return Err(Error::invalid("the mod needs a name"));
+        }
+        let origin = parts[0].1.parent().unwrap_or(&parts[0].1).display().to_string();
+        added.mods.push(self.install_parts(&parts, meta(name, origin), enable_new)?);
+        Ok(added)
+    }
+
     /// Bytes used by the mod storage folder.
     pub fn storage_size(&self) -> u64 {
         util::dir_size(&self.paths.mods_dir())
+    }
+}
+
+/// Where the VPKs of an install come from.
+enum InstallFrom<'a> {
+    /// A downloaded or chosen archive, or one bare VPK.
+    File(&'a Path),
+    /// VPKs chosen by hand, in order, with their names in the mod.
+    Parts(&'a [(String, PathBuf)]),
+}
+
+impl InstallFrom<'_> {
+    /// The path errors and the log name.
+    fn origin(&self) -> PathBuf {
+        match self {
+            InstallFrom::File(path) => path.to_path_buf(),
+            InstallFrom::Parts(parts) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
+        }
+    }
+}
+
+/// What "Add local mod" added, and the separate mods it could not add.
+#[derive(Debug, Default)]
+pub struct LocalAdded {
+    pub mods: Vec<InstalledMod>,
+    /// `(the VPK's name, why)`.
+    pub failed: Vec<(String, String)>,
+}
+
+/// A name to start from: `Haze Miku` from `Haze Miku.zip` or the folder
+/// `Haze Miku`, `haze_miku` from `haze_miku_dir.vpk`.
+fn suggested_name(path: &Path) -> String {
+    let stem = if path.is_dir() { path.file_name() } else { path.file_stem() };
+    let stem = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let cut = if stem.to_ascii_lowercase().ends_with("_dir") { &stem[..stem.len() - 4] } else { stem.as_str() };
+    let name = cut.trim();
+    if name.is_empty() { "Local mod".to_string() } else { name.to_string() }
+}
+
+/// The name of a separate mod made from one VPK: its file's name, or for a
+/// numbered `pakNN_dir.vpk` inside a folder, the folder's (`Red/pak01_dir.vpk`
+/// is "Red").
+fn name_from_label(label: &str) -> String {
+    let (folder, file) = label.rsplit_once('/').unwrap_or(("", label));
+    let stem = suggested_name(Path::new(file));
+    let numbered = stem.len() == 5 && stem.to_ascii_lowercase().starts_with("pak") && stem[3..].chars().all(|c| c.is_ascii_digit());
+    match folder.rsplit('/').next() {
+        Some(last) if numbered && !last.is_empty() => last.to_string(),
+        _ => stem,
     }
 }
 

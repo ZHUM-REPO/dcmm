@@ -22,6 +22,7 @@ import {
   CheckSquare,
   ClipboardList,
   FileSearch,
+  FolderPlus,
   GripVertical,
   Hourglass,
   LayoutGrid,
@@ -38,6 +39,7 @@ import {
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
+import { AddLocalMod } from "../components/AddLocalMod";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -412,6 +414,7 @@ export function Library() {
     setOrderState(next);
   };
   const [report, setReport] = useState<VpkReport | null>(null);
+  const [addingLocal, setAddingLocal] = useState(false);
   // Selection mode: mods chosen to be switched, updated or removed together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -587,6 +590,9 @@ export function Library() {
                 Update all ({updates})
               </Button>
             )}
+            <Button icon={<FolderPlus size={15} aria-hidden />} title="Add files from your computer with a name, category, hero and cover" onClick={() => setAddingLocal(true)}>
+              Add local mod
+            </Button>
             <Button variant="primary" icon={<Plus size={15} aria-hidden />} busy={busy.import} onClick={async () => importPaths(await pickModFiles())}>
               Add mod files
             </Button>
@@ -641,6 +647,9 @@ export function Library() {
               </Button>
               <Button icon={<Plus size={15} aria-hidden />} onClick={async () => importPaths(await pickModFiles())}>
                 Add mod files
+              </Button>
+              <Button icon={<FolderPlus size={15} aria-hidden />} onClick={() => setAddingLocal(true)}>
+                Add local mod
               </Button>
             </>
           }
@@ -866,6 +875,7 @@ export function Library() {
       )}
 
       {report && <VpkInspector report={report} onClose={() => setReport(null)} />}
+      {addingLocal && <AddLocalMod onClose={() => setAddingLocal(false)} />}
     </div>
   );
 }

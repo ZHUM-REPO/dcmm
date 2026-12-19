@@ -211,6 +211,14 @@ pub fn extract_vpks(source: &Path, dest: &Path, limits: Limits) -> Result<Vec<Ex
 }
 
 fn take_bare_vpk(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
+    for (member, path) in bare_vpk_members(source) {
+        copy_member(sink, &member, &path)?;
+    }
+    Ok(())
+}
+
+/// A bare `.vpk` and, for a `*_dir.vpk`, the numbered chunk files next to it.
+fn bare_vpk_members(source: &Path) -> Vec<(String, PathBuf)> {
     let name = source
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -235,17 +243,169 @@ fn take_bare_vpk(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
             members.extend(chunks);
         }
     }
+    members
+}
 
-    for (member, path) in members {
-        let target = sink.next_path(&member)?;
-        let size = fs::copy(&path, &target).ctx("copy", &target)?;
-        if sink.total + size > sink.limits.max_total_bytes {
-            let _ = fs::remove_file(&target);
-            return Err(sink.err("the file is larger than the size limit"));
-        }
-        sink.record(&member, target, size);
+fn copy_member(sink: &mut Sink<'_>, member: &str, path: &Path) -> Result<()> {
+    let target = sink.next_path(member)?;
+    let size = fs::copy(path, &target).ctx("copy", &target)?;
+    if sink.total + size > sink.limits.max_total_bytes {
+        let _ = fs::remove_file(&target);
+        return Err(sink.err("the files are larger than the size limit"));
     }
+    sink.record(member, target, size);
     Ok(())
+}
+
+/// `pak01_000.vpk` -> `pak01` (a chunk file's stem); `None` for other names.
+fn chunk_stem(lower_name: &str) -> Option<&str> {
+    let (stem, number) = lower_name.strip_suffix(".vpk")?.rsplit_once('_')?;
+    (number.len() == 3 && number.chars().all(|c| c.is_ascii_digit())).then_some(stem)
+}
+
+/// Whether two paths name the same file, ignoring letter case as Windows does.
+fn same_path(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+}
+
+/// One VPK of a selection made by hand: a `*_dir.vpk` with its numbered
+/// chunk files, or a VPK on its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VpkPart {
+    /// How it is named in the mod: its file name, with its folder inside a
+    /// chosen folder in front (`Red/pak01_dir.vpk`).
+    pub label: String,
+    pub path: PathBuf,
+    pub chunks: Vec<PathBuf>,
+    /// The file and its chunks together.
+    pub size: u64,
+}
+
+/// The `.vpk` files in a folder and its subfolders (four levels at most),
+/// with their paths inside it, sorted; chunk files next to their
+/// `*_dir.vpk` are left to that file.
+fn folder_vpks(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+    fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+        let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir).ctx("list", dir)?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else { continue };
+            let lower = name.to_ascii_lowercase();
+            if kind.is_dir() && depth < 4 {
+                walk(&entry.path(), &format!("{prefix}{name}/"), depth + 1, out)?;
+            } else if kind.is_file() && lower.ends_with(".vpk") {
+                let carried = chunk_stem(&lower).is_some_and(|stem| dir.join(format!("{stem}_dir.vpk")).is_file());
+                if !carried {
+                    out.push((format!("{prefix}{name}"), entry.path()));
+                }
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(root, "", 0, &mut out)?;
+    Ok(out)
+}
+
+/// What a selection of `.vpk` files and folders made by hand holds, in the
+/// order chosen: each VPK once (a folder's VPKs sorted, with their paths
+/// inside it), its chunk files with it. Where two places hold a VPK of the
+/// same name, the later one gets its folder's name in front, so the two stay
+/// apart in one mod. Archives are added on their own, so one in the
+/// selection is refused, and so is a chunk file chosen without its
+/// directory file.
+pub fn plan_vpk_parts(sources: &[PathBuf]) -> Result<Vec<VpkPart>> {
+    if sources.is_empty() {
+        return Err(Error::invalid("no files were chosen"));
+    }
+    let file_name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut parts: Vec<VpkPart> = Vec::new();
+    let mut taken: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for (index, source) in sources.iter().enumerate() {
+        let heads: Vec<(String, PathBuf)> = if source.is_dir() {
+            let found = folder_vpks(source)?;
+            if found.is_empty() {
+                log::warn!("no .vpk files in the folder {}", source.display());
+            }
+            found
+        } else {
+            let lower = file_name(source).to_ascii_lowercase();
+            if let Some(stem) = chunk_stem(&lower) {
+                // A part of a `*_dir.vpk`, which brings its parts along.
+                let dir_file = source.with_file_name(format!("{stem}_dir.vpk"));
+                if sources.iter().any(|s| same_path(s, &dir_file)) {
+                    continue;
+                }
+                if dir_file.is_file() {
+                    return Err(Error::invalid(format!(
+                        "{} is a part of {stem}_dir.vpk: choose that file instead",
+                        file_name(source)
+                    )));
+                }
+            }
+            if sniff(source)? != ArchiveKind::Vpk {
+                return Err(Error::invalid(format!(
+                    "{} is an archive: add an archive on its own, not together with other files",
+                    file_name(source)
+                )));
+            }
+            vec![(file_name(source), source.clone())]
+        };
+        if heads.is_empty() {
+            continue;
+        }
+        // Same names as an earlier place: put this place's folder name in front.
+        let clash = heads.iter().any(|(label, _)| taken.contains(&label.to_ascii_lowercase()));
+        let prefix = if clash {
+            let folder = if source.is_dir() { file_name(source) } else { source.parent().map(file_name).unwrap_or_default() };
+            let folder = if folder.is_empty() { format!("part {}", index + 1) } else { folder };
+            let mut candidate = format!("{folder}/");
+            let mut n = 2;
+            while heads.iter().any(|(label, _)| taken.contains(&format!("{candidate}{label}").to_ascii_lowercase())) {
+                candidate = format!("{folder} ({n})/");
+                n += 1;
+            }
+            candidate
+        } else {
+            String::new()
+        };
+        for (label, path) in heads {
+            if parts.iter().any(|p| same_path(&p.path, &path)) {
+                continue;
+            }
+            let members = bare_vpk_members(&path);
+            let size = members.iter().map(|(_, p)| fs::metadata(p).map_or(0, |m| m.len())).sum();
+            let chunks = members.into_iter().skip(1).map(|(_, p)| p).collect();
+            let label = format!("{prefix}{label}");
+            taken.insert(label.to_ascii_lowercase());
+            parts.push(VpkPart { label, path, chunks, size });
+        }
+    }
+    if parts.is_empty() {
+        return Err(Error::NoVpkFound(file_name(&sources[0])));
+    }
+    Ok(parts)
+}
+
+/// Copies the parts of a mod made by hand into `dest`, in the order given,
+/// each `(label, path)` with the chunk files next to it (named after the
+/// label's folder), for installing them as one mod.
+pub fn copy_vpk_parts(parts: &[(String, PathBuf)], dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
+    let first = parts.first().ok_or_else(|| Error::invalid("no files were chosen"))?;
+    let mut sink = Sink::new(&first.1, dest, limits)?;
+    for (label, path) in parts {
+        if sniff(path)? != ArchiveKind::Vpk {
+            return Err(Error::invalid(format!("{} is not a VPK file", path.display())));
+        }
+        let folder = label.rsplit_once('/').map(|(f, _)| format!("{f}/")).unwrap_or_default();
+        for (index, (member, member_path)) in bare_vpk_members(path).into_iter().enumerate() {
+            let name = if index == 0 { label.clone() } else { format!("{folder}{member}") };
+            copy_member(&mut sink, &name, &member_path)?;
+        }
+    }
+    log::info!("copied {} chosen VPK(s) with their chunks: {} file(s), {} bytes", parts.len(), sink.out.len(), sink.total);
+    Ok(sink.out)
 }
 
 fn extract_zip(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
@@ -352,6 +512,73 @@ mod tests {
 
     fn names(list: &[ExtractedVpk]) -> Vec<&str> {
         list.iter().map(|e| e.archive_path.as_str()).collect()
+    }
+
+    #[test]
+    fn chosen_files_and_folders_are_planned_as_parts_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        // A folder with two variants, each a pak01_dir.vpk; a chunked VPK and a loose one.
+        fs::create_dir_all(root.join("Skin/Red")).unwrap();
+        fs::create_dir_all(root.join("Skin/Blue")).unwrap();
+        fs::write(root.join("Skin/Red/pak01_dir.vpk"), build_vpk(&[("a.txt", b"r")])).unwrap();
+        fs::write(root.join("Skin/Blue/pak01_dir.vpk"), build_vpk(&[("a.txt", b"b")])).unwrap();
+        fs::write(root.join("Skin/Blue/pak01_000.vpk"), b"blue chunk").unwrap();
+        fs::write(root.join("Skin/readme.txt"), b"not a vpk").unwrap();
+        fs::create_dir_all(root.join("Loose")).unwrap();
+        fs::write(root.join("Loose/big_dir.vpk"), build_vpk(&[("b.txt", b"x")])).unwrap();
+        fs::write(root.join("Loose/big_000.vpk"), b"chunk").unwrap();
+        fs::write(root.join("Loose/hud.vpk"), build_vpk(&[("c.txt", b"y")])).unwrap();
+
+        let chosen = vec![
+            root.join("Loose/hud.vpk"),
+            root.join("Skin"),
+            // The chunk comes with its directory file and is not taken twice.
+            root.join("Loose/big_000.vpk"),
+            root.join("Loose/big_dir.vpk"),
+        ];
+        let parts = plan_vpk_parts(&chosen).unwrap();
+        let labels: Vec<&str> = parts.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(labels, ["hud.vpk", "Blue/pak01_dir.vpk", "Red/pak01_dir.vpk", "big_dir.vpk"]);
+        assert_eq!(parts[1].chunks, [root.join("Skin/Blue/pak01_000.vpk")]);
+        assert_eq!(parts[3].chunks, [root.join("Loose/big_000.vpk")]);
+        let big = fs::metadata(root.join("Loose/big_dir.vpk")).unwrap().len();
+        assert_eq!(parts[3].size, big + 5, "a part's size counts its chunks");
+
+        // Copied in another order, with the chunks named after the label's folder.
+        let picked: Vec<(String, PathBuf)> = [2, 1, 0].iter().map(|&i| (parts[i].label.clone(), parts[i].path.clone())).collect();
+        let out = root.join("out");
+        let copied = copy_vpk_parts(&picked, &out, Limits::default()).unwrap();
+        assert_eq!(names(&copied), ["Red/pak01_dir.vpk", "Blue/pak01_dir.vpk", "Blue/pak01_000.vpk", "hud.vpk"]);
+        assert!(copied.iter().all(|e| e.file.starts_with(&out) && e.file.is_file()));
+
+        // Two places with the same names: the later one gets its folder's name.
+        fs::create_dir_all(root.join("Other")).unwrap();
+        fs::write(root.join("Other/hud.vpk"), build_vpk(&[("c.txt", b"z")])).unwrap();
+        let parts = plan_vpk_parts(&[root.join("Loose/hud.vpk"), root.join("Other/hud.vpk")]).unwrap();
+        assert_eq!(parts.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), ["hud.vpk", "Other/hud.vpk"]);
+    }
+
+    #[test]
+    fn a_plan_refuses_archives_lone_chunks_and_empty_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let zip = root.join("mod.zip");
+        write_zip(&zip, &[("a/pak01_dir.vpk", &build_vpk(&[("a.txt", b"x")]))]);
+        let vpk = root.join("one.vpk");
+        fs::write(&vpk, build_vpk(&[("a.txt", b"x")])).unwrap();
+        let err = plan_vpk_parts(&[vpk, zip]).unwrap_err();
+        assert!(err.to_string().contains("is an archive"), "{err}");
+
+        fs::write(root.join("x_dir.vpk"), build_vpk(&[("a.txt", b"x")])).unwrap();
+        fs::write(root.join("x_000.vpk"), b"chunk").unwrap();
+        let err = plan_vpk_parts(&[root.join("x_000.vpk")]).unwrap_err();
+        assert!(err.to_string().contains("choose that file instead"), "{err}");
+
+        fs::create_dir_all(root.join("empty")).unwrap();
+        assert_eq!(plan_vpk_parts(&[root.join("empty")]).unwrap_err().code(), "no_vpk_found");
+        assert!(plan_vpk_parts(&[]).is_err());
+        assert!(copy_vpk_parts(&[("x.vpk".into(), root.join("x_000.vpk"))], &root.join("o"), Limits::default()).is_err());
     }
 
     #[test]

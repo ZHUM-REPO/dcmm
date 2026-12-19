@@ -36,6 +36,9 @@ import type {
   Settings,
   UnitFiles,
   UnmanagedFile,
+  LocalModRequest,
+  LocalPart,
+  LocalPreview,
   Verdict,
   VpkReport,
   GbUpdateNotes,
@@ -1096,6 +1099,68 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     emit("library://changed", library());
     return { installed: names, errors: [], held };
+  },
+  preview_local_mod: async (a: { paths: string[] }): Promise<LocalPreview> => {
+    await delay(150);
+    const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
+    if (a.paths.length === 1 && /\.(zip|7z|rar)$/i.test(a.paths[0])) {
+      return { archive: a.paths[0], parts: [], name: base(a.paths[0]).replace(/\.\w+$/, ""), kind: null, hero: null };
+    }
+    const parts: LocalPart[] = [];
+    for (const path of a.paths) {
+      if (!/\.vpk$/i.test(path)) {
+        // A folder: the preview's has two colours of a Haze skin.
+        parts.push(
+          { label: "Blue/pak01_dir.vpk", path: `${path}\\Blue\\pak01_dir.vpk`, chunks: 1, size: 31_000_000, kind: "skin", hero: "Haze", entries: 120, problem: null },
+          { label: "Red/pak01_dir.vpk", path: `${path}\\Red\\pak01_dir.vpk`, chunks: 0, size: 18_000_000, kind: "skin", hero: "Haze", entries: 96, problem: null },
+        );
+      } else if (/broken/i.test(path)) {
+        parts.push({ label: base(path), path, chunks: 0, size: 900, kind: null, hero: null, entries: null, problem: "this is not a VPK file (its first bytes are not a VPK signature)" });
+      } else {
+        const hud = /hud/i.test(path);
+        parts.push({ label: base(path), path, chunks: 0, size: 6_200_000, kind: hud ? "hud" : "skin", hero: hud ? null : "Haze", entries: 40, problem: null });
+      }
+    }
+    const readable = parts.filter((p) => !p.problem);
+    const heroes = new Set(readable.map((p) => p.hero));
+    return { archive: null, parts, name: base(a.paths[0]).replace(/(_dir)?\.vpk$/i, ""), kind: readable[0]?.kind ?? null, hero: heroes.size === 1 ? [...heroes][0] : null };
+  },
+  add_local_mod: async (a: { request: LocalModRequest }) => {
+    await delay(300);
+    const r = a.request;
+    const held = holding() && settings.enableNewMods;
+    const on = settings.enableNewMods && !held;
+    const installedNames: string[] = [];
+    const errors: string[] = [];
+    const add = (name: string, parts: { label: string; path: string }[]) => {
+      const units = parts.map((p, i) => ({ label: p.label, file: `u0${i}_${p.label.split("/").pop()}`, chunks: [], enabled: true, size: 9_000_000, entryCount: 40, folders: { models: 10, materials: 30 } }));
+      const mod = installed(70 + mods.length, name, "skin", r.hero ?? "Haze", {
+        id: `local-${Date.now().toString(36)}-${mods.length}`,
+        source: { type: "local", originalPath: r.archive ?? parts[0]?.path ?? "" },
+        author: null,
+        category: r.category,
+        thumbnail: r.thumbnail,
+        images: [],
+        description: r.description,
+        version: null,
+        ...(units.length > 0 ? { units, hasVariants: false } : {}),
+      });
+      mod.held = held;
+      mods = [...mods, mod];
+      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active && on });
+      installedNames.push(name);
+      emit("app://toast", held ? { level: "info", message: `"${name}": ${heldNote()}` } : on ? { level: "success", message: `Installed "${name}"` } : { level: "success", message: `Added "${name}" switched off: switch it on in the Mods Library` });
+    };
+    if (r.archive) add(r.name.trim(), []);
+    else if (r.separate) {
+      for (const part of r.parts) {
+        if (/broken/i.test(part.path)) errors.push(`${part.label} was not added: this is not a VPK file`);
+        else add(part.label.replace(/^.*\//, "").replace(/(_dir)?\.vpk$/i, ""), [part]);
+      }
+    } else add(r.name.trim(), r.parts);
+    for (const error of errors) emit("app://toast", { level: "error", message: error });
+    emit("library://changed", library());
+    return { installed: installedNames, errors, held, release: settings.releaseHeldMods, keptOff: !settings.enableNewMods };
   },
   import_unmanaged: (a: { files: string[] }) => {
     // Like the real backend: each stray VPK becomes a local mod at the end of the load order.

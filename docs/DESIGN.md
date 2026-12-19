@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.36.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.37.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 246 tests pass (245 without RAR support) |
+| `cargo test -p dcmm-core` | 250 tests pass (249 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 109 interface checks pass |
+| `npm run test:ui` | 111 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1090,6 +1090,33 @@ says it cannot be undone) and, for several, Add all and Delete all.
 (review with a chunked skin and a file that is no VPK, deleting with chunk
 files and refusing other names; the chunk rule with the manifest) and two
 interface checks.
+
+**0.37.0: the Add local mod form.** DMM adds local files through a form:
+files, folders or one archive, then name, category, cover and hero, with
+several VPKs as one mod or as separate mods. In DCMM the form is a dialog
+in the library. Choosing files or a folder first calls `preview_local_mod`:
+an archive is only named (it is read when it is added, as before), while
+VPKs and folders go through `archive::plan_vpk_parts`, which keeps the
+order chosen, sorts a folder's VPKs with their paths inside it
+(`Red/pak01_dir.vpk`), attaches chunk files to their `*_dir.vpk` (a chunk
+chosen without it is refused), refuses an archive among other files and
+gives a VPK whose name was already taken its folder's name in front. Each
+VPK's directory is read for its kind, hero and file count; one that cannot
+be read is shown and left out. `add_local_mod` then installs the archive,
+or the parts as one mod (`Manager::install_parts`, through
+`archive::copy_vpk_parts`, so the units keep the order shown and all start
+switched on, unlike an archive's alternatives), or each part as a mod of
+its own named after its file (a numbered `pakNN_dir.vpk` after its folder).
+Name, category, hero, description and the cover go into the new mod; the
+cover is made in the window (the picture is drawn into a canvas at 640
+pixels at most and kept as a JPEG data URL, which the content policy
+already allows, so no file path is involved). The service adds the mods
+the way file imports are added: switched off while the game runs or when
+Switch new mods on is off. Tested: two archive tests (planning with
+folders, chunks and clashes, copying in another order; refusals), two
+manager tests (preview, one mod in the order chosen with all units on and
+the details, deploy order; separate mods with one failing, refusals, an
+archive) and two interface checks.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

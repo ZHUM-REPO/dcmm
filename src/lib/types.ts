@@ -95,6 +95,46 @@ export interface DeployStatus {
   unmanaged: string[];
 }
 
+/** "Add local mod": what the chosen files hold, read before adding. */
+export interface LocalPreview {
+  /** The archive chosen, when it is one (read when it is added). */
+  archive: string | null;
+  /** Otherwise the VPKs chosen, in order. */
+  parts: LocalPart[];
+  /** A name to start from. */
+  name: string;
+  kind: ModKind | null;
+  hero: string | null;
+}
+
+export interface LocalPart {
+  /** Its name in the mod: `Red/pak01_dir.vpk` for one inside a chosen folder. */
+  label: string;
+  path: string;
+  /** Chunk files that come with it. */
+  chunks: number;
+  size: number;
+  kind: ModKind | null;
+  hero: string | null;
+  entries: number | null;
+  problem: string | null;
+}
+
+/** "Add local mod": what to add and the details from the form. */
+export interface LocalModRequest {
+  archive: string | null;
+  /** In this order: the first wins where two change the same file. */
+  parts: { label: string; path: string }[];
+  name: string;
+  category: string | null;
+  hero: string | null;
+  /** A cover picture as a data URL. */
+  thumbnail: string | null;
+  description: string | null;
+  /** Each VPK becomes a mod of its own. */
+  separate: boolean;
+}
+
 /** A VPK in the addons folder that DCMM did not put there, for reviewing. */
 export interface UnmanagedFile {
   /** `pak05_dir.vpk` */

@@ -5,7 +5,7 @@ use crate::services::links::{self, ImportOutcome};
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
-use dcmm_core::model::{ModKind, UnmanagedFile};
+use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, UnmanagedFile};
 use dcmm_core::vpk;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -134,6 +134,19 @@ pub async fn import_files(app: AppHandle, paths: Vec<String>) -> CmdResult<Impor
     }
     let files: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     Ok(links::install_files(&app, files).await)
+}
+
+/// "Add local mod": what the chosen files and folders hold, before adding.
+#[tauri::command]
+pub async fn preview_local_mod(state: State<'_, AppState>, paths: Vec<String>) -> CmdResult<LocalPreview> {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    state.run(move |m| m.preview_local(&paths)).await
+}
+
+/// "Add local mod": adds the chosen files with the details from the form.
+#[tauri::command]
+pub async fn add_local_mod(app: AppHandle, request: LocalModRequest) -> CmdResult<ImportOutcome> {
+    Ok(links::add_local(&app, request).await)
 }
 
 /// Turns VPKs that were copied into the addons folder by hand into regular

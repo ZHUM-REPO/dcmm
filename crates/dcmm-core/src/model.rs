@@ -53,6 +53,66 @@ pub enum LinkKind {
     Unverified,
 }
 
+/// What a selection of files for "Add local mod" holds, read before it is
+/// added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPreview {
+    /// The archive chosen, when it is one: its VPKs are read when it is added.
+    pub archive: Option<String>,
+    /// Otherwise the VPKs chosen, in order.
+    pub parts: Vec<LocalPart>,
+    /// A name to start from: the folder's, the archive's or the file's.
+    pub name: String,
+    /// What the files look like together, and their hero.
+    pub kind: Option<ModKind>,
+    pub hero: Option<String>,
+}
+
+/// One VPK of a selection for "Add local mod" (with its chunk files).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPart {
+    /// Its name in the mod (`Red/pak01_dir.vpk` for one inside a chosen folder).
+    pub label: String,
+    pub path: String,
+    /// How many chunk files come with it.
+    pub chunks: usize,
+    pub size: u64,
+    pub kind: Option<ModKind>,
+    pub hero: Option<String>,
+    pub entries: Option<usize>,
+    /// Why it could not be read.
+    pub problem: Option<String>,
+}
+
+/// "Add local mod": what to add, and the details to give it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LocalModRequest {
+    /// An archive to add (always on its own).
+    pub archive: Option<String>,
+    /// Or VPKs to add, in this order (the first wins where two change the
+    /// same file), each with its name in the mod.
+    pub parts: Vec<LocalPartRef>,
+    pub name: String,
+    /// Shown like a GameBanana category ("Skins", "HUD", ...).
+    pub category: Option<String>,
+    pub hero: Option<String>,
+    /// A cover picture as a `data:image/...` URL, made by the interface.
+    pub thumbnail: Option<String>,
+    pub description: Option<String>,
+    /// Each VPK becomes a mod of its own, named after its file.
+    pub separate: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalPartRef {
+    pub label: String,
+    pub path: String,
+}
+
 /// A VPK in the game's addons folder that DCMM did not put there (placed by
 /// hand or by another tool), as shown when reviewing such files.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
