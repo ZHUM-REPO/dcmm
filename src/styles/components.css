@@ -1207,3 +1207,52 @@ input[type="color"] {
   height: 16px;
   accent-color: var(--accent);
 }
+
+/* ---- right-click menu ---------------------------------------------------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 210px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+}
+
+.context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu button:hover:not(:disabled),
+.context-menu button:focus-visible {
+  background: var(--surface-3);
+  outline: none;
+}
+
+.context-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.context-menu button.danger {
+  color: var(--danger);
+}
+
+.context-menu-line {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}

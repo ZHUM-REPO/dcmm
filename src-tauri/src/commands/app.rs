@@ -167,6 +167,21 @@ pub async fn reveal_unmanaged(app: AppHandle, state: State<'_, AppState>, file: 
         .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
 }
 
+/// Shows a mod's VPK in the game's addons folder in the file manager.
+#[tauri::command]
+pub async fn reveal_deployed(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let paths = state.run(move |m| m.deployed_paths(&id)).await?;
+    let Some(first) = paths.first() else {
+        return Err(CmdError::invalid(
+            "this mod is not in the game folder now: switch it on (and apply the change) first",
+        ));
+    };
+    log::info!("showing {} in the file manager", first.display());
+    app.opener()
+        .reveal_item_in_dir(first)
+        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", first.display())))
+}
+
 /// Opens a web page in the default browser. Only `https://` is accepted.
 #[tauri::command]
 pub fn open_external(app: AppHandle, url: String) -> CmdResult<()> {

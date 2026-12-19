@@ -41,6 +41,7 @@ import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
 import { UpdateDialog } from "../components/UpdateDialog";
+import { ModMenu, type ModMenuAt } from "../components/ModMenu";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -137,11 +138,13 @@ interface CardProps {
   recent: boolean;
   health: ModHealth | undefined;
   selecting: Selecting;
+  /** Opens the mod's right-click menu. */
+  onMenu: (e: ReactMouseEvent) => void;
 }
 
 /** One installed mod in the grid view: picture, name, on/off switch, remove.
  *  The load order is changed in the list view. */
-function Card({ mod, enabled, priority, conflict, recent, health, selecting }: CardProps) {
+function Card({ mod, enabled, priority, conflict, recent, health, selecting, onMenu }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -151,7 +154,7 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting }: C
   const open = (e: ReactMouseEvent) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id));
 
   return (
-    <li className={`mod-card${enabled ? "" : " off"}${selecting.active && selecting.selected ? " selected" : ""}`}>
+    <li className={`mod-card${enabled ? "" : " off"}${selecting.active && selecting.selected ? " selected" : ""}`} onContextMenu={onMenu}>
       <div className="mod-card-media">
         <button
           type="button"
@@ -237,9 +240,10 @@ interface RowProps {
   recent: boolean;
   health: ModHealth | undefined;
   selecting: Selecting;
+  onMenu: (e: ReactMouseEvent) => void;
 }
 
-function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting }: RowProps) {
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting, onMenu }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
     disabled: !sortable,
@@ -258,6 +262,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`mod-row${enabled ? "" : " off"}${isDragging ? " dragging" : ""}${selecting.active && selecting.selected ? " selected" : ""}`}
+      onContextMenu={onMenu}
     >
       {selecting.active ? (
         <SelectBox name={mod.name} selecting={selecting} className="select-box row-select" />
@@ -416,6 +421,7 @@ export function Library() {
   const [report, setReport] = useState<VpkReport | null>(null);
   const [addingLocal, setAddingLocal] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [menu, setMenu] = useState<ModMenuAt | null>(null);
   // Selection mode: mods chosen to be switched, updated or removed together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -512,6 +518,20 @@ export function Library() {
   const selectedOn = selectedMods.filter(({ enabled }) => enabled).map(({ mod }) => mod.id);
   const selectedUpdates = selectedMods.filter(({ mod }) => !!mod.update).map(({ mod }) => mod.id);
   const allShownSelected = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
+  /** Right-click (or the menu key) on a mod: its menu, at the pointer. */
+  const menuFor = (mod: InstalledMod, enabled: boolean) => (e: ReactMouseEvent) => {
+    e.preventDefault();
+    // The menu key has no pointer position: use the mod's own place.
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    logger.debug(`mods library: menu of "${mod.name}"`);
+    setMenu({ mod, enabled, x: keyboard ? box.left + 24 : e.clientX, y: keyboard ? box.top + 24 : e.clientY });
+  };
+  const selectFromMenu = (id: string) => {
+    setSelecting(true);
+    setSelected(new Set([...selected, id]));
+    setAnchor(id);
+  };
   const selectingFor = (mod: InstalledMod): Selecting => ({
     active: selecting,
     selected: selected.has(mod.id),
@@ -813,6 +833,7 @@ export function Library() {
                   recent={recent}
                   health={health.get(mod.id)}
                   selecting={selectingFor(mod)}
+                  onMenu={menuFor(mod, enabled)}
                 />
               ))}
             </ul>
@@ -834,6 +855,7 @@ export function Library() {
                       recent={recent}
                       health={health.get(mod.id)}
                       selecting={selectingFor(mod)}
+                      onMenu={menuFor(mod, enabled)}
                     />
                   ))}
                 </ul>
@@ -878,6 +900,7 @@ export function Library() {
       {report && <VpkInspector report={report} onClose={() => setReport(null)} />}
       {addingLocal && <AddLocalMod onClose={() => setAddingLocal(false)} />}
       {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
+      {menu && <ModMenu at={menu} onClose={() => setMenu(null)} onSelect={selectFromMenu} />}
     </div>
   );
 }

@@ -1216,6 +1216,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !a.files.includes(f)));
     return changed();
   },
+  reveal_deployed: (a: { id: string }) => {
+    const mod = mods.find((m) => m.id === a.id);
+    const on = activeProfile().entries.find((e) => e.modId === a.id)?.enabled;
+    if (!mod || !on) throw { code: "invalid", message: "this mod is not in the game folder now: switch it on (and apply the change) first" };
+    revealed.push(`deployed:${mod.name}`);
+    return null;
+  },
   reveal_unmanaged: (a: { file: string }) => {
     revealed.push(a.file);
     return null;

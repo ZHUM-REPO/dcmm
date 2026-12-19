@@ -157,6 +157,8 @@ export const api = {
   deleteUnmanaged: (files: string[]) => call<LibraryState>("delete_unmanaged", { files }),
   /** Shows such a VPK, selected, in the file manager. */
   revealUnmanaged: (file: string) => call<void>("reveal_unmanaged", { file }),
+  /** Shows a mod's VPK in the game's addons folder, selected. */
+  revealDeployed: (id: string) => call<void>("reveal_deployed", { id }),
   inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
 
   // profiles

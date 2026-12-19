@@ -1704,6 +1704,23 @@ impl Manager {
         }
     }
 
+    /// Where a mod's VPKs are in the game's addons folder now (its first
+    /// VPK's `pakNN_dir.vpk` first), from the deploy manifest. Empty when the
+    /// mod is not placed there (switched off, or changes not applied yet).
+    pub fn deployed_paths(&mut self, id: &str) -> Result<Vec<PathBuf>> {
+        let id = self.get_mod(id)?.id.clone();
+        let addons = self.game()?.addons();
+        let manifest = deploy::load_manifest(&addons);
+        let mut units: Vec<&deploy::DeployedUnit> = manifest.units.iter().filter(|u| u.mod_id == id).collect();
+        units.sort_by_key(|u| u.unit);
+        Ok(units
+            .iter()
+            .flat_map(|u| u.files.first())
+            .map(|f| addons.join(f))
+            .filter(|p| p.is_file())
+            .collect())
+    }
+
     /// Bytes used by the mod storage folder.
     pub fn storage_size(&self) -> u64 {
         util::dir_size(&self.paths.mods_dir())

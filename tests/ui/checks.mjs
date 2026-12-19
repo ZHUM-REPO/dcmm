@@ -2344,6 +2344,61 @@ try {
   });
   await page.context().close();
 
+  // ---- right-click menu ----------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("right-click menu: copy a mod's link, show it in the game folder, select it; items fit the mod; Esc closes it", async () => {
+    await toLibraryList(page);
+    await page.evaluate(() => {
+      window.__copied = [];
+      navigator.clipboard.writeText = async (text) => {
+        window.__copied.push(text);
+      };
+    });
+    const row = (name) => page.locator(".mod-row").filter({ hasText: name });
+    const menu = page.locator(".context-menu");
+    const item = (label) => menu.getByRole("menuitem", { name: label, exact: true });
+    await row("Noir Detective Haze").click({ button: "right" });
+    await menu.waitFor();
+    const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
+    expect(labels.join() === "Open,Disable,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
+    await page.keyboard.press("ArrowDown");
+    expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
+    await item("Copy link").click();
+    await menu.waitFor({ state: "detached" });
+    await page.waitForSelector('.toast:has-text("Link copied to the clipboard")');
+    expect((await page.evaluate(() => window.__copied[0])) === "https://gamebanana.com/mods/5008", "the mod's page");
+
+    await row("Noir Detective Haze").click({ button: "right" });
+    await item("Show in game folder").click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.includes("deployed:Noir Detective Haze"));
+
+    // A mod added from a file has no link and no Reinstall.
+    await row("hit_sounds").click({ button: "right" });
+    expect(await item("Copy link").isDisabled(), "no GameBanana page");
+    expect((await item("Reinstall").count()) === 0, "nothing to download again");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+
+    // A mod that is off is not in the game folder; Enable goes through the usual questions.
+    await row("Midnight Haze").click({ button: "right" });
+    expect(await item("Show in game folder").isDisabled(), "a mod that is off is not in the game folder");
+    await item("Enable").click();
+    const question = page.locator('.modal:has-text("Another Haze skin is on")');
+    await question.waitFor();
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+
+    // Select starts selection mode with that mod chosen.
+    await row("Jazz Club Menu Music").click({ button: "right" });
+    await item("Select").click();
+    await page.waitForSelector('.selection-count:has-text("1 mod selected")');
+    expect(await row("Jazz Club Menu Music").locator(".row-select").isChecked(), "the mod is ticked");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".selection-bar", { state: "detached" });
+  });
+  await page.context().close();
+
   // ---- add local mod ------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   const nextPick = (paths) => page.evaluate((p) => (window.__dcmmNextPick = p), paths);

@@ -909,6 +909,22 @@ fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
 }
 
 #[test]
+fn a_mods_files_in_the_game_folder_can_be_found() {
+    let mut w = World::new();
+    let a = w.install("A", &[("a.txt", b"a")]);
+    let b = w.install("B", &[("b.txt", b"b")]);
+    w.manager.deploy().unwrap();
+    let found = w.manager.deployed_paths(&b.id).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].starts_with(w.game.addons()) && found[0].is_file());
+    assert_ne!(found, w.manager.deployed_paths(&a.id).unwrap());
+    w.manager.set_enabled(&b.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(w.manager.deployed_paths(&b.id).unwrap().is_empty(), "switched off: not in the game folder");
+    assert!(w.manager.deployed_paths("missing").is_err());
+}
+
+#[test]
 fn chunked_vpks_install_and_deploy_with_their_chunks() {
     let mut w = World::new();
     let dir_vpk = build_vpk_with(&[("sounds/big.vsnd_c", b"0123456789")], 0);

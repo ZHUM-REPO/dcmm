@@ -366,6 +366,7 @@ fn main() {
             commands::app::ui_ready,
             commands::app::open_folder,
             commands::app::reveal_unmanaged,
+            commands::app::reveal_deployed,
             commands::app::open_external,
             commands::app::read_log,
             commands::app::store_get,

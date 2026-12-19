@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.42.0",
+    "date": "2026-12-19",
+    "added": [
+      "Right-clicking a mod in the Mods Library opens a menu: Open, Enable or Disable, Select, Copy link (its GameBanana page), Show in game folder (its VPK in the addons folder), Open storage folder, and Update, Reinstall and Remove where they apply. The arrow keys and Esc work in it."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.41.0",
     "date": "2026-12-19",
     "added": [

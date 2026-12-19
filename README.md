@@ -173,6 +173,9 @@ compared with side by side on Windows:
   (VPKs, one archive or a folder) that shows what each VPK holds before
   adding, lets you order them or add them as separate mods, and takes a name,
   category, hero, cover picture and description.
+- **Right-click menu** (since 0.42.0) on a library mod: open, switch, select,
+  copy its GameBanana link, show its VPK in the game folder, open its storage
+  folder, update, reinstall or remove it.
 - **Update dialog** (since 0.39.0): Update all lists each update with the
   file you have, the newer file and the author's notes since; leave a mod
   out, or skip an update until a newer file comes out. Since 0.40.0 **Force
@@ -850,9 +853,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 252 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 253 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 115 interface checks in a real browser
+npm run test:ui             # 116 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -871,7 +874,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.41.0. The test suites above pass, and the real application was run in
+Version 0.42.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
