@@ -98,6 +98,8 @@ pub struct LibraryState {
     pub conflicts: Vec<Conflict>,
     /// Every installed mod checked against the current game.
     pub health: Vec<ModHealth>,
+    /// Mods whose files were deleted outside DCMM.
+    pub missing: Vec<String>,
     /// Set when the change was saved but could not be applied to the game
     /// folder (for example because Deadlock is running).
     pub apply_error: Option<String>,
@@ -117,6 +119,7 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         deploy: m.deploy_status(),
         conflicts,
         health: m.mod_health(),
+        missing: m.missing_files(),
         apply_error,
     }
 }

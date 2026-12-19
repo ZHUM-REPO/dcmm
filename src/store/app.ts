@@ -388,6 +388,7 @@ const EMPTY_LIBRARY: LibraryState = {
   deploy: null,
   conflicts: [],
   health: [],
+  missing: [],
   applyError: null,
 };
 

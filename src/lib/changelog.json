@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.43.0",
+    "date": "2026-12-19",
+    "added": [
+      "A mod whose files were deleted from DCMM's storage outside DCMM is now marked Files missing in the Mods Library, with a notice, a filter and a note on its page: Download again gets a GameBanana mod's files back, and Replace files a mod added from files. Until then it is left out of the game."
+    ],
+    "changed": [
+      "Such a mod used to be dropped from the library without a word when DCMM started; now it stays, so it can be put right or removed."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.42.0",
     "date": "2026-12-19",
     "added": [

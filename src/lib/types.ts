@@ -215,6 +215,8 @@ export interface LibraryState {
   conflicts: Conflict[];
   /** Every installed mod checked against the current game. */
   health: ModHealth[];
+  /** Ids of mods whose files were deleted outside DCMM (left out of the game). */
+  missing: string[];
   applyError: string | null;
 }
 

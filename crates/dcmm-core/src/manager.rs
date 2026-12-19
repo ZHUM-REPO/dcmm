@@ -150,23 +150,28 @@ impl Manager {
         Ok(manager)
     }
 
-    /// Brings library and profiles back in line with what is on disk.
+    /// Brings library and profiles back in line with what is on disk. A mod
+    /// whose files were deleted outside DCMM stays in the library, marked
+    /// (see `missing_files`), so it can be downloaded again or removed; an
+    /// entry without any VPK is dropped.
     fn repair(&mut self) -> Result<()> {
         let before = self.mods.len();
-        let paths = self.paths.clone();
         self.mods.retain(|m| {
-            let dir = paths.mod_dir(&m.id);
-            let ok = !m.units.is_empty() && m.units.iter().all(|u| dir.join(&u.file).is_file());
-            if !ok {
+            if m.units.is_empty() {
+                log::warn!("mod \"{}\" ({}) has no VPK; dropping it from the library", m.name, m.id);
+            }
+            !m.units.is_empty()
+        });
+        for m in &self.mods {
+            if self.files_missing(m) {
                 log::warn!(
-                    "mod \"{}\" ({}) has missing files in {}; dropping it from the library",
+                    "mod \"{}\" ({}) has files missing in {}: deleted outside DCMM; it stays in the library, marked",
                     m.name,
                     m.id,
-                    dir.display()
+                    self.paths.mod_dir(&m.id).display()
                 );
             }
-            ok
-        });
+        }
         let library_changed = self.mods.len() != before;
 
         let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
@@ -1202,6 +1207,11 @@ impl Manager {
             let Some(m) = self.mods.iter().find(|m| m.id == entry.mod_id) else {
                 continue;
             };
+            // A mod whose files are gone cannot be placed in the game.
+            if self.files_missing(m) {
+                log::debug!("mod \"{}\" ({}) is left out of the game folder: files missing", m.name, m.id);
+                continue;
+            }
             let dir = self.paths.mod_dir(&m.id);
             for (index, unit) in m.enabled_units() {
                 out.push(DesiredUnit {
@@ -1284,10 +1294,11 @@ impl Manager {
         Ok(CheckMod { id: id.to_string(), units })
     }
 
-    /// Checks every installed mod against the current game.
+    /// Checks every installed mod against the current game (a mod whose
+    /// files are missing cannot be checked).
     pub fn mod_health(&mut self) -> Vec<ModHealth> {
         let citadel = self.game().ok().map(|g| g.citadel());
-        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        let ids: Vec<String> = self.mods.iter().filter(|m| !self.files_missing(m)).map(|m| m.id.clone()).collect();
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             match self.check_mod(&id) {
@@ -1414,6 +1425,7 @@ impl Manager {
             .iter()
             .filter(|e| e.enabled)
             .filter_map(|e| self.mods.iter().find(|m| m.id == e.mod_id))
+            .filter(|m| !self.files_missing(m))
             .map(|m| (m.id.clone(), m.enabled_units().map(|(i, _)| i).collect()))
             .collect();
         for (id, _) in &order {
@@ -1719,6 +1731,19 @@ impl Manager {
             .map(|f| addons.join(f))
             .filter(|p| p.is_file())
             .collect())
+    }
+
+    /// Whether some of a mod's files are gone from DCMM's storage (deleted
+    /// outside DCMM): a VPK or one of its chunk files.
+    fn files_missing(&self, m: &InstalledMod) -> bool {
+        let dir = self.paths.mod_dir(&m.id);
+        m.units.iter().any(|u| !dir.join(&u.file).is_file() || u.chunks.iter().any(|c| !dir.join(c).is_file()))
+    }
+
+    /// The mods whose files were deleted outside DCMM. They are left out of
+    /// the game folder until downloaded again (or removed).
+    pub fn missing_files(&self) -> Vec<String> {
+        self.mods.iter().filter(|m| self.files_missing(m)).map(|m| m.id.clone()).collect()
     }
 
     /// Bytes used by the mod storage folder.

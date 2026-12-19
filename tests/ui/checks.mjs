@@ -89,6 +89,9 @@ async function toLibraryList(target) {
 
 const rowNames = async () => (await page.locator(".mod-row .row-name").allTextContents()).map((t) => t.trim());
 
+/** What the next file or folder picker returns in the preview. */
+const nextPickGlobal = (paths) => page.evaluate((p) => (window.__dcmmNextPick = p), paths);
+
 /** Update all opens the update dialog; this updates every mod it lists. */
 async function updateAllFromDialog(target) {
   await target.click('button:has-text("Update all")');
@@ -2341,6 +2344,46 @@ try {
     expect((await page.locator('.modal-foot button:has-text("Reinstall")').count()) === 0, "no Reinstall for a mod added from a file");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
+  // ---- files missing -------------------------------------------------------------------
+  page = await openApp(browser, "?missing", problems);
+  await check("files missing: mods whose files were deleted outside DCMM are marked and listed, and come back when downloaded or replaced", async () => {
+    await toLibraryList(page);
+    const notice = page.locator('.notice:has-text("files missing")');
+    await notice.waitFor();
+    expect((await notice.innerText()).includes("2 mods have files missing"), await notice.innerText());
+    const row = (name) => page.locator(".mod-row").filter({ hasText: name });
+    expect((await row("Neon Infernus").locator('.badge:has-text("Files missing")').count()) === 1, "the GameBanana mod is marked");
+    expect((await row("hit_sounds").locator('.badge:has-text("Files missing")').count()) === 1, "the local mod is marked");
+    await notice.locator('button:has-text("Show them")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 2);
+
+    // A GameBanana mod is downloaded again from its page.
+    await row("Neon Infernus").locator(".row-open").click();
+    const pageNotice = page.locator('.modal .notice:has-text("Files missing:")');
+    await pageNotice.waitFor();
+    await pageNotice.locator('button:has-text("Download again")').click();
+    const ask = page.locator('.modal:has-text("Reinstall \\"Neon Infernus\\"?")');
+    await ask.waitFor();
+    await ask.locator('.modal-foot button:has-text("Reinstall")').click();
+    await ask.waitFor({ state: "detached" });
+    await pageNotice.waitFor({ state: "detached", timeout: 45_000 });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 1);
+
+    // A mod added from files gets its VPKs back with Replace files.
+    await row("hit_sounds").locator(".row-open").click();
+    expect((await pageNotice.innerText()).includes("Replace files below"), await pageNotice.innerText());
+    await nextPickGlobal(["C:\\Mods\\hit_sounds.vpk"]);
+    await page.locator('.modal .replace-files button:has-text("Choose files")').click();
+    await page.locator('.modal .replace-files button:has-text("Replace the files")').click();
+    await pageNotice.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.waitForSelector('.notice:has-text("files missing")', { state: "detached" });
   });
   await page.context().close();
 

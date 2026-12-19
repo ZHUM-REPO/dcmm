@@ -1024,14 +1024,40 @@ fn state_survives_a_restart_and_missing_files_are_repaired() {
         Some(w.game.root().display().to_string().as_str())
     );
 
-    // Someone deletes a mod's folder behind our back.
+    // Someone deletes a mod's folder behind our back: the mod stays, marked,
+    // in every profile, and is left out of the game folder.
     fs::remove_dir_all(w.manager.paths().mod_dir(&b.id)).unwrap();
     w.reopen();
-    assert_eq!(w.manager.mods().len(), 1);
-    assert!(w.manager.profiles().active().position(&b.id).is_none());
-    assert!(w.manager.profiles().get(&ranked).unwrap().position(&b.id).is_none());
+    assert_eq!(w.manager.mods().len(), 2);
+    assert_eq!(w.manager.missing_files(), vec![b.id.clone()]);
+    assert!(w.manager.profiles().active().position(&b.id).is_some());
+    assert!(w.manager.profiles().get(&ranked).unwrap().position(&b.id).is_some());
     w.manager.deploy().unwrap();
-    assert!(w.deployed().is_empty(), "A is disabled, B is gone");
+    assert!(w.deployed().is_empty(), "A is disabled, B's files are gone");
+    assert!(w.manager.conflicts().is_ok() && w.manager.mod_health().iter().all(|h| h.mod_id != b.id));
+    // Removed, it is gone everywhere.
+    w.manager.remove_mod(&b.id).unwrap();
+    assert!(w.manager.missing_files().is_empty());
+    assert!(w.manager.profiles().get(&ranked).unwrap().position(&b.id).is_none());
+}
+
+#[test]
+fn a_mod_with_files_missing_comes_back_when_downloaded_again() {
+    let mut w = World::new();
+    let m = w.install("Skin", &[("a.txt", b"v1")]);
+    w.manager.deploy().unwrap();
+    // One VPK file deleted by hand from DCMM's storage.
+    let unit = w.manager.get_mod(&m.id).unwrap().units[0].file.clone();
+    fs::remove_file(w.manager.paths().mod_dir(&m.id).join(unit)).unwrap();
+    assert_eq!(w.manager.missing_files(), vec![m.id.clone()]);
+    w.manager.deploy().unwrap();
+    assert!(w.deployed().is_empty(), "left out while its files are missing");
+    // Installed again in place (what Reinstall does).
+    let zip = w.zip_with("Skin again", &[("a.txt", b"v1")]);
+    w.manager.install(&zip, ModMeta::default(), Some(&m.id)).unwrap();
+    assert!(w.manager.missing_files().is_empty());
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed().len(), 1);
 }
 
 #[test]

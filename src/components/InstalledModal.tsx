@@ -324,6 +324,23 @@ export function InstalledModal() {
         </div>
       </div>
 
+      {library.missing?.includes(mod.id) && (
+        <Notice
+          tone="danger"
+          actions={
+            source.type === "gameBanana" ? (
+              <Button size="sm" variant="primary" icon={<RotateCcw size={14} aria-hidden />} busy={busy[key]} onClick={() => void reinstallMod(mod)}>
+                Download again
+              </Button>
+            ) : undefined
+          }
+        >
+          Files missing: some of this mod's files were deleted from DCMM's storage outside DCMM, so it is left out of the game.{" "}
+          {source.type === "gameBanana"
+            ? "Download again gets them from GameBanana; Remove takes the mod out of the library."
+            : "Replace files below puts the mod's VPKs back from your computer; Remove takes it out of the library."}
+        </Notice>
+      )}
       {source.type === "local" && (
         <Notice
           tone="info"

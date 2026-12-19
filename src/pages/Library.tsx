@@ -22,6 +22,7 @@ import {
   CheckSquare,
   ClipboardList,
   FileSearch,
+  FileX,
   FolderPlus,
   GripVertical,
   Hourglass,
@@ -53,7 +54,10 @@ import { orderedMods, updateCount, useApp } from "../store/app";
 const HELD_TITLE =
   "Added switched off because Deadlock was running. DCMM switches it on when the game is closed; switching it yourself cancels that.";
 
-type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local" | "outdated";
+type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local" | "outdated" | "missing";
+
+const MISSING_TITLE =
+  "Some of this mod's files were deleted from DCMM's storage outside DCMM, so it is left out of the game. Open it to download them again or remove it.";
 
 /** Made for an older game version (whatever was decided about it). */
 const isOutdated = (health: ModHealth | undefined) =>
@@ -140,11 +144,13 @@ interface CardProps {
   selecting: Selecting;
   /** Opens the mod's right-click menu. */
   onMenu: (e: ReactMouseEvent) => void;
+  /** Its files were deleted outside DCMM. */
+  filesMissing: boolean;
 }
 
 /** One installed mod in the grid view: picture, name, on/off switch, remove.
  *  The load order is changed in the list view. */
-function Card({ mod, enabled, priority, conflict, recent, health, selecting, onMenu }: CardProps) {
+function Card({ mod, enabled, priority, conflict, recent, health, selecting, onMenu, filesMissing }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -165,6 +171,11 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting, onM
           <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
         </button>
         <div className="mod-card-flags">
+          {filesMissing && (
+            <span className="flag flag-danger" title={MISSING_TITLE}>
+              <FileX size={11} aria-hidden /> Files missing
+            </span>
+          )}
           {mod.update && (
             <span className="flag flag-accent" title={`New file: ${mod.update.fileName}`}>
               <ArrowUpCircle size={12} aria-hidden /> Update available
@@ -241,9 +252,10 @@ interface RowProps {
   health: ModHealth | undefined;
   selecting: Selecting;
   onMenu: (e: ReactMouseEvent) => void;
+  filesMissing: boolean;
 }
 
-function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting, onMenu }: RowProps) {
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting, onMenu, filesMissing }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
     disabled: !sortable,
@@ -301,6 +313,11 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
         </span>
       </button>
       <span className="row-badges">
+        {filesMissing && (
+          <Badge tone="danger" title={MISSING_TITLE}>
+            <FileX size={11} aria-hidden /> Files missing
+          </Badge>
+        )}
         {mod.update && (
           <Badge tone="info" title={`New file: ${mod.update.fileName}`}>
             Update
@@ -428,6 +445,7 @@ export function Library() {
   const [anchor, setAnchor] = useState<string | null>(null);
 
   const ordered = useMemo(() => orderedMods(library), [library]);
+  const missing = useMemo(() => new Set(library.missing ?? []), [library]);
   const health = useMemo(() => new Map(library.health.map((h) => [h.modId, h])), [library]);
   const fixable = library.health.filter((h) => h.status === "fixable");
   const outdatedCount = library.health.filter(isOutdated).length;
@@ -464,6 +482,7 @@ export function Library() {
     if (status === "conflicts") return conflictText.has(mod.id);
     if (status === "local") return mod.source.type === "local";
     if (status === "outdated") return isOutdated(health.get(mod.id));
+    if (status === "missing") return missing.has(mod.id);
     return true;
   });
   const recent = order === "recent";
@@ -622,6 +641,22 @@ export function Library() {
       />
 
       <UnmanagedNotice />
+      {missing.size > 0 && (
+        <Notice
+          tone="danger"
+          actions={
+            status !== "missing" && (
+              <Button size="sm" variant="ghost" onClick={() => setStatus("missing")}>
+                Show {missing.size === 1 ? "it" : "them"}
+              </Button>
+            )
+          }
+        >
+          {missing.size === 1 ? "1 mod has" : `${missing.size} mods have`} files missing: they were deleted from DCMM's storage outside
+          DCMM, so {missing.size === 1 ? "it is" : "they are"} left out of the game. Open {missing.size === 1 ? "it" : "one"} to download its files
+          again (or replace them, for a mod added from files), or remove it.
+        </Notice>
+      )}
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
       )}
@@ -705,6 +740,8 @@ export function Library() {
                 ...(localCount > 0 || status === "local" ? [{ value: "local" as const, label: `Local (${localCount})` }] : []),
                 // Mods made for an older game version.
                 ...(outdatedCount > 0 || status === "outdated" ? [{ value: "outdated" as const, label: `Outdated (${outdatedCount})` }] : []),
+                // Mods whose files were deleted outside DCMM.
+                ...(missing.size > 0 || status === "missing" ? [{ value: "missing" as const, label: `Files missing (${missing.size})` }] : []),
               ]}
             />
             <select className="input" aria-label="Order" title="How the mods are listed" value={order} onChange={(e) => setOrder(e.target.value as LibraryOrder)}>
@@ -834,6 +871,7 @@ export function Library() {
                   health={health.get(mod.id)}
                   selecting={selectingFor(mod)}
                   onMenu={menuFor(mod, enabled)}
+                  filesMissing={missing.has(mod.id)}
                 />
               ))}
             </ul>
@@ -856,6 +894,7 @@ export function Library() {
                       health={health.get(mod.id)}
                       selecting={selectingFor(mod)}
                       onMenu={menuFor(mod, enabled)}
+                      filesMissing={missing.has(mod.id)}
                     />
                   ))}
                 </ul>

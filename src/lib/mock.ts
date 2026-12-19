@@ -355,6 +355,10 @@ const UNMANAGED_DETAILS: Record<string, Omit<UnmanagedFile, "name" | "path">> = 
 
 let revision = 0;
 
+// ?missing: two mods' files were deleted outside DCMM (a GameBanana mod and
+// one added from a file).
+const missingNames = new Set(params.has("missing") ? ["Neon Infernus", "hit_sounds"] : []);
+
 function library(applyError: string | null = null): LibraryState {
   const deployed = activeProfile().entries.filter((e) => e.enabled).length;
   revision += 1;
@@ -365,6 +369,7 @@ function library(applyError: string | null = null): LibraryState {
     deploy: game.found ? { inSync: pendingChanges === 0, pending: pendingChanges, deployed, unmanaged } : null,
     conflicts: conflicts(),
     health: health(),
+    missing: mods.filter((m) => missingNames.has(m.name)).map((m) => m.id),
     applyError,
   });
 }
@@ -726,6 +731,7 @@ function tick() {
             };
           }
           existing.update = null;
+          missingNames.delete(existing.name);
           existing.updatedAt = now();
           existing.version = existing.version ? `${existing.version}+` : "2.0";
           item.modId = existing.id;
@@ -1190,6 +1196,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const labels = r.archive ? [`${(r.archive.split(/[\\/]/).pop() ?? "mod").replace(/\.\w+$/, "")}/pak01_dir.vpk`] : r.parts.map((p) => p.label);
     const units = labels.map((label, i) => ({ label, file: `u0${i}_${label.split("/").pop()}`, chunks: [], enabled: target.units.find((u) => u.label === label)?.enabled ?? true, size: 8_000_000, entryCount: 30, folders: { models: 10, materials: 20 } }));
     mods = mods.map((m) => (m.id === r.id ? { ...m, units, size: units.length * 8_000_000, updatedAt: now(), source: { type: "local", originalPath: r.archive ?? r.parts[0]?.path ?? "" } } : m));
+    missingNames.delete(target.name);
     return changed();
   },
   import_unmanaged: (a: { files: string[] }) => {
