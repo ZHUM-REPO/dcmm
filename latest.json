@@ -1,12 +1,12 @@
 {
-  "version": "0.30.0",
-  "notes": "New mods can stay switched off until you switch them on.",
+  "version": "0.31.0",
+  "notes": "Manage files on a library mod's page.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.30.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.30.0-setup.exe",
-    "size": 3438355,
-    "sha256": "e40481938e8c76ec98311b78ea87832d3a7167d9e4b6dbbd2d7c9a1d871ec938"
+    "name": "DCMM-0.31.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.31.0-setup.exe",
+    "size": 3440651,
+    "sha256": "13b9357ad586fbb5622e2581dccdc5367325d6d8ea0a5faa5781ccbadbf58607"
   },
-  "signature": "T1+m9KX7zSTit9tn20UKwpM+8I1AfJmSblp1dhkz1a+/AaSFPfuWqQpn+HuGDKt6RSrbFVwIA4xA12bJvBfYBw=="
+  "signature": "gdYv8jVCiSEcD+XdVIqkaYG4qsd+9RQHHIcPHbzfejq8aPEkXoAdgU5OxWgbV2e6GUuNx28z9p+TREhUA3EJAw=="
 }
