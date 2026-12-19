@@ -1,12 +1,12 @@
 {
-  "version": "0.37.0",
-  "notes": "Local mods can be added with a form: name, category, hero, cover, and several VPKs as one mod.",
+  "version": "0.38.0",
+  "notes": "A local mod's files can be replaced, keeping its details and place.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.37.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.37.0-setup.exe",
-    "size": 3489473,
-    "sha256": "0d6d522b184b09032c2a61c1cb63f4dc6422aa78ea33662921fe62143396e446"
+    "name": "DCMM-0.38.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.38.0-setup.exe",
+    "size": 3495172,
+    "sha256": "fa08f19febfc0b0d95d404eb8f6e14769fe57bafa5eca59ee4fe4eb2fef8d914"
   },
-  "signature": "tNKKJW22oAhNaJ9ufaxXnJIw69SMyHdQbqanD7oH1ksTrh10avJgWlZJUXwpZhFdZbe1aZ0ZEIKlK+7INZJ7Cw=="
+  "signature": "Eu4BLXzbu5v5U3SSq4ZVejxLDSs/71sKoWhGNUxmbP3QyzWYAPPbAM/EQGOFFtGbEpTE+8WkP3oA7N5ivPG4Ag=="
 }
