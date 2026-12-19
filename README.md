@@ -175,7 +175,9 @@ compared with side by side on Windows:
   category, hero, cover picture and description.
 - **Update dialog** (since 0.39.0): Update all lists each update with the
   file you have, the newer file and the author's notes since; leave a mod
-  out, or skip an update until a newer file comes out.
+  out, or skip an update until a newer file comes out. Since 0.40.0 **Force
+  update** and **Use instead** under Manage files put the newest or any other
+  file of a GameBanana mod in place of yours.
 - **Replace files** (since 0.38.0) on a mod added from files puts newer VPKs
   in place of its own and keeps its name, details, place and on/off state.
 - **Unrecognized files** (since 0.36.0): VPKs in the game's addons folder
@@ -849,7 +851,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 252 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 113 interface checks in a real browser
+npm run test:ui             # 114 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -868,7 +870,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.39.0. The test suites above pass, and the real application was run in
+Version 0.40.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

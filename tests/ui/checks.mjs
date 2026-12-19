@@ -2290,6 +2290,35 @@ try {
   });
   await page.context().close();
 
+  // ---- force update --------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("force update: with no update found, the newest file can be put in place of the mod's own, and another file used instead", async () => {
+    await toLibraryList(page);
+    await page.locator(".mod-row").filter({ hasText: "Neon Infernus" }).locator(".row-open").click();
+    const files = page.locator(".modal .other-files");
+    await files.locator('button:has-text("Force update")').waitFor();
+    await files.locator('button:has-text("Force update")').click();
+    const ask = page.locator('.modal:has-text("Update \\"Neon Infernus\\" to")');
+    await ask.waitFor();
+    const said = await ask.innerText();
+    expect(said.includes("keeps its place in the load order") && said.includes("kept as a backup"), said);
+    await ask.locator('button:has-text("Update")').click();
+    await ask.waitFor({ state: "detached" });
+    await files.locator('p:has-text("You have the newest file of this mod")').waitFor({ timeout: 45_000 });
+    expect((await files.locator('button:has-text("Force update")').count()) === 0, "nothing newer left");
+    // Any other current file can be used instead; this one is left as it is.
+    const other = files.locator("li").filter({ hasText: "_no_fx_" });
+    await other.locator('button:has-text("Use instead")').click();
+    const instead = page.locator('.modal:has-text("instead?")');
+    await instead.waitFor();
+    expect((await instead.locator('button:has-text("Use this file")').count()) === 1, "the button says what happens");
+    await instead.locator('button:has-text("Cancel")').click();
+    await instead.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
   // ---- add local mod ------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   const nextPick = (paths) => page.evaluate((p) => (window.__dcmmNextPick = p), paths);

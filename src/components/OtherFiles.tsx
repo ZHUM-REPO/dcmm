@@ -1,4 +1,4 @@
-import { Archive, ArrowUpCircle, Download, Play } from "lucide-react";
+import { Archive, ArrowUpCircle, Download, Play, Replace } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
@@ -22,6 +22,8 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
   const resumeDownload = useApp((s) => s.resumeDownload);
   const showInstalled = useApp((s) => s.showInstalled);
   const updateMods = useApp((s) => s.updateMods);
+  const ask = useApp((s) => s.ask);
+  const keepsBackup = useApp((s) => s.settings.backupBeforeUpdate);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
   const [details, setDetails] = useState<GbDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,13 +69,42 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
   const entryFor = (file: RemoteFile) =>
     library.mods.find((m) => m.source.type === "gameBanana" && m.source.fileId === file.id);
   const downloadFor = (file: RemoteFile) => downloads.find((d) => d.fileId === file.id && ON_ITS_WAY.includes(d.status));
+  // Force update: the newest current file, even when no update was found.
+  const installedFile = details.files.find((f) => f.id === source.fileId);
+  const newest = [...details.files].filter((f) => !f.archived).sort((a, b) => b.dateAdded - a.dateAdded)[0];
+  // A file of this mod on its way to replace the installed one.
+  const replacing = downloads.some((d) => d.isUpdate && ON_ITS_WAY.includes(d.status) && details.files.some((f) => f.id === d.fileId));
+  /** Downloads `file` and puts it in place of the installed one, after asking. */
+  const useInstead = async (file: RemoteFile, why: "newest" | "chosen") => {
+    const ok = await ask({
+      title: why === "newest" ? `Update "${mod.name}" to ${file.name}?` : `Use ${file.name} instead?`,
+      message: `DCMM downloads ${file.name} (${formatBytes(file.size)}, uploaded ${formatDate(file.dateAdded)}) and puts it in place of ${installedFile ? installedFile.name : "the file you have"}. The mod keeps its place in the load order and whether it is switched on. ${keepsBackup ? "The file you have now is kept as a backup." : "No backup is kept: keeping the previous version is off in Settings > Mods."}`,
+      confirmLabel: why === "newest" ? "Update" : "Use this file",
+    });
+    if (!ok) return;
+    logger.info(`force update of "${mod.name}": ${file.name} (${why})`);
+    await queueDownload(buildDownloadRequest(details, file, mod.id));
+  };
 
   return (
     <div className="other-files">
       <div className="row other-files-head">
         <strong className="small">Other files of this mod on GameBanana</strong>
         <span className="faint small">{others.length === 0 ? "none" : `${live.length} current${archived.length > 0 ? `, ${archived.length} archived` : ""}`}</span>
+        <span className="grow" />
+        {newest && newest.id !== source.fileId && !mod.update && (
+          <Button
+            size="sm"
+            icon={<ArrowUpCircle size={14} aria-hidden />}
+            disabled={replacing || !!downloadFor(newest)}
+            title={`No update was found, but ${newest.name} is newer than the file you have: download it in place of yours`}
+            onClick={() => void useInstead(newest, "newest")}
+          >
+            Force update
+          </Button>
+        )}
       </div>
+      {newest && newest.id === source.fileId && <p className="faint small">You have the newest file of this mod.</p>}
       {others.length === 0 && <p className="faint small">This mod has no other files.</p>}
       {shown.length > 0 && (
         <ul className="other-file-list">
@@ -120,6 +151,17 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
                 ) : (
                   <>
                     <Badge tone="warning">needs download</Badge>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Replace size={14} aria-hidden />}
+                      disabled={rar || replacing}
+                      aria-label={`Use ${file.name} instead`}
+                      title={rar ? "This build cannot open .rar files" : "Download it and put it in place of the file this mod has now"}
+                      onClick={() => void useInstead(file, "chosen")}
+                    >
+                      Use instead
+                    </Button>
                     <Button
                       size="sm"
                       variant="primary"

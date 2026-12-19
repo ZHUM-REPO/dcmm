@@ -713,7 +713,18 @@ function tick() {
         item.finishedAt = now();
         if (existing) {
           // An update happens in place, like in the real backend: same id,
-          // same position and enabled state; name, hero and notes stay.
+          // same position and enabled state; name, hero and notes stay, and
+          // the mod now holds the file that was downloaded.
+          const request = requests.get(item.id);
+          const update = existing.update;
+          if (existing.source.type === "gameBanana") {
+            existing.source = {
+              ...existing.source,
+              fileId: request?.fileId ?? update?.fileId ?? existing.source.fileId,
+              fileName: request?.fileName ?? update?.fileName ?? existing.source.fileName,
+              fileAdded: request?.fileAdded ?? update?.fileAdded ?? existing.source.fileAdded,
+            };
+          }
           existing.update = null;
           existing.updatedAt = now();
           existing.version = existing.version ? `${existing.version}+` : "2.0";

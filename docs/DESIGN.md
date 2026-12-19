@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.39.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.40.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 113 interface checks pass |
+| `npm run test:ui` | 114 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1154,6 +1154,21 @@ installing anything into the mod ends the skip. Tested: a manager test
 (skip, the same file found again and after a restart, a newer file,
 installing) and an interface check; the two older checks that pressed
 Update all go through the dialog now.
+
+**0.40.0: Force update.** DMM's Force Update opens its update dialog for
+one mod with all of the mod's files, so one can be installed in place of
+the current file even when no update was found. DCMM puts this into the
+list of the mod's other files (Manage files, 0.31.0): **Force update**
+appears when no update is recorded but the newest current file of the mod
+is not the one installed, and **Use instead** sits next to Download on
+every other file. Both ask first, naming the file, its size and date, what
+the mod keeps and whether a backup is kept, then queue the file as a
+download that replaces the mod (`replaceModId`), the same path an update
+takes; while such a download is on its way the buttons wait. "You have the
+newest file of this mod" shows when nothing is newer. The preview's
+in-place update now also records the downloaded file on the mod, as the
+real backend does. Tested by an interface check (Force update, the newest
+file installed, Use instead asked and cancelled).
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

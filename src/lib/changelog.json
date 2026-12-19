@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.40.0",
+    "date": "2026-12-19",
+    "added": [
+      "Force update under Manage files on a GameBanana mod's page downloads the newest file of the mod in place of yours when no update was found, and Use instead does the same with any other file of the mod. Both ask first; the mod keeps its place and whether it is on, and the file you have is kept as a backup when keeping the previous version is on."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.39.0",
     "date": "2026-12-19",
     "added": [
