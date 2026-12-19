@@ -1,12 +1,12 @@
 {
-  "version": "0.44.0",
-  "notes": "The library can be exported for Deadlock Mod Manager, Grimoire and others.",
+  "version": "0.45.0",
+  "notes": "Import from other mod managers",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.44.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.44.0-setup.exe",
-    "size": 3539901,
-    "sha256": "086e56d323024f8a9398882a4f1d13e8a29a9ba88b157ecc35c1345370a2d443"
+    "name": "DCMM-0.45.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.45.0-setup.exe",
+    "size": 3607821,
+    "sha256": "053bcbb636b6fe872ea06587899fe977a21496f6a566920745b3652de6e9d7e7"
   },
-  "signature": "bPf3jqmEBXvKJnYim214BO1XgNI858cxVuWl6DHcH+0ZEJAqMbo+I0GzJBzWru6djXkdWPfbtPeXPbHIeaJ2Dg=="
+  "signature": "zcbBWxtP5e8XaGpjdiQi35tW6Qrz77Tdj4MHMIzRcegM+O2UbjJGfnj4Uo8j0Ka0ZG8R7Zra4nS/Hj6YckUKAg=="
 }
