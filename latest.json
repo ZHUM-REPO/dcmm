@@ -1,12 +1,12 @@
 {
-  "version": "0.43.0",
-  "notes": "Mods with files deleted outside DCMM are marked instead of dropped.",
+  "version": "0.44.0",
+  "notes": "The library can be exported for Deadlock Mod Manager, Grimoire and others.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.43.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.43.0-setup.exe",
-    "size": 3507199,
-    "sha256": "db9fd2e297d93e6ce558a8aa0695a8b6ca2064fe62ca4a73e7f9317cb7e8b1df"
+    "name": "DCMM-0.44.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.44.0-setup.exe",
+    "size": 3539901,
+    "sha256": "086e56d323024f8a9398882a4f1d13e8a29a9ba88b157ecc35c1345370a2d443"
   },
-  "signature": "1nuCFYbJ16KXT+N9OHhhsIMQIrEPHaqDnM36CHUyH1N7tku5b0QIBrGYTKoi+dr1A0hQ8qGma3EvWAM8qvFVAQ=="
+  "signature": "bPf3jqmEBXvKJnYim214BO1XgNI858cxVuWl6DHcH+0ZEJAqMbo+I0GzJBzWru6djXkdWPfbtPeXPbHIeaJ2Dg=="
 }
