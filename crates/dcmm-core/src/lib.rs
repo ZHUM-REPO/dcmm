@@ -23,6 +23,7 @@ pub mod crosshair;
 pub mod deadlock_api;
 pub mod deploy;
 pub mod error;
+pub mod fileservers;
 pub mod game;
 pub mod gamebanana;
 pub mod gameinfo;

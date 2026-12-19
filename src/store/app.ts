@@ -349,6 +349,7 @@ const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME.id,
   logLevel: "info",
   concurrentDownloads: 2,
+  fasterDownloads: false,
   onboarded: false,
   autoUpdateApp: true,
   holdWhileGameRuns: true,

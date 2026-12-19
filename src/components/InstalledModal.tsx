@@ -31,12 +31,19 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
   const parts: string[] = [];
   const lines = health.outdatedText.reduce((n, t) => n + t.missing, 0);
   if (lines > 0) parts.push(`${plural(lines, "line")} of the game's text ${lines === 1 ? "is" : "are"} missing`);
-  const silent = health.outdatedModels.filter((m) => m.footsteps).length;
-  if (silent > 0) parts.push(silent === 1 ? "a model plays no footstep sounds" : `${silent} models play no footstep sounds`);
-  const camera = health.outdatedModels.filter((m) => m.camera && (which === "all" || m.cameraFixable)).length;
-  if (camera > 0) parts.push(camera === 1 ? "a model has its camera and aim points from before the 16 October 2026 update" : `${camera} models have their camera and aim points from before the 16 October 2026 update`);
+  const silent = health.outdatedModels.filter((m) => m.footsteps);
+  const camera = health.outdatedModels.filter((m) => m.camera && (which === "all" || m.cameraFixable));
+  const before = "from before the 16 October 2026 update";
+  if (silent.length === 1 && camera.length === 1 && silent[0].path === camera[0].path) {
+    // One model with both problems is one model, not two.
+    parts.push(`a model plays no footstep sounds and has its camera and aim points ${before}`);
+  } else {
+    if (silent.length > 0) parts.push(silent.length === 1 ? "a model plays no footstep sounds" : `${silent.length} models play no footstep sounds`);
+    if (camera.length > 0) parts.push(camera.length === 1 ? `a model has its camera and aim points ${before}` : `${camera.length} models have their camera and aim points ${before}`);
+  }
   if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  const last = parts[parts.length - 1];
+  return `${parts.slice(0, -1).join(", ")}${last.includes(" and ") ? ", and " : " and "}${last}`;
 }
 
 /** Whether the mod still fits the current game, and the fix DCMM offers. */

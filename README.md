@@ -57,6 +57,12 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   cancel and retry. A paused download, or one cut off by the connection,
   continues where it stopped; downloads that were not finished when DCMM
   closed come back paused. Every file is compared with GameBanana's checksum.
+  When the GameBanana file server sending a file fails, goes quiet for 20
+  seconds or does not have the file, the rest comes from another of
+  GameBanana's file servers, from the last byte that arrived (since 0.28.0).
+  **Settings > Mods > Faster downloads** fetches files of 8 MB or more in up
+  to 4 parts at once from the same server; the Downloads page shows the parts
+  and the server.
   On a mod's page several files can be ticked and downloaded together (each
   becomes its own library entry, named after its file), and when a download
   holds several VPK files DCMM asks which of them to use; all of them stay
@@ -812,9 +818,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 232 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 29 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 95 interface checks in a real browser
+cargo test -p dcmm-core     # 241 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 43 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 97 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -833,7 +839,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.27.0. The test suites above pass, and the real application was run in
+Version 0.28.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

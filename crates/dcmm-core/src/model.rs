@@ -244,6 +244,9 @@ pub struct Settings {
     pub log_level: String,
     /// Simultaneous downloads (1-4).
     pub concurrent_downloads: u32,
+    /// Large files are fetched in several pieces at once, each over a
+    /// connection of its own to the same server.
+    pub faster_downloads: bool,
     /// The first-run welcome has been dismissed.
     pub onboarded: bool,
     /// Fetch new versions of DCMM in the background and install them at the
@@ -290,6 +293,7 @@ impl Default for Settings {
             theme: "nocturne".into(),
             log_level: "info".into(),
             concurrent_downloads: 2,
+            faster_downloads: false,
             onboarded: false,
             auto_update_app: true,
             hold_while_game_runs: true,

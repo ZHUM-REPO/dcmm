@@ -110,6 +110,7 @@ let settings: Settings = {
   theme: params.get("theme") ?? "nocturne",
   logLevel: "info",
   concurrentDownloads: 2,
+  fasterDownloads: params.has("faster"),
   onboarded: !params.has("welcome"),
   autoUpdateApp: true,
   holdWhileGameRuns: true,
@@ -286,8 +287,9 @@ function conflicts(): Conflict[] {
 
 // ?outdated: two of the made-up mods were made for an older game version.
 const OUTDATED = params.has("outdated") ? ["Minimal Health Bars", "Clean Minimap"] : [];
-// ?oldskins: one skin without footstep sounds, one with old camera points
-// DCMM converts, and one whose camera points it cannot convert.
+// ?oldskins: one skin without footstep sounds and with old camera points
+// (like a real skin from August 2026), one with only old camera points DCMM
+// converts, and one whose camera points it cannot convert.
 const SILENT_SKIN = params.has("oldskins") ? "Neon Infernus" : "";
 const OLD_CAMERA_SKIN = params.has("oldskins") ? "Brass Automaton Abrams" : "";
 const STUCK_CAMERA_SKIN = params.has("oldskins") ? "Midnight Haze" : "";
@@ -302,8 +304,8 @@ function health(): ModHealth[] {
             {
               path: `models/heroes_staging/${hero}/${hero}.vmdl_c`,
               footsteps: m.name === SILENT_SKIN,
-              camera: m.name !== SILENT_SKIN,
-              cameraFixable: m.name === OLD_CAMERA_SKIN,
+              camera: true,
+              cameraFixable: m.name !== STUCK_CAMERA_SKIN,
             },
           ]
         : [];
@@ -635,11 +637,11 @@ function gbPosts(id: number, page: number): GbPostPage {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, error: null, note: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, error: null, note: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, error: null, note: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
-      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, isUpdate: false, startedAt: now() - 7200, finishedAt: null },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, error: null, note: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, error: null, note: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, error: null, note: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, isUpdate: false, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -658,11 +660,14 @@ function tick() {
       if (item.status === "queued" && !downloads.some((d) => d.status === "downloading")) item.status = "downloading";
       if (item.status === "downloading") {
         active = true;
+        item.server ??= "filecache39.gamebanana.com";
+        if (item.received === 0) item.pieces = settings.fasterDownloads && item.total >= 8 * 1024 * 1024 ? 4 : 1;
         item.speed = 2_500_000 + Math.floor(Math.random() * 2_000_000);
         item.received = Math.min(item.total, item.received + item.speed / 4);
         if (item.received >= item.total) {
           item.status = "installing";
           item.speed = 0;
+          item.switched = null;
         }
       } else if (item.status === "waiting") {
         // An update that arrived while the game runs is installed once it closes.
@@ -1287,7 +1292,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const id = `dl-${Date.now().toString(36)}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, error: null, note: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, error: null, note: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
     tick();
     return downloads;
   },
@@ -1351,7 +1356,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       if (onItsWay) continue;
       const id = `dl-${Date.now().toString(36)}-${mod.id}`;
       replaceTargets.set(id, mod.id);
-      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, server: null, pieces: 1, switched: null, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;

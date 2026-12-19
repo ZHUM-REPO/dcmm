@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-19",
+    "added": [
+      "Faster downloads (Settings > Mods): files of 8 MB or more come in up to 4 parts at once, each over a connection of its own to the same GameBanana server. A server that cannot send parts gets an ordinary download, and pause and resume work for each part.",
+      "When the GameBanana file server sending a download fails, sends nothing for 20 seconds or does not have the file, the rest comes from another of GameBanana's file servers, continuing from the last byte that arrived. The Downloads page shows which server sends a file and says when it moved on."
+    ],
+    "changed": [
+      "A mod's page speaks of one model with both old footsteps and old camera points as one model.",
+      "The hint for Fix outdated mods automatically now names skins too."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-19",
     "added": [

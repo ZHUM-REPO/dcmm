@@ -188,6 +188,8 @@ export interface Settings {
   theme: string;
   logLevel: LogLevel;
   concurrentDownloads: number;
+  /** Large files come in several pieces at once from the same server. */
+  fasterDownloads: boolean;
   onboarded: boolean;
   /** Fetch new DCMM versions in the background and install them at the next start. */
   autoUpdateApp: boolean;
@@ -503,6 +505,12 @@ export interface DownloadItem {
   received: number;
   total: number;
   speed: number;
+  /** The server sending the file (its host), while it downloads. */
+  server: string | null;
+  /** Connections the file comes over: more than 1 with "faster downloads". */
+  pieces: number;
+  /** The last move to another server, in words. */
+  switched: string | null;
   error: string | null;
   /** Worth knowing but not an error, e.g. why the mod was added switched off. */
   note: string | null;

@@ -108,12 +108,19 @@ export function Downloads() {
                   {item.status === "downloading" && (
                     <>
                       <Progress value={fraction} />
-                      <div className="faint small">
+                      <div className="faint small dl-progress-line">
                         {formatBytes(item.received)}
                         {item.total > 0 && ` of ${formatBytes(item.total)}`}
                         {item.speed > 0 && ` · ${formatBytes(item.speed)}/s`}
                         {eta(item) && ` · ${eta(item)}`}
+                        {item.pieces > 1 && ` · ${item.pieces} parts`}
+                        {item.server && ` from ${item.server}`}
                       </div>
+                      {item.switched && (
+                        <div className="small row dl-note">
+                          <Info size={13} aria-hidden /> {item.switched}
+                        </div>
+                      )}
                     </>
                   )}
                   {item.status === "paused" && (

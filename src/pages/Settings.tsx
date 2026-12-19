@@ -294,7 +294,7 @@ export function SettingsPage() {
         <Field
           inline
           label="Fix outdated mods automatically"
-          hint="When a mod was made for an older version of Deadlock (its copy of the game's text lacks lines added since), DCMM fixes it without asking. Mods set to use their original files are left alone, and the mod files are never changed."
+          hint="When a mod was made for an older version of Deadlock (text the game added since is missing, or a skin has no footstep sounds or old camera points), DCMM fixes it without asking. Mods set to use their original files are left alone, and the mod files are never changed."
         >
           <Toggle checked={settings.autoFixMods} label="Fix outdated mods automatically" onChange={(autoFixMods) => void saveSettings({ autoFixMods })} />
         </Field>
@@ -303,6 +303,13 @@ export function SettingsPage() {
             <option value="auto">Hard link when possible</option>
             <option value="copy">Always copy</option>
           </select>
+        </Field>
+        <Field
+          inline
+          label="Faster downloads"
+          hint="Files of 8 MB or more come in up to 4 parts at once, each over a connection of its own to the same GameBanana server. Helps most when GameBanana's servers are far away. A server that cannot send parts gets an ordinary download."
+        >
+          <Toggle checked={settings.fasterDownloads} label="Faster downloads" onChange={(fasterDownloads) => void saveSettings({ fasterDownloads })} />
         </Field>
         <Field inline label="Simultaneous downloads">
           <select className="input" value={settings.concurrentDownloads} onChange={(e) => void saveSettings({ concurrentDownloads: Number(e.target.value) })}>

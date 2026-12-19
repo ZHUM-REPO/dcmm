@@ -350,15 +350,20 @@ pub fn download_url(file_id: u64) -> String {
     format!("https://gamebanana.com/dl/{file_id}")
 }
 
-pub fn profile_url(model: &str, id: u64) -> String {
-    let section = if model.eq_ignore_ascii_case("Sound") {
+/// The section of GameBanana's site a submission belongs to; also the folder
+/// its files lie in on GameBanana's file servers.
+pub fn file_section(model: &str) -> &'static str {
+    if model.eq_ignore_ascii_case("Sound") {
         "sounds"
     } else if model.eq_ignore_ascii_case("Wip") {
         "wips"
     } else {
         "mods"
-    };
-    format!("https://gamebanana.com/{section}/{id}")
+    }
+}
+
+pub fn profile_url(model: &str, id: u64) -> String {
+    format!("https://gamebanana.com/{}/{id}", file_section(model))
 }
 
 /// Host of an `https://` URL, lower-cased, or `None` for anything else.

@@ -891,6 +891,31 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?downloads&switched", problems);
+  await check("downloads: a file in parts says so and names its server; a move to another server is explained", async () => {
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row.dl-downloading").filter({ hasText: "Gilded Showman Lash" });
+    await row.waitFor();
+    const line = await row.locator(".dl-progress-line").innerText();
+    expect(line.includes("4 parts from filecache39.gamebanana.com"), `the progress line says: ${line}`);
+    await row.locator('.dl-note:has-text("sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com")').waitFor();
+  });
+
+  await check("downloads: Faster downloads is a setting, off at first; a large file started with it on comes in parts", async () => {
+    await settingsSection(page, "Mods");
+    const toggle = page.locator('.toggle[aria-label="Faster downloads"]');
+    expect((await toggle.getAttribute("aria-checked")) === "false", "off by default");
+    await page.locator('.field:has-text("Faster downloads")').locator('text=4 parts at once').waitFor();
+    await toggle.click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Faster downloads"]')?.getAttribute("aria-checked") === "true");
+    // The queued 31 MB update starts once the running download is done.
+    await nav(page, "Downloads");
+    const next = page.locator(".dl-row.dl-downloading").filter({ hasText: "Noir Detective Haze" });
+    await next.waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".dl-row.dl-downloading")].some((r) => r.textContent.includes("Noir Detective Haze") && r.querySelector(".dl-progress-line")?.textContent.includes("4 parts")));
+  });
+  await page.context().close();
+
   // ---- what's new ------------------------------------------------------------------
   await check("what's new: every version has notes, newest first, and this version is the newest", async () => {
     expect(RELEASES.length > 0 && RELEASES[0].version === VERSION, `changelog.json should start with ${VERSION}, starts with ${RELEASES[0]?.version}`);
@@ -2208,6 +2233,9 @@ try {
     await page.waitForSelector(".game-version");
     const said = await page.locator(".game-version .notice").innerText();
     expect(said.includes("plays no footstep sounds") && said.includes("can fix the footstep sounds"), `the page says: ${said}`);
+    // One model with both problems is spoken of as one model.
+    expect(said.includes("a model plays no footstep sounds and has its camera and aim points") && !said.includes("and a model has"), `the page says: ${said}`);
+    expect(said.includes("can fix the footstep sounds and the camera and aim points"), `the page says: ${said}`);
     const file = await page.locator(".game-version-list li").first().innerText();
     expect(file.includes("infernus.vmdl_c") && file.includes("no footstep sounds"), `the model line says: ${file}`);
     await page.click('.game-version button:has-text("Fix")');

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.27.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.28.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 232 tests pass (231 without RAR support) |
-| `cargo test -p dcmm` | 28 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 241 tests pass (240 without RAR support) |
+| `cargo test -p dcmm` | 42 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 95 interface checks pass |
+| `npm run test:ui` | 97 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -865,6 +865,78 @@ all stored that way is reported as "Needs update". `RULES_VERSION` went to
 2024 (KV3 version 4) shows neither problem: it predates both the footstep
 block and the pivots, which is DMM's territory of deeper repairs.
 
+**0.27.0 in the running game (19 December 2026).** With ZZ's permission,
+Deadlock was started once from the 0.27.0 test copy on the PC, main menu
+only, with two mods switched on: a homemade copy of the hero names file
+without the Infernus and Lady Geist lines and with Haze renamed "DCMM TEST
+HAZE", and the Tec-9 Haze skin from August 2026 (old footstep block and old
+camera points), both set to Fix. The fixes VPK went in as `pak01` ahead of
+both. The game loaded to the main menu without an error model or a crash.
+The Builds page (B) read "Default DCMM TEST HAZE Build" for Haze (the mod's
+own value, kept by the merge) and "Default Infernus Build" for Infernus,
+whose lines the mod lacks: the game read DCMM's merged file. The hero shown
+in the menu was switched to Haze, which showed the skin's two Tec-9s and a
+normal third-person camera, then back to Bebop, as it was. Footstep sounds
+could not be heard from here and no match was played, so the in-match camera
+and aim are not seen. The launch dialog gave up waiting after two minutes
+("Deadlock has not appeared"), although the game came up a little later:
+Steam took longer than that to start it on this PC. Afterwards the test mods
+were removed and Load mods was switched off; `addons` is gone and
+`gameinfo.gi` lists the stock search paths.
+
+**0.28.0: faster downloads in parts, and other servers when one fails.**
+What DMM does, from its changelog and settings text: an opt-in "faster
+downloads" that fetches large files in four parts at once from the same
+server, with an ordinary download when the server cannot, and a download that
+moves to another GameBanana file server when one fails, stalls or lacks the
+file (DMM dropped its server picker in 2.2.0). What GameBanana does, checked in
+ZZ's Chrome on 19 December 2026: `gamebanana.com/dl/<file id>` redirects to
+`files.gamebanana.com/<section>/<stored name>`, which redirects to one of the
+file servers (`filecache43.gamebanana.com` that time). `apiv11/Util/Fileservers`
+lists 21 servers (`filecache20` to `filecache54`; 18 "up", 3 "terminated")
+with their traffic in the last hour. One file had the same size and
+Last-Modified on four servers, and a server answered `Range: bytes=0-0` with
+206.
+
+`dcmm_core::fileservers` reads that list (servers that are up, the most
+active first; names that are not plain host labels are dropped) and builds a
+file's address on a server: `https://<server>.gamebanana.com/<mods|sounds|
+wips>/<stored name>`. The transfer (`transfer.rs`, split off `downloads.rs`)
+starts with the standard link as before. A server that cannot be reached,
+answers with an error, sends nothing for 20 seconds (`Transfer::stall`; a
+waiting connection looks at the pause and cancel buttons every 200 ms) or
+ends the connection early is left for the next address, which continues from
+the last byte on disk with `Range` and `If-Range` as a resume does. The list
+is read only when the first server fails (cached for an hour) and leaves out
+the hosts that failed; four servers are tried in one go, then the download
+fails with its bytes kept. An error from gamebanana.com itself (404, 403:
+the file is withdrawn) ends the download instead: a withdrawn file is not
+fetched from a cache. Every file is still compared with GameBanana's MD5, so
+bytes from two servers cannot go unnoticed.
+
+Pieces: with the setting on and a file of at least two pieces' worth
+(`MIN_PIECE` = 4 MiB, so from 8 MB; four pieces from 16 MB), the first request
+asks only for the first piece. A 206 with the expected range gives the real
+size; the rest is split behind it (`resume::split_after`) and asked for from
+the server that sent the first piece, all at once, each into
+`<file id>.part.<n>`. The record (`PartRecord.pieces`, `.source`) keeps the
+plan, so a pause or a restart continues each piece where it stopped (the
+restore counts what the piece files hold). Each piece moves to other servers
+on its own. A 200 to the first request, or an odd range, gives an ordinary
+download; a 200 to a later piece (the file changed, `If-Range` failed)
+throws the pieces away and fetches the file whole. Complete pieces are joined
+into the part, which is then checked as before. A download goes on the way it
+began even if the setting changes meanwhile. The Downloads page shows "4
+parts from <server>" and, after a move, why and where to.
+
+Tested in the shell against servers on this machine that fail, go quiet,
+lack the file, ignore ranges, honour only a first range, or hold an answer
+at an exact byte so a pause lands there: 21 transfer tests (13 new: other
+servers, four pieces, pausing and continuing pieces, a quiet piece moving to
+another server, a piece answered whole, cancel), plus tests of the list, the
+addresses, the split and the range rules in `dcmm-core`. Not yet seen
+against GameBanana's real servers failing.
+
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment
 later, so a check that looked at once and tested only "24 cards" passed on
@@ -897,26 +969,25 @@ application code was involved.
 - **The MSVC-built application.** `npm run tauri build` passes on Windows and
   Ubuntu in CI (as do tests, clippy and the UI checks), but only the GNU
   cross-builds were started.
-- **Downloads and the running game on Windows.** No file was downloaded from
-  GameBanana through the app on Windows, and Deadlock was not started with a
-  mod in place. For 0.4.0 this means: the hold was never seen with the real
-  game running (the detection was tested with pretend processes on Linux, and
-  the scan ran on the Windows PC with the game closed), and no
-  real comparison download was made (its parts are tested separately; the
-  search ran against the live GameBanana on the PC). The launch dialog was
-  only seen in the browser preview and its checks: pressing a launch button
-  starts Deadlock, which was not done on that PC.
+- **The hold while the game runs, on Windows.** Mods were downloaded from
+  GameBanana through the app on the PC (0.25.0 to 0.27.0, with permission),
+  and Deadlock was started with mods in place through the launch dialog
+  (19 December 2026). A mod arriving while the game runs was not tried, so
+  the hold was never seen with the real game running (the detection was
+  tested with pretend processes on Linux). No real comparison download was
+  made for linking (its parts are tested separately). The launch dialog's
+  wait gave up after two minutes there, before Steam had started the game.
+- **Faster downloads and the move to another server against GameBanana.**
+  Tested against local servers only; on the PC no download has used them yet.
 - **The What's new window opening by itself on Windows.** It needs a start
   that finished an update, which the portable test copy cannot do; on the PC
   it was opened from Settings (0.21.0). The opening after an update is
   covered by the interface checks, and the installed copy shows it when it
   updates to 0.21.0.
-- **The text and footstep fixes in the running game.** They were tested with
-  the game's real text files and models (made into "old" copies) and
-  made-up mods, and on the PC with a homemade test mod; no outdated mod from
-  GameBanana was fixed and Deadlock was not started with a fix in place. The
-  camera conversion was checked on a real skin from August 2026 outside the
-  game.
+- **Footstep sounds and the in-match camera of a fixed skin.** In the game
+  (main menu, 19 December 2026) the fixed text was read and the fixed Tec-9
+  skin loaded with a normal menu camera, but sounds cannot be heard from here
+  and no match was played.
 - **Checked on Linux only, not on Windows:** `dcmm:` links and dropping files
   on the window. (A second launch reaching the running window was seen on
   Windows, without files.)
