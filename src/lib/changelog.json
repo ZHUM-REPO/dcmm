@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-19",
+    "added": [
+      "The Downloads page says when GameBanana sends a file slowly (under about 150 KB/s for ten seconds), with the speed, and when the server has sent nothing for a few seconds, with how long and what DCMM does next.",
+      "When GameBanana says it is limiting downloads, the download stops with what it has, says when to try again, and does not go around the limit through other servers."
+    ],
+    "changed": [
+      "When no GameBanana server could send a file, the message says how many were tried and to wait a few minutes before Retry.",
+      "The speed of a download that has stopped receiving drops to zero instead of showing the last speed."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-19",
     "added": [

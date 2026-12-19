@@ -62,7 +62,9 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   GameBanana's file servers, from the last byte that arrived (since 0.28.0).
   **Settings > Mods > Faster downloads** fetches files of 8 MB or more in up
   to 4 parts at once from the same server; the Downloads page shows the parts
-  and the server.
+  and the server. Since 0.29.0 it also says when GameBanana sends a file
+  slowly or a server has gone silent, and when GameBanana is limiting
+  downloads the download stops with what it has and says when to try again.
   On a mod's page several files can be ticked and downloaded together (each
   becomes its own library entry, named after its file), and when a download
   holds several VPK files DCMM asks which of them to use; all of them stay
@@ -819,8 +821,8 @@ The interface never touches files or the network itself. It calls commands in
 
 ```bash
 cargo test -p dcmm-core     # 241 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 43 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 97 interface checks in a real browser
+cargo test -p dcmm          # 46 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 99 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -839,7 +841,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.28.0. The test suites above pass, and the real application was run in
+Version 0.29.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

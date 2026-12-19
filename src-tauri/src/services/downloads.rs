@@ -134,6 +134,10 @@ pub struct DownloadItem {
     pub pieces: u32,
     /// The last move to another server, in words.
     pub switched: Option<String>,
+    /// Seconds the server has sent nothing, while it downloads.
+    pub quiet: u64,
+    /// The download is slow right now.
+    pub slow: bool,
     pub error: Option<String>,
     /// Something worth knowing that is not an error, e.g. why a mod was
     /// added switched off.
@@ -232,6 +236,8 @@ impl Downloads {
                     server: None,
                     pieces: 1,
                     switched: None,
+                    quiet: 0,
+                    slow: false,
                     error: None,
                     note: (!s.paused).then(|| INTERRUPTED_NOTE.to_string()),
                     mod_id: None,
@@ -385,6 +391,8 @@ impl Downloads {
                     server: None,
                     pieces: 1,
                     switched: None,
+                    quiet: 0,
+                    slow: false,
                     error: None,
                     note: None,
                     mod_id: None,
@@ -481,6 +489,8 @@ impl Downloads {
             entry.item.status = Status::Queued;
             entry.item.note = None;
             entry.item.error = None;
+            entry.item.quiet = 0;
+            entry.item.slow = false;
             entry.cancel = Arc::new(AtomicBool::new(false));
             entry.pause = Arc::new(AtomicBool::new(false));
             log::info!(
@@ -620,6 +630,9 @@ fn finish(app: &AppHandle, id: &str, status: Status, error: Option<String>, mod_
         item.error = error;
         item.mod_id = mod_id;
         item.speed = 0;
+        // Notices belong to a running download.
+        item.quiet = 0;
+        item.slow = false;
         item.finished_at = Some(util::now_unix());
     });
     state.downloads.save();
@@ -653,6 +666,8 @@ async fn run(
             state.downloads.update(&id, |item| {
                 item.status = Status::Paused;
                 item.speed = 0;
+                item.quiet = 0;
+                item.slow = false;
             });
             state.downloads.save();
             state.downloads.emit(&app);
@@ -904,6 +919,8 @@ async fn fetch(
                 item.server = p.server.clone();
                 item.pieces = p.pieces.max(1) as u32;
                 item.switched = p.switched.clone();
+                item.quiet = p.quiet;
+                item.slow = p.slow;
             });
             state.downloads.emit(app);
         }
@@ -921,6 +938,8 @@ async fn fetch(
         item.total = size;
         item.speed = 0;
         item.switched = None;
+        item.quiet = 0;
+        item.slow = false;
     });
     log::info!("downloaded \"{}\" ({size} bytes)", request.name);
     Ok(())

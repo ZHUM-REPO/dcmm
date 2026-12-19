@@ -45,7 +45,7 @@ Marks used below:
 | Pause and resume | since 0.22.0: Pause and Resume on the Downloads page (and Resume on the mod's page); a paused download, or one cut off by the connection, continues where it stopped (HTTP Range, checked before use); unfinished downloads come back paused after a restart; every file is compared with GameBanana's MD5 checksum |
 | Choose files or variants in a picker when downloading | since 0.23.0: tick several files on a mod's page and press "Download selected" (each file becomes its own library entry, named after its file); after a download with several VPKs a picker asks which to use. Unlike DMM, files that are not picked are kept, so the choice can be changed later on the mod's library page |
 | Optional faster downloads in four parts; other download servers when one fails | since 0.28.0: **Settings > Mods > Faster downloads** fetches files of 8 MB or more in up to 4 parts at once from one server (a server that sends no parts gets an ordinary download; each part pauses and resumes on its own); a server that fails, goes quiet for 20 seconds or lacks the file is left for another of GameBanana's file servers (their list comes from GameBanana's API), continuing from the last byte. No server picker: DMM removed its own in 2.2.0 |
-| "This is slow / GameBanana is limiting downloads" notices | progress and speed only |
+| "This is slow / GameBanana is limiting downloads" notices | since 0.29.0: a running download says when it is slow (under about 150 KB/s over ten seconds, until over 300 KB/s) and when its server has sent nothing for 5 seconds or more (DCMM moves on after 20); GameBanana limiting downloads (HTTP 429, or 503 with Retry-After from gamebanana.com) stops the download with its bytes and says when to try again, without going around the limit through other servers |
 
 ## 3. Mods Library
 
@@ -151,11 +151,11 @@ group 7, because it was asked for. Group 2 started with pause and resume
 (0.22.0) and the file picker (0.23.0). Asked for in between: the "Recently
 downloaded" order (0.24.0) and DMM's fix for mods made before a game update
 (0.25.0 text, 0.26.0 and 0.27.0 hero models). Faster downloads and other
-servers followed in 0.28.0. Next:
+servers followed in 0.28.0 and the download notices in 0.29.0, which
+finished group 2. Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
-   items): what is used every day. Next in group 2: the slow-download
-   notice; then group 3.
+   items): what is used every day. Group 2 is done; group 3 is next.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

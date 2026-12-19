@@ -26,8 +26,10 @@ struct Behaviour {
     /// starts at or after `hang_from`.
     hang_after: Option<usize>,
     hang_from: usize,
-    /// Answers every request with this status and no body.
+    /// Answers every request with this status and no body...
     status: Option<u16>,
+    /// ...and this `Retry-After`.
+    retry_after: Option<u64>,
 }
 
 fn body(n: usize, seed: usize) -> Arc<Vec<u8>> {
@@ -46,6 +48,7 @@ fn behaviour(body: Arc<Vec<u8>>) -> Behaviour {
         hang_after: None,
         hang_from: 0,
         status: None,
+        retry_after: None,
     }
 }
 
@@ -97,7 +100,8 @@ async fn serve(b: Behaviour) -> Server {
                     })
                 };
                 if let Some(code) = b.status {
-                    let answer = format!("HTTP/1.1 {code} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let wait = b.retry_after.map_or(String::new(), |s| format!("Retry-After: {s}\r\n"));
+                    let answer = format!("HTTP/1.1 {code} Test\r\nContent-Length: 0\r\n{wait}Connection: close\r\n\r\n");
                     let _ = socket.write_all(answer.as_bytes()).await;
                     let _ = socket.shutdown().await;
                     return;
@@ -485,20 +489,113 @@ async fn with_no_server_left_the_download_fails_and_keeps_its_bytes() {
     s.mirrors = Fixed(vec![broken.url.clone()]);
     let text = outcome(&s.run(None, None).await);
     assert!(text.starts_with("failed (keep true)"), "{text}");
-    assert!(text.contains(&broken.host()) && text.contains("no other GameBanana server"), "{text}");
+    assert!(text.contains("2 GameBanana servers were tried") && text.contains(&broken.host()), "{text}");
+    assert!(text.contains("Retry continues where it stopped"), "{text}");
     assert_eq!(s.part().len(), 40_000);
+}
+
+#[tokio::test]
+async fn gamebanana_limiting_downloads_stops_and_says_when_to_try_again() {
+    let data = body(100_000, 14);
+    let mut b = behaviour(data.clone());
+    b.status = Some(429);
+    b.retry_after = Some(150);
+    let mut s = setup(b).await;
+    let mirror = serve(behaviour(data.clone())).await;
+    s.mirrors = Fixed(vec![mirror.url.clone()]);
+    let text = outcome(&s.run(None, None).await);
+    assert!(text.starts_with("failed (keep true)"), "{text}");
+    assert!(text.contains("limiting downloads") && text.contains("about 3 minutes"), "{text}");
+    assert!(mirror.heads().is_empty(), "the limit is not gone around through another server");
+}
+
+#[tokio::test]
+async fn a_silent_server_is_reported_while_it_is_waited_for() {
+    let data = body(150_000, 15);
+    let mut b = behaviour(data.clone());
+    // Three seconds of silence, well under the stall.
+    b.hold_after = Some(50_000);
+    let s = setup(b).await;
+    let quietest = Mutex::new(0u64);
+    let job = Transfer {
+        client: &s.client,
+        url: &s.server.url,
+        mirrors: &s.mirrors,
+        file_id: 77,
+        size_hint: 0,
+        md5: None,
+        parts: s.parts.path(),
+        cancel: &s.cancel,
+        pause: &s.pause,
+        allowed: |_| true,
+        pieces: 1,
+        min_piece: MIN_PIECE,
+        stall: s.stall,
+    };
+    let result = transfer(&job, |p| {
+        let mut q = quietest.lock().unwrap();
+        *q = (*q).max(p.quiet);
+    })
+    .await;
+    assert_eq!(outcome(&result), format!("ok {}", data.len()));
+    let quiet = *quietest.lock().unwrap();
+    assert!((2..=3).contains(&quiet), "the silence was reported as {quiet} s");
+    assert_eq!(s.server.heads().len(), 1, "no other server for a short silence");
+}
+
+#[test]
+fn a_slow_download_is_noticed_and_the_notice_does_not_flicker() {
+    let mut w = SlowWatch::new();
+    let kb = 1024u64;
+    let mut received = 0;
+    let mut slow_at = None;
+    // 100 KB/s, sampled four times a second.
+    for tick in 0..60u64 {
+        received += 25 * kb;
+        if w.update_at(Duration::from_millis(250 * tick), received) && slow_at.is_none() {
+            slow_at = Some(tick);
+        }
+    }
+    let slow_at = slow_at.expect("100 KB/s counts as slow");
+    assert!((40..=41).contains(&slow_at), "noticed after ten seconds, at tick {slow_at}");
+    // 200 KB/s is between the two limits: still slow.
+    for tick in 60..120u64 {
+        received += 50 * kb;
+        assert!(w.update_at(Duration::from_millis(250 * tick), received), "no flicker at tick {tick}");
+    }
+    // 400 KB/s: no longer slow once ten seconds of it are in.
+    let mut fast_at = None;
+    for tick in 120..180u64 {
+        received += 100 * kb;
+        if !w.update_at(Duration::from_millis(250 * tick), received) && fast_at.is_none() {
+            fast_at = Some(tick);
+        }
+    }
+    assert!(fast_at.is_some_and(|t| t <= 161), "no longer slow: {fast_at:?}");
+    // A download that starts over is measured afresh.
+    let mut again = SlowWatch::new();
+    assert!(!again.update_at(Duration::from_secs(1), 10 * kb));
+    assert!(!again.update_at(Duration::from_secs(2), 0));
 }
 
 #[test]
 fn gamebanana_refusing_a_file_ends_the_download_but_a_file_server_does_not() {
     let stops = |p: Problem| matches!(p, Problem::Stop(Stop::Failed { keep_part: false, .. }));
-    assert!(stops(status_problem("gamebanana.com", 404)));
-    assert!(stops(status_problem("gamebanana.com", 403)));
+    assert!(stops(status_problem("gamebanana.com", 404, None)));
+    assert!(stops(status_problem("gamebanana.com", 403, None)));
     let server = |p: Problem| matches!(p, Problem::Server { .. });
-    assert!(server(status_problem("gamebanana.com", 503)));
-    assert!(server(status_problem("gamebanana.com", 429)));
-    assert!(server(status_problem("filecache39.gamebanana.com", 404)));
-    assert!(server(status_problem("filecache39.gamebanana.com", 500)));
+    assert!(server(status_problem("gamebanana.com", 503, None)));
+    assert!(server(status_problem("filecache39.gamebanana.com", 404, None)));
+    assert!(server(status_problem("filecache39.gamebanana.com", 500, None)));
+    assert!(server(status_problem("filecache39.gamebanana.com", 503, Some(60))), "a busy file server is left for another");
+    // GameBanana limiting downloads stops them, keeping what arrived.
+    let limited = |p: Problem| match p {
+        Problem::Stop(Stop::Failed { message, keep_part: true }) => message,
+        _ => String::new(),
+    };
+    assert!(limited(status_problem("gamebanana.com", 429, None)).contains("Wait a few minutes"));
+    assert!(limited(status_problem("filecache39.gamebanana.com", 429, Some(30))).contains("about a minute"));
+    assert!(limited(status_problem("gamebanana.com", 503, Some(600))).contains("about 10 minutes"));
 }
 
 #[tokio::test]

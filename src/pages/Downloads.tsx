@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, Download, Hourglass, Info, Pause, Play, RotateCcw, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, ClockAlert, Download, Gauge, Hourglass, Info, Pause, Play, RotateCcw, X } from "lucide-react";
 import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
@@ -21,6 +21,36 @@ function matches(item: DownloadItem, filter: Filter): boolean {
 /** "42%" of a download whose size is known. */
 function percent(item: DownloadItem): string {
   return item.total > 0 ? `${Math.floor((item.received / item.total) * 100)}%` : "";
+}
+
+/** A server silent this long gets a notice (it is left after 20 seconds). */
+const QUIET_NOTICE = 5;
+
+/** What a running download should tell about its server, if anything. */
+function Notice({ item }: { item: DownloadItem }) {
+  if (item.quiet >= QUIET_NOTICE) {
+    return (
+      <div className="small row dl-note dl-warn" role="status">
+        <ClockAlert size={13} aria-hidden />
+        <span>
+          Waiting for {item.server ?? "the server"}: nothing has arrived for {item.quiet} seconds. After 20 seconds of silence DCMM goes on from another GameBanana
+          server, from the same byte.
+        </span>
+      </div>
+    );
+  }
+  if (item.slow) {
+    return (
+      <div className="small row dl-note dl-warn" role="status">
+        <Gauge size={13} aria-hidden />
+        <span>
+          GameBanana is sending this slowly{item.speed > 0 ? ` (${formatBytes(item.speed)}/s)` : ""}. Its servers may be busy or holding the speed down; a slow
+          connection does the same. The download keeps going, and Pause keeps what has arrived.
+        </span>
+      </div>
+    );
+  }
+  return null;
 }
 
 function eta(item: DownloadItem): string {
@@ -116,6 +146,7 @@ export function Downloads() {
                         {item.pieces > 1 && ` · ${item.pieces} parts`}
                         {item.server && ` from ${item.server}`}
                       </div>
+                      <Notice item={item} />
                       {item.switched && (
                         <div className="small row dl-note">
                           <Info size={13} aria-hidden /> {item.switched}

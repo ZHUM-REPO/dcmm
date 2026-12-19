@@ -2083,6 +2083,17 @@ button.mod-name:hover {
   color: var(--text-muted);
 }
 
+/* A running download that is slow, or whose server has gone silent. */
+.dl-main .dl-note.dl-warn {
+  color: var(--warning);
+  align-items: flex-start;
+}
+
+.dl-main .dl-note.dl-warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 /* ---- favorites ------------------------------------------------------------ */
 
 .fav-button {

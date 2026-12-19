@@ -511,6 +511,10 @@ export interface DownloadItem {
   pieces: number;
   /** The last move to another server, in words. */
   switched: string | null;
+  /** Seconds the server has sent nothing, while it downloads. */
+  quiet: number;
+  /** The download is slow right now. */
+  slow: boolean;
   error: string | null;
   /** Worth knowing but not an error, e.g. why the mod was added switched off. */
   note: string | null;

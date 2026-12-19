@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.28.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.29.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -77,10 +77,10 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 241 tests pass (240 without RAR support) |
-| `cargo test -p dcmm` | 42 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 97 interface checks pass |
+| `npm run test:ui` | 99 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -936,6 +936,35 @@ servers, four pieces, pausing and continuing pieces, a quiet piece moving to
 another server, a piece answered whole, cancel), plus tests of the list, the
 addresses, the split and the range rules in `dcmm-core`. Not yet seen
 against GameBanana's real servers failing.
+
+**0.29.0: notices on running downloads.** What DMM shows, from its
+interface text: that GameBanana is sending a file slowly (busy servers or a
+speed limit on their side; the download goes on and can be paused), that it
+is waiting for the server (nothing for a few seconds; it reconnects by itself
+and continues), that GameBanana is limiting downloads (wait, then Retry, with
+the wait when GameBanana gives one) and that the server stopped responding
+after several reconnects. DCMM's transfer now reports, with every update,
+how long the server has sent nothing (`Progress::quiet`; a waiting connection
+reports every 200 ms, so the speed also drops to zero instead of keeping its
+last value) and whether the download is slow (`SlowWatch`: under 150 KB/s
+over the last ten seconds, and slow until it is over 300 KB/s, so the notice
+does not flicker; a download in parts is measured as a whole). The Downloads
+page shows the silence from 5 seconds on, naming the server and saying that
+DCMM goes on from another server after 20, and otherwise the slowness with
+the speed. The wording does not blame GameBanana alone: a slow connection
+looks the same from here. Paused, failed and finished downloads show
+neither.
+
+HTTP 429 from any GameBanana server, and 503 with `Retry-After` from
+gamebanana.com itself, now stop the download with its bytes kept: going to
+another file server around a limit GameBanana set would not be fair to it.
+The message gives the wait from `Retry-After` in minutes (seconds only; a
+date there is not read), or says to wait a few minutes. In 0.28.0 a 429 was
+treated as a failing server. When no server is left, the message says how
+many were tried. Tested with a server that answers 429 with Retry-After (no
+other server is asked), one that holds an answer for three seconds (the
+silence is reported, nothing moves) and the slowness rule on made-up
+timings; two interface checks show the notices.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

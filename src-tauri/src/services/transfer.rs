@@ -25,13 +25,20 @@
 //! once all of them are complete. A server that sends the whole file instead
 //! gets an ordinary download; so does a piece that comes back as the whole
 //! file later (the file changed meanwhile).
+//!
+//! **Notices.** The progress says how long the server has sent nothing
+//! ([`Progress::quiet`]) and whether the download is slow
+//! ([`Progress::slow`]: under 150 KB/s over ten seconds, until it is over
+//! 300 KB/s again). When GameBanana says it is limiting downloads (HTTP 429,
+//! or 503 with a `Retry-After` from gamebanana.com), the download stops and
+//! says when to try again; other servers are not tried around the limit.
 
 use dcmm_core::fileservers::host_of;
 use dcmm_core::resume::{self, Answer, FirstAnswer, PartRecord, Piece, PieceAnswer};
 use dcmm_core::util;
 use futures_util::future::{join_all, BoxFuture};
 use futures_util::{Stream, StreamExt};
-use reqwest::header::{HeaderName, ACCEPT_ENCODING, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE};
+use reqwest::header::{HeaderName, ACCEPT_ENCODING, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE, RETRY_AFTER};
 use std::collections::VecDeque;
 use std::io::Write as _;
 use std::path::Path;
@@ -51,6 +58,11 @@ const LOOK: Duration = Duration::from_millis(200);
 /// How often a download in pieces reports its progress.
 const REPORT: Duration = Duration::from_millis(250);
 const RETRY_HINT: &str = "Retry continues where it stopped.";
+/// A download is slow below this many bytes per second over [`SLOW_WINDOW`]...
+const SLOW_BELOW: f64 = 150.0 * 1024.0;
+/// ...and not slow any more above this many.
+const SLOW_ABOVE: f64 = 300.0 * 1024.0;
+const SLOW_WINDOW: Duration = Duration::from_secs(10);
 
 pub(crate) enum Stop {
     Cancelled,
@@ -117,6 +129,60 @@ pub(crate) struct Progress {
     pub pieces: usize,
     /// The last move to another server, in words.
     pub switched: Option<String>,
+    /// Seconds the server has sent nothing (0 while data flows).
+    pub quiet: u64,
+    /// The download has been slow for a while (see [`SlowWatch`]).
+    pub slow: bool,
+}
+
+/// Decides whether a download is slow: under [`SLOW_BELOW`] over the last
+/// [`SLOW_WINDOW`], and slow until it is over [`SLOW_ABOVE`] again, so the
+/// notice does not flicker.
+pub(crate) struct SlowWatch {
+    started: Instant,
+    /// (time since the start, bytes received) of the last moments.
+    samples: VecDeque<(Duration, u64)>,
+    slow: bool,
+}
+
+impl SlowWatch {
+    pub(crate) fn new() -> Self {
+        SlowWatch {
+            started: Instant::now(),
+            samples: VecDeque::new(),
+            slow: false,
+        }
+    }
+
+    fn update(&mut self, received: u64) -> bool {
+        let at = self.started.elapsed();
+        self.update_at(at, received)
+    }
+
+    /// `at`: time since the download started.
+    fn update_at(&mut self, at: Duration, received: u64) -> bool {
+        // Bytes counted again from 0 (a download that starts over) start over.
+        if self.samples.back().is_some_and(|&(_, before)| received < before) {
+            self.samples.clear();
+        }
+        self.samples.push_back((at, received));
+        // Keep the newest sample that is at least a window old, and the rest.
+        while self.samples.len() >= 2 && at.saturating_sub(self.samples[1].0) >= SLOW_WINDOW {
+            self.samples.pop_front();
+        }
+        let (since, from) = self.samples[0];
+        let span = at.saturating_sub(since);
+        if span < SLOW_WINDOW {
+            return self.slow;
+        }
+        let rate = received.saturating_sub(from) as f64 / span.as_secs_f64();
+        if self.slow {
+            self.slow = rate <= SLOW_ABOVE;
+        } else {
+            self.slow = rate < SLOW_BELOW;
+        }
+        self.slow
+    }
 }
 
 /// Fetches the file into its part (continuing what is there) and returns
@@ -143,8 +209,9 @@ pub(crate) async fn transfer(job: &Transfer<'_>, mut progress: impl FnMut(&Progr
         pieces: 1,
         ..Progress::default()
     };
+    let mut slow = SlowWatch::new();
     if in_pieces {
-        match pieces(job, record, &mut progress, &mut state).await {
+        match pieces(job, record, &mut progress, &mut state, &mut slow).await {
             Pieces::Finished(result) => return result,
             Pieces::Ordinary(why) => {
                 log::info!("file {}: {why}; fetching it in one piece", job.file_id);
@@ -154,7 +221,7 @@ pub(crate) async fn transfer(job: &Transfer<'_>, mut progress: impl FnMut(&Progr
             }
         }
     }
-    single(job, &mut progress, &mut state).await
+    single(job, &mut progress, &mut state, &mut slow).await
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +287,13 @@ impl<'a> Sources<'a> {
     }
 }
 
+impl Sources<'_> {
+    /// How many servers were tried so far.
+    fn tried(&self) -> usize {
+        self.tried
+    }
+}
+
 /// Why trying one server ended, when it did not end the transfer.
 enum Problem {
     /// The server failed; another may do better. `why` reads after the host:
@@ -251,10 +325,17 @@ fn is_gamebanana_itself(host: &str) -> bool {
     host == "gamebanana.com" || host == "www.gamebanana.com"
 }
 
-/// An HTTP error from `host`. GameBanana itself refusing the file ends the
-/// download: the file is no longer offered (or not to DCMM), so it is not
-/// looked for on other servers. Anything else is the server's problem.
-fn status_problem(host: &str, status: u16) -> Problem {
+/// An HTTP error from `host`. GameBanana limiting downloads (429, or 503
+/// with `Retry-After` from gamebanana.com) stops the download until later:
+/// trying other servers would only go around the limit. GameBanana itself
+/// refusing the file ends the download: the file is no longer offered (or
+/// not to DCMM), so it is not looked for on other servers. Anything else is
+/// the server's problem.
+fn status_problem(host: &str, status: u16, retry_after: Option<u64>) -> Problem {
+    if status == 429 || (status == 503 && retry_after.is_some() && is_gamebanana_itself(host)) {
+        log::warn!("{host} is limiting downloads (HTTP {status}, Retry-After {retry_after:?})");
+        return Problem::Stop(failed(limited_message(retry_after), true));
+    }
     if is_gamebanana_itself(host) && (400..500).contains(&status) && !resume::keep_part_after(status) {
         return Problem::Stop(failed(format!("GameBanana answered with HTTP {status} for this file"), false));
     }
@@ -262,6 +343,22 @@ fn status_problem(host: &str, status: u16) -> Problem {
         host: host.to_string(),
         why: format!("answered with HTTP {status}"),
     }
+}
+
+/// The failure when GameBanana limits downloads.
+fn limited_message(retry_after: Option<u64>) -> String {
+    let when = match retry_after {
+        // Less than a minute: "a minute" reads better than "0 minutes".
+        Some(seconds) if seconds <= 60 => "Try again in about a minute".to_string(),
+        Some(seconds) if seconds <= 6 * 60 * 60 => format!("Try again in about {} minutes", seconds.div_ceil(60)),
+        _ => "Wait a few minutes, then press Retry".to_string(),
+    };
+    format!("GameBanana is limiting downloads right now; that is on GameBanana's side. {when}; Retry continues where it stopped.")
+}
+
+/// `Retry-After` in seconds (a date there is not used).
+fn retry_after(response: &reqwest::Response) -> Option<u64> {
+    header(response, RETRY_AFTER).and_then(|v| v.trim().parse().ok())
 }
 
 fn quiet_why(stall: Duration) -> String {
@@ -281,10 +378,16 @@ fn switch_note(file_id: u64, piece: Option<usize>, host: &str, why: &str, next: 
     format!("{host} {why}, so {what} comes from {next_host}.")
 }
 
-/// The failure once no server is left to try.
-fn out_of_servers(host: &str, why: &str, keep: bool) -> Stop {
-    log::warn!("{host} {why}, and no other server is left to try");
-    let mut message = format!("{host} {why}, and no other GameBanana server could send the file.");
+/// The failure once no server is left to try; `tried` servers were.
+fn out_of_servers(host: &str, why: &str, tried: usize, keep: bool) -> Stop {
+    log::warn!("{host} {why}; {tried} server(s) tried, none left");
+    let mut message = if tried > 1 {
+        format!(
+            "{tried} GameBanana servers were tried and none could send the file (the last, {host}, {why}). They may be busy: wait a few minutes, then press Retry."
+        )
+    } else {
+        format!("{host} {why}, and no other GameBanana server could be found. Wait a few minutes, then press Retry.")
+    };
     if keep {
         message.push(' ');
         message.push_str(RETRY_HINT);
@@ -321,31 +424,31 @@ enum Next<B> {
     End,
     /// The connection broke.
     Broken(String),
+    /// Nothing arrived yet; the server has been silent this long.
+    Waiting(Duration),
     /// Nothing arrived for [`Transfer::stall`].
     Quiet,
     Stop(Stop),
 }
 
-/// Waits for the next chunk of an answer, looking at the pause and cancel
-/// buttons meanwhile, and gives the server up after [`Transfer::stall`] of
-/// silence.
-async fn next_chunk<S, B>(stream: &mut S, job: &Transfer<'_>) -> Next<B>
+/// Waits for the next chunk of an answer (silent since `since`), looking at
+/// the pause and cancel buttons meanwhile: a short wait that brings nothing
+/// says how long the server has been silent, and [`Transfer::stall`] of
+/// silence gives the server up.
+async fn next_chunk<S, B>(stream: &mut S, job: &Transfer<'_>, since: Instant) -> Next<B>
 where
     S: Stream<Item = reqwest::Result<B>> + Unpin,
 {
-    let waiting = Instant::now();
-    loop {
-        if let Some(stop) = stop_requested(job) {
-            return Next::Stop(stop);
-        }
-        // Dropping `next()` when the timer wins loses nothing.
-        match tokio::time::timeout(LOOK.min(job.stall), stream.next()).await {
-            Ok(Some(Ok(bytes))) => return Next::Bytes(bytes),
-            Ok(Some(Err(e))) => return Next::Broken(e.to_string()),
-            Ok(None) => return Next::End,
-            Err(_) if waiting.elapsed() >= job.stall => return Next::Quiet,
-            Err(_) => {}
-        }
+    if let Some(stop) = stop_requested(job) {
+        return Next::Stop(stop);
+    }
+    // Dropping `next()` when the timer wins loses nothing.
+    match tokio::time::timeout(LOOK.min(job.stall), stream.next()).await {
+        Ok(Some(Ok(bytes))) => Next::Bytes(bytes),
+        Ok(Some(Err(e))) => Next::Broken(e.to_string()),
+        Ok(None) => Next::End,
+        Err(_) if since.elapsed() >= job.stall => Next::Quiet,
+        Err(_) => Next::Waiting(since.elapsed()),
     }
 }
 
@@ -380,11 +483,16 @@ impl Meter {
 // One stream
 
 /// Fetches the file as one stream, moving to another server when one fails.
-async fn single(job: &Transfer<'_>, progress: &mut impl FnMut(&Progress), state: &mut Progress) -> Result<u64, Stop> {
+async fn single(
+    job: &Transfer<'_>,
+    progress: &mut impl FnMut(&Progress),
+    state: &mut Progress,
+    slow: &mut SlowWatch,
+) -> Result<u64, Stop> {
     let mut sources = Sources::new(job.mirrors, vec![job.url.to_string()]);
     let mut url = sources.first(job.url);
     loop {
-        match single_try(job, &url, progress, state).await {
+        match single_try(job, &url, progress, state, slow).await {
             Ok(size) => return Ok(size),
             Err(Problem::Stop(stop)) => return Err(stop),
             Err(Problem::Server { host, why }) => match sources.next_after(&host).await {
@@ -394,7 +502,7 @@ async fn single(job: &Transfer<'_>, progress: &mut impl FnMut(&Progress), state:
                 }
                 None => {
                     let keep = part_has_bytes(job).await;
-                    return Err(out_of_servers(&host, &why, keep));
+                    return Err(out_of_servers(&host, &why, sources.tried(), keep));
                 }
             },
         }
@@ -415,6 +523,7 @@ async fn single_try(
     url: &str,
     progress: &mut impl FnMut(&Progress),
     state: &mut Progress,
+    slow: &mut SlowWatch,
 ) -> Result<u64, Problem> {
     let (part_path, record_path) = resume::part_paths(job.parts, job.file_id);
 
@@ -462,7 +571,7 @@ async fn single_try(
         let length = response.content_length();
         if offset == 0 {
             if status != 200 {
-                return Err(status_problem(&host, status));
+                return Err(status_problem(&host, status, retry_after(&response)));
             }
             log::info!("fetching file {} from {host}", job.file_id);
             // Only a Content-Length header is binding; the API's size is a hint.
@@ -492,7 +601,7 @@ async fn single_try(
                 record = None;
                 offset = 0;
             }
-            Err(_) => return Err(status_problem(&host, status)),
+            Err(_) => return Err(status_problem(&host, status, retry_after(&response))),
         }
     };
     let host = host_of(response.url().as_str());
@@ -533,11 +642,13 @@ async fn single_try(
     progress(state);
     let mut meter = Meter::new(received);
     let mut stream = response.bytes_stream();
+    let mut since = Instant::now();
     loop {
-        match next_chunk(&mut stream, job).await {
+        match next_chunk(&mut stream, job, since).await {
             Next::Bytes(chunk) => {
                 file.write_all(&chunk).await.map_err(disk)?;
                 received += chunk.len() as u64;
+                since = Instant::now();
                 if received > MAX_DOWNLOAD_BYTES || binding_total.is_some_and(|n| received > n) {
                     drop(file);
                     remove_part(&part_path, &record_path).await;
@@ -546,6 +657,14 @@ async fn single_try(
                 state.received = received;
                 state.total = shown_total.max(received);
                 state.speed = meter.speed(received);
+                state.quiet = 0;
+                state.slow = slow.update(received);
+                progress(state);
+            }
+            Next::Waiting(silent) => {
+                state.speed = meter.speed(received);
+                state.quiet = silent.as_secs();
+                state.slow = slow.update(received);
                 progress(state);
             }
             Next::End => break,
@@ -606,6 +725,7 @@ async fn pieces(
     record: Option<PartRecord>,
     progress: &mut impl FnMut(&Progress),
     state: &mut Progress,
+    slow: &mut SlowWatch,
 ) -> Pieces {
     let (part_path, record_path) = resume::part_paths(job.parts, job.file_id);
     // Pieces that were started continue if they can still be checked.
@@ -648,6 +768,7 @@ async fn pieces(
     let news = Mutex::new(News {
         server: state.server.clone(),
         switched: state.switched.clone(),
+        last_data: Instant::now(),
     });
     state.pieces = record.pieces.len();
     state.total = record.total;
@@ -668,10 +789,12 @@ async fn pieces(
                 let now = received.load(Ordering::SeqCst);
                 state.received = now;
                 state.speed = meter.speed(now);
+                state.slow = slow.update(now);
                 {
                     let news = news.lock().unwrap_or_else(|p| p.into_inner());
                     state.server = news.server.clone();
                     state.switched = news.switched.clone();
+                    state.quiet = news.last_data.elapsed().as_secs();
                 }
                 progress(state);
             }
@@ -694,7 +817,7 @@ async fn pieces(
             PieceEnd::Stop(Stop::Paused) => paused = true,
             PieceEnd::Stop(stop @ Stop::Failed { .. }) => return Pieces::Finished(Err(stop)),
             PieceEnd::Restart(why) => restart = Some(why),
-            PieceEnd::GaveUp { host, why } => gave_up = Some((host, why)),
+            PieceEnd::GaveUp { host, why, tried } => gave_up = Some((host, why, tried)),
         }
     }
     if let Some(why) = restart {
@@ -703,13 +826,14 @@ async fn pieces(
     if paused {
         return Pieces::Finished(Err(Stop::Paused));
     }
-    if let Some((host, why)) = gave_up {
-        return Pieces::Finished(Err(out_of_servers(&host, &why, true)));
+    if let Some((host, why, tried)) = gave_up {
+        return Pieces::Finished(Err(out_of_servers(&host, &why, tried, true)));
     }
 
     let now = received.load(Ordering::SeqCst);
     state.received = now;
     state.speed = 0;
+    state.quiet = 0;
     progress(state);
     if let Err(stop) = join_pieces(job, &record).await {
         return Pieces::Finished(Err(stop));
@@ -721,6 +845,8 @@ async fn pieces(
 struct News {
     server: Option<String>,
     switched: Option<String>,
+    /// When the last bytes arrived on any connection.
+    last_data: Instant,
 }
 
 enum First {
@@ -794,7 +920,7 @@ async fn first_piece(job: &Transfer<'_>, state: &mut Progress) -> Result<First, 
                     }
                     // Some servers refuse a range they could send whole.
                     416 => return Ok(First::Ordinary(format!("{host} refused the first piece (HTTP 416)"))),
-                    _ => match status_problem(&host, status) {
+                    _ => match status_problem(&host, status, retry_after(&response)) {
                         Problem::Stop(stop) => return Err(stop),
                         Problem::Server { host, why } => (host, why),
                     },
@@ -806,7 +932,7 @@ async fn first_piece(job: &Transfer<'_>, state: &mut Progress) -> Result<First, 
                 state.switched = Some(switch_note(job.file_id, None, &host, &why, &next));
                 url = next;
             }
-            None => return Err(out_of_servers(&host, &why, false)),
+            None => return Err(out_of_servers(&host, &why, sources.tried(), false)),
         }
     }
 }
@@ -818,8 +944,8 @@ enum PieceEnd {
     /// The pieces cannot be used (the file changed, or the server stopped
     /// sending pieces): fetch the file in one piece.
     Restart(String),
-    /// No server could send the rest of this piece.
-    GaveUp { host: String, why: String },
+    /// No server could send the rest of this piece; `tried` servers were.
+    GaveUp { host: String, why: String, tried: usize },
 }
 
 enum PieceProblem {
@@ -875,7 +1001,10 @@ async fn fetch_piece(
                     news.lock().unwrap_or_else(|p| p.into_inner()).switched = Some(note);
                     url = next;
                 }
-                None => return PieceEnd::GaveUp { host, why },
+                None => {
+                    let tried = sources.tried();
+                    return PieceEnd::GaveUp { host, why, tried };
+                }
             },
         }
     }
@@ -915,7 +1044,7 @@ async fn piece_try(
             let host = host_of(response.url().as_str());
             let status = response.status().as_u16();
             if status != 200 && status != 206 {
-                return Err(match status_problem(&host, status) {
+                return Err(match status_problem(&host, status, retry_after(&response)) {
                     Problem::Stop(stop) => PieceProblem::Stop(stop),
                     Problem::Server { host, why } => PieceProblem::Server { host, why },
                 });
@@ -954,9 +1083,13 @@ async fn piece_try(
         .await
         .map_err(|e| PieceProblem::Stop(failed(format!("could not create {}: {e}", path.display()), false)))?;
     let mut stream = response.bytes_stream();
+    let mut since = Instant::now();
     loop {
-        match next_chunk(&mut stream, job).await {
+        match next_chunk(&mut stream, job, since).await {
+            Next::Waiting(_) => {}
             Next::Bytes(chunk) => {
+                since = Instant::now();
+                news.lock().unwrap_or_else(|p| p.into_inner()).last_data = since;
                 let n = chunk.len() as u64;
                 if *have + n > piece.size() {
                     drop(file);

@@ -916,6 +916,31 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?downloads&slow", problems);
+  await check("downloads: a slow download says GameBanana is sending it slowly and at what speed; a paused one says nothing", async () => {
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row.dl-downloading").filter({ hasText: "Gilded Showman Lash" });
+    const notice = row.locator('.dl-warn:has-text("GameBanana is sending this slowly")');
+    await notice.waitFor();
+    await page.waitForFunction(() => /slowly \(\d+(\.\d)? KB\/s\)/.test(document.querySelector(".dl-warn")?.textContent ?? ""));
+    expect((await notice.innerText()).includes("The download keeps going"), await notice.innerText());
+    await row.locator('button:has-text("Pause")').click();
+    await page.locator(".dl-row.dl-paused").filter({ hasText: "Gilded Showman Lash" }).waitFor();
+    expect((await page.locator(".dl-warn").count()) === 0, "a paused download has no notice");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?downloads&quiet", problems);
+  await check("downloads: a silent server is named, with how long it has sent nothing and what happens next", async () => {
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row.dl-downloading").filter({ hasText: "Gilded Showman Lash" });
+    const notice = row.locator('.dl-warn:has-text("Waiting for filecache39.gamebanana.com: nothing has arrived for 9 seconds")');
+    await notice.waitFor();
+    expect((await notice.innerText()).includes("another GameBanana server, from the same byte"), await notice.innerText());
+    expect((await row.locator('.dl-warn:has-text("sending this slowly")').count()) === 0, "silence is told, not slowness");
+  });
+  await page.context().close();
+
   // ---- what's new ------------------------------------------------------------------
   await check("what's new: every version has notes, newest first, and this version is the newest", async () => {
     expect(RELEASES.length > 0 && RELEASES[0].version === VERSION, `changelog.json should start with ${VERSION}, starts with ${RELEASES[0]?.version}`);
