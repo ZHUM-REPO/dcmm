@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
+import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { api, pickModFiles } from "../lib/api";
 import { formatCount, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -247,13 +248,10 @@ export function Dashboard() {
   const checkUpdates = useApp((s) => s.checkUpdates);
   const updateMods = useApp((s) => s.updateMods);
   const importPaths = useApp((s) => s.importPaths);
-  const run = useApp((s) => s.run);
-  const setLibrary = useApp((s) => s.setLibrary);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
 
   const updates = updateCount(library);
   const queued = activeDownloads(downloads);
-  const unmanaged = library.deploy?.unmanaged ?? [];
   const patched = game.gameinfo?.patched ?? false;
 
   const browseFeatured = useApp((s) => s.browseFeatured);
@@ -317,11 +315,6 @@ export function Dashboard() {
       .map((m) => ({ mod: m, kicker: `Most liked in ${m.rootCategory ?? m.category ?? "mods"}` })),
   ];
 
-  const importUnmanaged = async () => {
-    const updated = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Imported ${plural(unmanaged.length, "file")}`);
-    if (updated) setLibrary(updated);
-  };
-
   const counters = [
     { label: "Installed", value: library.mods.length, icon: <Package size={17} aria-hidden />, page: "library" as const },
     { label: "Updates", value: updates, icon: <RefreshCw size={17} aria-hidden />, page: "library" as const },
@@ -352,20 +345,7 @@ export function Dashboard() {
         </Notice>
       )}
       {game.problem && game.found && <Notice tone="danger">{game.problem}</Notice>}
-      {unmanaged.length > 0 && (
-        <Notice
-          tone="info"
-          actions={
-            <Button size="sm" busy={busy.unmanaged} onClick={() => void importUnmanaged()}>
-              Import into library
-            </Button>
-          }
-        >
-          {plural(unmanaged.length, "VPK")} in the addons folder {unmanaged.length === 1 ? "was" : "were"} not installed by
-          DCMM ({unmanaged.slice(0, 3).join(", ")}
-          {unmanaged.length > 3 ? ", …" : ""}). They keep working as they are; importing lets you toggle and reorder them.
-        </Notice>
-      )}
+      <UnmanagedNotice />
 
       {rows.loading ? (
         <div className="featured featured-wait">

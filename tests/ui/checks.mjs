@@ -482,8 +482,9 @@ try {
 
   await check("library: VPKs placed by hand can be taken over", async () => {
     const count = await page.locator(".mod-row").count();
-    await page.click('.notice button:has-text("Import")');
+    await page.click('.notice button:has-text("Add it to the library")');
     await page.waitForFunction((n) => document.querySelectorAll(".mod-row").length > n, count);
+    await page.waitForSelector('.notice:has-text("unrecognized file")', { state: "detached" });
   });
 
   await check("library: check for updates, then update everything", async () => {
@@ -2192,6 +2193,64 @@ try {
     await page.click('.toolbar button:has-text("NSFW hidden")');
     await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
     await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n, veiled);
+  });
+  await page.context().close();
+
+  // ---- unrecognized files in the addons folder ---------------------------------------
+  page = await openApp(browser, "?unmanaged=3", problems);
+  await check("unrecognized files: the review lists what each holds; one is shown in its folder, one deleted after a question, one added", async () => {
+    const notice = page.locator('.notice:has-text("unrecognized files")');
+    await notice.waitFor();
+    expect((await notice.innerText()).includes("3 unrecognized files in the addons folder (pak07_dir.vpk, pak08_dir.vpk, pak11_dir.vpk)"), await notice.innerText());
+    await notice.locator('button:has-text("Review files")').click();
+    const dialog = page.locator('.modal:has-text("Unrecognized files in the addons folder")');
+    await dialog.locator(".unmanaged-row").nth(2).waitFor();
+    const row = (name) => dialog.locator(".unmanaged-row").filter({ hasText: name });
+    const skin = await row("pak07_dir.vpk").innerText();
+    expect(skin.includes("Skin · Haze · 64 files") && skin.includes("17.5 MB"), skin);
+    const sounds = await row("pak08_dir.vpk").innerText();
+    expect(sounds.includes("+ 2 chunk files") && sounds.includes("Sound · 412 files"), sounds);
+    const broken = await row("pak11_dir.vpk").innerText();
+    expect(broken.includes("Unreadable") && broken.includes("Could not be read: this is not a VPK file"), broken);
+    expect(await row("pak11_dir.vpk").locator('button:has-text("Add to library")').isDisabled(), "an unreadable file cannot be added");
+    await dialog.locator('.modal-foot button:has-text("Add the 2 readable ones to the library")').waitFor();
+    await dialog.locator('.modal-foot button:has-text("Delete all 3")').waitFor();
+
+    await row("pak08_dir.vpk").locator('button:has-text("Show in folder")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.includes("pak08_dir.vpk"));
+
+    await dialog.locator('button[aria-label="Delete pak11_dir.vpk"]').click();
+    const ask = page.locator('.modal:has-text("Delete pak11_dir.vpk?")');
+    await ask.waitFor();
+    expect((await ask.innerText()).includes("cannot be undone"), await ask.innerText());
+    await page.keyboard.press("Escape");
+    await ask.waitFor({ state: "detached" });
+    expect((await dialog.count()) === 1 && (await row("pak11_dir.vpk").count()) === 1, "Esc closed only the question");
+    await dialog.locator('button[aria-label="Delete pak11_dir.vpk"]').click();
+    await ask.waitFor();
+    await ask.locator('button:has-text("Delete")').click();
+    await row("pak11_dir.vpk").waitFor({ state: "detached" });
+    await page.waitForSelector('.notice:has-text("2 unrecognized files")');
+
+    await row("pak07_dir.vpk").locator('button:has-text("Add to library")').click();
+    await row("pak07_dir.vpk").waitFor({ state: "detached" });
+    expect((await dialog.locator(".unmanaged-row").count()) === 1, "one file is left");
+    expect((await dialog.locator('.modal-foot button:has-text("Delete all")').count()) === 0, "no Delete all for one file");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await toLibraryList(page);
+    expect((await rowNames()).includes("pak07"), `the added file is a library mod: ${await rowNames()}`);
+  });
+
+  await check("unrecognized files: Hide keeps the notice away on every page while the files stay the same", async () => {
+    const notice = page.locator('.notice:has-text("1 unrecognized file")');
+    await notice.waitFor();
+    expect((await notice.innerText()).includes("pak08_dir.vpk"), await notice.innerText());
+    await notice.locator('button:has-text("Hide")').click();
+    await notice.waitFor({ state: "detached" });
+    await nav(page, "Dashboard");
+    await page.waitForSelector('h1:has-text("Dashboard")');
+    expect((await page.locator('.notice:has-text("unrecognized file")').count()) === 0, "hidden on the Dashboard as well");
   });
   await page.context().close();
 

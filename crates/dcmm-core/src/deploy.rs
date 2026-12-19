@@ -151,6 +151,35 @@ pub fn unmanaged_files(addons: &Path, manifest: &Manifest) -> Vec<String> {
     out
 }
 
+/// The chunk files (`pakNN_000.vpk`, `pakNN_001.vpk`, ...) that go with an
+/// unmanaged `pakNN_dir.vpk`: files of that number the manifest does not own.
+pub fn unmanaged_chunks(addons: &Path, manifest: &Manifest, slot: u8) -> Vec<String> {
+    let owned: BTreeSet<String> = manifest
+        .units
+        .iter()
+        .flat_map(|u| u.files.iter().map(|f| f.to_ascii_lowercase()))
+        .collect();
+    let prefix = format!("pak{slot:02}_");
+    let mut out: Vec<String> = match fs::read_dir(addons) {
+        Ok(read) => read
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| {
+                let lower = name.to_ascii_lowercase();
+                let is_chunk = lower
+                    .strip_prefix(&prefix)
+                    .and_then(|rest| rest.strip_suffix(".vpk"))
+                    .is_some_and(|n| n.len() == 3 && n.chars().all(|c| c.is_ascii_digit()));
+                is_chunk && !owned.contains(&lower)
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    out.sort();
+    out
+}
+
 /// A manifest unit is trusted only if all its files are still there and the
 /// directory file still has the recorded size.
 fn is_intact(addons: &Path, unit: &DeployedUnit) -> bool {

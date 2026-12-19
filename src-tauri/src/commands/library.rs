@@ -5,7 +5,7 @@ use crate::services::links::{self, ImportOutcome};
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
-use dcmm_core::model::ModKind;
+use dcmm_core::model::{ModKind, UnmanagedFile};
 use dcmm_core::vpk;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -146,6 +146,20 @@ pub async fn import_unmanaged(
     state
         .change(move |m| m.import_unmanaged(&files).map(|_| ()))
         .await
+}
+
+/// The VPKs in the addons folder that DCMM did not put there, with what can
+/// be told about each, for reviewing them.
+#[tauri::command]
+pub async fn list_unmanaged(state: State<'_, AppState>) -> CmdResult<Vec<UnmanagedFile>> {
+    state.run(|m| m.unmanaged_details()).await
+}
+
+/// Deletes VPKs that DCMM did not put in the addons folder, with their chunk
+/// files. The interface asks first: this cannot be undone.
+#[tauri::command]
+pub async fn delete_unmanaged(state: State<'_, AppState>, files: Vec<String>) -> CmdResult<LibraryState> {
+    state.change(move |m| m.delete_unmanaged(&files).map(|_| ())).await
 }
 
 /// What a `.vpk` on disk contains (the VPK inspector).

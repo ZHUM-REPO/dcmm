@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.35.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.36.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 244 tests pass (243 without RAR support) |
+| `cargo test -p dcmm-core` | 246 tests pass (245 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 107 interface checks pass |
+| `npm run test:ui` | 109 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1067,6 +1067,29 @@ mod added from a file (it has no page). The clipboard is written by
 `copyText`, which falls back to a hidden text area where the webview
 refuses the clipboard API. Tested by an interface check that reads back
 what the page put on the clipboard: both library lists and a selection.
+
+**0.36.0: reviewing unrecognized files.** DMM warns about VPKs in the
+addons folder that it does not know and lets them be reviewed, shown in the
+folder and deleted one by one or all together; its Analyze matches them
+against DMM's own database, which DCMM does not have. DCMM listed such
+files (deploy's `unmanaged_files`: `pakNN_dir.vpk` names the manifest does
+not own) with one Import button. Now `Manager::unmanaged_details` describes
+each: its chunk files (`deploy::unmanaged_chunks`: `pakNN_000.vpk` and on
+with the same number, minus any the manifest owns), size, time, and from
+its directory the kind, hero and file count; a file that is not a VPK is
+listed with the reason. `delete_unmanaged` deletes such files with their
+chunks and refuses any other name before touching anything, and
+`reveal_unmanaged` shows one selected in the file manager (only such files,
+so the call cannot be used to show other paths). The notice is one
+component on the Dashboard and in the library, with Review files, Add to
+the library and Hide; hiding stores the list of names, so the notice comes
+back when the files change. The review dialog lists the files with Show in
+folder, Add to library (not for unreadable files), Delete (a question that
+says it cannot be undone) and, for several, Add all and Delete all.
+`import_unmanaged` uses the same chunk rule now. Tested: two core tests
+(review with a chunked skin and a file that is no VPK, deleting with chunk
+files and refusing other names; the chunk rule with the manifest) and two
+interface checks.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

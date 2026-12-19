@@ -95,6 +95,24 @@ export interface DeployStatus {
   unmanaged: string[];
 }
 
+/** A VPK in the addons folder that DCMM did not put there, for reviewing. */
+export interface UnmanagedFile {
+  /** `pak05_dir.vpk` */
+  name: string;
+  path: string;
+  /** Its chunk files, which go with it. */
+  chunks: string[];
+  /** The directory file and its chunks together. */
+  size: number;
+  /** Last change, seconds since 1970 (0 when unknown). */
+  modified: number;
+  /** What its files look like; null when it could not be read. */
+  kind: ModKind | null;
+  hero: string | null;
+  entries: number | null;
+  problem: string | null;
+}
+
 export interface Conflict {
   winner: string;
   loser: string;

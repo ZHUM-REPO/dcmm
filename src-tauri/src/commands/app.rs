@@ -148,6 +148,25 @@ pub async fn open_folder(
         .map_err(|e| CmdError::new("io", format!("could not open {}: {e}", path.display())))
 }
 
+/// Shows a VPK that DCMM did not put in the addons folder in the file
+/// manager, selected. Only such files can be shown this way.
+#[tauri::command]
+pub async fn reveal_unmanaged(app: AppHandle, state: State<'_, AppState>, file: String) -> CmdResult<()> {
+    let path: PathBuf = state
+        .run(move |m| {
+            let found = m.unmanaged_details()?.into_iter().find(|f| f.name == file);
+            match found {
+                Some(f) => Ok(PathBuf::from(f.path)),
+                None => Err(dcmm_core::Error::invalid(format!("{file} is not an unmanaged VPK in the addons folder"))),
+            }
+        })
+        .await?;
+    log::info!("showing {} in the file manager", path.display());
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
+}
+
 /// Opens a web page in the default browser. Only `https://` is accepted.
 #[tauri::command]
 pub fn open_external(app: AppHandle, url: String) -> CmdResult<()> {

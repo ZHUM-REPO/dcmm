@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
+import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -421,7 +422,6 @@ export function Library() {
   const fixable = library.health.filter((h) => h.status === "fixable");
   const outdatedCount = library.health.filter(isOutdated).length;
   const updates = updateCount(library);
-  const unmanaged = library.deploy?.unmanaged ?? [];
 
   // modId -> human description of its conflicts
   const conflictText = useMemo(() => {
@@ -555,10 +555,6 @@ export function Library() {
     logger.info(`mods library: ${ok ? "copied" : "could not copy"} a list of ${plural(listed.length, "mod")} (${which})`);
     toast(ok ? "success" : "error", ok ? `Copied a list of ${plural(listed.length, "mod")}` : "Could not copy to the clipboard");
   };
-  const importUnmanaged = async () => {
-    const updated = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Imported ${plural(unmanaged.length, "file")}`);
-    if (updated) setLibrary(updated);
-  };
   const inspect = async () => {
     const path = await pickVpk();
     if (!path) return;
@@ -598,19 +594,7 @@ export function Library() {
         }
       />
 
-      {unmanaged.length > 0 && (
-        <Notice
-          tone="info"
-          actions={
-            <Button size="sm" busy={busy.unmanaged} onClick={() => void importUnmanaged()}>
-              Import {plural(unmanaged.length, "file")}
-            </Button>
-          }
-        >
-          The addons folder contains {plural(unmanaged.length, "VPK")} that DCMM does not manage: {unmanaged.join(", ")}. DCMM
-          leaves them alone and works around their numbers.
-        </Notice>
-      )}
+      <UnmanagedNotice />
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
       )}

@@ -13,7 +13,7 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, ModMeta, ModSource, Settings, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, ModMeta, ModSource, Settings, UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::ProfilesState;
@@ -1409,21 +1409,12 @@ impl Manager {
                 }),
                 ..ModMeta::default()
             };
+            let chunks = deploy::unmanaged_chunks(&addons, &manifest, slot);
             let installed = self.install(&source, meta, None)?;
             // Remove the originals (directory file and its chunks).
             util::remove_file_if_exists(&source)?;
-            let prefix = format!("pak{slot:02}_");
-            if let Ok(read) = fs::read_dir(&addons) {
-                for entry in read.flatten() {
-                    let file = entry.file_name().to_string_lossy().to_ascii_lowercase();
-                    let is_chunk = file
-                        .strip_prefix(&prefix)
-                        .and_then(|rest| rest.strip_suffix(".vpk"))
-                        .is_some_and(|n| n.len() == 3 && n.chars().all(|c| c.is_ascii_digit()));
-                    if is_chunk {
-                        util::remove_file_if_exists(&entry.path())?;
-                    }
-                }
+            for chunk in &chunks {
+                util::remove_file_if_exists(&addons.join(chunk))?;
             }
             log::info!(
                 "took over {name} from the addons folder as mod \"{}\" ({})",
@@ -1433,6 +1424,85 @@ impl Manager {
             imported.push(installed);
         }
         Ok(imported)
+    }
+
+    /// The VPKs in the addons folder that DCMM did not put there, with what
+    /// can be told about each from its files (for reviewing them).
+    pub fn unmanaged_details(&mut self) -> Result<Vec<UnmanagedFile>> {
+        let game = self.game()?;
+        let addons = game.addons();
+        let manifest = deploy::load_manifest(&addons);
+        let names = deploy::unmanaged_files(&addons, &manifest);
+        let details: Vec<UnmanagedFile> = names
+            .into_iter()
+            .map(|name| self.describe_unmanaged(&addons, &manifest, name))
+            .collect();
+        log::debug!("reviewing {} unmanaged VPK(s) in the addons folder", details.len());
+        Ok(details)
+    }
+
+    fn describe_unmanaged(&self, addons: &Path, manifest: &deploy::Manifest, name: String) -> UnmanagedFile {
+        let path = addons.join(&name);
+        let chunks = deploy::unmanaged_chunks(addons, manifest, deploy::slot_of(&name).unwrap_or(0));
+        let meta = fs::metadata(&path).ok();
+        let size = meta.as_ref().map_or(0, |m| m.len())
+            + chunks
+                .iter()
+                .map(|c| fs::metadata(addons.join(c)).map_or(0, |m| m.len()))
+                .sum::<u64>();
+        let modified = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
+        let mut file = UnmanagedFile {
+            name,
+            path: path.display().to_string(),
+            chunks,
+            size,
+            modified,
+            kind: None,
+            hero: None,
+            entries: None,
+            problem: None,
+        };
+        match vpk::read_directory(&path) {
+            Ok(directory) => {
+                let paths = || directory.entries.iter().map(|e| e.path.as_str());
+                file.kind = Some(heroes::classify(&heroes::folder_counts(paths())));
+                file.hero = self.heroes.detect(paths());
+                file.entries = Some(directory.entries.len());
+            }
+            Err(e) => {
+                log::warn!("could not read the unmanaged VPK {}: {e}", file.name);
+                file.problem = Some(e.to_string());
+            }
+        }
+        file
+    }
+
+    /// Deletes VPKs that DCMM did not put in the addons folder, each with its
+    /// chunk files. Only files that are unmanaged are touched; anything else
+    /// is an error and nothing is deleted. This cannot be undone.
+    pub fn delete_unmanaged(&mut self, file_names: &[String]) -> Result<usize> {
+        let game = self.game()?;
+        let addons = game.addons();
+        let manifest = deploy::load_manifest(&addons);
+        let unmanaged = deploy::unmanaged_files(&addons, &manifest);
+        if let Some(name) = file_names.iter().find(|n| !unmanaged.contains(n)) {
+            return Err(Error::invalid(format!("{name} is not an unmanaged VPK in the addons folder")));
+        }
+        for name in file_names {
+            let chunks = deploy::unmanaged_chunks(&addons, &manifest, deploy::slot_of(name).unwrap_or(0));
+            util::remove_file_if_exists(&addons.join(name))?;
+            for chunk in &chunks {
+                util::remove_file_if_exists(&addons.join(chunk))?;
+            }
+            log::info!(
+                "deleted {name} from the addons folder{}",
+                if chunks.is_empty() { String::new() } else { format!(" with {} chunk file(s)", chunks.len()) }
+            );
+        }
+        Ok(file_names.len())
     }
 
     /// Bytes used by the mod storage folder.

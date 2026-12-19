@@ -840,6 +840,46 @@ button.mod-name:hover {
   padding-top: 4px;
 }
 
+/* Reviewing the VPKs in the addons folder that DCMM did not put there. */
+.unmanaged-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unmanaged-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.unmanaged-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.unmanaged-name {
+  font-weight: 600;
+}
+
+.unmanaged-actions {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.warning-text {
+  color: var(--warning);
+}
+
 /* Selection mode: several mods chosen to be changed together. */
 .select-box {
   width: 17px;

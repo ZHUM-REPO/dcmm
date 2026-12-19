@@ -1,7 +1,7 @@
 //! End-to-end scenarios for the library: install -> enable -> order -> deploy,
 //! against a fake Deadlock install in a temp folder.
 
-use crate::deploy::MANIFEST_NAME;
+use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
 use crate::manager::{LinkRequest, Manager, ModPatch};
 use crate::model::{InstalledMod, LinkKind, ModKind, ModMeta, ModSource, Settings};
@@ -686,6 +686,57 @@ fn unmanaged_vpks_are_respected_and_can_be_imported() {
     assert!(w.manager.deploy_status().unwrap().unmanaged.is_empty());
     assert!(w.manager.import_unmanaged(&["pak01_dir.vpk".to_string()]).is_err(), "managed file");
     assert!(w.manager.import_unmanaged(&["../x.vpk".to_string()]).is_err());
+}
+
+#[test]
+fn unmanaged_vpks_can_be_reviewed_and_deleted_with_their_chunks() {
+    let mut w = World::new();
+    let addons = w.game.addons();
+    fs::create_dir_all(&addons).unwrap();
+    // A Haze skin placed by hand with a chunk file, and a file that is no VPK.
+    let skin = build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"skin")]);
+    fs::write(addons.join("pak05_dir.vpk"), &skin).unwrap();
+    fs::write(addons.join("pak05_000.vpk"), b"chunk data").unwrap();
+    fs::write(addons.join("pak07_dir.vpk"), b"not a vpk").unwrap();
+    w.install("A", &[("a.txt", b"AAA")]);
+    w.manager.deploy().unwrap();
+
+    let found = w.manager.unmanaged_details().unwrap();
+    assert_eq!(found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["pak05_dir.vpk", "pak07_dir.vpk"]);
+    let haze = &found[0];
+    assert_eq!(haze.chunks, ["pak05_000.vpk"]);
+    assert_eq!(haze.size, skin.len() as u64 + 10, "the directory file and its chunk");
+    assert_eq!((haze.entries, haze.kind, haze.hero.as_deref()), (Some(1), Some(ModKind::Skin), Some("Haze")));
+    assert!(haze.modified > 0 && haze.problem.is_none());
+    assert!(haze.path.ends_with("pak05_dir.vpk"));
+    let broken = &found[1];
+    assert!(broken.problem.is_some() && broken.kind.is_none() && broken.entries.is_none());
+
+    // A name that is not unmanaged is refused and nothing is deleted.
+    assert!(w.manager.delete_unmanaged(&["pak05_dir.vpk".into(), "pak01_dir.vpk".into()]).is_err());
+    assert!(w.manager.delete_unmanaged(&["../a.vpk".into()]).is_err());
+    assert!(addons.join("pak05_dir.vpk").exists());
+    assert_eq!(w.manager.delete_unmanaged(&["pak05_dir.vpk".into()]).unwrap(), 1);
+    assert!(!addons.join("pak05_dir.vpk").exists() && !addons.join("pak05_000.vpk").exists());
+    assert!(addons.join("pak07_dir.vpk").exists() && addons.join("pak01_dir.vpk").exists(), "the rest stays");
+    assert_eq!(w.manager.deploy_status().unwrap().unmanaged, vec!["pak07_dir.vpk"]);
+}
+
+#[test]
+fn a_chunk_file_the_manifest_owns_is_not_counted_as_part_of_an_unmanaged_vpk() {
+    let mut w = World::new();
+    let addons = w.game.addons();
+    fs::create_dir_all(&addons).unwrap();
+    w.install("A", &[("a.txt", b"AAA")]);
+    w.manager.deploy().unwrap();
+    // pak01 is DCMM's; a stray pak01_000.vpk next to a hand-placed pak01... cannot
+    // happen (slot taken), so check the rule directly with the manifest.
+    let mut manifest = deploy::load_manifest(&addons);
+    manifest.units[0].files.push("pak09_000.vpk".into());
+    fs::write(addons.join("pak09_000.vpk"), b"owned").unwrap();
+    fs::write(addons.join("pak09_001.vpk"), b"stray").unwrap();
+    assert_eq!(deploy::unmanaged_chunks(&addons, &manifest, 9), ["pak09_001.vpk"]);
+    assert!(deploy::unmanaged_chunks(&addons, &manifest, 3).is_empty());
 }
 
 #[test]

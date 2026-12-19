@@ -35,6 +35,7 @@ import type {
   ServerStatus,
   Settings,
   UnitFiles,
+  UnmanagedFile,
   Verdict,
   VpkReport,
   GbUpdateNotes,
@@ -139,6 +140,7 @@ if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs
 const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
+const revealed: string[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
@@ -150,6 +152,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   collectionQueries,
   countQueries,
   openedLinks,
+  /** Unmanaged VPKs shown in the file manager. */
+  revealed,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
   /** Which VPKs of an installed mod are in use, by the mod's name. */
@@ -336,7 +340,14 @@ function health(): ModHealth[] {
 }
 
 let pendingChanges = params.has("pending") ? 2 : 0;
-const unmanaged = params.has("unmanaged") ? ["pak07_dir.vpk"] : [];
+// ?unmanaged: one VPK placed by hand in the addons folder; ?unmanaged=3: three
+// (a Haze skin, a sound pack in three parts and a file that is no VPK).
+const unmanaged = params.has("unmanaged") ? (params.get("unmanaged") === "3" ? ["pak07_dir.vpk", "pak08_dir.vpk", "pak11_dir.vpk"] : ["pak07_dir.vpk"]) : [];
+const UNMANAGED_DETAILS: Record<string, Omit<UnmanagedFile, "name" | "path">> = {
+  "pak07_dir.vpk": { chunks: [], size: 18_400_000, modified: now() - 40 * DAY, kind: "skin", hero: "Haze", entries: 64, problem: null },
+  "pak08_dir.vpk": { chunks: ["pak08_000.vpk", "pak08_001.vpk"], size: 220_000_000, modified: now() - 3 * DAY, kind: "sound", hero: null, entries: 412, problem: null },
+  "pak11_dir.vpk": { chunks: [], size: 1_200, modified: now() - 200 * DAY, kind: null, hero: null, entries: null, problem: "this is not a VPK file (its first bytes are not a VPK signature)" },
+};
 
 let revision = 0;
 
@@ -1086,15 +1097,33 @@ const commands: Record<string, (args: Args) => unknown> = {
     emit("library://changed", library());
     return { installed: names, errors: [], held };
   },
-  import_unmanaged: () => {
+  import_unmanaged: (a: { files: string[] }) => {
     // Like the real backend: each stray VPK becomes a local mod at the end of the load order.
-    for (const file of unmanaged.splice(0)) {
+    const taken = unmanaged.filter((f) => a.files.includes(f));
+    unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !a.files.includes(f)));
+    for (const file of taken) {
       const name = file.replace(/_dir\.vpk$/i, "");
       const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons\\${file}` }, id: `local-${Date.now().toString(36)}-${mods.length}`, thumbnail: null, images: [] });
       mods = [...mods, mod];
       for (const p of profiles.profiles) p.entries.push({ modId: mod.id, enabled: p.id === profiles.active });
     }
     return changed();
+  },
+  list_unmanaged: (): UnmanagedFile[] =>
+    unmanaged.map((name) => ({
+      name,
+      path: `D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons\\${name}`,
+      ...(UNMANAGED_DETAILS[name] ?? { chunks: [], size: 1_000_000, modified: now(), kind: "other", hero: null, entries: 1, problem: null }),
+    })),
+  delete_unmanaged: (a: { files: string[] }) => {
+    const missing = a.files.find((f) => !unmanaged.includes(f));
+    if (missing) throw { code: "invalid", message: `${missing} is not an unmanaged VPK in the addons folder` };
+    unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !a.files.includes(f)));
+    return changed();
+  },
+  reveal_unmanaged: (a: { file: string }) => {
+    revealed.push(a.file);
+    return null;
   },
   inspect_vpk: (a: { path: string }): VpkReport => ({ fileName: a.path.split(/[\\/]/).pop() ?? "file.vpk", version: 2, entries: SAMPLE_FILES.length, totalSize: SAMPLE_FILES.reduce((n, f) => n + f[1], 0), chunked: false, kind: "skin", hero: "Haze", folders: [["materials", 3], ["models", 2], ["panorama", 1]], files: SAMPLE_FILES }),
 

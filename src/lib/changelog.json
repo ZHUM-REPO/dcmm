@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2026-12-19",
+    "added": [
+      "Review files on the notice about unrecognized files (VPKs in the game's addons folder that DCMM did not put there) lists each one with what it holds: kind, hero, number of files, size and chunk files. Each has Show in folder, Add to library and Delete (asked first, as it cannot be undone), and several can be added or deleted at once.",
+      "Hide on that notice keeps it away until other files show up in the addons folder."
+    ],
+    "changed": [
+      "The Dashboard and the Mods Library show the same notice; its Import button is now called Add to the library."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-19",
     "added": [

@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbCategory, GbDetails, GbModel, GbPage, GbQuery, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UpdateCheck, VpkReport, GbUpdateNotes, GbPostPage, GbAuthor, GbCollection, GbCollectionPage, GbCollectionItems, GbSort, GbTopSub } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, FixChoice, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportOutcome, ItemRef, Launched, LibraryState, LinkSuggestion, OneClick, Patch, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -145,6 +145,12 @@ export const api = {
   modFiles: (id: string) => call<UnitFiles[]>("mod_files", { id }),
   importFiles: (paths: string[]) => call<ImportOutcome>("import_files", { paths }),
   importUnmanaged: (files: string[]) => call<LibraryState>("import_unmanaged", { files }),
+  /** The VPKs DCMM did not put in the addons folder, with what is known about each. */
+  listUnmanaged: () => call<UnmanagedFile[]>("list_unmanaged"),
+  /** Deletes such VPKs with their chunk files (cannot be undone). */
+  deleteUnmanaged: (files: string[]) => call<LibraryState>("delete_unmanaged", { files }),
+  /** Shows such a VPK, selected, in the file manager. */
+  revealUnmanaged: (file: string) => call<void>("reveal_unmanaged", { file }),
   inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
 
   // profiles

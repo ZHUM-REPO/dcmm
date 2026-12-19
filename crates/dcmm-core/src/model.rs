@@ -53,6 +53,32 @@ pub enum LinkKind {
     Unverified,
 }
 
+/// A VPK in the game's addons folder that DCMM did not put there (placed by
+/// hand or by another tool), as shown when reviewing such files.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnmanagedFile {
+    /// `pak05_dir.vpk`
+    pub name: String,
+    /// Where it is, for "Show in folder".
+    pub path: String,
+    /// Its chunk files (`pak05_000.vpk`, ...), which go with it.
+    pub chunks: Vec<String>,
+    /// The directory file and its chunks together, in bytes.
+    pub size: u64,
+    /// Last change, in seconds since 1970 (0 when unknown), like the other
+    /// times DCMM keeps.
+    pub modified: i64,
+    /// What its files look like (skin, HUD, sounds...); `None` when it could
+    /// not be read.
+    pub kind: Option<ModKind>,
+    pub hero: Option<String>,
+    /// How many files it holds.
+    pub entries: Option<usize>,
+    /// Why it could not be read.
+    pub problem: Option<String>,
+}
+
 /// Rough classification derived from the paths inside the mod's VPKs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
