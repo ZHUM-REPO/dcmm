@@ -696,6 +696,51 @@ impl Manager {
         Ok(updated)
     }
 
+    /// Moves VPK `from` of a mod to position `to` in the mod's own order. A
+    /// VPK higher in the list is placed earlier, so it wins where two VPKs
+    /// of the mod change the same file.
+    pub fn move_unit(&mut self, id: &str, from: usize, to: usize) -> Result<InstalledMod> {
+        // The file index lists the VPKs in the same order; it moves along.
+        let index = self.index(id).ok().cloned();
+        let m = self.get_mod_mut(id)?;
+        let count = m.units.len();
+        if from >= count || to >= count {
+            return Err(Error::invalid(format!(
+                "mod has {count} file(s), there is no file #{}",
+                from.max(to) + 1
+            )));
+        }
+        if from == to {
+            return Ok(m.clone());
+        }
+        let unit = m.units.remove(from);
+        m.units.insert(to, unit);
+        let updated = m.clone();
+        self.save_library()?;
+        let path = self.paths.mod_dir(id).join(INDEX_FILE);
+        match index {
+            Some(mut index) if index.units.len() == count => {
+                let entries = index.units.remove(from);
+                index.units.insert(to, entries);
+                util::write_json(&path, &index)?;
+                self.index_cache.insert(id.to_string(), index);
+            }
+            _ => {
+                // Rebuilt from the VPKs the next time it is needed.
+                util::remove_file_if_exists(&path)?;
+                self.forget_index(id);
+            }
+        }
+        log::info!(
+            "mod \"{}\" ({id}): file #{} moved to #{} ({})",
+            updated.name,
+            from + 1,
+            to + 1,
+            updated.units[to].label
+        );
+        Ok(updated)
+    }
+
     pub fn set_unit_enabled(&mut self, id: &str, unit: usize, enabled: bool) -> Result<InstalledMod> {
         let m = self.get_mod_mut(id)?;
         let count = m.units.len();

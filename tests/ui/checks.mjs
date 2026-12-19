@@ -389,6 +389,26 @@ try {
     await page.waitForSelector(".modal", { state: "detached" });
   });
 
+  await check("manage files: a VPK can be moved up or down inside its mod", async () => {
+    await page.click('.mod-row:has-text("Variants") .row-open');
+    const labels = () => page.locator(".manage-files .unit-list li .grow").allInnerTexts();
+    const before = await labels();
+    expect(before.length >= 2, `two VPKs at least: ${before}`);
+    const items = page.locator(".manage-files .unit-list li");
+    expect(await items.first().locator('button[aria-label^="Move"][aria-label$="up"]').isDisabled(), "the first one cannot go up");
+    expect(await items.last().locator('button[aria-label^="Move"][aria-label$="down"]').isDisabled(), "the last one cannot go down");
+    await items.nth(1).locator('button[aria-label$="up"]').click();
+    await page.waitForFunction((first) => document.querySelector(".manage-files .unit-list li .grow")?.textContent?.trim() !== first, before[0].trim());
+    const after = await labels();
+    expect(after[0].trim() === before[1].trim() && after[1].trim() === before[0].trim(), `swapped: ${before} -> ${after}`);
+    expect((await page.locator('.manage-files p:has-text("higher in the list wins")').count()) === 1, "the order is explained");
+    // And back.
+    await items.nth(1).locator('button[aria-label$="up"]').click();
+    await page.waitForFunction((first) => document.querySelector(".manage-files .unit-list li .grow")?.textContent?.trim() === first, before[0].trim());
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+
   await check("manage files: a GameBanana mod lists its other files; one that needs downloading is fetched as an entry of its own", async () => {
     await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
     const others = page.locator(".manage-files .other-files");

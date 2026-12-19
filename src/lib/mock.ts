@@ -1033,6 +1033,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     mod.units[a.unit].enabled = a.enabled;
     return changed();
   },
+  move_unit: (a: { id: string; from: number; to: number }) => {
+    const mod = need(a.id);
+    if (a.from >= mod.units.length || a.to >= mod.units.length) throw { code: "invalid", message: "there is no such file" };
+    const [unit] = mod.units.splice(a.from, 1);
+    mod.units.splice(a.to, 0, unit);
+    return changed();
+  },
   reorder_mods: (a: { order: string[] }) => {
     const profile = activeProfile();
     const byId = new Map(profile.entries.map((e) => [e.modId, e]));

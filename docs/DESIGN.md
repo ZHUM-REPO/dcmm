@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.32.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.33.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 241 tests pass (240 without RAR support) |
+| `cargo test -p dcmm-core` | 244 tests pass (243 without RAR support) |
 | `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 103 interface checks pass |
+| `npm run test:ui` | 104 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1011,6 +1011,26 @@ as in DMM, the question comes when it is switched on), nor the Hero Skins
 page, which always swaps. The setting
 (`hero_conflict_warning`, on by default) is in Settings > Mods. One
 interface check goes through Cancel, Keep both, Swap and the setting.
+
+**0.33.0: the order of VPKs inside a mod.** DMM's load order dialog also
+orders the VPKs inside one mod (author order by default). In DCMM a mod's
+VPKs are deployed in the order of its `units`, one slot each, so the first
+one gets the lower `pakNN` and wins in the game. `Manager::move_unit` moves
+one VPK, saves the library and moves the mod's file index entry along (the
+index lists the VPKs in the same order; when it is not loaded it is deleted
+and rebuilt from the VPKs on next use). Manage files has up and down buttons
+for each VPK and says which one wins.
+
+Moving VPKs found a gap in how deployments are matched: a slot was known by
+mod, VPK position, size and time. Two VPKs of one archive can have the same
+size and, where archives keep coarse file times, the same time, so after a
+swap the deployment would have left both slots as they were. A deployed
+unit now also records the name of its file in the mod's storage folder
+(`DeployedUnit::src_file`); manifests written before 0.33.0 have none, so
+their units are placed once more on the first apply after the update
+(instant with hard links). Tested: two look-alike VPKs that trade places,
+an old manifest, and a manager scenario that moves a VPK and checks the
+slots, the file list and a reopened library; one interface check.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

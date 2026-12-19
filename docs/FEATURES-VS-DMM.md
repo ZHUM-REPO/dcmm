@@ -55,7 +55,7 @@ Marks used below:
 | Manage Files: change which files of an archive are installed, "needs download" | since 0.31.0: **Manage files** on a library mod's page counts the VPKs switched on (all of an archive's VPKs are kept since 0.23.0, so any can be switched on later) and, for a GameBanana mod, lists its other files there as In your library or needs download, with Download (each GameBanana file is a library entry of its own in DCMM) and archived files on request. Switching off the last VPK switches the mod off, as unticking everything does in DMM |
 | (not in DMM; asked for by the user) | since 0.24.0: the library can be listed by "Recently downloaded", newest download or update first |
 | Hero conflict warning when a second mod for a hero is enabled: swap, keep both | since 0.32.0: switching on a skin while another skin for that hero is on (in the library, on a card or on the mod's page) asks Swap / Keep both / Cancel; **Settings > Mods > Ask when a second skin for a hero is switched on** turns it off. Conflicting files are shown as before |
-| "Change Mods Order" dialog, including the order of VPKs inside one mod | drag in the list; no order inside a mod |
+| "Change Mods Order" dialog, including the order of VPKs inside one mod | the load order is set by dragging in the library list (or its arrow buttons) instead of a dialog; since 0.33.0 the VPKs inside a mod are ordered with up and down buttons under **Manage files** (the higher one wins) |
 | Select several mods and enable, disable or delete them together | all or one |
 | Unrecognized files in `addons`: review, show in folder, delete one or all, analyze (**S**: matched against DMM's database) | import them; since 0.4.0 a local mod can be matched to its page by comparing downloads |
 | Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | file picker, drop, "Open with"; name and hero editable afterwards |
@@ -153,11 +153,12 @@ downloaded" order (0.24.0) and DMM's fix for mods made before a game update
 (0.25.0 text, 0.26.0 and 0.27.0 hero models). Faster downloads and other
 servers followed in 0.28.0 and the download notices in 0.29.0, which
 finished group 2. Group 3 started with 0.30.0 (new mods can stay off) and
-0.31.0 (Manage files), then 0.32.0 (the hero conflict question). Next:
+0.31.0 (Manage files), 0.32.0 (the hero conflict question) and 0.33.0 (the
+order of VPKs inside a mod). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
    items): what is used every day. Group 2 is done; group 3 goes on from
-   its load order row.
+   its row about selecting several mods.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

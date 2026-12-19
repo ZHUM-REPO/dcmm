@@ -47,6 +47,12 @@ pub struct DeployedUnit {
     /// deployed; a mismatch means the mod was updated and must be re-placed.
     pub src_size: u64,
     pub src_mtime: i64,
+    /// Name of that file in the mod's storage folder. VPKs of one mod can be
+    /// put in another order, and two of them can have the same size and
+    /// time, so the position alone does not say which one is in a slot.
+    /// Empty in manifests written before 0.33.0: such a unit is placed again.
+    #[serde(default)]
+    pub src_file: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,12 +168,14 @@ struct Target<'a> {
     unit: &'a DesiredUnit,
     src_size: u64,
     src_mtime: i64,
+    src_file: String,
 }
 
 impl Target<'_> {
     fn matches(&self, deployed: &DeployedUnit) -> bool {
         deployed.mod_id == self.unit.mod_id
             && deployed.unit == self.unit.unit
+            && deployed.src_file == self.src_file
             && deployed.src_size == self.src_size
             && deployed.src_mtime == self.src_mtime
             && deployed.files.len() == 1 + self.unit.chunk_files.len()
@@ -214,9 +222,15 @@ fn plan_targets<'a>(
                 unit,
                 src_size: meta.len(),
                 src_mtime: util::mtime_millis(&meta),
+                src_file: file_name_of(&unit.dir_file),
             })
         })
         .collect()
+}
+
+/// The file name of a mod's VPK in its storage folder.
+fn file_name_of(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// Reports whether a deployment would change anything, without touching files.
@@ -493,6 +507,7 @@ fn run(
             files: names,
             src_size: target.src_size,
             src_mtime: target.src_mtime,
+            src_file: target.src_file.clone(),
         });
     }
     Ok(())
@@ -653,6 +668,51 @@ mod tests {
         // A change is recorded, with the time of the deployment.
         fx.deploy(&["b", "a"]);
         assert!(load_manifest(&fx.addons).deployed_at > 1);
+    }
+
+    #[test]
+    fn two_vpks_of_one_mod_trade_places_even_when_they_look_alike() {
+        // Two VPKs of one mod, the same size and the same time to the
+        // millisecond (archives carry coarse times): only the file name tells
+        // them apart once their order inside the mod changes.
+        let fx = Fixture::new();
+        let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000);
+        let mut files = Vec::new();
+        for name in ["aa", "bb"] {
+            let path = fx.store.join(format!("{name}.vpk"));
+            fs::write(&path, build_vpk(&[("id.txt", name.as_bytes())])).unwrap();
+            fs::File::options().write(true).open(&path).unwrap().set_modified(when).unwrap();
+            files.push(path);
+        }
+        let unit = |index: usize, file: &PathBuf| DesiredUnit {
+            mod_id: "m".into(),
+            unit: index,
+            dir_file: file.clone(),
+            chunk_files: Vec::new(),
+        };
+        deploy(&fx.addons, "default", &[unit(0, &files[0]), unit(1, &files[1])], true).unwrap();
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "aa"), ("pak02_dir.vpk", "bb")]));
+        let report = deploy(&fx.addons, "default", &[unit(0, &files[1]), unit(1, &files[0])], true).unwrap();
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "bb"), ("pak02_dir.vpk", "aa")]));
+        assert_eq!(report.kept, 0, "nothing may stay where it was");
+    }
+
+    #[test]
+    fn a_manifest_from_before_file_names_places_its_units_once_more() {
+        let fx = Fixture::new();
+        fx.deploy(&["a", "b"]);
+        let path = fx.addons.join(MANIFEST_NAME);
+        let mut manifest = load_manifest(&fx.addons);
+        for unit in &mut manifest.units {
+            unit.src_file.clear();
+        }
+        util::write_json(&path, &manifest).unwrap();
+        let report = fx.deploy(&["a", "b"]);
+        assert_eq!(report.kept, 0);
+        assert_eq!(fx.slots(), pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "b")]));
+        assert!(load_manifest(&fx.addons).units.iter().all(|u| !u.src_file.is_empty()));
+        // From then on nothing moves.
+        assert_eq!(fx.deploy(&["a", "b"]).kept, 2);
     }
 
     #[test]

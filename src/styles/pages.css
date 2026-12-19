@@ -645,6 +645,13 @@ button.mod-name:hover {
   font-size: 13px;
 }
 
+/* Up and down for a VPK inside its mod. */
+.unit-list .unit-order {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
 .conflict-list li {
   flex-wrap: wrap;
 }

@@ -294,6 +294,44 @@ fn a_whole_selection_of_files_is_set_at_once() {
 }
 
 #[test]
+fn the_vpks_inside_a_mod_can_be_put_in_another_order() {
+    let mut w = World::new();
+    let red = build_vpk(&[("materials/skin.vmat_c", b"red")]);
+    let blue = build_vpk(&[("materials/skin.vmat_c", b"blue")]);
+    let gold = build_vpk(&[("materials/other.vmat_c", b"gold")]);
+    let zip = w.downloads().join("order.zip");
+    write_zip(
+        &zip,
+        &[("Red/pak01_dir.vpk", &red), ("Blue/pak01_dir.vpk", &blue), ("Gold/pak01_dir.vpk", &gold)],
+    );
+    let m = w.manager.install(&zip, ModMeta::default(), None).unwrap();
+    w.manager.set_units(&m.id, &[true, true, true]).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "red"), ("pak02_dir.vpk", "blue"), ("pak03_dir.vpk", "gold")]));
+    // Red wins over blue where both change the same file.
+    let wins = |w: &mut World| w.manager.conflicts().unwrap().len();
+    assert_eq!(wins(&mut w), 0, "VPKs of one mod are not conflicts between mods");
+
+    // Blue to the top: placed first, so blue wins now.
+    let moved = w.manager.move_unit(&m.id, 1, 0).unwrap();
+    assert_eq!(
+        moved.units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(),
+        ["Blue/pak01_dir.vpk", "Red/pak01_dir.vpk", "Gold/pak01_dir.vpk"]
+    );
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "blue"), ("pak02_dir.vpk", "red"), ("pak03_dir.vpk", "gold")]));
+    // The file list follows the new order, and so does a reopened library.
+    let listed = w.manager.mod_files(&m.id, 10).unwrap();
+    assert_eq!(listed.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(), ["Blue/pak01_dir.vpk", "Red/pak01_dir.vpk", "Gold/pak01_dir.vpk"]);
+    // ...with each VPK's own files: "blue" is 4 bytes, "red" 3.
+    assert_eq!((listed[0].files[0].1, listed[1].files[0].1), (4, 3), "the file index moved along");
+    w.reopen();
+    assert_eq!(w.manager.get_mod(&m.id).unwrap().units[0].label, "Blue/pak01_dir.vpk");
+    assert!(w.manager.move_unit(&m.id, 0, 3).is_err());
+    assert!(w.manager.move_unit("no-such-mod", 0, 1).is_err());
+}
+
+#[test]
 fn independent_vpks_in_one_archive_are_all_enabled() {
     let mut w = World::new();
     let model = build_vpk(&[("models/a.vmdl_c", b"model")]);

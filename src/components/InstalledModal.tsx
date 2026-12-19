@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ExternalLink, Files, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -219,6 +219,10 @@ export function InstalledModal() {
     const updated = await run(key, () => api.setUnitEnabled(mod.id, unit, on));
     if (updated) setLibrary(updated);
   };
+  const moveUnit = async (from: number, to: number) => {
+    const updated = await run(key, () => api.moveUnit(mod.id, from, to));
+    if (updated) setLibrary(updated);
+  };
   const loadFiles = () => {
     setFilesError(null);
     api
@@ -416,10 +420,34 @@ export function InstalledModal() {
                     <span className="faint small nowrap">
                       {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
                     </span>
+                    <span className="unit-order">
+                      <button
+                        type="button"
+                        className="mini"
+                        aria-label={`Move ${unit.label} up`}
+                        title="Move up"
+                        disabled={index === 0 || busy[key]}
+                        onClick={() => void moveUnit(index, index - 1)}
+                      >
+                        <ChevronUp size={14} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="mini"
+                        aria-label={`Move ${unit.label} down`}
+                        title="Move down"
+                        disabled={index === mod.units.length - 1 || busy[key]}
+                        onClick={() => void moveUnit(index, index + 1)}
+                      >
+                        <ChevronDown size={14} aria-hidden />
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>
-              <p className="faint small">Switching off the last VPK that is on switches the whole mod off.</p>
+              <p className="faint small">
+                A VPK higher in the list wins where two of them change the same file. Switching off the last VPK that is on switches the whole mod off.
+              </p>
             </>
           )}
           <OtherFiles mod={mod} />

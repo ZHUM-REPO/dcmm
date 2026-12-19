@@ -46,6 +46,12 @@ pub async fn set_all_enabled(state: State<'_, AppState>, enabled: bool) -> CmdRe
     state.change(move |m| m.set_all_enabled(enabled)).await
 }
 
+/// Moves one of a mod's VPKs to another place in the mod's own order.
+#[tauri::command]
+pub async fn move_unit(state: State<'_, AppState>, id: String, from: usize, to: usize) -> CmdResult<LibraryState> {
+    state.change(move |m| m.move_unit(&id, from, to).map(|_| ())).await
+}
+
 #[tauri::command]
 pub async fn set_unit_enabled(
     state: State<'_, AppState>,

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-19",
+    "added": [
+      "The VPKs of a download can be moved up and down under Manage files on the mod's library page. A VPK higher in the list is placed first and wins where two of them change the same file, as in Deadlock Mod Manager's load order dialog."
+    ],
+    "changed": [
+      "DCMM now remembers which of a mod's files each slot in the game's addons folder holds. The first time mods are applied after this update they are placed once more (instant where DCMM uses hard links)."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-19",
     "added": [
