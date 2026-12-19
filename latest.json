@@ -1,12 +1,12 @@
 {
-  "version": "0.32.0",
-  "notes": "The hero conflict question.",
+  "version": "0.33.0",
+  "notes": "The VPKs of a download can be put in another order under Manage files.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.32.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.32.0-setup.exe",
-    "size": 3441647,
-    "sha256": "efb4e5436d490227c2283e9bfa19ade90532b51639c318f445be6b64182bdb6b"
+    "name": "DCMM-0.33.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.33.0-setup.exe",
+    "size": 3447537,
+    "sha256": "0a7be9f0315a75eadb38d9b0726c9b95adc35ad13ee681506d362f7fce9357af"
   },
-  "signature": "Ri6mRF6XNmjA6+SxtfHGFvqCw6JWBkI181C2K98HCDd7NWepAJVvADJW0WwPqGvojHwU9S4gz7mHrRM68daKBg=="
+  "signature": "jiqfVTCE5I4KP7Q8v01ZAjlagjkeX5lY3lKr8sEYDNWAuEEbpFdaUznlTb1raNKPgL1KlrjffFHfp2bjqktFDw=="
 }
