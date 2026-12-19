@@ -61,7 +61,7 @@ Marks used below:
 | Unrecognized files in `addons`: review, show in folder, delete one or all, analyze (**S**: matched against DMM's database) | since 0.36.0: **Review files** on the notice lists each unrecognized VPK with what it holds (kind, hero, files, size, chunk files), with Show in folder, Add to library and Delete (asked first), and Add all / Delete all; **Hide** keeps the notice away until the files change. Analyze needs DMM's database (**S**); instead a file added to the library can be linked to its page by comparing downloads (since 0.4.0) |
 | Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | since 0.37.0: **Add local mod** in the library: VPK files, one archive or a folder; each VPK is read first (kind, hero, files, chunk files), the order can be changed and files left out; one mod (in the order shown) or separate mods; name, category, hero, cover picture and description. The quick ways stay (Add mod files, drop, "Open with"). Not taken over: installing fonts that come with a mod into Windows |
 | Replace the VPKs of a local mod | since 0.38.0: **Replace files** on a local mod's page: VPKs, an archive or a folder; the current and the new files are listed first (order can be changed, unreadable files are left out); the mod keeps its name, details, place and on/off state, and the old files are backed up when that setting is on. Refused while Deadlock runs. DMM wants one new VPK per installed one; DCMM takes any number |
-| Batch update dialog that lists what will be installed; Force Update; Reinstall Mod | since 0.39.0: **Update all** opens a dialog with each mod's installed and new file (version, date, size), the author's notes since the installed file, a tick box to leave a mod out and **Skip** to hide an update until a newer file comes out. Since 0.40.0 **Force update** (the newest file in place of yours when no update was found) and **Use instead** (any other file of the mod in place of yours) under Manage files. Reinstall: not yet (the store has had a reinstall action since 0.5.0, without a button) |
+| Batch update dialog that lists what will be installed; Force Update; Reinstall Mod | since 0.39.0: **Update all** opens a dialog with each mod's installed and new file (version, date, size), the author's notes since the installed file, a tick box to leave a mod out and **Skip** to hide an update until a newer file comes out. Since 0.40.0 **Force update** (the newest file in place of yours when no update was found) and **Use instead** (any other file of the mod in place of yours) under Manage files. Since 0.41.0 **Reinstall** on a GameBanana mod's page downloads the file you have again (or the newest, if GameBanana no longer has yours) |
 | Right-click menu: share source link, show installed files | no |
 | "Files missing" detection for files deleted outside the manager | repaired at start, no badge |
 | Report a broken mod; broken counts (**S**) | no |
@@ -158,11 +158,11 @@ finished group 2. Group 3 started with 0.30.0 (new mods can stay off) and
 order of VPKs inside a mod), 0.34.0 (selecting several mods), 0.35.0
 (copying the mod list), 0.36.0 (reviewing unrecognized files), 0.37.0
 (the Add local mod form), 0.38.0 (replacing a local mod's files), 0.39.0
-(the update dialog) and 0.40.0 (Force update). Next:
+(the update dialog), 0.40.0 (Force update) and 0.41.0 (Reinstall). Next:
 
 1. **Library and downloads** (groups 2 and 3 without the **S** and **L**
-   items): what is used every day. Group 2 is done; group 3 goes on with
-   Reinstall Mod from the update dialog's row.
+   items): what is used every day. Group 2 is done; group 3 goes on from
+   its row about the right-click menu.
 2. **Game setup and recovery** (group 7): builds on the running-game detection
    added in 0.4.0.
 3. **Hero Skins, profiles and customization** (groups 4 to 6), server-less

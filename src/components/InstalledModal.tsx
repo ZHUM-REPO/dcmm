@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Link2, Link2Off, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -162,6 +162,7 @@ export function InstalledModal() {
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const updateMods = useApp((s) => s.updateMods);
+  const reinstallMod = useApp((s) => s.reinstallMod);
   const showMod = useApp((s) => s.showMod);
   const showLink = useApp((s) => s.showLink);
   const ask = useApp((s) => s.ask);
@@ -262,6 +263,17 @@ export function InstalledModal() {
           <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder(`mod:${mod.id}`)}>
             Open folder
           </Button>
+          {source.type === "gameBanana" && (
+            <Button
+              variant="ghost"
+              icon={<RotateCcw size={15} aria-hidden />}
+              title="Download the file you have again and put it in place of the installed files, when the mod is broken or its files were changed"
+              busy={busy[key]}
+              onClick={() => void reinstallMod(mod)}
+            >
+              Reinstall
+            </Button>
+          )}
           {source.type === "gameBanana" && (
             <Button
               variant="ghost"

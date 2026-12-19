@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.41.0",
+    "date": "2026-12-19",
+    "added": [
+      "Reinstall on a GameBanana mod's page downloads the file you have again and puts it in place of the installed files, for a mod that is broken or whose files were changed. It asks first, and the mod keeps its place in the load order and whether it is on."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-19",
     "added": [

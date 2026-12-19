@@ -2317,6 +2317,31 @@ try {
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
   });
+
+  await check("reinstall: a GameBanana mod's file is downloaded again after a question; a mod added from a file has no Reinstall", async () => {
+    await toLibraryList(page);
+    await page.locator(".mod-row").filter({ hasText: "Neon Infernus" }).locator(".row-open").click();
+    await page.locator('.modal-foot button:has-text("Reinstall")').click();
+    const ask = page.locator('.modal:has-text("Reinstall \\"Neon Infernus\\"?")');
+    await ask.waitFor();
+    const said = await ask.innerText();
+    expect(said.includes("is downloaded from GameBanana again and replaces the installed files") && said.includes("on/off state stay"), said);
+    await ask.locator('.modal-foot button:has-text("Reinstall")').click();
+    await ask.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // The download is named after the GameBanana page; the force update before left one finished row.
+    await nav(page, "Downloads");
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row.dl-done").length === 2, null, { timeout: 45_000 });
+    await toLibraryList(page);
+    expect((await rowNames()).filter((n) => n === "Neon Infernus").length === 1, "the same mod, not a second one");
+    await page.locator(".mod-row").filter({ hasText: "hit_sounds" }).locator(".row-open").click();
+    await page.waitForSelector(".modal .replace-files");
+    expect((await page.locator('.modal-foot button:has-text("Reinstall")').count()) === 0, "no Reinstall for a mod added from a file");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
   await page.context().close();
 
   // ---- add local mod ------------------------------------------------------------------
