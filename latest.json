@@ -1,12 +1,12 @@
 {
-  "version": "0.28.0",
-  "notes": "Faster downloads (in up to 4 parts) and other GameBanana servers when one fails.",
+  "version": "0.29.0",
+  "notes": "Notices for slow and silent downloads; GameBanana's download limit is respected.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.28.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.28.0-setup.exe",
-    "size": 3436732,
-    "sha256": "bab776852acf2de83195c912dbf222c080b06f7c3b9ad0917c380b8e0519aea2"
+    "name": "DCMM-0.29.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.29.0-setup.exe",
+    "size": 3439447,
+    "sha256": "cf4b2e4dd1b42a1f96512f2cca5eb9a9e96b5a3a75fb4e76b2ba70d8ddf722ad"
   },
-  "signature": "LEsUkLhAWfMfHM6wtAU33q7FIV6xKWNhoPVETJMeUEz1Dl70nhJUmpzuM3xc6w0+YCSvI8vhrqXfLk9V81V+Ag=="
+  "signature": "9DyjKeRyvNxur+E+Cuw+gtWb+TL//+7AdtBiu+4P8HWI/+Q9W3VK7HtMbUocmIQS7J+HbCz5P7GinVPqDMbOCA=="
 }
