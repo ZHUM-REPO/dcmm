@@ -1,12 +1,12 @@
 {
-  "version": "0.39.0",
-  "notes": "Update all opens a dialog to review, leave out or skip updates.",
+  "version": "0.40.0",
+  "notes": "Force update and Use instead put another file of a mod in place of yours.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.39.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.39.0-setup.exe",
-    "size": 3499267,
-    "sha256": "c15b7804417c3c17dfff9394d73f02254c40eea6b4ceccb117b86405be19150f"
+    "name": "DCMM-0.40.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.40.0-setup.exe",
+    "size": 3499738,
+    "sha256": "95506d53871fdddfffc56ea155e88e583279e53a2cfec4327dda26606547b311"
   },
-  "signature": "VzNcsFPBr1n2B+KiUNLeY8zsp6EPbRHxmgiSlqqRLe1i9wgsuNtNx5+Ty+hoLQ7aPmCH69oJryboEi/I9kl+BA=="
+  "signature": "cd48TL7lIumoVpewh76+Tyw6Mn6ddGKt9q2NFlak5I6BjOrpRBp0bzyty4ujjyGMqRDcPJZNDc68WkxtHYljCg=="
 }
