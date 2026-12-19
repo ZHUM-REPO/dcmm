@@ -1,12 +1,12 @@
 {
-  "version": "0.33.0",
-  "notes": "The VPKs of a download can be put in another order under Manage files.",
+  "version": "0.34.0",
+  "notes": "Several mods can be selected in the Mods Library and changed together.",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.33.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.33.0-setup.exe",
-    "size": 3447537,
-    "sha256": "0a7be9f0315a75eadb38d9b0726c9b95adc35ad13ee681506d362f7fce9357af"
+    "name": "DCMM-0.34.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.34.0-setup.exe",
+    "size": 3447383,
+    "sha256": "9f2e69a9065f3d315155019b8901a497126e6fdd1fce03f4968e3c80fd412af9"
   },
-  "signature": "jiqfVTCE5I4KP7Q8v01ZAjlagjkeX5lY3lKr8sEYDNWAuEEbpFdaUznlTb1raNKPgL1KlrjffFHfp2bjqktFDw=="
+  "signature": "4DL7p7VcShQHN3fKQ570F+/Y7K/52+lbvvWe3YXbeSeybYuYZi8pg55JRkXXL6J77aWz3VZkxKuxQHucNH7sBg=="
 }
