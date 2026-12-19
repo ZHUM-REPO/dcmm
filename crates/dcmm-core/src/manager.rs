@@ -587,6 +587,8 @@ impl Manager {
             local_origin,
             link_kind,
             held: previous.as_ref().is_some_and(|p| p.held),
+            // An update installed (or another file put in) ends the skip.
+            skipped_update: None,
         };
 
         self.index_cache.insert(id.clone(), index);
@@ -799,13 +801,32 @@ impl Manager {
         Ok(updated)
     }
 
-    /// Records (or clears) an available update for a mod.
+    /// Records (or clears) an available update for a mod. A file whose
+    /// update the user skipped is not recorded; a newer one is.
     pub fn set_update(&mut self, id: &str, update: Option<UpdateInfo>) -> Result<()> {
+        let m = self.get_mod_mut(id)?;
+        let skipped = update.as_ref().is_some_and(|u| m.skipped_update == Some(u.file_id));
         log::debug!(
             "mod {id}: {}",
-            if update.is_some() { "an update is available" } else { "no update pending" }
+            match (&update, skipped) {
+                (Some(u), true) => format!("the update to {} was skipped", u.file_name),
+                (Some(_), false) => "an update is available".to_string(),
+                (None, _) => "no update pending".to_string(),
+            }
         );
-        self.get_mod_mut(id)?.update = update;
+        m.update = if skipped { None } else { update };
+        self.save_library()
+    }
+
+    /// Skips a mod's pending update: it is not offered again until the
+    /// author publishes a newer file.
+    pub fn skip_update(&mut self, id: &str) -> Result<()> {
+        let m = self.get_mod_mut(id)?;
+        let Some(update) = m.update.take() else {
+            return Err(Error::invalid(format!("\"{}\" has no update to skip", m.name)));
+        };
+        m.skipped_update = Some(update.file_id);
+        log::info!("mod \"{}\" ({id}): the update to {} is skipped", m.name, update.file_name);
         self.save_library()
     }
 

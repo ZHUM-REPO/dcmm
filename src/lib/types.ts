@@ -59,6 +59,8 @@ export interface InstalledMod {
   hasVariants: boolean;
   notes: string | null;
   update: UpdateInfo | null;
+  /** The file whose update the user skipped (a newer one is offered again). */
+  skippedUpdate?: number | null;
   /** Set once the user renamed the mod or chose its hero; updates then keep that value. */
   nameEdited?: boolean;
   heroEdited?: boolean;

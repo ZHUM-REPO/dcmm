@@ -40,6 +40,7 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
+import { UpdateDialog } from "../components/UpdateDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
@@ -393,7 +394,6 @@ export function Library() {
   const setLibrary = useApp((s) => s.setLibrary);
   const importPaths = useApp((s) => s.importPaths);
   const checkUpdates = useApp((s) => s.checkUpdates);
-  const updateMods = useApp((s) => s.updateMods);
   const ask = useApp((s) => s.ask);
   const setFixChoice = useApp((s) => s.setFixChoice);
   const setManyEnabled = useApp((s) => s.setManyEnabled);
@@ -415,6 +415,7 @@ export function Library() {
   };
   const [report, setReport] = useState<VpkReport | null>(null);
   const [addingLocal, setAddingLocal] = useState(false);
+  const [updating, setUpdating] = useState(false);
   // Selection mode: mods chosen to be switched, updated or removed together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -586,7 +587,7 @@ export function Library() {
               Check for updates
             </Button>
             {updates > 0 && (
-              <Button variant="primary" icon={<ArrowUpCircle size={15} aria-hidden />} busy={busy["update-all"]} onClick={() => void updateMods(null)}>
+              <Button variant="primary" icon={<ArrowUpCircle size={15} aria-hidden />} busy={busy["update-all"] || busy.selection} onClick={() => setUpdating(true)}>
                 Update all ({updates})
               </Button>
             )}
@@ -876,6 +877,7 @@ export function Library() {
 
       {report && <VpkInspector report={report} onClose={() => setReport(null)} />}
       {addingLocal && <AddLocalMod onClose={() => setAddingLocal(false)} />}
+      {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
     </div>
   );
 }

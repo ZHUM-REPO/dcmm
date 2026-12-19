@@ -89,6 +89,15 @@ async function toLibraryList(target) {
 
 const rowNames = async () => (await page.locator(".mod-row .row-name").allTextContents()).map((t) => t.trim());
 
+/** Update all opens the update dialog; this updates every mod it lists. */
+async function updateAllFromDialog(target) {
+  await target.click('button:has-text("Update all")');
+  const dialog = target.locator('.modal:has-text("Update mods")');
+  await dialog.waitFor();
+  await dialog.locator(".modal-foot button.btn-primary").click();
+  await dialog.waitFor({ state: "detached" });
+}
+
 const stopPreview = await startPreview();
 const browser = await launchBrowser();
 try {
@@ -490,7 +499,7 @@ try {
   await check("library: check for updates, then update everything", async () => {
     await page.click('button:has-text("Check for updates")');
     await page.waitForSelector('button:has-text("Update all")');
-    await page.click('button:has-text("Update all")');
+    await updateAllFromDialog(page);
     await nav(page, "Downloads");
     await page.waitForSelector(".dl-row.dl-done", { timeout: 45_000 });
     await toLibraryList(page);
@@ -1262,7 +1271,7 @@ try {
     await toLibraryList(page);
     await page.click('button:has-text("Check for updates")');
     await page.waitForSelector('button:has-text("Update all")');
-    await page.click('button:has-text("Update all")');
+    await updateAllFromDialog(page);
     await page.waitForSelector('.toast:has-text("will be installed when you close Deadlock")', { timeout: 45_000 });
     await nav(page, "Downloads");
     const waiting = page.locator(".dl-row.dl-waiting");
@@ -2251,6 +2260,33 @@ try {
     await nav(page, "Dashboard");
     await page.waitForSelector('h1:has-text("Dashboard")');
     expect((await page.locator('.notice:has-text("unrecognized file")').count()) === 0, "hidden on the Dashboard as well");
+  });
+  await page.context().close();
+
+  // ---- the update dialog -------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("update dialog: lists each update with both files and the author's notes since; a mod can be left out or its update skipped", async () => {
+    await toLibraryList(page);
+    await page.click('button:has-text("Update all (1)")');
+    const dialog = page.locator('.modal:has-text("Update mods")');
+    await dialog.waitFor();
+    const row = dialog.locator(".update-row").filter({ hasText: "Noir Detective Haze" });
+    const files = await row.locator(".update-files").innerText();
+    expect(files.includes("noir_detective_haze_a1b2c.zip") && files.includes("noir_haze_v2_d4e5f.zip · v2.0"), files);
+    expect((await dialog.locator(".modal-foot").innerText()).includes("kept as backups"), "the backup line");
+    await row.locator('button:has-text("What\'s new")').click();
+    await row.locator('.note:has-text("Second release")').waitFor();
+    expect((await row.locator('.note:has-text("First release")').count()) === 0, "only notes posted after the installed file");
+    await row.locator('input[aria-label="Update Noir Detective Haze"]').uncheck();
+    expect(await dialog.locator('.modal-foot button:has-text("Update 0 mods")').isDisabled(), "nothing to update when every mod is left out");
+    await row.locator('input[aria-label="Update Noir Detective Haze"]').check();
+    await dialog.locator('.modal-foot button:has-text("Update 1 mod")').waitFor();
+    await row.locator('button:has-text("Skip")').click();
+    await page.waitForSelector('.toast:has-text("is skipped until a newer file comes out")');
+    await dialog.locator('p:has-text("Every mod is up to date")').waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    expect((await page.locator('button:has-text("Update all")').count()) === 0, "a skipped update is not offered");
   });
   await page.context().close();
 

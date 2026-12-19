@@ -1163,6 +1163,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     emit("library://changed", library());
     return { installed: installedNames, errors, held, release: settings.releaseHeldMods, keptOff: !settings.enableNewMods };
   },
+  skip_update: (a: { id: string }) => {
+    const target = mods.find((m) => m.id === a.id);
+    if (!target?.update) throw { code: "invalid", message: "this mod has no update to skip" };
+    const fileId = target.update.fileId;
+    mods = mods.map((m) => (m.id === a.id ? { ...m, update: null, skippedUpdate: fileId } : m));
+    return changed();
+  },
   replace_local_mod: (a: { request: ReplaceRequest }) => {
     if (gameRunning) throw { code: "invalid", message: "Deadlock is running: close it, then replace the files" };
     const r = a.request;

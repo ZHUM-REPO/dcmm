@@ -201,6 +201,8 @@ export const api = {
   clearDownloads: () => call<DownloadItem[]>("clear_downloads"),
   checkUpdates: () => call<UpdateCheck>("check_updates"),
   updateMods: (id: string | null) => call<DownloadItem[]>("update_mods", { id }),
+  /** Skips a mod's update until the author publishes a newer file. */
+  skipUpdate: (id: string) => call<LibraryState>("skip_update", { id }),
   /** The newer files of the selected mods. */
   updateSelected: (ids: string[]) => call<DownloadItem[]>("update_mods", { id: null, ids }),
 

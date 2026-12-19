@@ -21,6 +21,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ModCard } from "../components/ModCard";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
+import { UpdateDialog } from "../components/UpdateDialog";
 import { api, pickModFiles } from "../lib/api";
 import { formatCount, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -246,7 +247,7 @@ export function Dashboard() {
   const openSettings = useApp((s) => s.openSettings);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
   const checkUpdates = useApp((s) => s.checkUpdates);
-  const updateMods = useApp((s) => s.updateMods);
+  const [updating, setUpdating] = useState(false);
   const importPaths = useApp((s) => s.importPaths);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
 
@@ -346,6 +347,7 @@ export function Dashboard() {
       )}
       {game.problem && game.found && <Notice tone="danger">{game.problem}</Notice>}
       <UnmanagedNotice />
+      {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
 
       {rows.loading ? (
         <div className="featured featured-wait">
@@ -463,7 +465,7 @@ export function Dashboard() {
                     </li>
                   ))}
               </ul>
-              <Button variant="primary" size="sm" busy={busy["update-all"]} onClick={() => void updateMods(null)}>
+              <Button variant="primary" size="sm" busy={busy["update-all"] || busy.selection} onClick={() => setUpdating(true)}>
                 Update {updates === 1 ? "it" : `all ${updates}`}
               </Button>
             </>

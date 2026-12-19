@@ -1,0 +1,165 @@
+// "Update all": the mods with an update, what each has now and would get,
+// the author's notes since the installed file, and which to update now. An
+// update can be skipped until the author publishes a newer file.
+
+import { ArrowRight, ChevronDown, ChevronRight, EyeOff, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import { formatBytes, formatDate, plural, versionLabel } from "../lib/format";
+import { logger } from "../lib/log";
+import type { GbUpdateNotes, InstalledMod } from "../lib/types";
+import { useApp } from "../store/app";
+import { Rich } from "./ModPageTabs";
+import { Badge, Button, Modal, Spinner, Thumb } from "./ui";
+
+/** The author's update notes posted after the installed file. */
+function NotesSince({ mod }: { mod: InstalledMod }) {
+  const [notes, setNotes] = useState<GbUpdateNotes | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const source = mod.source.type === "gameBanana" ? mod.source : null;
+  useEffect(() => {
+    if (!source) return;
+    let current = true;
+    api
+      .gbUpdates(source.model, source.itemId)
+      .then((found) => current && setNotes(found))
+      .catch((e: { message?: string }) => current && setFailed(e?.message ?? String(e)));
+    return () => {
+      current = false;
+    };
+  }, [source?.model, source?.itemId]);
+  if (!source) return null;
+  if (failed) return <p className="small warning-text">The notes could not be loaded: {failed}</p>;
+  if (!notes) return <Spinner label="Loading the author's notes…" />;
+  // Notes posted after the installed file was uploaded.
+  const since = notes.records.filter((n) => n.date > source.fileAdded);
+  if (since.length === 0) return <p className="small faint">The author has posted no notes since the file you have.</p>;
+  return (
+    <ol className="note-list update-notes">
+      {since.map((note) => (
+        <li key={note.id} className="note">
+          <div className="note-head">
+            <strong>{note.name}</strong>
+            {note.version && <Badge>{versionLabel(note.version)}</Badge>}
+            <span className="faint small">{formatDate(note.date)}</span>
+          </div>
+          {note.changes.length > 0 && (
+            <ul className="change-list">
+              {note.changes.map((change, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+                <li key={index}>
+                  {change.kind && <Badge tone="info">{change.kind}</Badge>} {change.text}
+                </li>
+              ))}
+            </ul>
+          )}
+          {note.textHtml.trim() && <Rich html={note.textHtml} />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function UpdateDialog({ onClose }: { onClose: () => void }) {
+  const mods = useApp((s) => s.library.mods);
+  const busy = useApp((s) => s.busy);
+  const run = useApp((s) => s.run);
+  const setLibrary = useApp((s) => s.setLibrary);
+  const updateSelected = useApp((s) => s.updateSelected);
+  const keepsBackup = useApp((s) => s.settings.backupBeforeUpdate);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const pending = mods.filter((m) => m.update);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(pending.map((m) => m.id)));
+  const [opened, setOpened] = useState<string | null>(null);
+
+  const chosen = pending.filter((m) => picked.has(m.id));
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  };
+  const skip = async (mod: InstalledMod) => {
+    const library = await run(`skip:${mod.id}`, () => api.skipUpdate(mod.id), `The update of "${mod.name}" is skipped until a newer file comes out`);
+    if (library) setLibrary(library);
+  };
+  const updateNow = async () => {
+    if (chosen.length === 0) return;
+    logger.info(`update dialog: updating ${plural(chosen.length, "mod")} of ${pending.length}`);
+    await updateSelected(chosen.map((m) => m.id));
+    onClose();
+  };
+
+  return (
+    <Modal
+      size="lg"
+      title="Update mods"
+      onClose={onClose}
+      footer={
+        <>
+          <span className="faint small grow">
+            {keepsBackup ? "The installed versions are kept as backups (Settings > Backups)." : "No backup is kept: keeping the previous version is off in Settings > Mods."}
+          </span>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon={<RefreshCw size={15} aria-hidden />} disabled={chosen.length === 0} busy={busy.selection} onClick={() => void updateNow()}>
+            {chosen.length === 1 ? "Update 1 mod" : `Update ${chosen.length} mods`}
+          </Button>
+        </>
+      }
+    >
+      {pending.length === 0 ? (
+        <p className="faint">Every mod is up to date.</p>
+      ) : (
+        <>
+          <p className="faint small">{pending.length === 1 ? "This mod has" : `These ${pending.length} mods have`} a newer file on GameBanana. Untick a mod to leave it for now.</p>
+          <ul className="update-list">
+            {pending.map((mod) => {
+              const update = mod.update;
+              const source = mod.source.type === "gameBanana" ? mod.source : null;
+              if (!update) return null;
+              const showing = opened === mod.id;
+              return (
+                <li key={mod.id} className={`update-row${picked.has(mod.id) ? "" : " off"}`}>
+                  <div className="row update-head">
+                    <input type="checkbox" className="select-box" checked={picked.has(mod.id)} aria-label={`Update ${mod.name}`} onChange={() => toggle(mod.id)} />
+                    <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="update-thumb" />
+                    <div className="grow update-main">
+                      <strong className="truncate">{mod.name}</strong>
+                      <div className="small faint update-files">
+                        <span title="The file you have">
+                          {source?.fileName ?? "installed file"}
+                          {mod.version && ` · ${versionLabel(mod.version)}`}
+                          {source && ` · ${formatDate(source.fileAdded)}`}
+                        </span>
+                        <ArrowRight size={12} aria-hidden />
+                        <span title="The newer file">
+                          {update.fileName}
+                          {update.version && ` · ${versionLabel(update.version)}`} · {formatDate(update.fileAdded)} · {formatBytes(update.fileSize)}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={showing ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                      aria-expanded={showing}
+                      onClick={() => setOpened(showing ? null : mod.id)}
+                    >
+                      What's new
+                    </Button>
+                    <Button size="sm" variant="ghost" icon={<EyeOff size={14} aria-hidden />} title="Hide this update until the author publishes a newer file" busy={busy[`skip:${mod.id}`]} onClick={() => void skip(mod)}>
+                      Skip
+                    </Button>
+                  </div>
+                  {showing && <NotesSince mod={mod} />}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Modal>
+  );
+}

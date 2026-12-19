@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.38.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.39.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 251 tests pass (250 without RAR support) |
+| `cargo test -p dcmm-core` | 252 tests pass (251 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 112 interface checks pass |
+| `npm run test:ui` | 113 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1136,6 +1136,24 @@ that cannot be read left out, and a line about the backup. Tested: a
 manager test (details, order, state, backup, deploy with the new files,
 GameBanana mods and bad requests refused, an archive) and an interface
 check.
+
+**0.39.0: the update dialog.** DMM's Update All shows a dialog of the
+mods with updates, with the installed and the new version, the author's
+changelog since the install, a way to skip an update and a backup note.
+DCMM's Update all now opens such a dialog (on the Dashboard and in the
+library). Each row shows the installed GameBanana file (name, version,
+upload date) and the newer one (name, version, date, size); What's new
+loads the author's update notes (`gb_updates`) and shows those posted after
+the installed file was uploaded; a tick box leaves a mod out; the footer
+says whether the old versions are kept. Update downloads the ticked mods
+through `update_mods` with their ids (0.34.0). Skip calls `skip_update`,
+which stores the skipped file's id on the mod (`skipped_update`) and clears
+the update; `set_update`, the one place updates are recorded, does not
+record that file again, while a newer file is offered as usual, and
+installing anything into the mod ends the skip. Tested: a manager test
+(skip, the same file found again and after a restart, a newer file,
+installing) and an interface check; the two older checks that pressed
+Update all go through the dialog now.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

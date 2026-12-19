@@ -262,6 +262,10 @@ pub struct InstalledMod {
     /// switches the mod on or off themselves.
     #[serde(default)]
     pub held: bool,
+    /// The GameBanana file whose update the user skipped: it is not offered
+    /// again, a newer file is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update: Option<u64>,
 }
 
 impl InstalledMod {

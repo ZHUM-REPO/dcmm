@@ -840,6 +840,58 @@ button.mod-name:hover {
   padding-top: 4px;
 }
 
+/* The update dialog. */
+.update-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.update-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.update-row.off .update-main {
+  opacity: 0.55;
+}
+
+.update-head {
+  align-items: center;
+  gap: 10px;
+}
+
+.update-thumb {
+  width: 64px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.update-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-notes {
+  margin: 10px 0 0 27px;
+}
+
 /* Replace files on a mod added from files. */
 .replace-compare {
   display: grid;

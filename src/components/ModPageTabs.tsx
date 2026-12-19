@@ -19,7 +19,7 @@ function openLinksOutside(event: MouseEvent<HTMLDivElement>) {
 }
 
 /** Sanitised HTML from GameBanana (see lib/sanitize.ts). */
-function Rich({ html }: { html: string }) {
+export function Rich({ html }: { html: string }) {
   const clean = useMemo(() => sanitizeHtml(html), [html]);
   return <div className="rich" onClick={openLinksOutside} dangerouslySetInnerHTML={{ __html: clean }} />;
 }

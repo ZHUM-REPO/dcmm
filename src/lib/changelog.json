@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-19",
+    "added": [
+      "Update all opens a dialog that lists each mod with an update: the file you have and the newer file (version, date and size), and the author's notes posted since your file. Untick a mod to leave it for now, or Skip its update to hide it until the author publishes a newer file."
+    ],
+    "changed": [
+      "Update all on the Dashboard and in the Mods Library no longer starts every update at once: it opens that dialog first."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-19",
     "added": [

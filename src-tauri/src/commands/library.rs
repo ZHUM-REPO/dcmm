@@ -25,6 +25,12 @@ pub async fn set_mod_enabled(
     state.change(move |m| m.set_enabled(&id, enabled)).await
 }
 
+/// Skips a mod's pending update until the author publishes a newer file.
+#[tauri::command]
+pub async fn skip_update(state: State<'_, AppState>, id: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.skip_update(&id)).await
+}
+
 /// Switches the selected mods on or off together.
 #[tauri::command]
 pub async fn set_mods_enabled_many(

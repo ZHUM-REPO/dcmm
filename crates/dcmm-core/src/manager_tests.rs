@@ -4,7 +4,10 @@
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
 use crate::manager::{LinkRequest, Manager, ModPatch};
-use crate::model::{InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings};
+use crate::model::{
+    InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings,
+    UpdateInfo,
+};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
 use std::fs;
@@ -869,6 +872,40 @@ fn a_local_mods_files_can_be_replaced_and_it_keeps_its_details_place_and_state()
     let zip = w.zip_with("Other v2", &[("b.txt", b"other v2")]);
     let replaced = w.manager.replace_local(&ReplaceRequest { id: other.id.clone(), archive: Some(zip.display().to_string()), ..ReplaceRequest::default() }).unwrap();
     assert_eq!((replaced.name.as_str(), replaced.units.len()), ("Other", 1));
+}
+
+#[test]
+fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
+    let mut w = World::new();
+    let m = w.install("Skin", &[("a.txt", b"v1")]);
+    let update = |file_id: u64| UpdateInfo {
+        file_id,
+        file_name: format!("skin_{file_id}.zip"),
+        file_added: 100 + file_id as i64,
+        file_size: 10,
+        download_url: format!("https://gamebanana.com/dl/{file_id}"),
+        version: None,
+        checked_at: 1,
+        md5: None,
+    };
+    assert!(w.manager.skip_update(&m.id).is_err(), "nothing to skip yet");
+    w.manager.set_update(&m.id, Some(update(7))).unwrap();
+    w.manager.skip_update(&m.id).unwrap();
+    let get = |w: &World| w.manager.get_mod(&m.id).unwrap().clone();
+    assert_eq!((get(&w).update, get(&w).skipped_update), (None, Some(7)));
+    // The next check finds the same file: still skipped, also after a restart.
+    w.manager.set_update(&m.id, Some(update(7))).unwrap();
+    assert_eq!(get(&w).update, None);
+    w.reopen();
+    w.manager.set_update(&m.id, Some(update(7))).unwrap();
+    assert_eq!(get(&w).update, None, "the skip is saved");
+    // A newer file is offered.
+    w.manager.set_update(&m.id, Some(update(8))).unwrap();
+    assert_eq!(get(&w).update.map(|u| u.file_id), Some(8));
+    // Installing anything ends the skip.
+    let zip = w.zip_with("Skin v2", &[("a.txt", b"v2")]);
+    w.manager.install(&zip, ModMeta::default(), Some(&m.id)).unwrap();
+    assert_eq!(get(&w).skipped_update, None);
 }
 
 #[test]
