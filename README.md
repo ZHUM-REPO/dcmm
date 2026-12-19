@@ -724,6 +724,23 @@ in `backups/gameinfo/`.
 place while mods are on, and comments it out (`// DCMM-DISABLED ...`) for a
 vanilla launch.
 
+Since 0.47.0, **Settings > Game** has tools for the file, as Deadlock Mod
+Manager's gameinfo panel does:
+
+- **Check gameinfo.gi** (also done when the page opens and after switching
+  mods on or off): the `SearchPaths` block is there and closed, the braces
+  match, `Game citadel` and `Game core` are listed, DCMM's lines are whole
+  (switching **Load mods** off and on mends them), the addons folder is
+  listed once, and with `Mod` and `Write` lines when it comes first; lines
+  from another tool and lines DCMM commented out are pointed out.
+- **Backups**: the kept copies, newest first, each marked "mods on" or "mods
+  off", with **Restore** (asks first; the current file is kept as a backup
+  before, and a copy without a readable `SearchPaths` block is refused), and
+  **Back up now**.
+- **Open in editor** (Notepad on Windows) and **Reset with Steam**, which
+  asks Steam to verify Deadlock's files: that puts the original file back
+  (DMM downloads a stock copy from its own server for this).
+
 ### Undoing everything
 
 DCMM can take back all it did to the game folder:
@@ -885,9 +902,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 260 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 263 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 121 interface checks in a real browser
+npm run test:ui             # 122 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -906,7 +923,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.46.0. The test suites above pass, and the real application was run in
+Version 0.47.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

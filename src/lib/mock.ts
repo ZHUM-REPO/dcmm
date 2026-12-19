@@ -41,6 +41,9 @@ import type {
   LocalPreview,
   ReplaceRequest,
   ExportSummary,
+  GameInfoBackup,
+  GameInfoReport,
+  GameInfoRestored,
   ImportDone,
   ImportModPreview,
   ImportOptions,
@@ -252,6 +255,21 @@ const game: GameStatus = {
       },
   problem: params.has("nogame") ? "Deadlock was not found. Set the game folder in Settings." : null,
 };
+
+// gameinfo.gi's kept copies; ?gameinfobroken: the file has lost DCMM's end marker.
+const gameinfoBackups: GameInfoBackup[] = [
+  { name: "gameinfo_20261212-180405.gi", created: now() - 7 * DAY, size: 1874, patched: false },
+  { name: "gameinfo_20261201-093010.gi", created: now() - 18 * DAY, size: 2012, patched: true },
+];
+let gameinfoBroken = params.has("gameinfobroken");
+const gameinfoPath = "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\gameinfo.gi";
+function gameinfoReport(): GameInfoReport {
+  const patched = game.gameinfo?.patched ?? false;
+  const findings: GameInfoReport["findings"] = gameinfoBroken
+    ? [{ level: "problem", message: "DCMM's lines are damaged (a marker comment is missing or there twice). Switching Load mods off and on again writes them anew." }]
+    : [{ level: "ok", message: `gameinfo.gi looks right: ${patched ? "the game loads the addons folder" : "mods are switched off"}.` }];
+  return structuredClone({ path: gameinfoPath, findings, backups: gameinfoBackups });
+}
 
 function installed(
   n: number,
@@ -1024,7 +1042,35 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   set_mods_enabled: (a: { enabled: boolean }) => {
     if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.enabled, managed: a.enabled });
-    return game;
+    // Switching off and on writes DCMM's lines anew.
+    if (!a.enabled) gameinfoBroken = false;
+    return structuredClone(game);
+  },
+  gameinfo_report: () => gameinfoReport(),
+  gameinfo_back_up: (): [string, GameInfoReport] => {
+    const patched = game.gameinfo?.patched ?? false;
+    const newest = gameinfoBackups[0];
+    if (!newest || newest.patched !== patched) {
+      gameinfoBackups.unshift({ name: "gameinfo_20261219-203000.gi", created: now(), size: patched ? 2012 : 1874, patched });
+    }
+    return [gameinfoBackups[0].name, gameinfoReport()];
+  },
+  gameinfo_restore: (a: { name: string }): GameInfoRestored => {
+    const backup = gameinfoBackups.find((b) => b.name === a.name);
+    if (!backup) throw { code: "invalid", message: `${a.name} is not a gameinfo.gi backup` };
+    const patched = game.gameinfo?.patched ?? false;
+    if (gameinfoBackups[0]?.patched !== patched) gameinfoBackups.unshift({ name: "gameinfo_20261219-203100.gi", created: now(), size: patched ? 2012 : 1874, patched });
+    if (game.gameinfo) Object.assign(game.gameinfo, { patched: backup.patched === true, managed: backup.patched === true });
+    gameinfoBroken = false;
+    return { game: structuredClone(game), report: gameinfoReport() };
+  },
+  gameinfo_open: () => {
+    revealed.push(`gameinfo:${gameinfoPath}`);
+    return null;
+  },
+  steam_verify: () => {
+    openedLinks.push("steam://validate/1422450");
+    return null;
   },
   apply_mods: (a?: { force?: boolean }) => {
     if (!a?.force && gameRunning && settings.waitWhileGameRuns) {

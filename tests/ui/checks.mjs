@@ -114,7 +114,8 @@ try {
     await page.waitForFunction(() => document.querySelector(".statusbar")?.textContent?.includes("Mods on"));
   });
   await check("first run: no What's new window, and this version counts as seen", async () => {
-    await page.waitForTimeout(300);
+    // Remembered a moment after start (later on a busy machine).
+    await page.waitForFunction((v) => localStorage.getItem("dcmm.whats-new-seen") === v, VERSION, { timeout: 5000 }).catch(() => undefined);
     expect((await page.locator('[role="dialog"]').count()) === 0, "a new user gets the welcome guide only");
     expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the running version should be remembered");
   });
@@ -2411,6 +2412,45 @@ try {
     await page.waitForFunction(() => window.__dcmmPreview.revealed.some((r) => r.startsWith("export:") && r.includes("deadlock-mods-export-")));
     await dialog.locator('.modal-foot button:has-text("Close")').click();
     await dialog.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
+  // ---- gameinfo.gi tools --------------------------------------------------------------
+  page = await openApp(browser, "?gameinfobroken", problems);
+  await check("gameinfo.gi: a check names damage that switching mods off and on mends; back up now, restore (asks first), open in editor and reset with Steam", async () => {
+    await settingsSection(page, "Game");
+    const tools = page.locator(".gameinfo-tools");
+    await tools.locator(`.notice:has-text("DCMM's lines are damaged")`).waitFor();
+    const load = page.locator('.toggle[aria-label="Load mods"]');
+    await load.click();
+    await tools.locator('.notice:has-text("mods are switched off")').waitFor();
+    await load.click();
+    await tools.locator('.notice:has-text("the game loads the addons folder")').waitFor();
+    await tools.locator('button:has-text("Check gameinfo.gi")').click();
+    await page.waitForSelector('.toast:has-text("gameinfo.gi looks right")');
+
+    await tools.locator('summary:has-text("Backups (2)")').click();
+    await tools.locator('button:has-text("Back up now")').click();
+    await page.waitForSelector('.toast:has-text("gameinfo.gi backed up")');
+    await tools.locator('summary:has-text("Backups (3)")').waitFor();
+    const row = tools.locator(".gameinfo-backup").filter({ hasText: "gameinfo_20261212-180405.gi" });
+    expect((await row.locator('.badge:has-text("mods off")').count()) === 1, "a copy says whether it loads mods");
+    await row.locator('button:has-text("Restore")').click();
+    const ask = page.locator('.modal:has-text("Restore this gameinfo.gi?")');
+    await ask.waitFor();
+    expect((await ask.innerText()).includes("kept as a backup first"), await ask.innerText());
+    await ask.locator('button:has-text("Restore")').click();
+    await page.waitForSelector('.toast:has-text("gameinfo.gi restored")');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Load mods"]')?.getAttribute("aria-checked") === "false");
+    await tools.locator('.notice:has-text("mods are switched off")').waitFor();
+
+    await tools.locator('button:has-text("Open in editor")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.some((r) => r.startsWith("gameinfo:") && r.endsWith("gameinfo.gi")));
+    await tools.locator('button:has-text("Reset with Steam")').click();
+    const verify = page.locator('.modal:has-text("Verify the game files in Steam?")');
+    await verify.waitFor();
+    await verify.locator('button:has-text("Open Steam")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.includes("steam://validate/1422450"));
   });
   await page.context().close();
 

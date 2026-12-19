@@ -1,6 +1,7 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
+import { GameInfoTools } from "../components/GameInfoTools";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -250,6 +251,7 @@ export function SettingsPage() {
             <pre>{game.gameinfo.searchPaths.map((p) => `${p.key.padEnd(8)} ${p.value}`).join("\n")}</pre>
           </details>
         )}
+        <GameInfoTools game={game} />
 
         <Field label="Launch options" hint="Extra arguments passed to Deadlock, for example -novid -fullscreen.">
           <input

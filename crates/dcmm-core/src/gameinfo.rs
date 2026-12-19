@@ -620,6 +620,229 @@ fn backup(path: &Path, original: &str, backup_dir: &Path) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Checking the file, and its backups
+// ---------------------------------------------------------------------------
+
+/// One thing a check of gameinfo.gi found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    /// `ok`, `info`, `warning` or `problem`.
+    pub level: &'static str,
+    pub message: String,
+}
+
+/// `{` minus `}` outside comments and quoted strings.
+fn brace_balance(text: &str) -> i64 {
+    let bytes = text.as_bytes();
+    let (mut i, mut balance) = (0, 0i64);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    if bytes[i] == b'\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+            }
+            b'{' => balance += 1,
+            b'}' => balance -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    balance
+}
+
+/// Checks a gameinfo.gi document the way the game and DCMM need it: the
+/// `SearchPaths` block is there and closed, the braces match, the stock
+/// paths are listed, DCMM's lines are whole, and the addons folder is
+/// listed once, with `Mod` and `Write` lines when it comes first.
+pub fn validate(text: &str) -> Vec<Finding> {
+    let mut out: Vec<Finding> = Vec::new();
+    let mut say = |level: &'static str, message: String| out.push(Finding { level, message });
+    let balance = brace_balance(text);
+    if balance != 0 {
+        say(
+            "problem",
+            format!(
+                "The braces do not match up ({} more {} than {}): the file is damaged. Verify the game files in Steam to get the original back.",
+                balance.abs(),
+                if balance > 0 { "{" } else { "}" },
+                if balance > 0 { "}" } else { "{" }
+            ),
+        );
+    }
+    let block = match find_search_paths(text) {
+        Ok(block) => block,
+        Err(e) => {
+            say("problem", format!("{e}. Without it the game cannot load mods, or start at all."));
+            return out;
+        }
+    };
+    let lines = split_lines(&text[block.start..block.end]);
+    let begins = lines.iter().filter(|l| l.kind == Kind::MarkBegin).count();
+    let ends = lines.iter().filter(|l| l.kind == Kind::MarkEnd).count();
+    if begins != ends || begins > 1 {
+        say(
+            "problem",
+            "DCMM's lines are damaged (a marker comment is missing or there twice). Switching Load mods off and on again writes them anew.".into(),
+        );
+    }
+    for stock in ["citadel", "core"] {
+        if !lines.iter().any(|l| l.is_game(stock)) {
+            say(
+                "warning",
+                format!("The stock search path \"Game {stock}\" is missing. Verify the game files in Steam if the game does not start."),
+            );
+        }
+    }
+    let mut in_managed = false;
+    let (mut addons, mut manual) = (0, 0);
+    for line in &lines {
+        match line.kind {
+            Kind::MarkBegin => in_managed = true,
+            Kind::MarkEnd => in_managed = false,
+            _ if line.is_addons_game() => {
+                addons += 1;
+                if !in_managed {
+                    manual += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if addons > 1 {
+        say("warning", format!("citadel/addons is listed {addons} times; once is enough."));
+    }
+    if manual > 0 {
+        say(
+            "info",
+            "citadel/addons is listed outside DCMM's lines, by hand or by another mod manager. DCMM leaves that line alone, and comments it out while mods are switched off.".into(),
+        );
+    }
+    let first_game = lines.iter().find(|l| matches!(&l.kind, Kind::Entry { key, .. } if key.eq_ignore_ascii_case("game")));
+    let has_key = |wanted: &str| lines.iter().any(|l| matches!(&l.kind, Kind::Entry { key, .. } if key.eq_ignore_ascii_case(wanted)));
+    if first_game.is_some_and(Line::is_addons_game) && !has_key("mod") && !has_key("write") {
+        say(
+            "warning",
+            "The addons folder is the first Game path but there are no Mod and Write lines, so the game takes the addons folder as its own folder. Switching Load mods off and on again adds them.".into(),
+        );
+    }
+    let disabled = lines.iter().filter(|l| l.kind == Kind::Disabled).count();
+    if disabled > 0 {
+        say(
+            "info",
+            format!(
+                "{disabled} line{} that DCMM switched off {} kept as a comment; {} back when mods are switched on.",
+                if disabled == 1 { "" } else { "s" },
+                if disabled == 1 { "is" } else { "are" },
+                if disabled == 1 { "it comes" } else { "they come" }
+            ),
+        );
+    }
+    if !out.iter().any(|f| f.level == "warning" || f.level == "problem") {
+        let patched = lines.iter().any(Line::is_addons_game);
+        out.insert(
+            0,
+            Finding {
+                level: "ok",
+                message: format!("gameinfo.gi looks right: {}.", if patched { "the game loads the addons folder" } else { "mods are switched off" }),
+            },
+        );
+    }
+    out
+}
+
+/// Checks the game's gameinfo.gi; a file that cannot be read is a finding.
+pub fn check(game: &GamePaths) -> Vec<Finding> {
+    match read_text(&game.gameinfo()) {
+        Ok(text) => validate(&text),
+        Err(e) => vec![Finding { level: "problem", message: format!("gameinfo.gi could not be read: {e}") }],
+    }
+}
+
+/// A copy of gameinfo.gi that DCMM kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Backup {
+    /// The file's name in the backup folder (`gameinfo_20261219-201500.gi`).
+    pub name: String,
+    /// Seconds since 1970.
+    pub created: i64,
+    pub size: u64,
+    /// Whether that copy loads the addons folder; `None` if it cannot be read.
+    pub patched: Option<bool>,
+}
+
+/// The kept copies, newest first.
+pub fn backups(backup_dir: &Path) -> Vec<Backup> {
+    let Ok(entries) = fs::read_dir(backup_dir) else { return Vec::new() };
+    let mut list: Vec<Backup> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "gi"))
+        .filter_map(|path| {
+            let meta = fs::metadata(&path).ok()?;
+            let created = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs() as i64);
+            let patched = read_text(&path).ok().and_then(|t| inspect(&t).ok()).map(|s| s.patched);
+            Some(Backup { name: path.file_name()?.to_string_lossy().into_owned(), created, size: meta.len(), patched })
+        })
+        .collect();
+    list.sort_by(|a, b| b.name.cmp(&a.name));
+    list
+}
+
+/// Keeps a copy of the game's gameinfo.gi now. Returns the backup that holds
+/// it: a new one, or the newest one when that is the same already.
+pub fn back_up_now(game: &GamePaths, backup_dir: &Path) -> Result<Backup> {
+    let path = game.gameinfo();
+    let text = read_text(&path)?;
+    backup(&path, &text, backup_dir);
+    let newest = backups(backup_dir).into_iter().find(|b| fs::read_to_string(backup_dir.join(&b.name)).is_ok_and(|t| t == text));
+    let kept = newest.ok_or_else(|| Error::GameInfo("the copy could not be written to the backup folder".into()))?;
+    log::info!("gameinfo.gi is backed up as {}", kept.name);
+    Ok(kept)
+}
+
+/// Puts a kept copy back in place of the game's gameinfo.gi, after keeping
+/// a copy of the current file. Only a copy whose SearchPaths block can be
+/// read is used, and only by its name in the backup folder.
+pub fn restore(game: &GamePaths, backup_dir: &Path, name: &str) -> Result<()> {
+    if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") || !name.ends_with(".gi") {
+        return Err(Error::invalid(format!("{name} is not a gameinfo.gi backup")));
+    }
+    let source = backup_dir.join(name);
+    let wanted = read_text(&source)?;
+    inspect(&wanted).map_err(|e| Error::GameInfo(format!("the backup {name} cannot be used: {e}")))?;
+    if brace_balance(&wanted) != 0 {
+        return Err(Error::GameInfo(format!("the backup {name} cannot be used: its braces do not match up")));
+    }
+    let path = game.gameinfo();
+    if let Ok(current) = read_text(&path) {
+        if current == wanted {
+            log::info!("gameinfo.gi already is the backup {name}");
+            return Ok(());
+        }
+        backup(&path, &current, backup_dir);
+    }
+    write_file(&path, &wanted)?;
+    log::info!("gameinfo.gi restored from the backup {name}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -846,5 +1069,81 @@ mod tests {
         assert!(ensure_patched(&game, &dir.path().join("b")).unwrap());
         assert!(read_status(&game).unwrap().patched);
         assert!(fs::metadata(&path).unwrap().permissions().readonly());
+    }
+
+    fn levels(findings: &[Finding]) -> Vec<&'static str> {
+        findings.iter().map(|f| f.level).collect()
+    }
+
+    #[test]
+    fn a_stock_or_patched_file_checks_out() {
+        let stock = validate(STOCK_GAMEINFO);
+        assert_eq!(levels(&stock), ["ok"], "{stock:?}");
+        assert!(stock[0].message.contains("mods are switched off"));
+        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
+        let found = validate(&patched);
+        assert_eq!(levels(&found), ["ok"], "{found:?}");
+        assert!(found[0].message.contains("loads the addons folder"));
+        let modern = patch(MODERN_GAMEINFO).unwrap().unwrap();
+        assert_eq!(levels(&validate(&modern)), ["ok"], "explicit Mod and Write lines need nothing more");
+    }
+
+    #[test]
+    fn the_check_names_what_is_wrong() {
+        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
+        // A marker comment lost.
+        let damaged = patched.replace(MARK_END, "");
+        let found = validate(&damaged);
+        assert!(found.iter().any(|f| f.level == "problem" && f.message.contains("marker")), "{found:?}");
+        // No SearchPaths block, and braces that do not match.
+        let found = validate("\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t}\n}\n");
+        assert_eq!(levels(&found), ["problem"], "{found:?}");
+        let found = validate(&STOCK_GAMEINFO.replacen("}\n", "\n", 1));
+        assert!(found.iter().any(|f| f.level == "problem" && f.message.contains("braces")), "{found:?}");
+        // A stock path gone.
+        let found = validate(&STOCK_GAMEINFO.replace("\t\t\tGame\t\t\t\tcore\n", ""));
+        assert!(found.iter().any(|f| f.level == "warning" && f.message.contains("Game core")), "{found:?}");
+        // Listed by another tool, twice, and first without Mod and Write.
+        let by_hand = STOCK_GAMEINFO.replace("\t\t\tGame\t\t\t\tcitadel\n", "\t\t\tGame\t\t\t\tcitadel/addons\n\t\t\tGame\t\t\t\tcitadel/addons\n\t\t\tGame\t\t\t\tcitadel\n");
+        let found = validate(&by_hand);
+        for (level, words) in [("warning", "listed 2 times"), ("info", "outside DCMM's lines"), ("warning", "no Mod and Write lines")] {
+            assert!(found.iter().any(|f| f.level == level && f.message.contains(words)), "{words}: {found:?}");
+        }
+        assert!(!found.iter().any(|f| f.level == "ok"));
+        // Lines DCMM switched off are mentioned.
+        let off = unpatch(&patch(&by_hand).unwrap().unwrap_or(by_hand.clone())).unwrap().unwrap();
+        let found = validate(&off);
+        assert!(found.iter().any(|f| f.level == "info" && f.message.contains("2 lines that DCMM switched off")), "{found:?}");
+    }
+
+    #[test]
+    fn backups_are_listed_made_and_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = fake_game_at(&dir.path().join("Deadlock"), STOCK_GAMEINFO);
+        let backups_dir = dir.path().join("backups");
+        assert!(backups(&backups_dir).is_empty());
+        let first = back_up_now(&game, &backups_dir).unwrap();
+        assert_eq!(first.patched, Some(false));
+        assert_eq!(back_up_now(&game, &backups_dir).unwrap(), first, "the same file is not kept twice");
+        ensure_patched(&game, &backups_dir).unwrap();
+        assert_eq!(backups(&backups_dir).len(), 1, "patching keeps the stock file, which is there already");
+
+        // Back to the stock file: the patched one is kept first.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        restore(&game, &backups_dir, &first.name).unwrap();
+        assert_eq!(fs::read_to_string(game.gameinfo()).unwrap(), STOCK_GAMEINFO);
+        let listed = backups(&backups_dir);
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].patched, Some(true), "newest first: the patched file kept before restoring");
+        restore(&game, &backups_dir, &first.name).unwrap();
+        assert_eq!(backups(&backups_dir).len(), 2, "restoring what is there already changes nothing");
+
+        for bad in ["", "../gameinfo.gi", "a/b.gi", "gameinfo.txt", "missing.gi"] {
+            assert!(restore(&game, &backups_dir, bad).is_err(), "{bad}");
+        }
+        fs::write(backups_dir.join("gameinfo_broken.gi"), "\"GameInfo\" { FileSystem { } }").unwrap();
+        assert!(restore(&game, &backups_dir, "gameinfo_broken.gi").is_err(), "a copy without SearchPaths is refused");
+        assert_eq!(fs::read_to_string(game.gameinfo()).unwrap(), STOCK_GAMEINFO);
+        assert_eq!(levels(&check(&game)), ["ok"]);
     }
 }

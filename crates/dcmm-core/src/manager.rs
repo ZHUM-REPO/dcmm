@@ -342,6 +342,34 @@ impl Manager {
         gameinfo::ensure_unpatched(&game, &self.gameinfo_backup_dir())
     }
 
+    /// What a check of the game's gameinfo.gi finds.
+    pub fn gameinfo_check(&mut self) -> Result<Vec<gameinfo::Finding>> {
+        let game = self.game()?;
+        let findings = gameinfo::check(&game);
+        log::info!(
+            "gameinfo.gi checked: {}",
+            findings.iter().map(|f| format!("{}: {}", f.level, f.message)).collect::<Vec<_>>().join(" | ")
+        );
+        Ok(findings)
+    }
+
+    /// The copies of gameinfo.gi DCMM kept, newest first.
+    pub fn gameinfo_backups(&self) -> Vec<gameinfo::Backup> {
+        gameinfo::backups(&self.gameinfo_backup_dir())
+    }
+
+    /// Keeps a copy of the game's gameinfo.gi now.
+    pub fn gameinfo_back_up(&mut self) -> Result<gameinfo::Backup> {
+        let game = self.game()?;
+        gameinfo::back_up_now(&game, &self.gameinfo_backup_dir())
+    }
+
+    /// Puts a kept copy of gameinfo.gi back (the current file is kept first).
+    pub fn gameinfo_restore(&mut self, name: &str) -> Result<()> {
+        let game = self.game()?;
+        gameinfo::restore(&game, &self.gameinfo_backup_dir(), name)
+    }
+
     // -- installing ----------------------------------------------------------
 
     /// Installs a mod from an archive (`.zip`, `.7z`, `.rar`) or a `.vpk`.

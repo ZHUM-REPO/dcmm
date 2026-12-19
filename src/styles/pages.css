@@ -847,6 +847,39 @@ button.mod-name:hover {
   margin: 12px 0;
 }
 
+/* gameinfo.gi tools in Settings > Game. */
+.gameinfo-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.gameinfo-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gameinfo-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gameinfo-backups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gameinfo-backup {
+  align-items: center;
+  gap: 10px;
+}
+
 /* Import from other mod managers. */
 .import-choose {
   flex-wrap: wrap;

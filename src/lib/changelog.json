@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.47.0",
+    "date": "2026-12-19",
+    "added": [
+      "gameinfo.gi tools in Settings > Game: a check of the file (the search paths the game needs, DCMM's lines, the braces), the copies DCMM keeps with Restore and Back up now, Open in editor, and Reset with Steam, which asks Steam to verify the game files and so puts the original file back."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-19",
     "added": [

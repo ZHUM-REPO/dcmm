@@ -56,6 +56,79 @@ pub async fn set_mods_enabled(state: State<'_, AppState>, enabled: bool) -> CmdR
         .await
 }
 
+/// gameinfo.gi as the Game settings show it: where it is, what a check
+/// finds, and the copies DCMM kept.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameInfoReport {
+    pub path: String,
+    pub findings: Vec<dcmm_core::gameinfo::Finding>,
+    pub backups: Vec<dcmm_core::gameinfo::Backup>,
+}
+
+fn gameinfo_report_of(m: &mut dcmm_core::Manager) -> dcmm_core::Result<GameInfoReport> {
+    let path = m.game()?.gameinfo().display().to_string();
+    Ok(GameInfoReport { path, findings: m.gameinfo_check()?, backups: m.gameinfo_backups() })
+}
+
+/// Checks gameinfo.gi and lists its backups.
+#[tauri::command]
+pub async fn gameinfo_report(state: State<'_, AppState>) -> CmdResult<GameInfoReport> {
+    state.run(gameinfo_report_of).await
+}
+
+/// Keeps a copy of gameinfo.gi now; returns its name with the new report.
+#[tauri::command]
+pub async fn gameinfo_back_up(state: State<'_, AppState>) -> CmdResult<(String, GameInfoReport)> {
+    state
+        .run(|m| {
+            let kept = m.gameinfo_back_up()?;
+            Ok((kept.name, gameinfo_report_of(m)?))
+        })
+        .await
+}
+
+/// Puts a kept copy of gameinfo.gi back; the current file is kept first.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameInfoRestored {
+    pub game: GameStatus,
+    pub report: GameInfoReport,
+}
+
+#[tauri::command]
+pub async fn gameinfo_restore(state: State<'_, AppState>, name: String) -> CmdResult<GameInfoRestored> {
+    state
+        .run(move |m| {
+            m.gameinfo_restore(&name)?;
+            Ok(GameInfoRestored { game: m.game_status(), report: gameinfo_report_of(m)? })
+        })
+        .await
+}
+
+/// Opens gameinfo.gi in a text editor (Notepad on Windows, where the file
+/// type has no program of its own; the system's choice elsewhere).
+#[tauri::command]
+pub async fn gameinfo_open(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let path = state.run(|m| Ok(m.game()?.gameinfo())).await?;
+    let with = if cfg!(windows) { Some("notepad") } else { None };
+    log::info!("opening {} in {}", path.display(), with.unwrap_or("the system's editor"));
+    app.opener()
+        .open_path(path.display().to_string(), with)
+        .map_err(|e| CmdError::new("io", format!("gameinfo.gi could not be opened: {e}")))
+}
+
+/// Asks Steam to verify Deadlock's files, which puts back the original
+/// gameinfo.gi (and any other changed game file); the mods stay in DCMM.
+#[tauri::command]
+pub fn steam_verify(app: AppHandle) -> CmdResult<()> {
+    let url = format!("steam://validate/{}", dcmm_core::DEADLOCK_APP_ID);
+    log::info!("asking Steam to verify the game files ({url})");
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))
+}
+
 /// Syncs the addons folder with the active profile right now.
 #[tauri::command]
 pub async fn apply_mods(state: State<'_, AppState>, force: Option<bool>) -> CmdResult<LibraryState> {

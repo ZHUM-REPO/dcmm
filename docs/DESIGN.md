@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.46.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.47.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 260 tests pass (259 without RAR support) |
+| `cargo test -p dcmm-core` | 263 tests pass (262 without RAR support) |
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 121 interface checks pass |
+| `npm run test:ui` | 122 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,36 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.47.0: the gameinfo.gi tools.** DMM's game settings can validate
+gameinfo.gi, create and restore a backup, reset it to vanilla and open it
+in an editor. DCMM kept backups (`backups/gameinfo/`, the last 10, one per
+change, none identical to the newest) without showing them. `gameinfo::validate`
+reads a document as the game and DCMM need it and returns findings at four
+levels: braces counted outside comments and strings, the `SearchPaths`
+block (with the existing locator, whose error text is reused), DCMM's
+marker comments in pairs, `Game citadel` and `Game core`, the addons folder
+listed once, a first `Game` path that is the addons folder without `Mod`
+and `Write` lines (the engine would take it as its own folder), lines from
+other tools and lines DCMM commented out; with no warning or problem the
+first finding says it looks right. `backups` lists the kept copies newest
+first with whether each loads the addons folder; `back_up_now` keeps one
+(or names the newest, when that is the same file); `restore` takes a copy
+only by its file name in the backup folder, refuses one whose
+`SearchPaths` block or braces are broken, keeps the current file first and
+writes with the read-only handling the patcher uses. "Reset to vanilla"
+is Steam's "Verify integrity of game files" (`steam://validate/1422450`):
+DMM downloads a stock copy from its server, and Steam's own check puts back
+the real file (and any other changed game file) with no server of DCMM's.
+"Open in editor" opens the file with Notepad on Windows (the `.gi` type
+has no program there; elsewhere the system decides). The Settings page
+checks the file when it opens and whenever the search paths change.
+Tested: findings for a stock, a patched and a modern file, and for a lost
+marker, a missing block, unbalanced braces, a missing stock path, two
+addons lines from another tool without Mod and Write, and commented-out
+lines; back up now (twice), restore (the current file kept first, a second
+restore changing nothing), refused names and an unreadable copy; an
+interface check covers the panel.
 
 **0.46.0: Stop game, and changes that wait for the game to close.** DMM
 shows Stop Game in place of its launch button while Deadlock runs and,

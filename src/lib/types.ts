@@ -313,6 +313,33 @@ export interface GameStatus {
   problem: string | null;
 }
 
+/** One thing a check of gameinfo.gi found. */
+export interface GameInfoFinding {
+  level: "ok" | "info" | "warning" | "problem";
+  message: string;
+}
+
+/** A copy of gameinfo.gi DCMM kept. */
+export interface GameInfoBackup {
+  name: string;
+  /** Seconds since 1970. */
+  created: number;
+  size: number;
+  /** Whether that copy loads the addons folder; null if it cannot be read. */
+  patched: boolean | null;
+}
+
+export interface GameInfoReport {
+  path: string;
+  findings: GameInfoFinding[];
+  backups: GameInfoBackup[];
+}
+
+export interface GameInfoRestored {
+  game: GameStatus;
+  report: GameInfoReport;
+}
+
 export type DeployMethod = "auto" | "copy";
 export type NsfwMode = "hide" | "blur" | "show";
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
