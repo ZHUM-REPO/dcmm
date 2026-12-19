@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.34.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.35.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 106 interface checks pass |
+| `npm run test:ui` | 107 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1056,6 +1056,17 @@ off. Tested: which mods an update goes to (a shell test), two interface
 checks (a Shift range, a click selecting, Disable and Enable, the hero
 question and its Cancel, Select all, Clear, Esc, Remove with Cancel and
 then for real, a card selected and its update downloaded).
+
+**0.35.0: copying the mod list.** DMM can copy the library as text, enabled
+mods only or all of them, and its selection bar copies the selected mods.
+DCMM has the same three ways in: Copy enabled mods and Copy all mods below
+the library, and Copy (n) in the selection bar. `modListText` writes one
+line per mod in load order: the name, "(disabled)" for a mod that is off
+where the list holds both, and the GameBanana page, or "(local file)" for a
+mod added from a file (it has no page). The clipboard is written by
+`copyText`, which falls back to a hidden text area where the webview
+refuses the clipboard API. Tested by an interface check that reads back
+what the page put on the clipboard: both library lists and a selection.
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

@@ -20,6 +20,7 @@ import {
   ArrowUp,
   ArrowUpCircle,
   CheckSquare,
+  ClipboardList,
   FileSearch,
   GripVertical,
   Hourglass,
@@ -36,9 +37,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
-import { api, pickModFiles, pickVpk } from "../lib/api";
+import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
+import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
@@ -394,6 +396,7 @@ export function Library() {
   const setManyEnabled = useApp((s) => s.setManyEnabled);
   const removeMany = useApp((s) => s.removeMany);
   const updateSelected = useApp((s) => s.updateSelected);
+  const toast = useApp((s) => s.toast);
   const view = useApp((s) => s.libraryView);
   const setView = useApp((s) => s.setLibraryView);
 
@@ -544,6 +547,13 @@ export function Library() {
     if (!ok) return;
     const updated = await run("bulk", () => api.removeAllMods(), "All mods removed");
     if (updated) setLibrary(updated);
+  };
+  /** Puts a list of mods on the clipboard, one line each with its page. */
+  const copyList = async (listed: ListedMod[], which: string, markDisabled: boolean) => {
+    if (listed.length === 0) return;
+    const ok = await copyText(modListText(listed, markDisabled));
+    logger.info(`mods library: ${ok ? "copied" : "could not copy"} a list of ${plural(listed.length, "mod")} (${which})`);
+    toast(ok ? "success" : "error", ok ? `Copied a list of ${plural(listed.length, "mod")}` : "Could not copy to the clipboard");
   };
   const importUnmanaged = async () => {
     const updated = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Imported ${plural(unmanaged.length, "file")}`);
@@ -774,6 +784,15 @@ export function Library() {
               )}
               <Button
                 size="sm"
+                icon={<ClipboardList size={14} aria-hidden />}
+                disabled={selected.size === 0}
+                title="Copy the names and GameBanana pages of the selected mods"
+                onClick={() => void copyList(selectedMods, "selected", true)}
+              >
+                Copy ({selected.size})
+              </Button>
+              <Button
+                size="sm"
                 variant="danger"
                 icon={<Trash2 size={14} aria-hidden />}
                 disabled={selected.size === 0}
@@ -834,6 +853,25 @@ export function Library() {
             </Button>
             <Button size="sm" variant="ghost" busy={busy.bulk} onClick={() => void setAll(false)}>
               Disable all
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<ClipboardList size={14} aria-hidden />}
+              disabled={priorities.size === 0}
+              title="Copy the names and GameBanana pages of the enabled mods, in load order"
+              onClick={() => void copyList(ordered.filter(({ enabled }) => enabled), "enabled", false)}
+            >
+              Copy enabled mods
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<ClipboardList size={14} aria-hidden />}
+              title="Copy the names and GameBanana pages of every mod, in load order; disabled ones are marked"
+              onClick={() => void copyList(ordered, "all", true)}
+            >
+              Copy all mods
             </Button>
             <span className="grow" />
             <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={() => void removeAll()}>

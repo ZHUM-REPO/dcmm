@@ -2201,6 +2201,29 @@ try {
   const waitCount = (text) => page.waitForFunction((t) => document.querySelector(".selection-count")?.textContent?.trim() === t, text);
   const rowOff = (i) => page.locator(".mod-row").nth(i).evaluate((r) => r.classList.contains("off"));
 
+  await check("copy list: the enabled mods, or every mod with the disabled ones marked, one line each with its page", async () => {
+    await toLibraryList(page);
+    // The page's clipboard is read back from here.
+    await page.evaluate(() => {
+      window.__copied = [];
+      navigator.clipboard.writeText = async (text) => {
+        window.__copied.push(text);
+      };
+    });
+    const copied = (n) => page.waitForFunction((count) => window.__copied.length === count && window.__copied[count - 1], n).then((h) => h.jsonValue());
+    const names = await rowNames();
+    await page.click('.bulk button:has-text("Copy enabled mods")');
+    const enabled = (await copied(1)).split("\n");
+    expect(enabled.length === names.length - 1, `every enabled mod, one line each: ${enabled.length} lines for ${names.length} mods`);
+    expect(enabled[0] === "Neon Infernus: https://gamebanana.com/mods/5004", enabled[0]);
+    expect(!enabled.some((l) => l.startsWith("Midnight Haze")), "the disabled mod is left out");
+    expect(enabled.includes("hit_sounds (local file)"), `a mod added from a file has no page: ${enabled.join(" | ")}`);
+    await page.waitForSelector('.toast:has-text("Copied a list of 8 mods")');
+    await page.click('.bulk button:has-text("Copy all mods")');
+    const all = (await copied(2)).split("\n");
+    expect(all.length === names.length && all[3] === "Midnight Haze (disabled): https://gamebanana.com/mods/7004", `${all[3]} (${all.length} lines)`);
+  });
+
   await check("selection: Shift selects a range, a click on a mod selects it, and the bar disables and enables them together", async () => {
     await toLibraryList(page);
     await page.click('.toolbar button:has-text("Select")');
@@ -2216,6 +2239,10 @@ try {
     expect(await box(1).isChecked(), "the mod between the two is selected too");
     // Noir Detective Haze has an update.
     await page.waitForSelector('.selection-bar button:has-text("Update (1)")');
+    await page.click('.selection-bar button:has-text("Copy (3)")');
+    await page.waitForFunction(() => window.__copied.length === 3);
+    const copiedSelection = await page.evaluate(() => window.__copied[2]);
+    expect(copiedSelection.split("\n").length === 3 && copiedSelection.startsWith("Neon Infernus: "), copiedSelection);
     await page.click('.selection-bar button:has-text("Disable (3)")');
     await page.waitForFunction(() => [0, 1, 2].every((i) => document.querySelectorAll(".mod-row")[i]?.classList.contains("off")));
     // A click on the mod itself selects it and does not open its page.
