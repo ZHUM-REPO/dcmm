@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2026-12-19",
+    "added": [
+      "Select in the Mods Library picks several mods to enable, disable, update or remove together. Click the tick boxes or the mods themselves; Shift-click selects every mod from the last one clicked, and Select all takes everything shown. Esc or Done ends it.",
+      "Enabling several mods at once asks first when a hero would end up with two skins switched on (Settings > Mods can turn the question off)."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-19",
     "added": [

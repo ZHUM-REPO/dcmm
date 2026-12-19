@@ -2195,6 +2195,97 @@ try {
   });
   await page.context().close();
 
+  // ---- selecting several mods --------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const selectionCount = () => page.locator(".selection-count").innerText();
+  const waitCount = (text) => page.waitForFunction((t) => document.querySelector(".selection-count")?.textContent?.trim() === t, text);
+  const rowOff = (i) => page.locator(".mod-row").nth(i).evaluate((r) => r.classList.contains("off"));
+
+  await check("selection: Shift selects a range, a click on a mod selects it, and the bar disables and enables them together", async () => {
+    await toLibraryList(page);
+    await page.click('.toolbar button:has-text("Select")');
+    await page.waitForSelector(".selection-bar");
+    expect((await page.locator(".drag-handle").count()) === 0, "no dragging while selecting");
+    expect((await selectionCount()) === "Click mods to select them", await selectionCount());
+    const names = await rowNames();
+    expect(names[1] === "Noir Detective Haze" && names[3] === "Midnight Haze", `the preview's library: ${names}`);
+    const box = (i) => page.locator(".mod-row").nth(i).locator(".row-select");
+    await box(0).click();
+    await box(2).click({ modifiers: ["Shift"] });
+    await waitCount("3 mods selected");
+    expect(await box(1).isChecked(), "the mod between the two is selected too");
+    // Noir Detective Haze has an update.
+    await page.waitForSelector('.selection-bar button:has-text("Update (1)")');
+    await page.click('.selection-bar button:has-text("Disable (3)")');
+    await page.waitForFunction(() => [0, 1, 2].every((i) => document.querySelectorAll(".mod-row")[i]?.classList.contains("off")));
+    // A click on the mod itself selects it and does not open its page.
+    await page.locator(".mod-row").nth(3).locator(".row-open").click();
+    await waitCount("4 mods selected");
+    expect((await page.locator(".modal").count()) === 0, "the mod's page did not open");
+    expect((await page.locator(".mod-row.selected").count()) === 4, "selected rows are marked");
+    // Noir and Midnight are both Haze skins: switching both on asks first.
+    await page.click('.selection-bar button:has-text("Enable (4)")');
+    const question = page.locator('.modal:has-text("Two Haze skins would be on")');
+    await question.waitFor();
+    const said = await question.innerText();
+    expect(said.includes('Haze ("Noir Detective Haze", "Midnight Haze")') && said.includes("higher in the Mods Library wins"), said);
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    expect((await rowOff(1)) && (await rowOff(3)), "Cancel switched nothing on");
+    // Without Midnight Haze there is no question.
+    await box(3).click();
+    await waitCount("3 mods selected");
+    await page.click('.selection-bar button:has-text("Enable (3)")');
+    await page.waitForFunction(() => [0, 1, 2].every((i) => !document.querySelectorAll(".mod-row")[i]?.classList.contains("off")));
+    expect((await page.locator(".modal").count()) === 0, "no question for one skin per hero");
+    expect(await rowOff(3), "Midnight Haze stays off");
+  });
+
+  await check("selection: select all, clear, Esc leaves; Remove asks first; Update downloads the newer files; cards select too", async () => {
+    const count = await page.locator(".mod-row").count();
+    await page.click(`.selection-bar button:has-text("Select all ${count}")`);
+    await waitCount(`${count} mods selected`);
+    await page.click('.selection-bar button:has-text("Clear selection")');
+    await waitCount("Click mods to select them");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".selection-bar", { state: "detached" });
+    expect((await page.locator(".drag-handle").count()) === count, "dragging is back");
+
+    await page.click('.toolbar button:has-text("Select")');
+    const box = (i) => page.locator(".mod-row").nth(i).locator(".row-select");
+    await box(count - 1).click();
+    await box(count - 2).click();
+    await waitCount("2 mods selected");
+    const last = (await rowNames()).slice(-2);
+    await page.click('.selection-bar button:has-text("Remove (2)")');
+    const ask = page.locator('.modal:has-text("Remove 2 mods?")');
+    await ask.waitFor();
+    await ask.locator('button:has-text("Cancel")').click();
+    await ask.waitFor({ state: "detached" });
+    expect((await page.locator(".mod-row").count()) === count, "Cancel removed nothing");
+    // Esc closed the dialog only: selection mode is still on.
+    await page.click('.selection-bar button:has-text("Remove (2)")');
+    await ask.waitFor();
+    await ask.locator('button:has-text("Remove 2")').click();
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-row").length === n - 2, count);
+    const left = await rowNames();
+    expect(!left.includes(last[0]) && !left.includes(last[1]), `removed ${last}, left ${left}`);
+    await waitCount("Click mods to select them");
+
+    // Cards: a click on the picture selects the mod.
+    await page.click('.view-toggle button[aria-label="Grid view"]');
+    await page.locator(".mod-grid .mod-card").nth(1).locator(".mod-card-open").click();
+    await waitCount("1 mod selected");
+    expect((await page.locator(".mod-card.selected .mod-name").innerText()).trim() === "Noir Detective Haze", "the second card is selected");
+    expect((await page.locator(".modal").count()) === 0, "the mod's page did not open");
+    await page.click('.selection-bar button:has-text("Update (1)")');
+    await nav(page, "Downloads");
+    await page.waitForSelector('.dl-row:has-text("Noir Detective Haze")');
+    await toLibraryList(page);
+    expect((await page.locator(".selection-bar").count()) === 0, "leaving the page ends selection mode");
+  });
+  await page.context().close();
+
   // ---- the launch dialog -----------------------------------------------------------
   page = await openApp(browser, "", problems);
   const stepState = (id) => page.locator(`.launch-step[data-step="${id}"]`).getAttribute("data-state");

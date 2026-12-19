@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.33.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.34.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -77,10 +77,10 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 244 tests pass (243 without RAR support) |
-| `cargo test -p dcmm` | 45 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 104 interface checks pass |
+| `npm run test:ui` | 106 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1031,6 +1031,31 @@ their units are placed once more on the first apply after the update
 (instant with hard links). Tested: two look-alike VPKs that trade places,
 an old manifest, and a manager scenario that moves a VPK and checks the
 slots, the file list and a reopened library; one interface check.
+
+**0.34.0: selecting several mods.** DMM's library has a selection mode
+whose bar acts on the chosen mods. In DCMM **Select** in the library's
+toolbar turns it on: each row (in place of its drag handle) and each card
+(on its picture) gets a tick box, and a click on the mod itself selects it
+instead of opening its page. Shift-click selects every mod shown between
+the last one clicked and this one, following the order on screen (load
+order or newest download). The bar counts the selection and offers Select
+all (everything shown, so a search narrows it) or Clear selection, then
+Enable (n) and Disable (n) for the selected mods that are off or on,
+Update (n) for those with an update, and Remove (n), which asks first and
+lists the mods. Esc (when no dialog is open), Done, the X or leaving the
+page ends selection mode; dragging is paused while it is on, and removed
+mods leave the selection. The backend calls already existed
+(`set_mods_enabled_many`, `remove_mods`); `update_mods` now also takes a
+list of ids.
+
+Enabling a selection could switch on two skins for one hero without the
+question 0.32.0 asks for a single switch, so it asks once before: which
+heroes would have more than one skin on, with Enable or Cancel (no Swap: it
+is unclear which of the new ones should win). The same setting turns it
+off. Tested: which mods an update goes to (a shell test), two interface
+checks (a Shift range, a click selecting, Disable and Enable, the hero
+question and its Cancel, Select all, Clear, Esc, Remove with Cancel and
+then for real, a card selected and its update downloaded).
 
 **Interface checks that read the store's list too early (found by CI on
 the 0.15.0 commit).** After a click the store asks for its list a moment

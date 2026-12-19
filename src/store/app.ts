@@ -304,6 +304,36 @@ async function askAboutHeroConflict(get: () => AppStore, id: string): Promise<"n
   return choice;
 }
 
+/** Before several mods are switched on together: asks once when a hero
+ *  would then have more than one skin on. True to go ahead. */
+async function askAboutHeroDoubles(get: () => AppStore, ids: string[]): Promise<boolean> {
+  const { library } = get();
+  const before = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
+  const after = new Set([...before, ...ids]);
+  const heroes = new Map<string, { hero: string; names: string[]; added: boolean }>();
+  for (const mod of library.mods) {
+    if (!after.has(mod.id) || !mod.hero || !isSkin(mod)) continue;
+    const key = heroKey(mod.hero);
+    const entry = heroes.get(key) ?? { hero: mod.hero, names: [], added: false };
+    entry.names.push(mod.name);
+    if (!before.has(mod.id)) entry.added = true;
+    heroes.set(key, entry);
+  }
+  const doubled = [...heroes.values()].filter((h) => h.names.length > 1 && h.added);
+  if (doubled.length === 0) return true;
+  const quoted = (names: string[]) =>
+    names.length <= 3 ? names.map((n) => `"${n}"`).join(", ") : `${names.slice(0, 3).map((n) => `"${n}"`).join(", ")} and ${names.length - 3} more`;
+  const listed = doubled.slice(0, 3).map((h) => `${h.hero} (${quoted(h.names)})`);
+  const rest = doubled.length > 3 ? ` and ${doubled.length - 3} more heroes` : "";
+  const go = await get().ask({
+    title: doubled.length === 1 ? `Two ${doubled[0].hero} skins would be on` : "Some heroes would have two skins on",
+    message: `Afterwards ${doubled.length === 1 ? "this hero has" : "these heroes have"} more than one skin switched on: ${listed.join("; ")}${rest}. Where two skins change the same files, the one higher in the Mods Library wins. Settings > Mods can turn this question off.`,
+    confirmLabel: `Enable ${plural(ids.length, "mod")}`,
+  });
+  logger.info(`hero conflict when enabling ${plural(ids.length, "selected mod")}: ${doubled.map((h) => `${h.hero} ${h.names.length}`).join(", ")}: ${go ? "enabled anyway" : "cancelled"}`);
+  return go;
+}
+
 /** Counts launches, so an older one stops waiting when a newer one starts. */
 let launchNo = 0;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -488,8 +518,12 @@ interface AppStore {
   /** Asks, then closes the running game. */
   stopGame: () => Promise<void>;
   refreshGameRunning: () => Promise<void>;
+  /** Switches the selected mods on or off together; switching on asks
+   *  first when it leaves a hero with two skins on. */
   setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
   removeMany: (mods: InstalledMod[]) => Promise<boolean>;
+  /** Downloads the newer files of the selected mods. */
+  updateSelected: (ids: string[]) => Promise<void>;
   /** Downloads the installed file of a GameBanana mod again. */
   reinstallMod: (mod: InstalledMod) => Promise<void>;
   setStoreFilters: (patch: Partial<StoreFilters>) => void;
@@ -1122,9 +1156,17 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   setManyEnabled: async (ids, enabled) => {
-    const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} switched ${enabled ? "on" : "off"}`);
+    if (ids.length === 0) return false;
+    if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
+    const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
     if (library) get().setLibrary(library);
     return !!library;
+  },
+
+  updateSelected: async (ids) => {
+    if (ids.length === 0) return;
+    const downloads = await get().run("selection", () => api.updateSelected(ids), `Downloading ${plural(ids.length, "update")}`);
+    if (downloads) set({ downloads });
   },
 
   removeMany: async (mods) => {

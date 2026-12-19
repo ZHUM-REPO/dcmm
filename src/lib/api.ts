@@ -189,6 +189,8 @@ export const api = {
   clearDownloads: () => call<DownloadItem[]>("clear_downloads"),
   checkUpdates: () => call<UpdateCheck>("check_updates"),
   updateMods: (id: string | null) => call<DownloadItem[]>("update_mods", { id }),
+  /** The newer files of the selected mods. */
+  updateSelected: (ids: string[]) => call<DownloadItem[]>("update_mods", { id: null, ids }),
 
   // backups
   listBackups: () => call<Backups>("list_backups"),

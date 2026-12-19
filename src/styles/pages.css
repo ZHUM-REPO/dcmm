@@ -840,6 +840,56 @@ button.mod-name:hover {
   padding-top: 4px;
 }
 
+/* Selection mode: several mods chosen to be changed together. */
+.select-box {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.row-select {
+  margin: 0 3px 0 6px;
+}
+
+.card-select {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 19px;
+  height: 19px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+}
+
+.mod-row.selected,
+.mod-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+}
+
+.selection-count {
+  font-weight: 600;
+}
+
 /* ---- hero skins --------------------------------------------------------- */
 
 .hero-grid {

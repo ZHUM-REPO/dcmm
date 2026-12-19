@@ -208,20 +208,35 @@ fn update_request(m: &InstalledMod) -> Option<DownloadRequest> {
     })
 }
 
-/// Downloads the newer file found by the last update check. With no `id`,
-/// every mod that has an update is updated.
+/// Whether `update_mods` looks at this mod: the one asked for, one of the
+/// selected ones, or every mod.
+fn wanted_for_update(m: &InstalledMod, id: Option<&str>, ids: Option<&[String]>) -> bool {
+    match (id, ids) {
+        (Some(wanted), _) => m.id == wanted,
+        (None, Some(selected)) => selected.contains(&m.id),
+        (None, None) => true,
+    }
+}
+
+/// Downloads the newer file found by the last update check: for the mod
+/// `id`, for the selected mods `ids`, or with neither for every mod that has
+/// an update.
 #[tauri::command]
 pub async fn update_mods(
     app: AppHandle,
     state: State<'_, AppState>,
     id: Option<String>,
+    ids: Option<Vec<String>>,
 ) -> CmdResult<Vec<DownloadItem>> {
     let mods: Vec<InstalledMod> = state.run(|m| Ok(m.mods().to_vec())).await?;
     let requests: Vec<DownloadRequest> = mods
         .iter()
-        .filter(|m| id.as_deref().is_none_or(|wanted| m.id == wanted))
+        .filter(|m| wanted_for_update(m, id.as_deref(), ids.as_deref()))
         .filter_map(update_request)
         .collect();
+    if let Some(ids) = &ids {
+        log::info!("updating {} of {} selected mod(s)", requests.len(), ids.len());
+    }
     if requests.is_empty() {
         return Err(CmdError::invalid(
             "there is no update to install; run \"Check for updates\" first",
@@ -234,4 +249,36 @@ pub async fn update_mods(
             .map_err(CmdError::invalid)?;
     }
     Ok(state.downloads.list())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_mod(id: &str) -> InstalledMod {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": id,
+            "source": { "type": "local", "originalPath": "C:\\mods\\a.zip" },
+            "installedAt": 1,
+            "updatedAt": 1,
+            "size": 1,
+            "units": [],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_update_goes_to_the_mod_asked_for_the_selection_or_every_mod() {
+        let (a, b) = (a_mod("a"), a_mod("b"));
+        assert!(wanted_for_update(&a, Some("a"), None));
+        assert!(!wanted_for_update(&b, Some("a"), None));
+        let selected = vec!["b".to_string()];
+        assert!(!wanted_for_update(&a, None, Some(&selected)));
+        assert!(wanted_for_update(&b, None, Some(&selected)));
+        assert!(wanted_for_update(&a, None, None) && wanted_for_update(&b, None, None));
+        // One mod asked for wins over a selection.
+        assert!(wanted_for_update(&a, Some("a"), Some(&selected)));
+        assert!(!wanted_for_update(&a, None, Some(&[])));
+    }
 }

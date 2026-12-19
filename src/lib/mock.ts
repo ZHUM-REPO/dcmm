@@ -1368,8 +1368,9 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(900);
     return { library: library(), checked: mods.filter((m) => m.source.type === "gameBanana").length, updates: mods.filter((m) => m.update).length, failed: 0 };
   },
-  update_mods: (a: { id: string | null }) => {
-    for (const mod of mods.filter((m) => m.update && (!a.id || m.id === a.id))) {
+  update_mods: (a: { id: string | null; ids?: string[] }) => {
+    const wanted = (id: string) => (a.id ? id === a.id : a.ids ? a.ids.includes(id) : true);
+    for (const mod of mods.filter((m) => m.update && wanted(m.id))) {
       // Like the real backend: an update that is already on its way is not queued twice,
       // and the mod stays marked until the new version is installed.
       const onItsWay = downloads.some((d) => replaceTargets.get(d.id) === mod.id && ["queued", "downloading", "waiting", "installing"].includes(d.status));

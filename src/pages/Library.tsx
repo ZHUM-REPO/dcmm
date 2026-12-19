@@ -19,6 +19,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpCircle,
+  CheckSquare,
   FileSearch,
   GripVertical,
   Hourglass,
@@ -31,8 +32,9 @@ import {
   Swords,
   Trash2,
   Wrench,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
 import { api, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
@@ -96,6 +98,30 @@ function downloadedText(mod: InstalledMod): string {
   return `${mod.source.type === "local" ? "added" : "downloaded"} ${timeAgo(mod.updatedAt)}`;
 }
 
+/** Choosing several mods to change together. */
+interface Selecting {
+  /** In selection mode: a click on a mod selects it instead of opening it. */
+  active: boolean;
+  selected: boolean;
+  /** `range`: Shift was held, so every mod since the last one clicked follows. */
+  onSelect: (range: boolean) => void;
+}
+
+/** The tick box of a mod in selection mode. */
+function SelectBox({ name, selecting, className }: { name: string; selecting: Selecting; className: string }) {
+  return (
+    <input
+      type="checkbox"
+      className={className}
+      aria-label={`Select ${name}`}
+      title="Shift-click to select every mod from the last one you clicked"
+      checked={selecting.selected}
+      onChange={() => undefined}
+      onClick={(e) => selecting.onSelect(e.shiftKey)}
+    />
+  );
+}
+
 interface CardProps {
   mod: InstalledMod;
   enabled: boolean;
@@ -104,21 +130,29 @@ interface CardProps {
   /** Listed newest download first: show when it was downloaded. */
   recent: boolean;
   health: ModHealth | undefined;
+  selecting: Selecting;
 }
 
 /** One installed mod in the grid view: picture, name, on/off switch, remove.
  *  The load order is changed in the list view. */
-function Card({ mod, enabled, priority, conflict, recent, health }: CardProps) {
+function Card({ mod, enabled, priority, conflict, recent, health, selecting }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const showInstalled = useApp((s) => s.showInstalled);
+  // In selection mode the picture and the name select the mod.
+  const open = (e: ReactMouseEvent) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id));
 
   return (
-    <li className={`mod-card${enabled ? "" : " off"}`}>
+    <li className={`mod-card${enabled ? "" : " off"}${selecting.active && selecting.selected ? " selected" : ""}`}>
       <div className="mod-card-media">
-        <button type="button" className="mod-card-open" aria-label={`Open ${mod.name}`} onClick={() => showInstalled(mod.id)}>
+        <button
+          type="button"
+          className="mod-card-open"
+          aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : `Open ${mod.name}`}
+          onClick={open}
+        >
           <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
         </button>
         <div className="mod-card-flags">
@@ -146,9 +180,10 @@ function Card({ mod, enabled, priority, conflict, recent, health }: CardProps) {
             #{priority}
           </span>
         )}
+        {selecting.active && <SelectBox name={mod.name} selecting={selecting} className="select-box card-select" />}
       </div>
       <div className="mod-card-body">
-        <button type="button" className="mod-name" title={mod.name} onClick={() => showInstalled(mod.id)}>
+        <button type="button" className="mod-name" title={mod.name} onClick={open}>
           {mod.name}
         </button>
         <div className="mod-meta truncate">
@@ -195,9 +230,10 @@ interface RowProps {
   /** Listed newest download first: show when it was downloaded. */
   recent: boolean;
   health: ModHealth | undefined;
+  selecting: Selecting;
 }
 
-function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health }: RowProps) {
+function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
     disabled: !sortable,
@@ -215,23 +251,32 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`mod-row${enabled ? "" : " off"}${isDragging ? " dragging" : ""}`}
+      className={`mod-row${enabled ? "" : " off"}${isDragging ? " dragging" : ""}${selecting.active && selecting.selected ? " selected" : ""}`}
     >
-      <button
-        type="button"
-        className="drag-handle"
-        aria-label={`Reorder ${mod.name}`}
-        title={sortable ? "Drag to change the load order" : "Reordering works in Load order, with no search or filter"}
-        disabled={!sortable}
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical size={16} aria-hidden />
-      </button>
+      {selecting.active ? (
+        <SelectBox name={mod.name} selecting={selecting} className="select-box row-select" />
+      ) : (
+        <button
+          type="button"
+          className="drag-handle"
+          aria-label={`Reorder ${mod.name}`}
+          title={sortable ? "Drag to change the load order" : "Reordering works in Load order, with no search or filter"}
+          disabled={!sortable}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical size={16} aria-hidden />
+        </button>
+      )}
       <span className="slot" title={priority ? "Position in the load order" : "Not loaded"}>
         {priority ? `#${priority}` : "–"}
       </span>
-      <button type="button" className="row-open" onClick={() => showInstalled(mod.id)}>
+      <button
+        type="button"
+        className="row-open"
+        aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : undefined}
+        onClick={(e) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id))}
+      >
         <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="row-thumb" />
         <span className="row-main">
           <span className="row-name truncate">{mod.name}</span>
@@ -346,6 +391,9 @@ export function Library() {
   const updateMods = useApp((s) => s.updateMods);
   const ask = useApp((s) => s.ask);
   const setFixChoice = useApp((s) => s.setFixChoice);
+  const setManyEnabled = useApp((s) => s.setManyEnabled);
+  const removeMany = useApp((s) => s.removeMany);
+  const updateSelected = useApp((s) => s.updateSelected);
   const view = useApp((s) => s.libraryView);
   const setView = useApp((s) => s.setLibraryView);
 
@@ -360,6 +408,10 @@ export function Library() {
     setOrderState(next);
   };
   const [report, setReport] = useState<VpkReport | null>(null);
+  // Selection mode: mods chosen to be switched, updated or removed together.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
 
   const ordered = useMemo(() => orderedMods(library), [library]);
   const health = useMemo(() => new Map(library.health.map((h) => [h.modId, h])), [library]);
@@ -404,7 +456,60 @@ export function Library() {
   const recent = order === "recent";
   // Newest download (or update) first; the load order itself is unchanged.
   const shown = recent ? [...matching].sort((a, b) => b.mod.updatedAt - a.mod.updatedAt || b.mod.installedAt - a.mod.installedAt) : matching;
-  const reorderable = !filtering && !recent;
+  const reorderable = !filtering && !recent && !selecting;
+
+  // A removed mod leaves the selection.
+  useEffect(() => {
+    setSelected((prev) => {
+      const known = new Set(library.mods.map((m) => m.id));
+      const kept = [...prev].filter((id) => known.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [library]);
+  const startSelecting = () => {
+    logger.debug("mods library: selection mode on");
+    setSelecting(true);
+  };
+  const stopSelecting = () => {
+    logger.debug("mods library: selection mode off");
+    setSelecting(false);
+    setSelected(new Set());
+    setAnchor(null);
+  };
+  // Esc leaves selection mode, unless a dialog is open (Esc closes that).
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(".modal")) stopSelecting();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting]);
+  const shownIds = shown.map((s) => s.mod.id);
+  const toggleSelected = (id: string, range: boolean) => {
+    const next = new Set(selected);
+    const on = !selected.has(id);
+    const from = anchor ? shownIds.indexOf(anchor) : -1;
+    const to = shownIds.indexOf(id);
+    // Shift-click: everything from the last mod clicked to this one follows it.
+    const ids = range && from >= 0 && to >= 0 ? shownIds.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
+    for (const each of ids) {
+      if (on) next.add(each);
+      else next.delete(each);
+    }
+    setSelected(next);
+    setAnchor(id);
+  };
+  const selectedMods = ordered.filter(({ mod }) => selected.has(mod.id));
+  const selectedOff = selectedMods.filter(({ enabled }) => !enabled).map(({ mod }) => mod.id);
+  const selectedOn = selectedMods.filter(({ enabled }) => enabled).map(({ mod }) => mod.id);
+  const selectedUpdates = selectedMods.filter(({ mod }) => !!mod.update).map(({ mod }) => mod.id);
+  const allShownSelected = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
+  const selectingFor = (mod: InstalledMod): Selecting => ({
+    active: selecting,
+    selected: selected.has(mod.id),
+    onSelect: (range) => toggleSelected(mod.id, range),
+  });
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -590,6 +695,15 @@ export function Library() {
                 </option>
               ))}
             </select>
+            <Button
+              variant={selecting ? "primary" : "default"}
+              icon={<CheckSquare size={15} aria-hidden />}
+              aria-pressed={selecting}
+              title="Select several mods to enable, disable, update or remove them together"
+              onClick={() => (selecting ? stopSelecting() : startSelecting())}
+            >
+              {selecting ? "Done" : "Select"}
+            </Button>
             <div className="view-toggle" role="group" aria-label="View">
               <button
                 type="button"
@@ -618,8 +732,58 @@ export function Library() {
             <p className="faint small library-note">
               {filtering && `Showing ${shown.length} of ${library.mods.length}. `}
               {recent && "Newest download first. "}
-              {view === "list" && "Reordering works in Load order, with no search or filter."}
+              {view === "list" && !selecting && "Reordering works in Load order, with no search or filter."}
             </p>
+          )}
+
+          {selecting && (
+            <div className="selection-bar" role="toolbar" aria-label="Selected mods">
+              <span className="selection-count">
+                {selected.size === 0 ? "Click mods to select them" : `${plural(selected.size, "mod")} selected`}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (allShownSelected) {
+                    setSelected(new Set());
+                  } else {
+                    setSelected(new Set([...selected, ...shownIds]));
+                  }
+                  setAnchor(null);
+                }}
+              >
+                {allShownSelected ? "Clear selection" : `Select all ${shownIds.length}${filtering ? " shown" : ""}`}
+              </Button>
+              <span className="grow" />
+              <Button size="sm" disabled={selectedOff.length === 0} busy={busy.selection} onClick={() => void setManyEnabled(selectedOff, true)}>
+                Enable ({selectedOff.length})
+              </Button>
+              <Button size="sm" disabled={selectedOn.length === 0} busy={busy.selection} onClick={() => void setManyEnabled(selectedOn, false)}>
+                Disable ({selectedOn.length})
+              </Button>
+              {selectedUpdates.length > 0 && (
+                <Button
+                  size="sm"
+                  icon={<ArrowUpCircle size={14} aria-hidden />}
+                  busy={busy.selection}
+                  onClick={() => void updateSelected(selectedUpdates)}
+                >
+                  Update ({selectedUpdates.length})
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="danger"
+                icon={<Trash2 size={14} aria-hidden />}
+                disabled={selected.size === 0}
+                busy={busy.selection}
+                onClick={() => void removeMany(selectedMods.map(({ mod }) => mod))}
+              >
+                Remove ({selected.size})
+              </Button>
+              <Button size="sm" variant="ghost" icon={<X size={14} aria-hidden />} aria-label="Leave selection mode" title="Leave selection mode (Esc)" onClick={stopSelecting} />
+            </div>
           )}
 
           {shown.length === 0 ? (
@@ -635,6 +799,7 @@ export function Library() {
                   conflict={conflictText.get(mod.id)?.join("\n") ?? null}
                   recent={recent}
                   health={health.get(mod.id)}
+                  selecting={selectingFor(mod)}
                 />
               ))}
             </ul>
@@ -655,6 +820,7 @@ export function Library() {
                       onMove={(direction) => move(mod.id, direction)}
                       recent={recent}
                       health={health.get(mod.id)}
+                      selecting={selectingFor(mod)}
                     />
                   ))}
                 </ul>
