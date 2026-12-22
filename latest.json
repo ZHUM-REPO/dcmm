@@ -1,12 +1,12 @@
 {
-  "version": "0.48.0",
-  "notes": "A Steam folder chosen by hand",
-  "published": "2026-12-19",
+  "version": "0.49.0",
+  "notes": "A mod from GameBanana is one library entry now, with its files as variants you switch between on the mod's page. Entries you already have from one page are merged at the first start.",
+  "published": "2026-12-22",
   "installer": {
-    "name": "DCMM-0.48.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.48.0-setup.exe",
-    "size": 3636934,
-    "sha256": "f51f6922f3b5c923dcd7b529e3919348704f0694133c749a5f247bb8c55e60b4"
+    "name": "DCMM-0.49.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.49.0-setup.exe",
+    "size": 3698472,
+    "sha256": "1dfc8279c49fb0d5b75e5f950a2a7372258094860066dddcf1e88a69db92b111"
   },
-  "signature": "pUYwd68S1xc4NyhAfwdiQpqn3pf34csDF6qxJVVmpFAZbjGPuPCr68/3WOunNo3nKR6Z21N1mlBzNex0uSSQCQ=="
+  "signature": "wYIm63NeV/p/Dl3nfmlfkAhVGNQiSyote0iWTeP2MlMUEbnkzq++GMyn1o9FVm6ta7SLPEqQ8qf5gVx8rK+YAg=="
 }
