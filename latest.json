@@ -1,12 +1,12 @@
 {
-  "version": "0.47.0",
-  "notes": "gameinfo.gi tools",
+  "version": "0.48.0",
+  "notes": "A Steam folder chosen by hand",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.47.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.47.0-setup.exe",
-    "size": 3632483,
-    "sha256": "dc0b2e89c1cb0a68bd15bc748aeed038bcf10ce5b97675edb1f3efe4b4649874"
+    "name": "DCMM-0.48.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.48.0-setup.exe",
+    "size": 3636934,
+    "sha256": "f51f6922f3b5c923dcd7b529e3919348704f0694133c749a5f247bb8c55e60b4"
   },
-  "signature": "B5i+TDXxyGocLNEJvr9aLlgi80XeIleLNeWktRC0qTmdPFBIGK0qqMFWCb0oazkNbXyQezuRU5UoaR1qRcazDw=="
+  "signature": "pUYwd68S1xc4NyhAfwdiQpqn3pf34csDF6qxJVVmpFAZbjGPuPCr68/3WOunNo3nKR6Z21N1mlBzNex0uSSQCQ=="
 }
