@@ -20,6 +20,7 @@ use crate::services::transfer::{failed, transfer, Mirrors, Stop, Transfer};
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::fileservers;
 use dcmm_core::gamebanana;
+use dcmm_core::manager::InstallPlan;
 use dcmm_core::model::{ModMeta, ModSource};
 use dcmm_core::resume::{self, PartRecord};
 use dcmm_core::util;
@@ -45,6 +46,10 @@ const INTERRUPTED_NOTE: &str = "Stopped when DCMM closed. Resume continues where
 const MIN_PIECE: u64 = 4 * 1024 * 1024;
 /// On a new mod that "Switch new mods on" left switched off.
 const KEPT_OFF_NOTE: &str = "Added switched off, as Settings > Mods > Switch new mods on is off. Switch it on in the Mods Library.";
+/// Shown with a download that became another file of a mod in the library.
+const JOINED_NOTE: &str = "Added to the mod you already have from this page, as another of its files.";
+const JOINED_OFF_NOTE: &str = "Added to the mod you already have from this page, not in use yet: it changes the same things as the file in use. Open the mod and choose \"Use this one\" to switch.";
+const JOINED_USED_NOTE: &str = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
 /// A server that sends nothing for this long is left for another one.
 const STALL: Duration = Duration::from_secs(20);
 /// GameBanana's list of file servers is read at most this often.
@@ -111,6 +116,19 @@ pub struct DownloadRequest {
     /// Update this installed mod in place instead of adding a new one.
     #[serde(default)]
     pub replace_mod_id: Option<String>,
+    /// With `replace_mod_id`: the file of that mod (its key) this download
+    /// replaces. Without it the same download is found by its name.
+    #[serde(default)]
+    pub replaces_file: Option<String>,
+    /// What the author calls the file ("Winter Frontier color scheme"): it
+    /// names the file among the mod's files.
+    #[serde(default)]
+    pub file_label: Option<String>,
+    /// Put the file in use once it has arrived: its VPKs are switched on
+    /// and the mod's files it replaces are switched off ("Use this one" on
+    /// a file that is not downloaded yet).
+    #[serde(default)]
+    pub use_after: bool,
     /// GameBanana's MD5 checksum of the file, compared once it has arrived.
     #[serde(default)]
     pub md5: Option<String>,
@@ -694,10 +712,15 @@ async fn run(
         // An update would replace files the game may be using, so it waits
         // until the game has been closed. A new mod has no such files; it is
         // installed right away, switched off (below).
+        // (Another file for a mod that is there joins it without replacing
+        // anything, so it does not wait either.)
         let replaces = {
             let m = lock(&manager);
             let source = gamebanana_source(&request);
-            m.install_target(Some(&source), request.replace_mod_id.as_deref())
+            let plan = m.install_plan(Some(&source), request.replace_mod_id.as_deref(), request.replaces_file.as_deref());
+            plan.mod_id()
+                .filter(|_| plan.replaces_files())
+                .and_then(|id| m.get_mod(id).ok())
                 .map(|existing| existing.name.clone())
         };
         if let Some(existing) = replaces {
@@ -746,23 +769,62 @@ async fn run(
         version: request.version.clone(),
         nsfw: request.nsfw,
         source: Some(gamebanana_source(&request)),
+        file_label: request.file_label.clone(),
     };
     let archive = path.clone();
     let replace = request.replace_mod_id.clone();
+    let replaces_file = request.replaces_file.clone();
+    let file_id = request.file_id;
+    let use_after = request.use_after;
     let hold = held.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut m = lock(&manager);
         // The mod being updated may have been removed in the meantime.
         let replace = replace.filter(|id| m.get_mod(id).is_ok());
-        let is_new = m.install_target(meta.source.as_ref(), replace.as_deref()).is_none();
+        let plan = m.install_plan(meta.source.as_ref(), replace.as_deref(), replaces_file.as_deref());
+        let is_new = plan == InstallPlan::New;
+        let joins = matches!(plan, InstallPlan::AddFile { .. });
+        log::info!("download \"{}\": {}", meta.name, match &plan {
+            InstallPlan::New => "a new mod".to_string(),
+            InstallPlan::ReplaceMod { id } => format!("replaces the mod {id}"),
+            InstallPlan::ReplaceFile { id, key } => format!("replaces file {key} of the mod {id}"),
+            InstallPlan::AddFile { id } => format!("joins the mod {id} of the same page as another file"),
+        });
         // "Switch new mods on" can be off: then a new mod simply stays off.
         let wanted_on = m.settings().enable_new_mods;
         // Only a new mod is ever held here; updates waited above.
         let held_off = hold.is_some() && is_new && wanted_on;
-        let installed = m.install_as(&archive, meta, replace.as_deref(), wanted_on && !held_off)?;
+        let installed = m.install_download(&archive, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off)?;
         if held_off {
             m.mark_held(&installed.id)?;
         }
+        // "Use this one" on a file that had to be downloaded first.
+        let mut used = false;
+        let installed = match installed.file_by_id(file_id).map(|f| f.key.clone()).filter(|_| use_after) {
+            Some(key) => match m.use_file(&installed.id, &key) {
+                Ok(switched) => {
+                    used = true;
+                    switched
+                }
+                Err(e) => {
+                    log::warn!("\"{}\": the downloaded file could not be put in use: {e}", installed.name);
+                    installed
+                }
+            },
+            None => installed,
+        };
+        // A file that joined its mod says so, and whether it is in use.
+        let joined = joins.then(|| {
+            let units = installed.file_by_id(file_id).map(|f| installed.units_of(&f.key)).unwrap_or_default();
+            let off = !units.is_empty() && units.iter().all(|i| !installed.units[*i].enabled);
+            if off {
+                JOINED_OFF_NOTE
+            } else if used {
+                JOINED_USED_NOTE
+            } else {
+                JOINED_NOTE
+            }
+        });
         let release = m.settings().release_held_mods;
         let kept_off = is_new && !wanted_on;
         let apply_error = if hold.is_some() {
@@ -777,13 +839,13 @@ async fn run(
         } else {
             apply_if_auto(&mut m)
         };
-        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), kept_off, snapshot(&mut m, apply_error)))
+        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), kept_off, joined, snapshot(&mut m, apply_error)))
     })
     .await;
     let _ = tokio::fs::remove_file(&path).await;
 
     match outcome {
-        Ok(Ok((mod_id, held_off, kept_off, library))) => {
+        Ok(Ok((mod_id, held_off, kept_off, joined, library))) => {
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about the new mod: {e}");
             }
@@ -793,6 +855,8 @@ async fn run(
                 hold::watch_for_release(&app);
             } else if kept_off {
                 state.downloads.update(&id, |item| item.note = Some(KEPT_OFF_NOTE.into()));
+            } else if let Some(note) = joined {
+                state.downloads.update(&id, |item| item.note = Some(note.into()));
             }
             finish(&app, &id, Status::Done, None, Some(mod_id));
         }
@@ -995,6 +1059,9 @@ mod tests {
             version: None,
             nsfw: false,
             replace_mod_id: None,
+            replaces_file: None,
+            file_label: None,
+            use_after: false,
             md5: None,
         }
     }

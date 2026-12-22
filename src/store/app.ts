@@ -560,9 +560,10 @@ interface AppStore {
   /** Several files of one mod at once (the mod page's "Download selected"). */
   queueDownloads: (requests: DownloadRequest[], modName: string) => Promise<void>;
   /** Mods just installed whose archive held several VPKs: the picker asks which to use. */
-  filePicks: string[];
+  /** Downloads that arrived and may ask which of their VPKs to use: the mod and the GameBanana file. */
+  filePicks: { modId: string; fileId: number }[];
   /** The picker is done with this mod (chosen, or kept as it was). */
-  donePicking: (modId: string) => void;
+  donePicking: (modId: string, fileId: number) => void;
   /** Stops a download and keeps what arrived. */
   pauseDownload: (id: string) => Promise<void>;
   /** Continues a paused download where it stopped. */
@@ -571,7 +572,8 @@ interface AppStore {
    *  exactly one file to choose from, otherwise opens its details. */
   quickInstall: (mod: GbSummary) => Promise<void>;
   checkUpdates: (quiet?: boolean) => Promise<void>;
-  updateMods: (id: string | null) => Promise<void>;
+  /** Updates a mod (every file of it with a newer upload, or only the file `file`, by key); every mod when `id` is null. */
+  updateMods: (id: string | null, file?: string | null) => Promise<void>;
   switchProfile: (id: string) => Promise<void>;
 }
 
@@ -686,8 +688,8 @@ export const useApp = create<AppStore>((set, get) => ({
               // A new mod may hold several VPKs: the picker asks which to use
               // (it lets go of mods that turn out to have one).
               const modId = item.modId;
-              if (!item.isUpdate && modId && !get().filePicks.includes(modId)) {
-                set((s) => ({ filePicks: [...s.filePicks, modId] }));
+              if (!item.isUpdate && modId && !get().filePicks.some((p) => p.modId === modId && p.fileId === item.fileId)) {
+                set((s) => ({ filePicks: [...s.filePicks, { modId, fileId: item.fileId }] }));
               }
               if (item.note) {
                 // Added switched off because the game is running: say that
@@ -974,7 +976,7 @@ export const useApp = create<AppStore>((set, get) => ({
           logger.info(`collection download: "${mod.name}" is left for its own page (${files.length} file(s))`);
           result.needChoice.push(mod);
         } else {
-          set({ downloads: await api.downloadMod(buildDownloadRequest(details, only, null)) });
+          set({ downloads: await api.downloadMod(buildDownloadRequest(details, only)) });
           result.queued += 1;
         }
       } catch (error) {
@@ -1206,23 +1208,36 @@ export const useApp = create<AppStore>((set, get) => ({
     const source = mod.source;
     const details = await get().run(`mod:${mod.id}`, () => api.gbDetails(source.model, source.itemId));
     if (!details) return;
-    // The file that is installed, if GameBanana still has it; otherwise the newest.
-    const current = details.files.find((f) => f.id === source.fileId);
-    const file = current ?? details.files.filter((f) => !f.archived)[0] ?? details.files[0];
-    if (!file || details.removed) {
+    // Each file the mod holds, if GameBanana still has it. A mod whose only
+    // file is gone from the page gets the newest one instead.
+    const current = mod.files.flatMap((held) => {
+      const file = details.files.find((f) => f.id === held.fileId);
+      return file ? [{ held, file }] : [];
+    });
+    const fallback = mod.files.length === 1 ? (details.files.filter((f) => !f.archived)[0] ?? details.files[0]) : undefined;
+    const jobs = current.length > 0 ? current : fallback ? [{ held: mod.files[0], file: fallback }] : [];
+    if (jobs.length === 0 || details.removed) {
       get().toast("error", `"${mod.name}" has no file on GameBanana any more, so it cannot be downloaded again.`);
       return;
     }
+    const gone = mod.files.length - current.length;
+    const size = jobs.reduce((n, j) => n + j.file.size, 0);
+    const first = jobs[0].file;
     const confirmed = await get().ask({
       title: `Reinstall "${mod.name}"?`,
-      message: current
-        ? `${file.name} (${formatBytes(file.size)}) is downloaded from GameBanana again and replaces the installed files. Its place in the load order and its on/off state stay.`
-        : `The installed file is no longer on GameBanana. The newest one, ${file.name} (${formatBytes(file.size)}), is downloaded instead and replaces the installed files.`,
+      message:
+        current.length === 0
+          ? `The installed file is no longer on GameBanana. The newest one, ${first.name} (${formatBytes(first.size)}), is downloaded instead and replaces the installed files.`
+          : jobs.length === 1 && gone === 0
+            ? `${first.name} (${formatBytes(first.size)}) is downloaded from GameBanana again and replaces the installed files. Its place in the load order and its on/off state stay.`
+            : `${plural(jobs.length, "file")} of this mod (${formatBytes(size)}) ${jobs.length === 1 ? "is" : "are"} downloaded from GameBanana again and ${jobs.length === 1 ? "replaces" : "replace"} the installed ones. The mod's place in the load order, its on/off state and which files are in use stay.${gone > 0 ? ` ${plural(gone, "file")} of it ${gone === 1 ? "is" : "are"} no longer on GameBanana and ${gone === 1 ? "stays" : "stay"} as ${gone === 1 ? "it is" : "they are"}.` : ""}`,
       confirmLabel: "Reinstall",
     });
     if (!confirmed) return;
-    logger.info(`reinstalling "${mod.name}" from ${file.name}`);
-    await get().queueDownload(buildDownloadRequest(details, file, mod.id));
+    logger.info(`reinstalling "${mod.name}" from ${jobs.map((j) => j.file.name).join(", ")}`);
+    const requests = jobs.map((j) => buildDownloadRequest(details, j.file, { modId: mod.id, fileKey: j.held.key }));
+    if (requests.length === 1) await get().queueDownload(requests[0]);
+    else await get().queueDownloads(requests, mod.name);
   },
 
   refreshGameRunning: async () => {
@@ -1498,7 +1513,7 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  donePicking: (modId) => set((s) => ({ filePicks: s.filePicks.filter((id) => id !== modId) })),
+  donePicking: (modId, fileId) => set((s) => ({ filePicks: s.filePicks.filter((p) => !(p.modId === modId && p.fileId === fileId)) })),
 
   pauseDownload: async (id) => {
     const downloads = await get().run(`dl:${id}`, () => api.pauseDownload(id));
@@ -1526,7 +1541,7 @@ export const useApp = create<AppStore>((set, get) => ({
     }
     logger.info(`quick install of "${mod.name}": queueing its only file ${only.name}`);
     set((s) => ({ quickQueued: { ...s.quickQueued, [key]: only.id } }));
-    await get().queueDownload(buildDownloadRequest(details, only, null));
+    await get().queueDownload(buildDownloadRequest(details, only));
   },
 
   checkUpdates: async (quiet = false) => {
@@ -1558,8 +1573,8 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  updateMods: async (id) => {
-    const downloads = await get().run(id ? `mod:${id}` : "update-all", () => api.updateMods(id));
+  updateMods: async (id, file = null) => {
+    const downloads = await get().run(id ? `mod:${id}` : "update-all", () => api.updateMods(id, file));
     if (downloads) set({ downloads });
   },
 

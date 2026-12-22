@@ -2,8 +2,9 @@ import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, 
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
-import { buildDownloadRequest, fileLabel } from "../lib/install";
+import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
+import { entryOfPage, fileInUse, holderOf, updatedBy } from "../lib/modFiles";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
 import type { GbDetails, GbRequirement, GbVideo, RemoteFile } from "../lib/types";
@@ -27,6 +28,7 @@ export function GbModModal() {
   const queueDownload = useApp((s) => s.queueDownload);
   const queueDownloads = useApp((s) => s.queueDownloads);
   const resumeDownload = useApp((s) => s.resumeDownload);
+  const showInstalled = useApp((s) => s.showInstalled);
   const rarSupported = useApp((s) => s.boot?.rarSupported ?? true);
 
   const [loaded, setDetails] = useState<GbDetails | null>(null);
@@ -66,24 +68,18 @@ export function GbModModal() {
 
   if (!target) return null;
 
-  const installedFor = (file: RemoteFile) =>
-    library.mods.find((m) => m.source.type === "gameBanana" && m.source.fileId === file.id);
-  const updateTargetFor = (file: RemoteFile) => library.mods.find((m) => m.update?.fileId === file.id);
+  // A page is one library entry: the files downloaded from it are its files.
+  const entry = details ? entryOfPage(library.mods, details.model, details.id) : undefined;
+  const installedFor = (file: RemoteFile) => holderOf(library.mods, file.id);
+  const updateTargetFor = (file: RemoteFile) => updatedBy(library.mods, file.id);
   const downloadFor = (file: RemoteFile) =>
     downloads.find((d) => d.fileId === file.id && ["queued", "downloading", "paused", "waiting", "installing"].includes(d.status));
 
-  /** Another file of this mod is in the library already: then the new one
-   *  carries its file's name, so the two can be told apart. */
-  const sharesName = (file: RemoteFile) =>
-    !!details &&
-    library.mods.some(
-      (m) => m.source.type === "gameBanana" && m.source.model === details.model && m.source.itemId === details.id && m.source.fileId !== file.id,
-    );
-
-  const install = (file: RemoteFile, replaceModId: string | null) => {
+  /** Downloads a file: as a new mod, into the entry the library has for this
+   *  page, or (with `replace`) in place of the file it updates. */
+  const install = (file: RemoteFile, replace: { modId: string; fileKey: string } | null = null) => {
     if (!details) return;
-    const request = buildDownloadRequest(details, file, replaceModId, sharesName(file) && !replaceModId ? fileLabel(file) : undefined);
-    void queueDownload(request);
+    void queueDownload(buildDownloadRequest(details, file, replace));
   };
 
   /** A file that can be ticked for "Download selected": not installed, not on its way, readable. */
@@ -93,12 +89,14 @@ export function GbModModal() {
     if (!details) return;
     const files = details.files.filter((f) => picked.includes(f.id) && pickable(f));
     if (files.length === 0) return;
-    // Several files of one mod become several library entries: each is named after its file.
+    // Several files of one mod end up in one library entry, as its files.
     const requests = files.map((file) => {
       const updates = updateTargetFor(file);
-      const label = !updates && (files.length > 1 || sharesName(file)) ? fileLabel(file) : undefined;
-      return buildDownloadRequest(details, file, updates?.id ?? null, label);
+      return buildDownloadRequest(details, file, updates ? { modId: updates.mod.id, fileKey: updates.file.key } : null);
     });
+    // Variants of a mod that is new here: the first one ticked is the one in
+    // use, whichever file arrives first.
+    if (!entry && requests.length > 1) requests[0].useAfter = true;
     setPicked([]);
     if (requests.length === 1) void queueDownload(requests[0]);
     else void queueDownloads(requests, details.name);
@@ -174,26 +172,38 @@ export function GbModModal() {
           </Button>
         ) : installed ? (
           <>
-            <Badge tone="success">
-              <CircleCheck size={12} aria-hidden /> Installed
-            </Badge>
+            {installed.mod.files.length > 1 && !fileInUse(installed.mod, installed.file.key) ? (
+              <Badge title="This file is in your mod, switched off: another of its files is in use. The mod's page in the Mods Library switches between them.">
+                <CircleCheck size={12} aria-hidden /> Installed, not in use
+              </Badge>
+            ) : (
+              <Badge tone="success">
+                <CircleCheck size={12} aria-hidden /> {installed.mod.files.length > 1 ? "Installed, in use" : "Installed"}
+              </Badge>
+            )}
             <Button
               size="sm"
               variant="ghost"
               icon={<RotateCcw size={14} aria-hidden />}
               title="Download and install this file again"
-              onClick={() => install(file, installed.id)}
+              onClick={() => install(file, { modId: installed.mod.id, fileKey: installed.file.key })}
             >
               Reinstall
             </Button>
           </>
         ) : updates ? (
-          <Button size="sm" variant="primary" icon={<ArrowUpCircle size={14} aria-hidden />} onClick={() => install(file, updates.id)}>
+          <Button size="sm" variant="primary" icon={<ArrowUpCircle size={14} aria-hidden />} onClick={() => install(file, { modId: updates.mod.id, fileKey: updates.file.key })}>
             Update
           </Button>
         ) : (
-          <Button size="sm" variant="primary" icon={<Download size={14} aria-hidden />} onClick={() => install(file, null)}>
-            Install
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Download size={14} aria-hidden />}
+            title={entry ? `Adds this file to "${entry.name}" in your library` : undefined}
+            onClick={() => install(file)}
+          >
+            {entry ? "Add to mod" : "Install"}
           </Button>
         )}
       </li>
@@ -403,6 +413,23 @@ export function GbModModal() {
             )}
 
             <h3>Files</h3>
+            {entry && live.length > 1 && (
+              <p className="muted small entry-files-hint">
+                You have this mod: a file you download is added to it, in the same library entry. Files that change the same
+                things are variants, and{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    close(null);
+                    showInstalled(entry.id);
+                  }}
+                >
+                  the mod's page in your library
+                </button>{" "}
+                chooses which one is in use.
+              </p>
+            )}
             {choosing && (
               <div className="row wrap file-pick-bar">
                 <Button size="sm" variant="ghost" onClick={() => setPicked(pickedFiles.length === choices.length ? [] : choices.map((f) => f.id))}>

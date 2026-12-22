@@ -222,7 +222,14 @@ export const api = {
   resumeDownload: (id: string) => call<DownloadItem[]>("resume_download", { id }),
   clearDownloads: () => call<DownloadItem[]>("clear_downloads"),
   checkUpdates: () => call<UpdateCheck>("check_updates"),
-  updateMods: (id: string | null) => call<DownloadItem[]>("update_mods", { id }),
+  /** Updates a mod (all of its files with a newer upload, or only `file`, by key); every mod when `id` is null. */
+  updateMods: (id: string | null, file: string | null = null) => call<DownloadItem[]>("update_mods", { id, file }),
+  /** Puts one of a mod's files in use; the files it replaces are switched off. */
+  useModFile: (id: string, file: string) => call<LibraryState>("use_mod_file", { id, file }),
+  /** Takes one of a mod's files out of use (another stays in use). */
+  restModFile: (id: string, file: string) => call<LibraryState>("rest_mod_file", { id, file }),
+  /** Removes one of a mod's files with its VPKs. */
+  removeModFile: (id: string, file: string) => call<LibraryState>("remove_mod_file", { id, file }),
   /** Skips a mod's update until the author publishes a newer file. */
   skipUpdate: (id: string) => call<LibraryState>("skip_update", { id }),
   /** The newer files of the selected mods. */

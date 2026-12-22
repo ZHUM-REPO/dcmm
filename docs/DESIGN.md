@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.48.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.49.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 265 tests pass (264 without RAR support) |
-| `cargo test -p dcmm` | 46 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 272 tests pass (271 without RAR support) |
+| `cargo test -p dcmm` | 47 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 123 interface checks pass |
+| `npm run test:ui` | 125 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -274,8 +274,8 @@ What was built (setting `holdWhileGameRuns`, on by default):
   files open while it runs"). The download gets the status `waiting`, frees
   its download slot, and a loop looks at the process list every four seconds
   (cancel is checked every 400 ms). When the game is gone the normal install
-  runs. Which library entry an install replaces is asked from the core
-  (`Manager::install_target`), so a re-download of an installed file counts
+  runs. What an install does to the library is asked from the core
+  (`Manager::install_plan`), so a re-download of an installed file counts
   as an update too.
 - Detection: `dcmm_core::game::is_game_process` decides from a process's name,
   executable path and arguments (pure, unit-tested); the shell's
@@ -719,8 +719,8 @@ pick which VPKs of an archive to install (read from its
 `multi-file-download-dialog.tsx` and `file-selector-dialog.tsx`; nothing of
 them is used). DCMM's mod page shows tick boxes when at least two of its files
 can be downloaded (not installed, not on their way, readable) and queues the
-ticked ones with "Download selected". DCMM keeps one library entry per
-GameBanana file, so when two files of one mod end up in the library the new
+ticked ones with "Download selected". DCMM kept one library entry per
+GameBanana file until 0.49.0 (see there), so when two files of one mod end up in the library the new
 entry is called "Mod (label)", the label being the author's short file
 description or the file name without GameBanana's appended code
 (`fileLabel`). After a new mod is installed, the interface queues it in
@@ -983,8 +983,8 @@ library's Disabled and Enabled filters.
 variants and files a mod installs, says how many are selected, marks files
 that are not on disk "needs download" (fetched from their archives on
 Apply), and disables the mod when nothing is left selected. DCMM keeps every
-VPK of an archive (0.23.0) and makes each GameBanana file a library entry of
-its own, so the same choices sit on the library mod's page under "Manage
+VPK of an archive (0.23.0) and made each GameBanana file a library entry of
+its own (until 0.49.0), so the same choices sit on the library mod's page under "Manage
 files": the VPKs of this download with their switches and "N of M switched
 on", and, for a GameBanana mod, the submission's other files (from the same
 details request the store's mod page makes), each marked In your library
@@ -1251,6 +1251,39 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.49.0: a GameBanana page is one library entry.** Until 0.48.0 every
+GameBanana file was an entry of its own, so a mod with four colour schemes
+filled four rows. Now, as in DMM, a page has one entry and its files are the
+entry's variants. `InstalledMod::files` lists them (`ModFile`: key,
+GameBanana file, the author's name for it, its own pending and skipped
+update) and every `VpkUnit` names its file (`part`). `sync_files` keeps
+`source.file_*` and `update` as mirrors of the first file and the first
+pending update for code that looks at the mod as a whole.
+- `install_plan` says what a download does: a new entry, a whole
+  replacement (files from disk), the replacement of one file (an update,
+  the same file again) or another file for the page's entry. The VPKs that
+  stay are hard-linked into the staging folder, so a failed install leaves
+  the entry as it was. An added file that changes what a VPK in use already
+  changes arrives switched off; one that changes other things (voice lines)
+  arrives on. An update keeps whether its file was in use.
+- `use_file` switches a file on and the files overlapping it off;
+  `rest_file`, `remove_file`; updates are picked per file (`pick_updates`: a
+  file the mod holds is never offered as another's update).
+- Libraries from before are merged when opened (`merge_pages`): the entry
+  highest in the active profile stays, the others' VPKs are linked into its
+  folder, and their folders are deleted only after the library was saved. A
+  VPK stays in use if it was, its entry was on, and it was not wholly
+  overridden by another of these entries, so the game shows what it showed.
+  A copy of both files stays as `*.before-merge.json`. The app then applies
+  the result like any other change.
+- Linking a file from disk to a page that has an entry merges the two; the
+  interchange bundle carries the files in DCMM's extension, and a bundle
+  that lists a page's files as separate mods imports them as one entry.
+Tested: joining, replacing, updating, using, resting and removing files; a
+failed download; merging four entries (one off, one overridden, an update
+and a skip carried over, two profiles); export and import; interface checks
+for switching, updating one file, the store's marks and the file picker.
 
 **0.48.0: a Steam folder chosen by hand.** DMM has a "Use custom Steam
 path" switch for finding Steam. DCMM's detection walked the registry's

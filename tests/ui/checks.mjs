@@ -422,31 +422,41 @@ try {
     await page.waitForSelector(".modal", { state: "detached" });
   });
 
-  await check("manage files: a GameBanana mod lists its other files; one that needs downloading is fetched as an entry of its own", async () => {
+  await check("manage files: a GameBanana mod lists the files it does not hold; one that is downloaded joins the mod", async () => {
+    const rowsBefore = await page.locator(".mod-row").count();
     await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
     const others = page.locator(".manage-files .other-files");
-    await others.locator('.other-files-head:has-text("Other files of this mod on GameBanana")').waitFor();
+    await others.locator('.other-files-head:has-text("More files of this mod on GameBanana")').waitFor();
     const rows = others.locator(".other-file-list li");
     await rows.first().waitFor();
     // Its pending update is offered as that, not as another file.
     await others.locator('li:has-text("noir_haze_v2_d4e5f.zip") .badge:has-text("Update for this mod")').waitFor();
     expect((await others.locator('.badge:has-text("needs download")').count()) === (await rows.count()) - 1, "the rest needs downloading");
     expect((await others.locator("li.archived").count()) === 0, "archived files are left out at first");
+    expect((await page.locator(".mod-file-list").count()) === 0, "a mod with one file has no list to choose from");
     const live = await rows.count();
     await others.locator('button:has-text("Show 1 archived file")').click();
     const archived = others.locator("li.archived");
     await archived.waitFor();
     expect((await rows.count()) === live + 1, "the archived file is listed on request");
     await archived.locator('button:has-text("Download")').click();
-    await archived.locator('.badge:has-text("In your library")').waitFor({ timeout: 45_000 });
-    await archived.locator('button:has-text("Show")').click();
-    // Its own entry opens, named after its file.
-    await page.waitForFunction(() => {
-      const title = document.querySelector(".modal-head h2")?.textContent ?? "";
-      return title.includes("(") && title !== "Noir Detective Haze";
-    });
+    // It joins this mod: the mod has a list of two files now, the new one is off.
+    const files = page.locator(".mod-file-list li");
+    await files.nth(1).waitFor({ timeout: 45_000 });
+    expect((await files.count()) === 2, "two files");
+    await files.nth(0).locator('.badge:has-text("In use")').waitFor();
+    await files.nth(1).locator('.badge:has-text("Off")').waitFor();
+    expect((await others.locator("li.archived").count()) === 0, "a file the mod holds is not offered again");
+    expect((await page.locator(".modal-head h2").innerText()).trim() === "Noir Detective Haze", "the mod keeps its name");
+    // And removed again: the mod is as it was.
+    await files.nth(1).locator('button[aria-label^="Remove"]').click();
+    const ask = page.locator('.modal:has-text("from this mod?")');
+    await ask.waitFor();
+    await ask.locator('button:has-text("Remove file")').click();
+    await page.waitForFunction(() => !document.querySelector(".mod-file-list"));
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
+    expect((await page.locator(".mod-row").count()) === rowsBefore, "no other entry was made");
     // Leave no finished download behind for the update check that follows.
     await nav(page, "Downloads");
     await page.click('button:has-text("Clear finished")');
@@ -741,7 +751,8 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 0);
   });
 
-  await check("files: two files of a mod are ticked and downloaded together, each named after its file", async () => {
+  let twoFiles = "";
+  await check("files: two files of a mod are ticked and downloaded together, into one library entry", async () => {
     await nav(page, "Mods Store");
     await page.waitForSelector(".mod-grid .mod-card");
     // A mod with two files to choose from shows tick boxes on its page.
@@ -764,9 +775,9 @@ try {
     await bar.locator('button:has-text("Download selected")').click();
     await page.keyboard.press("Escape");
     await nav(page, "Downloads");
-    for (const label of ["Main file", "Without particle effects"]) {
-      await page.locator(".dl-row").filter({ hasText: `${title} (${label})` }).first().waitFor();
-    }
+    await page.locator(".dl-row").filter({ hasText: title }).filter({ hasText: "_no_fx_" }).first().waitFor();
+    expect((await page.locator(".dl-row").filter({ hasText: title }).count()) === 2, "one download per file");
+    twoFiles = title;
     await page.waitForFunction(
       (n) => [...document.querySelectorAll(".dl-row.dl-done")].filter((r) => r.textContent.includes(n)).length === 2,
       title,
@@ -775,24 +786,27 @@ try {
   });
 
   await check("files: after a download that holds several VPKs, the picker asks which to use", async () => {
-    const name = (await page.locator(".dl-row.dl-done strong").allInnerTexts()).find((t) => t.endsWith("(Without particle effects)"));
-    expect(name, "the download with variants is not listed");
+    expect(twoFiles, "the check before this one downloads the files");
+    const held = await page.evaluate((n) => window.__dcmmPreview.files(n), twoFiles);
+    // Whichever arrived first, the first one ticked is the one in use.
+    expect(JSON.stringify(held?.sort()) === JSON.stringify([["Main file", true], ["Without particle effects", false]]), `one entry holds both files, the first in use: ${JSON.stringify(held)}`);
     const dialog = page.locator('[role="dialog"]:has-text("Choose which files to use")');
     await dialog.waitFor();
-    await dialog.locator(`text=${name}`).first().waitFor();
+    // Only the VPKs of the file that holds several are asked about.
+    await dialog.locator("text=Without particle effects").first().waitFor();
     await dialog.locator("text=came with 3 VPK files").waitFor();
-    await dialog.locator("text=variants of each other").waitFor();
+    await dialog.locator("text=None of them is in use yet").waitFor();
     const boxes = dialog.locator('.pick-list input[type="checkbox"]');
-    expect((await boxes.count()) === 3, "one tick box per VPK");
-    expect((await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()) && !(await boxes.nth(2).isChecked()), "the first variant is on, as installed");
+    expect((await boxes.count()) === 3, "one tick box per VPK of the download");
+    expect(!(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()) && !(await boxes.nth(2).isChecked()), "none is on, as installed");
     await dialog.locator('button:has-text("Select all")').click();
     await dialog.locator('button:has-text("Use selected (3)")').waitFor();
     await boxes.nth(2).uncheck();
     await dialog.locator("text=/2 of 3 selected/").waitFor();
     await dialog.locator('button:has-text("Use selected (2)")').click();
     await dialog.waitFor({ state: "detached" });
-    const units = await page.evaluate((n) => window.__dcmmPreview.units(n), name);
-    expect(JSON.stringify(units) === "[true,true,false]", `the choice should be applied: ${JSON.stringify(units)}`);
+    const units = await page.evaluate((n) => window.__dcmmPreview.units(n), twoFiles);
+    expect(["[true,true,true,false]", "[true,true,false,true]"].includes(JSON.stringify(units)), `the choice should be applied, the other file left alone: ${JSON.stringify(units)}`);
     // A mod with one VPK did not ask, and nothing asks again.
     await page.waitForTimeout(500);
     expect((await page.locator('[role="dialog"]').count()) === 0, "no other picker should open");
@@ -2294,9 +2308,59 @@ try {
   });
   await page.context().close();
 
+  // ---- several files of one page -------------------------------------------------------
+  page = await openApp(browser, "?files", problems);
+  await check("variants: a page is one entry; its files are switched with one click, updated and reinstalled one by one", async () => {
+    await toLibraryList(page);
+    const files = (n = "Midnight Haze") => page.evaluate((name) => JSON.stringify(window.__dcmmPreview.files(name)), n);
+    const row = page.locator(".mod-row").filter({ hasText: "Midnight Haze" });
+    expect((await row.count()) === 1, "one entry for the page");
+    expect((await row.innerText()).includes("using Classic color scheme, Voice lines"), `the row says what is in use: ${await row.innerText()}`);
+    await row.locator('.badge:has-text("3 files")').waitFor();
+    await row.locator(".row-open").click();
+    const list = page.locator(".mod-file-list li");
+    await list.nth(2).waitFor();
+    await page.locator('.manage-files-head:has-text("2 of 3 in use")').waitFor();
+    // Switching to the other colour scheme leaves the voice lines on.
+    await list.nth(1).locator('button:has-text("Use this one")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".mod-file-list li")[1]?.classList.contains("in-use"));
+    expect((await files()) === JSON.stringify([["Classic color scheme", false], ["Winter Frontier color scheme", true], ["Voice lines", true]]), await files());
+    // A file that changes other things can be taken out of use on its own.
+    await list.nth(2).locator('button:has-text("Take out of use")').click();
+    await page.locator('.manage-files-head:has-text("1 of 3 in use")').waitFor();
+    expect((await list.locator('button:has-text("Take out of use")').count()) === 0, "the last file in use stays in use");
+    // The update belongs to one file and leaves the others alone.
+    await page.locator('.notice:has-text("for Winter Frontier color scheme")').waitFor();
+    await list.nth(1).locator('button:has-text("Update")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".mod-file-list li")[1]?.textContent.includes("midnight_haze_winter_v2_d4e5f.zip"), null, { timeout: 45_000 });
+    expect((await list.count()) === 3, "still three files");
+    expect((await files()) === JSON.stringify([["Classic color scheme", false], ["Winter Frontier color scheme", true], ["Voice lines", false]]), await files());
+    expect((await page.locator('.notice:has-text("A newer file is available")').count()) === 0, "nothing newer left");
+    // The VPKs name the file they came with.
+    await page.locator(".vpk-details summary").click();
+    await page.locator('.unit-list li:has-text("Voice lines")').waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+
+  await check("variants: the store marks which files the mod holds and adds another to it", async () => {
+    await toLibraryList(page);
+    await page.locator(".mod-row").filter({ hasText: "Midnight Haze" }).locator(".row-open").click();
+    await page.locator('.modal-foot button:has-text("GameBanana page")').click();
+    const main = page.locator(".file-row").first();
+    await main.waitFor();
+    await page.locator(".entry-files-hint").waitFor();
+    expect((await page.locator('.file-row .badge:has-text("Installed, not in use")').count()) === 1, "the file held but not used says so");
+    await page.locator(".entry-files-hint button").click();
+    await page.locator(".mod-file-list").waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
   // ---- force update --------------------------------------------------------------------
   page = await openApp(browser, "", problems);
-  await check("force update: with no update found, the newest file can be put in place of the mod's own, and another file used instead", async () => {
+  await check("force update: with no update found, the newest file can be put in place of the mod's own, and another file added and used", async () => {
     await toLibraryList(page);
     await page.locator(".mod-row").filter({ hasText: "Neon Infernus" }).locator(".row-open").click();
     const files = page.locator(".modal .other-files");
@@ -2310,14 +2374,27 @@ try {
     await ask.waitFor({ state: "detached" });
     await files.locator('p:has-text("You have the newest file of this mod")').waitFor({ timeout: 45_000 });
     expect((await files.locator('button:has-text("Force update")').count()) === 0, "nothing newer left");
-    // Any other current file can be used instead; this one is left as it is.
+    // Any other file can be used: it is downloaded into the mod and switched to.
     const other = files.locator("li").filter({ hasText: "_no_fx_" });
-    await other.locator('button:has-text("Use instead")').click();
-    const instead = page.locator('.modal:has-text("instead?")');
-    await instead.waitFor();
-    expect((await instead.locator('button:has-text("Use this file")').count()) === 1, "the button says what happens");
-    await instead.locator('button:has-text("Cancel")').click();
-    await instead.waitFor({ state: "detached" });
+    await other.locator('button:has-text("Use this one")').click();
+    const held = page.locator(".mod-file-list li");
+    await held.nth(1).waitFor({ timeout: 45_000 });
+    await held.nth(1).locator('.badge:has-text("In use")').waitFor();
+    await held.nth(0).locator('.badge:has-text("Off")').waitFor();
+    // Its archive holds several VPKs, so the picker asks which of them.
+    const pick = page.locator('[role="dialog"]:has-text("Choose which files to use")');
+    await pick.waitFor();
+    await pick.locator('button:has-text("Keep as it is")').click();
+    await pick.waitFor({ state: "detached" });
+    // With two files there is nothing to force: each has its own update.
+    expect((await files.locator('button:has-text("Force update")').count()) === 0, "no Force update for a mod with several files");
+    // Back to the first file, and the second one removed again.
+    await held.nth(0).locator('button:has-text("Use this one")').click();
+    await held.nth(0).locator('.badge:has-text("In use")').waitFor();
+    await held.nth(1).locator('.badge:has-text("Off")').waitFor();
+    await held.nth(1).locator('button[aria-label^="Remove"]').click();
+    await page.locator('.modal button:has-text("Remove file")').click();
+    await page.waitForFunction(() => !document.querySelector(".mod-file-list"));
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
   });
@@ -2334,10 +2411,10 @@ try {
     await ask.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
-    // The download is named after the GameBanana page; the force update before left one finished row.
+    // The download is named after the GameBanana page; the force update and the added file before left two finished rows.
     await nav(page, "Downloads");
-    await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 2);
-    await page.waitForFunction(() => document.querySelectorAll(".dl-row.dl-done").length === 2, null, { timeout: 45_000 });
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row").length === 3);
+    await page.waitForFunction(() => document.querySelectorAll(".dl-row.dl-done").length === 3, null, { timeout: 45_000 });
     await toLibraryList(page);
     expect((await rowNames()).filter((n) => n === "Neon Infernus").length === 1, "the same mod, not a second one");
     await page.locator(".mod-row").filter({ hasText: "hit_sounds" }).locator(".row-open").click();

@@ -31,6 +31,26 @@ pub async fn skip_update(state: State<'_, AppState>, id: String) -> CmdResult<Li
     state.change(move |m| m.skip_update(&id)).await
 }
 
+/// Puts one of a mod's files (a variant from its GameBanana page) in use:
+/// its VPKs are switched on and those of the files it replaces are
+/// switched off.
+#[tauri::command]
+pub async fn use_mod_file(state: State<'_, AppState>, id: String, file: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.use_file(&id, &file).map(|_| ())).await
+}
+
+/// Takes one of a mod's files out of use; another one stays in use.
+#[tauri::command]
+pub async fn rest_mod_file(state: State<'_, AppState>, id: String, file: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.rest_file(&id, &file).map(|_| ())).await
+}
+
+/// Removes one of a mod's files with its VPKs (not its only one).
+#[tauri::command]
+pub async fn remove_mod_file(state: State<'_, AppState>, id: String, file: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.remove_file(&id, &file).map(|_| ())).await
+}
+
 /// Switches the selected mods on or off together.
 #[tauri::command]
 pub async fn set_mods_enabled_many(

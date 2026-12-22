@@ -65,13 +65,16 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   and the server. Since 0.29.0 it also says when GameBanana sends a file
   slowly or a server has gone silent, and when GameBanana is limiting
   downloads the download stops with what it has and says when to try again.
-  On a mod's page several files can be ticked and downloaded together (each
-  becomes its own library entry, named after its file), and when a download
+  On a mod's page several files can be ticked and downloaded together, and
+  when a download
   holds several VPK files DCMM asks which of them to use; all of them stay
   stored, so the choice can be changed later on the mod's library page.
   There, **Manage files** (since 0.31.0) counts the VPKs that are on and lists
-  the mod's other files on GameBanana, marked *In your library* or *needs
-  download*, with a Download button for each. Since 0.33.0 its VPKs can be
+  the mod's other files on GameBanana, marked *needs download*, with a
+  Download button for each. Since 0.49.0 a GameBanana page is **one library
+  entry**: its files are listed there with **Use this one** to switch between
+  variants, an update and a Remove per file, and entries made before that are
+  merged when DCMM starts. Since 0.33.0 its VPKs can be
   moved up and down: the higher one wins where two change the same file.
   Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files are supported, also by
   drag and drop, "Add mod files", or "Open with".
@@ -195,8 +198,8 @@ compared with side by side on Windows:
 - **Update dialog** (since 0.39.0): Update all lists each update with the
   file you have, the newer file and the author's notes since; leave a mod
   out, or skip an update until a newer file comes out. Since 0.40.0 **Force
-  update** and **Use instead** under Manage files put the newest or any other
-  file of a GameBanana mod in place of yours, and since 0.41.0 **Reinstall**
+  update** under Manage files puts the newest file of a GameBanana mod in
+  place of yours, and since 0.41.0 **Reinstall**
   downloads the file you have again.
 - **Replace files** (since 0.38.0) on a mod added from files puts newer VPKs
   in place of its own and keeps its name, details, place and on/off state.
@@ -905,9 +908,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 265 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 47 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 123 interface checks in a real browser
+cargo test -p dcmm-core     # 272 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 48 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 125 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -926,7 +929,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.48.0. The test suites above pass, and the real application was run in
+Version 0.49.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

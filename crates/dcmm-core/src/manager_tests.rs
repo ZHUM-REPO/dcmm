@@ -3,10 +3,10 @@
 
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
-use crate::manager::{LinkRequest, Manager, ModPatch};
+use crate::manager::{InstallPlan, LinkRequest, Manager, ModPatch};
 use crate::model::{
     InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings,
-    UpdateInfo,
+    UpdateInfo, VpkUnit,
 };
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
@@ -393,7 +393,7 @@ fn reinstalling_the_same_gamebanana_file_replaces_it() {
     assert_eq!(w.manager.mods().len(), 1);
     assert_eq!(w.manager.profiles().active().entries.len(), 1);
 
-    // A different file of the same submission is a separate mod.
+    // A different file of the same submission joins the entry of its page.
     let other_zip = w.zip_with("skin_alt", &[("models/b.vmdl_c", b"alt")]);
     let other = w
         .manager
@@ -407,8 +407,10 @@ fn reinstalling_the_same_gamebanana_file_replaces_it() {
             None,
         )
         .unwrap();
-    assert_eq!(other.id, "gb-500-222");
-    assert_eq!(w.manager.mods().len(), 2);
+    assert_eq!(other.id, "gb-500-111");
+    assert_eq!(w.manager.mods().len(), 1);
+    assert_eq!(other.files.iter().map(|f| f.file_id).collect::<Vec<_>>(), [111, 222]);
+    assert_eq!(other.author.as_deref(), Some("modder"), "what is known about the page stays");
 }
 
 #[test]
@@ -877,7 +879,8 @@ fn a_local_mods_files_can_be_replaced_and_it_keeps_its_details_place_and_state()
 #[test]
 fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
     let mut w = World::new();
-    let m = w.install("Skin", &[("a.txt", b"v1")]);
+    let zip = w.zip_with("Skin", &[("a.txt", b"v1")]);
+    let m = w.manager.install(&zip, ModMeta { name: "Skin".into(), source: Some(gb_source(40, 1, "skin.zip", 1)), ..ModMeta::default() }, None).unwrap();
     let update = |file_id: u64| UpdateInfo {
         file_id,
         file_name: format!("skin_{file_id}.zip"),
@@ -890,9 +893,10 @@ fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
     };
     assert!(w.manager.skip_update(&m.id).is_err(), "nothing to skip yet");
     w.manager.set_update(&m.id, Some(update(7))).unwrap();
+    assert_eq!(w.manager.get_mod(&m.id).unwrap().update.as_ref().map(|u| u.file_id), Some(7), "the mod shows its file's update");
     w.manager.skip_update(&m.id).unwrap();
     let get = |w: &World| w.manager.get_mod(&m.id).unwrap().clone();
-    assert_eq!((get(&w).update, get(&w).skipped_update), (None, Some(7)));
+    assert_eq!((get(&w).update, get(&w).files[0].update.clone(), get(&w).files[0].skipped_update), (None, None, Some(7)));
     // The next check finds the same file: still skipped, also after a restart.
     w.manager.set_update(&m.id, Some(update(7))).unwrap();
     assert_eq!(get(&w).update, None);
@@ -902,10 +906,15 @@ fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
     // A newer file is offered.
     w.manager.set_update(&m.id, Some(update(8))).unwrap();
     assert_eq!(get(&w).update.map(|u| u.file_id), Some(8));
-    // Installing anything ends the skip.
+    // Installing the file ends the skip.
     let zip = w.zip_with("Skin v2", &[("a.txt", b"v2")]);
-    w.manager.install(&zip, ModMeta::default(), Some(&m.id)).unwrap();
-    assert_eq!(get(&w).skipped_update, None);
+    w.manager.install(&zip, ModMeta { source: Some(gb_source(40, 8, "skin_8.zip", 108)), ..ModMeta::default() }, Some(&m.id)).unwrap();
+    assert_eq!((get(&w).files[0].file_id, get(&w).files[0].skipped_update, get(&w).update), (8, None, None));
+    // A mod from disk has no page to update from: nothing is recorded.
+    let local = w.install("Local", &[("b.txt", b"x")]);
+    w.manager.set_update(&local.id, Some(update(9))).unwrap();
+    assert_eq!(w.manager.get_mod(&local.id).unwrap().update, None);
+    assert!(w.manager.skip_update(&local.id).is_err());
 }
 
 #[test]
@@ -1000,9 +1009,13 @@ fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_noth
     from.manager
         .install(&from.zip_with("Store skin", &[("a.txt", b"store")]), ModMeta { name: "Store skin".into(), hero: Some("Haze".into()), source: Some(gb_source(5, 6, "store.zip", 1)), ..ModMeta::default() }, None)
         .unwrap();
-    // Another file of the same submission is an entry of its own.
+    // Another file of the same submission is a second file of its entry.
     from.manager
-        .install(&from.zip_with("Store skin alt", &[("b.txt", b"alt")]), ModMeta { name: "Store skin alt".into(), source: Some(gb_source(5, 8, "alt.zip", 2)), ..ModMeta::default() }, None)
+        .install(
+            &from.zip_with("Store skin alt", &[("b.txt", b"alt")]),
+            ModMeta { name: "Store skin".into(), source: Some(gb_source(5, 8, "alt.zip", 2)), file_label: Some("Alt colors".into()), ..ModMeta::default() },
+            None,
+        )
         .unwrap();
     let zip = from.downloads().join("variants.zip");
     write_zip(&zip, &[("Red/pak01_dir.vpk", &build_vpk(&[("materials/s.vmat_c", b"red")])), ("Blue/pak01_dir.vpk", &build_vpk(&[("materials/s.vmat_c", b"blue")]))]);
@@ -1029,13 +1042,13 @@ fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_noth
     assert!(bundle.notes.is_empty(), "{:?}", bundle.notes);
     let preview = interchange::preview_import(&to.manager, &bundle);
     let listed: Vec<(&str, ImportStatus)> = preview.mods.iter().map(|m| (m.name.as_str(), m.status)).collect();
-    assert_eq!(listed.len(), 4, "{listed:?}");
+    assert_eq!(listed.len(), 3, "{listed:?}");
     assert!(listed.iter().all(|(_, s)| *s == ImportStatus::New), "{listed:?}");
     assert_eq!(preview.profiles.iter().map(|p| (p.name.as_str(), p.into.as_deref())).collect::<Vec<_>>(), [("Default", Some("Default")), ("Ranked", None)]);
     let keys: Vec<String> = preview.mods.iter().map(|m| m.key.clone()).collect();
     let result = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys: keys.clone(), profiles: true, crosshairs: false }).unwrap();
     let get = |w: &World, name: &str| w.manager.mods().iter().find(|m| m.name == name).unwrap().clone();
-    assert_eq!(result.imported.len(), 4, "{result:?}");
+    assert_eq!(result.imported.len(), 3, "{result:?}");
     assert!(result.skipped.is_empty() && result.failed.is_empty());
     assert_eq!((result.profiles_created.as_slice(), result.profiles_updated.as_slice()), (&["Ranked".to_string()][..], &["Default".to_string()][..]));
     assert_eq!(result.strays, ["pak90_dir.vpk"], "the leftover copy is found, the other unmanaged file is not");
@@ -1045,10 +1058,15 @@ fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_noth
     let order = to.active_order();
     assert_eq!(order[0], ("Mine".into(), true));
     assert_eq!(order[1..], from.active_order()[..], "the exported order and states");
-    assert!(matches!(&get(&to, "Store skin alt").source, ModSource::GameBanana { item_id: 5, file_id: 8, .. }));
     let store = get(&to, "Store skin");
     assert!(matches!(&store.source, ModSource::GameBanana { item_id: 5, file_id: 6, profile_url, .. } if profile_url == "https://gamebanana.com/mods/5"));
     assert_eq!(store.hero.as_deref(), Some("Haze"));
+    // Both files of the page are there, each with its VPK, as in the library it came from.
+    assert_eq!(
+        store.files.iter().map(|f| (f.key.as_str(), f.file_id, f.file_name.as_str(), f.label.as_deref())).collect::<Vec<_>>(),
+        [("6", 6, "store.zip", None), ("8", 8, "alt.zip", Some("Alt colors"))]
+    );
+    assert_eq!(store.units.iter().map(|u| (u.part.as_deref(), u.enabled)).collect::<Vec<_>>(), [(Some("6"), true), (Some("8"), true)]);
     let variants = get(&to, "Variants");
     assert_eq!(variants.units.iter().map(|u| u.enabled).collect::<Vec<_>>(), [true, false], "the unused variant stays off");
     assert_eq!(variants.units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(), ["Red/pak01_dir.vpk", "Blue/pak01_dir.vpk"], "DCMM's own export keeps the parts' names");
@@ -1063,9 +1081,76 @@ fn an_exported_bundle_imports_into_another_library_and_importing_again_adds_noth
     assert!(preview.mods.iter().all(|m| m.status == ImportStatus::InLibrary), "{:?}", preview.mods);
     let again = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys, profiles: true, crosshairs: false }).unwrap();
     assert!(again.imported.is_empty() && again.profiles_created.is_empty());
-    assert_eq!(again.skipped.len(), 4);
-    assert_eq!(to.manager.mods().len(), 5);
+    assert_eq!(again.skipped.len(), 3);
+    assert_eq!(to.manager.mods().len(), 4);
     assert_eq!(to.manager.profiles().profiles.len(), 2);
+}
+
+#[test]
+fn a_bundle_that_lists_a_pages_files_as_separate_mods_imports_them_as_one_entry() {
+    use crate::interchange::{self, ExportOptions, ImportOptions, ImportStatus};
+    // What DCMM before 0.49.0 exported: two entries of one GameBanana page,
+    // the second with a local key. Made here from two pages by rewriting
+    // the second's submission in the document.
+    let mut from = World::new();
+    let first = from
+        .manager
+        .install(&from.zip_with("classic", &[("models/a.vmdl_c", b"classic")]), ModMeta { name: "Skin (Classic)".into(), source: Some(gb_source(5, 6, "classic.zip", 1)), ..ModMeta::default() }, None)
+        .unwrap();
+    let second = from
+        .manager
+        .install(&from.zip_with("winter", &[("models/a.vmdl_c", b"winter")]), ModMeta { name: "Skin (Winter)".into(), source: Some(gb_source(77, 8, "winter.zip", 2)), ..ModMeta::default() }, None)
+        .unwrap();
+    // The first is switched off, the second is the one in use.
+    from.manager.set_enabled(&first.id, false).unwrap();
+    let out = from.dir.path().join("exports");
+    fs::create_dir_all(&out).unwrap();
+    let summary = interchange::export(&from.manager, &out, &ExportOptions { profiles: true, manager_version: "0.48.0".into(), ..ExportOptions::default() }).unwrap();
+    let manifest = Path::new(&summary.folder).join(interchange::MANIFEST);
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    let local_key = format!("local:{}", second.id);
+    for m in doc["mods"].as_array_mut().unwrap() {
+        if m["origin"]["submissionId"] == "77" {
+            m["origin"]["submissionId"] = "5".into();
+            m["link"] = "https://gamebanana.com/mods/5".into();
+            m["key"] = local_key.clone().into();
+            m["extensions"] = serde_json::json!({});
+        } else {
+            m["extensions"] = serde_json::json!({});
+        }
+    }
+    for p in doc["profiles"].as_array_mut().unwrap() {
+        for e in p["mods"].as_array_mut().unwrap() {
+            if e["modKey"] == "gamebanana:mod:77" {
+                e["modKey"] = local_key.clone().into();
+            }
+        }
+    }
+    fs::write(&manifest, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+
+    let mut to = World::new();
+    let bundle = interchange::read_bundle(Path::new(&summary.folder)).unwrap();
+    let preview = interchange::preview_import(&to.manager, &bundle);
+    assert!(preview.mods.iter().all(|m| m.status == ImportStatus::New), "{:?}", preview.mods);
+    let keys: Vec<String> = preview.mods.iter().map(|m| m.key.clone()).collect();
+    assert_eq!(keys.len(), 2);
+    let result = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys: keys.clone(), profiles: true, crosshairs: false }).unwrap();
+    assert_eq!(result.imported.len(), 2, "{result:?}");
+    assert!(result.failed.is_empty() && result.skipped.is_empty(), "{result:?}");
+    // One entry with both files; the one that was in use is, the other is not.
+    assert_eq!(to.manager.mods().len(), 1);
+    let m = to.manager.mods()[0].clone();
+    assert_eq!(m.files.iter().map(|f| f.file_id).collect::<Vec<_>>(), [8, 6]);
+    assert_eq!(m.units.iter().map(|u| (u.part.as_deref(), u.enabled)).collect::<Vec<_>>(), [(Some("8"), true), (Some("6"), false)]);
+    assert_eq!(to.active_order().len(), 1);
+    assert!(to.active_order()[0].1, "the entry is on because one of its files was");
+    to.manager.deploy().unwrap();
+    assert_eq!(to.deployed(), pairs(&[("pak01_dir.vpk", "winter")]));
+    // Importing again adds nothing.
+    let again = interchange::import(&mut to.manager, &bundle, &ImportOptions { keys, profiles: true, crosshairs: false }).unwrap();
+    assert!(again.imported.is_empty(), "{again:?}");
+    assert_eq!(to.manager.mods().len(), 1);
+    assert_eq!(to.manager.mods()[0].units.len(), 2);
 }
 
 #[test]
@@ -1596,6 +1681,7 @@ fn link_request(item: u64, file: u64, kind: LinkKind) -> LinkRequest {
             version: Some("1.2".into()),
             nsfw: false,
             source: None,
+            file_label: None,
         },
     }
 }
@@ -1670,7 +1756,10 @@ fn linking_gives_a_local_mod_its_gamebanana_page() {
     assert_eq!(linked.source.gamebanana_item(), Some(("Mod", 900)));
     assert_eq!(linked.source.file_id(), Some(7001));
     assert!(linked.local_origin.as_deref().is_some_and(|p| p.ends_with("haze_miku_dir.vpk")));
-    assert_eq!(linked.units, m.units, "the files are untouched");
+    assert_eq!(linked.files.iter().map(|f| (f.key.as_str(), f.file_id)).collect::<Vec<_>>(), [("7001", 7001)], "the page's file it is");
+    let unnamed: Vec<VpkUnit> = linked.units.iter().map(|u| VpkUnit { part: None, ..u.clone() }).collect();
+    assert_eq!(unnamed, m.units, "the files are untouched");
+    assert_eq!(linked.units[0].part.as_deref(), Some("7001"));
     w.manager.deploy().unwrap();
     assert_eq!(w.deployed(), deployed, "and so is the game folder");
 
@@ -1683,6 +1772,8 @@ fn linking_gives_a_local_mod_its_gamebanana_page() {
     let relinked = w.manager.link_mod(&m.id, link_request(901, 0, LinkKind::Unverified)).unwrap();
     assert_eq!(relinked.source.gamebanana_item(), Some(("Mod", 901)));
     assert_eq!(relinked.source.file_id(), Some(0));
+    assert_eq!(relinked.files.iter().map(|f| (f.key.as_str(), f.file_id)).collect::<Vec<_>>(), [("x1", 0)], "a file that is not known yet");
+    assert_eq!(relinked.units[0].part.as_deref(), Some("x1"));
     assert_eq!(relinked.link_kind, Some(LinkKind::Unverified));
     assert_eq!(relinked.local_origin, linked.local_origin);
 }
@@ -1790,16 +1881,318 @@ fn the_entry_an_install_would_replace_is_known_beforehand() {
     let local = local_mod(&mut w, "other_dir.vpk", &[("models/b.vmdl_c", b"x")]);
     w.manager.link_mod(&local.id, link_request(20, 0, LinkKind::Unverified)).unwrap();
     let m = &w.manager;
-    // An update names its mod.
-    assert_eq!(m.install_target(None, Some(&first.id)).map(|x| x.id.as_str()), Some(first.id.as_str()));
+    let key = first.files[0].key.clone();
+    assert_eq!(key, "100");
+    // An update names its mod: a download replaces the file it updates...
+    assert_eq!(
+        m.install_plan(Some(&gb_source(10, 150, "skin.zip", 2)), Some(&first.id), None),
+        InstallPlan::ReplaceFile { id: first.id.clone(), key: key.clone() }
+    );
+    // ...and files chosen from disk replace the whole entry.
+    assert_eq!(m.install_plan(None, Some(&first.id), None), InstallPlan::ReplaceMod { id: first.id.clone() });
     // The same GameBanana file again replaces the copy that is there.
-    assert_eq!(m.install_target(Some(&gb_source(10, 100, "skin.zip", 1)), None).map(|x| x.id.as_str()), Some(first.id.as_str()));
-    // Another file of the same page, a local file and an unknown id are new mods.
-    assert!(m.install_target(Some(&gb_source(10, 101, "skin2.zip", 2)), None).is_none());
-    assert!(m.install_target(None, None).is_none());
-    assert!(m.install_target(None, Some("gone")).is_none());
-    // A link without a known file never counts as "the same file".
-    assert!(m.install_target(Some(&gb_source(20, 0, "x.zip", 0)), None).is_none());
+    assert_eq!(
+        m.install_plan(Some(&gb_source(10, 100, "skin.zip", 1)), None, None),
+        InstallPlan::ReplaceFile { id: first.id.clone(), key: key.clone() }
+    );
+    // Another file of the same page joins the page's entry.
+    assert_eq!(m.install_plan(Some(&gb_source(10, 101, "skin2.zip", 2)), None, None), InstallPlan::AddFile { id: first.id.clone() });
+    // A local file and an unknown id are new mods.
+    assert_eq!(m.install_plan(None, None, None), InstallPlan::New);
+    assert_eq!(m.install_plan(None, Some("gone"), None), InstallPlan::New);
+    // A page linked by hand without a known file: a download of that page
+    // joins its entry; it never counts as "the same file".
+    assert_eq!(m.install_plan(Some(&gb_source(20, 0, "x.zip", 0)), None, None), InstallPlan::AddFile { id: local.id.clone() });
+    assert_eq!(m.install_plan(Some(&gb_source(30, 0, "x.zip", 0)), None, None), InstallPlan::New);
+    // A plan says whether files the game may have open are replaced.
+    assert!(InstallPlan::ReplaceFile { id: "a".into(), key: "b".into() }.replaces_files());
+    assert!(!InstallPlan::AddFile { id: "a".into() }.replaces_files());
+    assert!(!InstallPlan::New.replaces_files());
+}
+
+// -- a GameBanana page is one entry; its files are the entry's variants --------
+
+fn page_file(item: u64, file: u64, name: &str, added: i64, label: &str) -> ModMeta {
+    ModMeta {
+        name: "Holliday Remodel".into(),
+        author: Some("modder".into()),
+        source: Some(gb_source(item, file, name, added)),
+        file_label: Some(label.into()),
+        ..ModMeta::default()
+    }
+}
+
+fn parts_in_use(m: &InstalledMod) -> Vec<(&str, bool)> {
+    m.units.iter().map(|u| (u.part.as_deref().unwrap_or("-"), u.enabled)).collect()
+}
+
+#[test]
+fn another_file_of_a_page_joins_its_entry_as_a_variant() {
+    let mut w = World::new();
+    let body = "models/heroes/holliday/body.vmdl_c";
+    let classic = w.zip_with("classic", &[(body, b"classic")]);
+    let first = w.manager.install(&classic, page_file(656006, 1, "classic.zip", 10, "Classic"), None).unwrap();
+    assert_eq!(first.files.iter().map(|f| (f.key.as_str(), f.label.as_deref())).collect::<Vec<_>>(), [("1", Some("Classic"))]);
+    assert_eq!(parts_in_use(&first), [("1", true)]);
+    w.install("Other", &[("x.txt", b"other")]);
+
+    // A second file that changes the same game files: the same entry, in
+    // its place, and the new file is off so the game keeps what was chosen.
+    let winter = w.zip_with("winter", &[(body, b"winter")]);
+    let joined = w.manager.install(&winter, page_file(656006, 2, "winter.zip", 20, "Winter"), None).unwrap();
+    assert_eq!(joined.id, first.id);
+    assert_eq!(w.manager.mods().len(), 2);
+    assert_eq!(w.active_order(), vec![("Other".into(), true), ("Holliday Remodel".into(), true)]);
+    assert_eq!(joined.files.iter().map(|f| (f.key.as_str(), f.label.as_deref())).collect::<Vec<_>>(), [("1", Some("Classic")), ("2", Some("Winter"))]);
+    assert_eq!(parts_in_use(&joined), [("1", true), ("2", false)]);
+    assert!(joined.has_variants);
+    assert_eq!(joined.source.file_id(), Some(1), "the entry keeps describing its first file");
+    assert_eq!(joined.installed_at, first.installed_at);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "classic")]));
+
+    // "Use this one" switches to the other file.
+    let used = w.manager.use_file(&first.id, "2").unwrap();
+    assert_eq!(parts_in_use(&used), [("1", false), ("2", true)]);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "winter")]));
+    assert!(w.manager.use_file(&first.id, "nope").is_err());
+
+    // A file that changes other game files (optional sounds) joins switched on.
+    let sounds = w.zip_with("sounds", &[("sounds/holliday/a.vsnd_c", b"sounds")]);
+    let third = w.manager.install(&sounds, page_file(656006, 3, "sounds.zip", 30, "Sounds"), None).unwrap();
+    assert_eq!(parts_in_use(&third), [("1", false), ("2", true), ("3", true)]);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "winter"), ("pak03_dir.vpk", "sounds")]));
+    // Every VPK has a name of its own in the mod's folder.
+    let dir = w.manager.paths().mod_dir(&first.id);
+    assert_eq!(dir_entries(&dir), ["index.json", "u00_pak01_dir.vpk", "u01_pak01_dir.vpk", "u02_pak01_dir.vpk"]);
+    // Using a file leaves files that change other things alone.
+    let used = w.manager.use_file(&first.id, "1").unwrap();
+    assert_eq!(parts_in_use(&used), [("1", true), ("2", false), ("3", true)]);
+    w.manager.use_file(&first.id, "2").unwrap();
+
+    // The same file again replaces only that file, in its place.
+    let winter2 = w.zip_with("winter-again", &[(body, b"winter-2")]);
+    let again = w.manager.install(&winter2, page_file(656006, 2, "winter.zip", 20, "Winter"), None).unwrap();
+    assert_eq!(again.files.len(), 3);
+    assert_eq!(parts_in_use(&again), [("1", false), ("2", true), ("3", true)]);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed()[1], ("pak02_dir.vpk".to_string(), "winter-2".to_string()));
+    assert_eq!(dir_entries(&dir), ["index.json", "u00_pak01_dir.vpk", "u02_pak01_dir.vpk", "u03_pak01_dir.vpk"]);
+
+    // An update of one file (named by its key) leaves the others alone. The
+    // file was not in use, so its new version is not either.
+    let classic2 = w.zip_with("classic-2", &[(body, b"classic-2")]);
+    let plan = w.manager.install_plan(Some(&gb_source(656006, 11, "classic.zip", 40)), Some(&first.id), Some("1"));
+    assert_eq!(plan, InstallPlan::ReplaceFile { id: first.id.clone(), key: "1".into() });
+    let updated = w.manager.install_download(&classic2, page_file(656006, 11, "classic.zip", 40, "Classic"), Some(&first.id), Some("1"), true).unwrap();
+    assert_eq!(updated.files.iter().map(|f| (f.key.as_str(), f.file_id, f.file_added)).collect::<Vec<_>>(), [("11", 11, 40), ("2", 2, 20), ("3", 3, 30)]);
+    assert_eq!(parts_in_use(&updated), [("11", false), ("2", true), ("3", true)]);
+    assert_eq!(updated.source.file_id(), Some(11));
+    // Without a key, an update finds the file by its name.
+    assert_eq!(
+        w.manager.install_plan(Some(&gb_source(656006, 12, "winter.zip", 50)), Some(&first.id), None),
+        InstallPlan::ReplaceFile { id: first.id.clone(), key: "2".into() }
+    );
+    // A file of the page it does not hold yet joins it, also from the mod's own Update button.
+    assert_eq!(w.manager.install_plan(Some(&gb_source(656006, 99, "brand_new.zip", 60)), Some(&first.id), None), InstallPlan::AddFile { id: first.id.clone() });
+
+    // Updates are tracked file by file; the entry shows the first one pending.
+    let update = |file_id: u64, name: &str| UpdateInfo { file_id, file_name: name.into(), file_added: 100, file_size: 10, download_url: format!("https://gamebanana.com/dl/{file_id}"), version: None, checked_at: 1, md5: None };
+    w.manager.set_file_updates(&first.id, vec![("2".into(), Some(update(22, "winter.zip"))), ("3".into(), Some(update(33, "sounds.zip"))), ("gone".into(), Some(update(1, "x.zip")))]).unwrap();
+    let m = w.manager.get_mod(&first.id).unwrap().clone();
+    assert_eq!(m.files.iter().map(|f| f.update.as_ref().map(|u| u.file_id)).collect::<Vec<_>>(), [None, Some(22), Some(33)]);
+    assert_eq!(m.update.as_ref().map(|u| u.file_id), Some(22));
+    w.manager.set_file_updates(&first.id, vec![("2".into(), None)]).unwrap();
+    assert_eq!(w.manager.get_mod(&first.id).unwrap().update.as_ref().map(|u| u.file_id), Some(33));
+    w.manager.skip_update(&first.id).unwrap();
+    let m = w.manager.get_mod(&first.id).unwrap().clone();
+    assert_eq!((m.update.clone(), m.files[2].skipped_update), (None, Some(33)));
+
+    // A file can be taken out of use, but one stays in use.
+    let rested = w.manager.rest_file(&first.id, "3").unwrap();
+    assert_eq!(parts_in_use(&rested), [("11", false), ("2", true), ("3", false)]);
+    assert!(w.manager.rest_file(&first.id, "2").is_err());
+    assert!(w.manager.rest_file(&first.id, "nope").is_err());
+
+    // Removing the file in use hands over to the first one left.
+    let removed = w.manager.remove_file(&first.id, "2").unwrap();
+    assert_eq!(removed.files.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(), ["11", "3"]);
+    assert_eq!(parts_in_use(&removed), [("11", true), ("3", false)]);
+    assert!(!removed.has_variants, "the files left change different things");
+    assert_eq!(dir_entries(&dir).len(), 3, "its VPK is gone: {:?}", dir_entries(&dir));
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "classic-2")]));
+    // It all survives a restart, and the file index still matches the VPKs.
+    w.reopen();
+    assert_eq!(w.manager.get_mod(&first.id).unwrap(), &removed);
+    assert_eq!(w.manager.mod_files(&first.id, 10).unwrap().len(), 2);
+    let last = w.manager.remove_file(&first.id, "3").unwrap();
+    assert_eq!(last.files.len(), 1);
+    assert_eq!(last.size, last.units[0].size);
+    assert!(w.manager.remove_file(&first.id, "11").is_err(), "the only file: remove the mod instead");
+    assert!(w.manager.conflicts().unwrap().is_empty());
+}
+
+#[test]
+fn a_failed_download_of_another_file_leaves_the_entry_as_it_was() {
+    let mut w = World::new();
+    let classic = w.zip_with("classic", &[("models/a.vmdl_c", b"classic")]);
+    let first = w.manager.install(&classic, page_file(9, 1, "classic.zip", 10, "Classic"), None).unwrap();
+    let broken = w.downloads().join("broken.zip");
+    write_zip(&broken, &[("readme.txt", b"no vpk in here")]);
+    assert!(w.manager.install(&broken, page_file(9, 2, "broken.zip", 20, "Broken"), None).is_err());
+    assert_eq!(w.manager.get_mod(&first.id).unwrap(), &first);
+    assert_eq!(dir_entries(&w.manager.paths().mod_dir(&first.id)), ["index.json", "u00_pak01_dir.vpk"]);
+    assert_eq!(dir_entries(&w.manager.paths().mods_dir()), std::slice::from_ref(&first.id), "no staging folder is left");
+}
+
+#[test]
+fn entries_of_one_page_from_an_older_library_are_merged_when_it_opens() {
+    let mut w = World::new();
+    let body = "models/heroes/holliday/body.vmdl_c";
+    // Installed as three pages, then rewritten below into what 0.48.0 kept:
+    // three entries of ONE page, each named after its file, no `files`.
+    let install = |w: &mut World, item: u64, file: u64, zip: &str, name: &str, files: &[(&str, &[u8])]| {
+        let path = w.zip_with(zip, files);
+        w.manager.install(&path, ModMeta { name: name.into(), author: Some("modder".into()), source: Some(gb_source(item, file, &format!("{zip}.zip"), file as i64)), ..ModMeta::default() }, None).unwrap()
+    };
+    let classic = install(&mut w, 7001, 1, "classic", "Holliday Remodel", &[(body, b"classic")]);
+    let winter = install(&mut w, 7002, 2, "winter", "Holliday Remodel (Winter Frontier)", &[(body, b"winter")]);
+    let hat = install(&mut w, 7003, 3, "hat", "Holliday Remodel (No hat)", &[(body, b"nohat")]);
+    let sounds = install(&mut w, 7004, 4, "sounds", "Holliday Remodel (Voice lines)", &[("sounds/holliday/a.vsnd_c", b"sounds")]);
+    let other = w.install("Other", &[("x.txt", b"other")]);
+    // Top to bottom: Other, sounds, hat, winter, classic. Winter is switched
+    // off; hat and classic are both on, so hat (higher) is what the game shows.
+    w.manager.set_enabled(&winter.id, false).unwrap();
+    w.manager.patch_mod(&winter.id, ModPatch { notes: Some("the snowy one".into()), ..ModPatch::default() }).unwrap();
+    let ranked = w.manager.create_profile("Ranked", Some("default")).unwrap();
+    w.manager.set_active_profile(&ranked).unwrap();
+    for id in [&classic.id, &hat.id, &sounds.id, &other.id] {
+        w.manager.set_enabled(id, false).unwrap();
+    }
+    w.manager.set_enabled(&winter.id, true).unwrap();
+    w.manager.set_active_profile("default").unwrap();
+    w.manager.deploy().unwrap();
+    let before = w.deployed();
+    assert_eq!(before, pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "sounds"), ("pak03_dir.vpk", "nohat"), ("pak04_dir.vpk", "classic")]));
+
+    let library = w.manager.paths().library_file();
+    let mut mods: serde_json::Value = serde_json::from_slice(&fs::read(&library).unwrap()).unwrap();
+    for m in mods.as_array_mut().unwrap() {
+        if m["source"]["itemId"].as_u64().is_some_and(|i| i > 7000) {
+            m["source"]["itemId"] = 700.into();
+            m["source"]["profileUrl"] = "https://gamebanana.com/mods/700".into();
+            m.as_object_mut().unwrap().remove("files");
+            for u in m["units"].as_array_mut().unwrap() {
+                u.as_object_mut().unwrap().remove("part");
+            }
+            // 0.48.0 kept a pending and a skipped update on the entry itself.
+            if m["source"]["fileId"] == 1 {
+                m["update"] = serde_json::json!({ "fileId": 10, "fileName": "classic.zip", "fileAdded": 99, "fileSize": 5, "downloadUrl": "https://gamebanana.com/dl/10", "checkedAt": 1 });
+            }
+            if m["source"]["fileId"] == 3 {
+                m["skippedUpdate"] = 30.into();
+            }
+        }
+    }
+    fs::write(&library, serde_json::to_vec_pretty(&mods).unwrap()).unwrap();
+    w.reopen();
+
+    // One entry for the page, where the highest of them was.
+    assert_eq!(w.manager.mods().len(), 2);
+    let m = w.manager.mods().iter().find(|m| m.name != "Other").unwrap().clone();
+    assert_eq!(m.id, sounds.id, "the entry highest in the active profile stays");
+    assert_eq!(m.name, "Holliday Remodel", "the page's name, without a file's name in brackets");
+    assert_eq!(w.active_order(), vec![("Other".into(), true), ("Holliday Remodel".into(), true)]);
+    assert_eq!(
+        m.files.iter().map(|f| (f.key.as_str(), f.label.as_deref())).collect::<Vec<_>>(),
+        [("4", Some("Voice lines")), ("3", Some("No hat")), ("2", Some("Winter Frontier")), ("1", None)],
+        "each file keeps the name its entry carried"
+    );
+    // In use: what the game showed. Winter's entry was off, and classic was
+    // wholly overridden by the hat variant above it.
+    assert_eq!(parts_in_use(&m), [("4", true), ("3", true), ("2", false), ("1", false)]);
+    assert!(m.has_variants);
+    assert_eq!(m.notes.as_deref(), Some("the snowy one"));
+    assert_eq!(m.files[3].update.as_ref().map(|u| u.file_id), Some(10), "the pending update belongs to its file");
+    assert_eq!(m.update.as_ref().map(|u| u.file_id), Some(10));
+    assert_eq!(m.files[1].skipped_update, Some(30));
+    assert_eq!(m.source.file_id(), Some(4));
+    assert_eq!(m.size, m.units.iter().map(|u| u.size).sum::<u64>());
+    assert_eq!(w.manager.merged_on_open(), 3);
+    // The VPKs are together in one folder and the others' folders are gone.
+    let mods_dir = w.manager.paths().mods_dir();
+    assert_eq!(dir_entries(&mods_dir).len(), 2, "{:?}", dir_entries(&mods_dir));
+    assert_eq!(dir_entries(&w.manager.paths().mod_dir(&m.id)), ["index.json", "u00_pak01_dir.vpk", "u01_pak01_dir.vpk", "u02_pak01_dir.vpk", "u03_pak01_dir.vpk"]);
+    // In the other profile it is on, because one of its entries was.
+    let ranked_profile = w.manager.profiles().profiles.iter().find(|p| p.id == ranked).unwrap().clone();
+    assert_eq!(ranked_profile.entries.iter().filter(|e| e.mod_id == m.id).count(), 1);
+    assert!(ranked_profile.is_enabled(&m.id));
+    assert_eq!(ranked_profile.entries.len(), 2);
+    // The game folder needs the same files as before.
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "sounds"), ("pak03_dir.vpk", "nohat")]));
+    // The library and profiles from before are kept beside the new ones.
+    assert!(library.with_extension("before-merge.json").is_file());
+    assert!(w.manager.paths().profiles_file().with_extension("before-merge.json").is_file());
+    // The other variants are one click away.
+    let used = w.manager.use_file(&m.id, "2").unwrap();
+    assert_eq!(parts_in_use(&used), [("4", true), ("3", false), ("2", true), ("1", false)]);
+    // Opening again changes nothing.
+    w.reopen();
+    assert_eq!(w.manager.merged_on_open(), 0);
+    assert_eq!(w.manager.mods().iter().find(|x| x.id == m.id).unwrap(), &used);
+    assert_eq!(w.manager.mods().len(), 2);
+    assert!(w.manager.conflicts().unwrap().is_empty());
+    let _ = (classic, hat, other);
+}
+
+#[test]
+fn entries_that_were_all_switched_off_merge_with_the_first_ones_choice() {
+    let mut w = World::new();
+    let a = w.manager.install(&w.zip_with("a", &[("models/a.vmdl_c", b"a")]), ModMeta { name: "Skin".into(), source: Some(gb_source(61, 1, "a.zip", 1)), ..ModMeta::default() }, None).unwrap();
+    let b = w.manager.install(&w.zip_with("b", &[("models/a.vmdl_c", b"b")]), ModMeta { name: "My own name".into(), source: Some(gb_source(62, 2, "b.zip", 2)), ..ModMeta::default() }, None).unwrap();
+    w.manager.patch_mod(&b.id, ModPatch { name: Some("My own name".into()), ..ModPatch::default() }).unwrap();
+    w.manager.set_enabled(&a.id, false).unwrap();
+    w.manager.set_enabled(&b.id, false).unwrap();
+    let library = w.manager.paths().library_file();
+    let text = fs::read_to_string(&library).unwrap().replace("\"itemId\": 62", "\"itemId\": 61");
+    assert!(text.matches("\"itemId\": 61").count() == 2, "{text}");
+    fs::write(&library, text).unwrap();
+    w.reopen();
+    assert_eq!(w.manager.mods().len(), 1);
+    let m = w.manager.mods()[0].clone();
+    assert_eq!(m.id, b.id);
+    assert_eq!(m.name, "My own name", "a name the user chose stays");
+    assert_eq!(parts_in_use(&m), [("2", true), ("1", false)]);
+    assert_eq!(w.active_order(), vec![("My own name".into(), false)], "still switched off");
+}
+
+#[test]
+fn linking_a_file_from_disk_to_a_page_that_has_an_entry_merges_the_two() {
+    let mut w = World::new();
+    let zip = w.zip_with("skin", &[("models/heroes/haze/haze.vmdl_c", b"store")]);
+    let store = w.manager.install(&zip, ModMeta { name: "Miku Haze".into(), source: Some(gb_source(900, 7001, "haze_miku.zip", 1)), ..ModMeta::default() }, None).unwrap();
+    let local = local_mod(&mut w, "haze_miku_alt_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"alt")]);
+    // The local file is on top, so it is the one the game shows.
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "alt"), ("pak02_dir.vpk", "store")]));
+    w.manager.link_mod(&local.id, link_request(900, 7002, LinkKind::Identical)).unwrap();
+    assert_eq!(w.manager.mods().len(), 2, "linking alone changes one entry");
+    let merged = w.manager.merge_page_of(&local.id).unwrap();
+    assert_eq!(w.manager.mods().len(), 1);
+    assert_eq!(merged.id, local.id);
+    assert_eq!(merged.files.iter().map(|f| f.file_id).collect::<Vec<_>>(), [7002, 7001]);
+    assert_eq!(parts_in_use(&merged), [("7002", true), ("7001", false)]);
+    assert_eq!((merged.link_kind, merged.local_origin.clone()), (None, None), "a regular entry of the page now");
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "alt")]));
+    // A mod alone on its page is left as it is.
+    let single = w.manager.merge_page_of(&merged.id).unwrap();
+    assert_eq!(single, merged);
+    let _ = store;
 }
 
 #[test]

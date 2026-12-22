@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.49.0",
+    "date": "2026-12-23",
+    "added": [
+      "Switch between a mod's variants on its page: Manage files lists the files you have with Use this one, an update for each and Remove, and offers the page's other files with Download or Use this one."
+    ],
+    "changed": [
+      "A mod from GameBanana is one entry in the Mods Library now, however many of its files you download: colour schemes and other variants are files of that entry instead of mods of their own. Entries you already have from the same page are merged into one the first time this version starts; what the game shows stays the same, and copies of your library and profiles from before are kept.",
+      "Use instead is gone from Manage files: Use this one downloads the file into the mod and switches to it, and the file you had stays there, switched off."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.48.0",
     "date": "2026-12-19",
     "added": [

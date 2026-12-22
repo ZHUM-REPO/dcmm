@@ -11,7 +11,7 @@
 
 use crate::error::{Error, IoContext, Result};
 use crate::manager::Manager;
-use crate::model::{InstalledMod, ModMeta, ModSource};
+use crate::model::{InstalledMod, ModFile, ModMeta, ModSource};
 use crate::util;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -337,7 +337,16 @@ fn write_bundle(
         }
         let mut extensions = Map::new();
         let labels: Vec<&str> = m.units.iter().map(|u| u.label.as_str()).collect();
-        extensions.insert(MANAGER_ID.into(), serde_json::json!({ "modId": m.id, "labels": labels }));
+        let mut own = serde_json::json!({ "modId": m.id, "labels": labels });
+        if !m.files.is_empty() {
+            // Which GameBanana file each VPK came with (a page's files are
+            // one entry in DCMM); the format itself knows one file per mod.
+            let files: Vec<OwnFile> = m.files.iter().map(OwnFile::from).collect();
+            let parts: Vec<Option<&str>> = m.units.iter().map(|u| u.part.as_deref()).collect();
+            own["files"] = serde_json::json!(files);
+            own["parts"] = serde_json::json!(parts);
+        }
+        extensions.insert(MANAGER_ID.into(), own);
         let (origin, link) = match &m.source {
             ModSource::GameBanana { model, item_id, file_id, file_name, profile_url, .. } => (
                 Origin::GameBanana {
@@ -432,8 +441,61 @@ fn write_bundle(
     })
 }
 
+/// One GameBanana file of a mod, as DCMM's extension carries it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnFile {
+    key: String,
+    #[serde(default)]
+    file_id: u64,
+    #[serde(default)]
+    file_name: String,
+    #[serde(default)]
+    file_added: i64,
+    #[serde(default)]
+    label: Option<String>,
+}
+
+impl From<&ModFile> for OwnFile {
+    fn from(f: &ModFile) -> Self {
+        OwnFile { key: f.key.clone(), file_id: f.file_id, file_name: f.file_name.clone(), file_added: f.file_added, label: f.label.clone() }
+    }
+}
+
+/// The files and, per VPK, the file it came with, from DCMM's extension of
+/// a bundle mod: only when they fit together and the mod has `units` VPKs.
+fn own_files(m: &IxMod, units: usize) -> Option<(Vec<ModFile>, Vec<String>)> {
+    let own = m.extensions.get(MANAGER_ID)?;
+    let files: Vec<OwnFile> = serde_json::from_value(own.get("files")?.clone()).ok()?;
+    let parts: Vec<Option<String>> = serde_json::from_value(own.get("parts")?.clone()).ok()?;
+    let parts: Vec<String> = parts.into_iter().collect::<Option<_>>()?;
+    let tidy = |text: &str| !text.is_empty() && text.len() <= 260 && !text.chars().any(char::is_control);
+    let fits = parts.len() == units
+        && (1..=64).contains(&files.len())
+        && files.iter().all(|f| tidy(&f.key) && f.file_name.len() <= 260 && !f.file_name.chars().any(char::is_control))
+        && files.iter().all(|f| f.label.as_deref().is_none_or(tidy));
+    if !fits {
+        return None;
+    }
+    let files = files
+        .into_iter()
+        .map(|f| ModFile {
+            key: f.key,
+            file_id: f.file_id,
+            file_name: f.file_name,
+            file_added: f.file_added,
+            label: f.label,
+            installed_at: 0,
+            update: None,
+            skipped_update: None,
+        })
+        .collect();
+    Some((files, parts))
+}
+
 /// The mod's key: its GameBanana submission, or a local key with DCMM's id
-/// (also for a second library entry made from the same submission).
+/// (also for a second library entry of the same submission, which a library
+/// has only where merging its entries failed).
 fn key_for(m: &InstalledMod, taken: &BTreeMap<String, String>) -> String {
     if let ModSource::GameBanana { model, item_id, .. } = &m.source {
         let kind = if model.eq_ignore_ascii_case("sound") { "sound" } else { "mod" };
@@ -702,8 +764,9 @@ pub struct ImportPreview {
 
 /// The library entry a bundle mod already is, if any. `before` holds the
 /// library's mods from before the import: only those count as the same
-/// GameBanana submission, so two entries of one submission in a bundle (DCMM
-/// keeps each GameBanana file as an entry of its own) both come in.
+/// GameBanana submission, so two mods of one submission in a bundle (DCMM
+/// before 0.49.0 kept each GameBanana file as an entry of its own) both come
+/// in; the second joins the first's entry as another file.
 fn existing_entry(manager: &Manager, ledger: &Ledger, m: &IxMod, before: &BTreeSet<String>) -> Option<String> {
     let mods = manager.mods();
     if let Some(id) = ledger.mods.get(&m.key).filter(|id| mods.iter().any(|x| &x.id == *id)) {
@@ -718,7 +781,7 @@ fn existing_entry(manager: &Manager, ledger: &Ledger, m: &IxMod, before: &BTreeS
     // same mod whatever the document says the submission is (installing it
     // would otherwise replace that entry).
     if let Origin::GameBanana { file_id: Some(file), .. } = &m.origin {
-        if let Some(x) = mods.iter().find(|x| *file != 0 && x.source.file_id() == Some(*file)) {
+        if let Some(x) = mods.iter().find(|x| x.file_by_id(*file).is_some()) {
             return Some(x.id.clone());
         }
     }
@@ -973,8 +1036,10 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
             version: None,
             nsfw: m.nsfw,
             source: Some(source),
+            file_label: None,
         };
         let files: Vec<(String, PathBuf)> = parts.iter().map(|(label, path, _)| (label.clone(), path.clone())).collect();
+        let had: BTreeSet<String> = manager.mods().iter().map(|x| x.id.clone()).collect();
         let installed = match manager.install_parts(&files, meta, false) {
             Ok(installed) => installed,
             Err(e) => {
@@ -984,17 +1049,56 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
             }
         };
         let used: Vec<bool> = parts.iter().map(|(_, _, used)| *used).collect();
-        if used.iter().any(|u| *u) && used.iter().any(|u| !*u) {
-            manager.set_units(&installed.id, &used)?;
+        let this_on = m.enabled && used.iter().any(|u| *u);
+        if had.contains(&installed.id) {
+            // Another mod of the same GameBanana page came in before it (a
+            // bundle that lists a page's files as separate mods): this one
+            // joined that entry as another file. Its VPKs are in use as the
+            // bundle says, and the entry is on if either of them was.
+            let mine: Vec<usize> = installed.files.last().map(|f| installed.units_of(&f.key)).unwrap_or_default();
+            let entry_on = manager.profiles().active().is_enabled(&installed.id);
+            let current: Vec<bool> = installed.units.iter().map(|u| u.enabled).collect();
+            let mut flags = current.clone();
+            for (n, i) in mine.iter().enumerate() {
+                let wanted = used.get(n).copied().unwrap_or(true);
+                flags[*i] = match (entry_on, this_on) {
+                    (true, false) => false,
+                    (false, true) => wanted,
+                    _ => flags[*i] && wanted,
+                };
+            }
+            if !entry_on && this_on {
+                // The files that came first belonged to a mod that was off.
+                for (i, flag) in flags.iter_mut().enumerate() {
+                    *flag = *flag && mine.contains(&i);
+                }
+            }
+            if flags != current && flags.iter().any(|f| *f) {
+                manager.set_units(&installed.id, &flags)?;
+            }
+            if this_on && !entry_on {
+                manager.set_enabled(&installed.id, true)?;
+            }
+            log::info!("interchange: {} is another file of a page already imported: it joined \"{}\"", m.name, installed.name);
+        } else {
+            if used.iter().any(|u| *u) && used.iter().any(|u| !*u) {
+                manager.set_units(&installed.id, &used)?;
+            }
+            manager.set_enabled(&installed.id, this_on)?;
+            // DCMM's own export says which GameBanana file each VPK came with.
+            if let Some((own, of)) = own_files(m, installed.units.len()) {
+                if let Err(e) = manager.restore_files(&installed.id, own, of) {
+                    log::warn!("interchange: {} keeps one file, its files could not be told apart: {e}", m.name);
+                }
+            }
+            new_ids.push(installed.id.clone());
         }
-        manager.set_enabled(&installed.id, m.enabled && used.iter().any(|u| *u))?;
         if matches!(installed.source, ModSource::Local { .. }) {
             result.local += 1;
         }
         imported_files.extend(parts.iter().map(|(_, path, _)| path.clone()));
         ledger.mods.insert(m.key.clone(), installed.id.clone());
         placed.insert(m.key.clone(), installed.id.clone());
-        new_ids.push(installed.id.clone());
         result.imported.push(m.name.clone());
     }
 
@@ -1016,10 +1120,15 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
         for p in &bundle.document.profiles {
             let mut entries: Vec<&IxProfileMod> = p.mods.iter().collect();
             entries.sort_by_key(|e| e.order);
-            let wanted: Vec<(String, bool)> = entries
-                .iter()
-                .filter_map(|e| placed.get(&e.mod_key).map(|id| (id.clone(), e.enabled)))
-                .collect();
+            // Two mods of the bundle can be one entry here (files of one
+            // GameBanana page): it is listed once, on if either was.
+            let mut wanted: Vec<(String, bool)> = Vec::new();
+            for (id, enabled) in entries.iter().filter_map(|e| placed.get(&e.mod_key).map(|id| (id.clone(), e.enabled))) {
+                match wanted.iter_mut().find(|(known, _)| *known == id) {
+                    Some(entry) => entry.1 |= enabled,
+                    None => wanted.push((id, enabled)),
+                }
+            }
             let (target, created) = match target_profile(manager, &ledger, p) {
                 Some(id) => (id, false),
                 None => (manager.create_profile(&p.name, None)?, true),

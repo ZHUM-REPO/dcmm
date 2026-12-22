@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
-import type { InstalledMod, ModHealth, UnitFiles } from "../lib/types";
+import { fileOfUnit, fileTitle, pendingFiles, unitsOfFile } from "../lib/modFiles";
+import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
+import { ModFileList } from "./ModFileList";
 import { OtherFiles } from "./OtherFiles";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
@@ -17,6 +19,7 @@ function sourceLine(mod: InstalledMod): string {
   const source = mod.source;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
   const origin = localOrigin(mod);
+  if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
   if (!mod.linkKind || !origin) return `From GameBanana: ${source.fileName}`;
   const file = fileNameOf(origin);
   if (mod.linkKind === "identical") return `Local file ${file}, identical to ${source.fileName} on GameBanana`;
@@ -238,6 +241,14 @@ export function InstalledModal() {
 
   const needle = filter.trim().toLowerCase();
   const source = mod.source;
+  // Files of the mod with a newer upload on GameBanana.
+  const pending = pendingFiles(mod);
+  /** A VPK's name; with the file it came with in front when the mod holds several files
+   *  (their VPKs often share a name, `pak01_dir.vpk`). */
+  const unitName = (index: number) => {
+    const file = fileOfUnit(mod, index);
+    return file ? `${fileTitle(file)}: ${mod.units[index].label}` : mod.units[index].label;
+  };
   const unlink = async () => {
     const confirmed = await ask({
       title: "Remove the link to GameBanana?",
@@ -248,6 +259,51 @@ export function InstalledModal() {
     const updated = await run(key, () => api.unlinkMod(mod.id), "Link to GameBanana removed");
     if (updated) setLibrary(updated);
   };
+
+  // Every VPK of the mod with its switch and its place in the mod's own order.
+  const vpkList = (
+    <>
+      <ul className="unit-list">
+        {mod.units.map((unit, index) => (
+          <li key={unit.file}>
+            <Toggle checked={unit.enabled} label={`Use ${unitName(index)}`} disabled={busy[key]} onChange={(on) => void setUnit(index, on)} />
+            <span className="grow truncate" title={unitName(index)}>
+              {fileOfUnit(mod, index) && <span className="unit-file">{fileTitle(fileOfUnit(mod, index) as ModFile)}</span>}
+              {unit.label}
+            </span>
+            <span className="faint small nowrap">
+              {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
+            </span>
+            <span className="unit-order">
+              <button
+                type="button"
+                className="mini"
+                aria-label={`Move ${unitName(index)} up`}
+                title="Move up"
+                disabled={index === 0 || busy[key]}
+                onClick={() => void moveUnit(index, index - 1)}
+              >
+                <ChevronUp size={14} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="mini"
+                aria-label={`Move ${unitName(index)} down`}
+                title="Move down"
+                disabled={index === mod.units.length - 1 || busy[key]}
+                onClick={() => void moveUnit(index, index + 1)}
+              >
+                <ChevronDown size={14} aria-hidden />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="faint small">
+        A VPK higher in the list wins where two of them change the same file. Switching off the last VPK that is on switches the whole mod off.
+      </p>
+    </>
+  );
 
   return (
     <Modal
@@ -267,7 +323,11 @@ export function InstalledModal() {
             <Button
               variant="ghost"
               icon={<RotateCcw size={15} aria-hidden />}
-              title="Download the file you have again and put it in place of the installed files, when the mod is broken or its files were changed"
+              title={
+                mod.files.length > 1
+                  ? "Download the files you have again and put them in place of the installed ones, when the mod is broken or its files were changed"
+                  : "Download the file you have again and put it in place of the installed files, when the mod is broken or its files were changed"
+              }
               busy={busy[key]}
               onClick={() => void reinstallMod(mod)}
             >
@@ -373,9 +433,16 @@ export function InstalledModal() {
         </Notice>
       )}
 
-      {mod.update && (
+      {pending.length === 1 && pending[0].update && (
         <Notice tone="info">
-          A newer file is available: <strong>{mod.update.fileName}</strong> ({formatBytes(mod.update.fileSize)}).
+          A newer file is available: <strong>{pending[0].update.fileName}</strong> ({formatBytes(pending[0].update.fileSize)})
+          {mod.files.length > 1 && <>, for {fileTitle(pending[0])}</>}.
+        </Notice>
+      )}
+      {pending.length > 1 && (
+        <Notice tone="info">
+          Newer files are available for {pending.length} of this mod's files: {pending.map((f) => fileTitle(f)).join(", ")}. Update gets all of
+          them; each file below has its own Update button.
         </Notice>
       )}
 
@@ -427,58 +494,32 @@ export function InstalledModal() {
           <h3>
             <Files size={15} aria-hidden /> Manage files
           </h3>
-          {mod.units.length > 1 && (
-            <>
-              <div className="row manage-files-head">
-                <strong className="small">VPKs in this download</strong>
-                <span className="faint small">
-                  {usedUnits} of {mod.units.length} switched on
-                </span>
-              </div>
-              {mod.hasVariants && (
-                <Notice tone="warning">
-                  These VPKs replace the same game files, so they look like variants. Keep only the one you want switched on.
-                </Notice>
-              )}
-              <ul className="unit-list">
-                {mod.units.map((unit, index) => (
-                  <li key={unit.file}>
-                    <Toggle checked={unit.enabled} label={`Use ${unit.label}`} disabled={busy[key]} onChange={(on) => void setUnit(index, on)} />
-                    <span className="grow truncate" title={unit.label}>
-                      {unit.label}
-                    </span>
-                    <span className="faint small nowrap">
-                      {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
-                    </span>
-                    <span className="unit-order">
-                      <button
-                        type="button"
-                        className="mini"
-                        aria-label={`Move ${unit.label} up`}
-                        title="Move up"
-                        disabled={index === 0 || busy[key]}
-                        onClick={() => void moveUnit(index, index - 1)}
-                      >
-                        <ChevronUp size={14} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="mini"
-                        aria-label={`Move ${unit.label} down`}
-                        title="Move down"
-                        disabled={index === mod.units.length - 1 || busy[key]}
-                        onClick={() => void moveUnit(index, index + 1)}
-                      >
-                        <ChevronDown size={14} aria-hidden />
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="faint small">
-                A VPK higher in the list wins where two of them change the same file. Switching off the last VPK that is on switches the whole mod off.
-              </p>
-            </>
+          {mod.files.length > 1 && <ModFileList mod={mod} />}
+          {mod.files.length > 1 ? (
+            // The files above are what one chooses between; their VPKs are there for the details.
+            <details className="vpk-details" open={mod.files.some((f) => unitsOfFile(mod, f.key).length > 1)}>
+              <summary>
+                Every VPK of this mod <span className="faint small">{usedUnits} of {mod.units.length} switched on, and their order</span>
+              </summary>
+              {vpkList}
+            </details>
+          ) : (
+            mod.units.length > 1 && (
+              <>
+                <div className="row manage-files-head">
+                  <strong className="small">VPKs in this download</strong>
+                  <span className="faint small">
+                    {usedUnits} of {mod.units.length} switched on
+                  </span>
+                </div>
+                {mod.hasVariants && (
+                  <Notice tone="warning">
+                    These VPKs replace the same game files, so they look like variants. Keep only the one you want switched on.
+                  </Notice>
+                )}
+                {vpkList}
+              </>
+            )
           )}
           <OtherFiles mod={mod} />
         </section>
@@ -520,12 +561,12 @@ export function InstalledModal() {
               <Search size={14} aria-hidden />
               <input className="input" placeholder="Filter paths…" value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
-            {files.map((unit) => {
+            {files.map((unit, index) => {
               const shown = needle ? unit.files.filter(([path]) => path.includes(needle)) : unit.files;
               return (
-                <div key={unit.label} className="file-tree">
+                <div key={`${index}:${unit.label}`} className="file-tree">
                   <div className="file-tree-head">
-                    <span className="truncate">{unit.label}</span>
+                    <span className="truncate">{files.length === mod.units.length ? unitName(index) : unit.label}</span>
                     <span className="faint small">
                       {needle ? `${shown.length} of ` : ""}
                       {plural(unit.total, "file")}

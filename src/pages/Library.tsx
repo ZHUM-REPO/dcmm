@@ -50,6 +50,7 @@ import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
+import { fileInUse, fileTitle } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
@@ -109,6 +110,12 @@ type LibraryOrder = "load" | "recent";
 const ORDER_PREF = "library-order";
 
 /** "downloaded 3 hours ago" (a mod added from a file was "added"). */
+/** The files of a mod that are in use, by name: "Winter Frontier, Voice lines". */
+function filesInUse(mod: InstalledMod): string {
+  const names = mod.files.filter((f) => fileInUse(mod, f.key)).map(fileTitle);
+  return names.length > 0 ? names.join(", ") : "none of its files";
+}
+
 function downloadedText(mod: InstalledMod): string {
   return `${mod.source.type === "local" ? "added" : "downloaded"} ${timeAgo(mod.updatedAt)}`;
 }
@@ -191,7 +198,13 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting, onM
             </span>
           )}
           <HealthMark health={health} flag />
-          {mod.hasVariants && <span className="flag">Variants</span>}
+          {mod.files.length > 1 ? (
+            <span className="flag" title={`${mod.files.length} files of its GameBanana page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>
+              {mod.files.length} files
+            </span>
+          ) : (
+            mod.hasVariants && <span className="flag">Variants</span>
+          )}
           {mod.source.type === "local" && <span className="flag">Local</span>}
           {mod.held && (
             <span className="flag flag-accent" title={HELD_TITLE}>
@@ -311,7 +324,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
             {kindLabel(mod.kind)}
             {mod.hero && ` · ${mod.hero}`}
             {mod.author && ` · ${mod.author}`} · {formatBytes(mod.size)}
-            {mod.units.length > 1 && ` · ${activeUnits}/${mod.units.length} VPKs`}
+            {mod.files.length > 1 ? ` · using ${filesInUse(mod)}` : mod.units.length > 1 && ` · ${activeUnits}/${mod.units.length} VPKs`}
             {recent && ` · ${downloadedText(mod)}`}
           </span>
         </span>
@@ -333,8 +346,10 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
           </Badge>
         )}
         <HealthMark health={health} />
-        {mod.hasVariants && (
-          <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
+        {mod.files.length > 1 ? (
+          <Badge title={`${mod.files.length} files of its GameBanana page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>{mod.files.length} files</Badge>
+        ) : (
+          mod.hasVariants && <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
         )}
         {mod.source.type === "local" && <Badge>Local</Badge>}
         {mod.held && (

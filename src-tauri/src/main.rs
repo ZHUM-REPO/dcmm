@@ -13,7 +13,7 @@ mod services;
 mod state;
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::downloads::Downloads;
+use crate::services::downloads::{Downloads, EVENT_LIBRARY};
 use crate::services::http::Http;
 use crate::services::links;
 use crate::services::updater::{self, Updater};
@@ -23,7 +23,7 @@ use dcmm_core::{util, Manager};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::Manager as _;
+use tauri::{Emitter as _, Manager as _};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy, WEBVIEW_TARGET};
@@ -291,6 +291,24 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // Entries of one GameBanana page were merged: the game folder may hold a
+    // variant that is not in use, so the changes go in like any other.
+    let merge_handle = handle.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = merge_handle.state::<AppState>();
+        let library = {
+            let mut m = state::lock(&state.manager);
+            if m.merged_on_open() == 0 {
+                return;
+            }
+            let error = state::apply_if_auto(&mut m);
+            state::snapshot(&mut m, error)
+        };
+        if let Err(e) = merge_handle.emit(EVENT_LIBRARY, &library) {
+            log::warn!("could not notify the UI about the merged entries: {e}");
+        }
+    });
+
     updater::spawn_background(handle.clone());
 
     log::info!("startup complete");
@@ -414,6 +432,9 @@ fn main() {
             commands::library::add_local_mod,
             commands::library::replace_local_mod,
             commands::library::skip_update,
+            commands::library::use_mod_file,
+            commands::library::rest_mod_file,
+            commands::library::remove_mod_file,
             commands::library::delete_unmanaged,
             commands::library::inspect_vpk,
             commands::library::create_profile,

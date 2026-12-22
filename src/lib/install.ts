@@ -14,10 +14,17 @@ export function fileLabel(file: RemoteFile): string {
   return stem.replace(/_+/g, " ").trim() || file.name;
 }
 
-/** With `label`, the library entry is called "Mod name (label)": used when
- *  more than one file of a mod ends up in the library, where they would
- *  otherwise carry the same name. */
-export function buildDownloadRequest(details: GbDetails, file: RemoteFile, replaceModId: string | null, label?: string): DownloadRequest {
+/** A download of `file`. A GameBanana page is one library entry, so a file
+ *  of a page the library already has joins that entry (as a variant, when it
+ *  changes the same things). `replace` makes it an update instead: it takes
+ *  the place of the file `fileKey` of the mod `modId` (without a key, of the
+ *  same download by name). `useAfter` puts the file in use once it is there. */
+export function buildDownloadRequest(
+  details: GbDetails,
+  file: RemoteFile,
+  replace: { modId: string; fileKey?: string | null } | null = null,
+  useAfter = false,
+): DownloadRequest {
   return {
     model: details.model,
     itemId: details.id,
@@ -25,7 +32,7 @@ export function buildDownloadRequest(details: GbDetails, file: RemoteFile, repla
     fileName: file.name,
     fileSize: file.size,
     fileAdded: file.dateAdded,
-    name: label ? `${details.name} (${label})` : details.name,
+    name: details.name,
     author: details.author,
     category: details.rootCategory ?? details.category,
     hero: details.hero,
@@ -34,7 +41,10 @@ export function buildDownloadRequest(details: GbDetails, file: RemoteFile, repla
     description: details.shortDescription ?? (htmlToText(details.descriptionHtml) || null),
     version: details.version,
     nsfw: details.nsfw,
-    replaceModId,
+    replaceModId: replace?.modId ?? null,
+    replacesFile: replace?.fileKey ?? null,
+    fileLabel: fileLabel(file),
+    useAfter,
     md5: file.md5,
   };
 }

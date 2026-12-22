@@ -100,6 +100,35 @@ pub fn pick_update<'a>(
         .max_by_key(|f| f.date_added)
 }
 
+/// Picks updates for the files a mod holds from one page: `installed` is
+/// `(file id, file name, upload time)` per file, and the result is in the
+/// same order. Each file is judged like a single download
+/// ([`pick_update`]), except that a file the mod already holds is never an
+/// update for another one (nor is anything, for a file whose newer upload
+/// the mod holds too), and one upload is offered for one file only.
+pub fn pick_updates<'a>(installed: &[(u64, &str, i64)], files: &'a [RemoteFile]) -> Vec<Option<&'a RemoteFile>> {
+    let held: Vec<u64> = installed.iter().map(|f| f.0).filter(|id| *id != 0).collect();
+    let mut offered: Vec<u64> = Vec::new();
+    installed
+        .iter()
+        .map(|(id, name, added)| {
+            // A newer upload of this download that the mod holds as well
+            // has taken its place: there is nothing to update to.
+            let wanted = normalized_name(name);
+            if installed.iter().any(|(other, other_name, other_added)| other != id && other_added > added && normalized_name(other_name) == wanted) {
+                return None;
+            }
+            let others: Vec<RemoteFile> = files.iter().filter(|f| f.id == *id || !held.contains(&f.id)).cloned().collect();
+            let pick = pick_update(*id, name, *added, &others).map(|f| f.id)?;
+            if offered.contains(&pick) {
+                return None;
+            }
+            offered.push(pick);
+            files.iter().find(|f| f.id == pick)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +153,30 @@ mod tests {
         assert_ne!(normalized_name("skin_red.zip"), normalized_name("skin_blue.zip"));
         // "faded" is five hex letters but has no digit, so it is kept.
         assert_eq!(normalized_name("skin_faded.zip"), "skinfaded");
+    }
+
+    #[test]
+    fn each_file_of_a_mod_gets_its_own_update() {
+        let files = [
+            file(1, "skin_classic_a1b2c.zip", 100, true),
+            file(2, "skin_winter_d4e5f.zip", 100, false),
+            file(3, "skin_classic_v2_0a1b2.zip", 200, false),
+            file(4, "skin_sounds_9z9z9.zip", 150, false),
+        ];
+        let ids = |picked: Vec<Option<&RemoteFile>>| picked.into_iter().map(|f| f.map(|f| f.id)).collect::<Vec<_>>();
+        // Classic has a newer upload; winter is current; sounds is not held.
+        let held = [(1, "skin_classic_a1b2c.zip", 100), (2, "skin_winter_d4e5f.zip", 100)];
+        assert_eq!(ids(pick_updates(&held, &files)), [Some(3), None]);
+        // A file the mod already holds is never offered as another's update.
+        let both = [(1, "skin_classic_a1b2c.zip", 100), (3, "skin_classic_v2_0a1b2.zip", 200)];
+        assert_eq!(ids(pick_updates(&both, &files)), [None, None]);
+        // Two files that are both gone from the page: the newest upload is
+        // offered once, not for each of them.
+        let gone = [(8, "old_one.zip", 10), (9, "old_two.zip", 20)];
+        assert_eq!(ids(pick_updates(&gone, &files)), [Some(3), None]);
+        // A single file is judged as before.
+        assert_eq!(ids(pick_updates(&[(2, "skin_winter_d4e5f.zip", 100)], &files)), [None]);
+        assert!(pick_updates(&[], &files).is_empty());
     }
 
     #[test]

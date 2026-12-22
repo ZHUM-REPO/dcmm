@@ -179,6 +179,13 @@ impl Manager {
         let mut restored: InstalledMod = util::read_json_strict(&backup_dir.join(MOD_RECORD))?;
         restored.update = None;
         restored.updated_at = util::now_unix();
+        // A version kept before 0.49.0 has no list of files yet; an update
+        // found for a file back then is found again by the next check.
+        restored.sync_files();
+        for file in &mut restored.files {
+            file.update = None;
+        }
+        restored.sync_files();
 
         let live_dir = self.paths.mod_dir(&restored.id);
         // Park the backup next to the live folder first so that pruning in
@@ -225,7 +232,9 @@ impl Manager {
         self.forget_index(&restored.id);
         self.save_library()?;
         log::info!("restored backup {backup_id} of \"{}\"", restored.name);
-        Ok(restored)
+        // A page has one entry: a version that comes back beside the entry
+        // of its page (it was an entry of its own before 0.49.0) joins it.
+        self.merge_page_of(&restored.id)
     }
 
     pub fn delete_mod_backup(&mut self, backup_id: &str) -> Result<()> {

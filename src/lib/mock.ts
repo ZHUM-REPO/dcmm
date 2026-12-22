@@ -24,6 +24,7 @@ import type {
   Hero,
   HeroStat,
   InstalledMod,
+  ModFile,
   ItemRef,
   LibraryState,
   LinkSuggestion,
@@ -148,6 +149,8 @@ const HELD_RELEASE_NOTE = "Added switched off because Deadlock is running. It is
 const heldNote = () => (settings.releaseHeldMods ? HELD_RELEASE_NOTE : HELD_STAYS_NOTE);
 let launchCancelled = false;
 const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed right after.";
+const JOINED_OFF_NOTE = 'Added to the mod you already have from this page, not in use yet: it changes the same things as the file in use. Open the mod and choose "Use this one" to switch.';
+const JOINED_USED_NOTE = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
 // ?launchslow: the pretend game never opens, so the wait is cut short.
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
 // The checks see the game open and close sooner; ?nowatch: the interface
@@ -179,6 +182,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   imports,
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
+  /** The files of an installed mod: name, and whether each is in use. */
+  files: (name: string) => mods.find((m) => m.name === name)?.files.map((f) => [f.label ?? f.fileName, usesFile(mods.find((m) => m.name === name) as InstalledMod, f.key)]) ?? null,
   /** Which VPKs of an installed mod are in use, by the mod's name. */
   units: (name: string) => mods.find((m) => m.name === name)?.units.map((u) => u.enabled) ?? null,
 };
@@ -304,8 +309,42 @@ function installed(
     hasVariants: false,
     notes: null,
     update: null,
+    files: [],
     ...extra,
   };
+}
+
+/** Like the real library: a mod from GameBanana has a list of files (made
+ *  from its source when it has none), every VPK names its file, and `source`
+ *  and `update` repeat the first file and the first pending update. */
+function syncFiles(mod: InstalledMod): InstalledMod {
+  if (mod.source.type === "local") {
+    mod.files = [];
+    for (const unit of mod.units) unit.part = null;
+    return mod;
+  }
+  if (mod.files.length === 0) {
+    const { fileId, fileName, fileAdded } = mod.source;
+    mod.files = [{ key: fileId ? String(fileId) : "x1", fileId, fileName, fileAdded, label: null, installedAt: mod.updatedAt, update: mod.update }];
+  }
+  for (const unit of mod.units) if (!mod.files.some((f) => f.key === unit.part)) unit.part = mod.files[0].key;
+  if (mod.files.length > 1) mod.files = mod.files.filter((f) => mod.units.some((u) => u.part === f.key));
+  const first = mod.files[0];
+  mod.source = { ...mod.source, fileId: first.fileId, fileName: first.fileName, fileAdded: first.fileAdded };
+  mod.update = mod.files.find((f) => f.update)?.update ?? null;
+  return mod;
+}
+/** The library's entry of a GameBanana page. */
+const pageEntry = (itemId: number) => mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === itemId);
+const usesFile = (mod: InstalledMod, key: string) => mod.units.some((u) => u.part === key && u.enabled);
+/** Switches a file of a mod on and the ones that change the same things off
+ *  (in the preview: files with a folder in common). */
+function useFile(mod: InstalledMod, key: string) {
+  const mine = mod.units.filter((u) => u.part === key);
+  if (mine.length === 0) throw { code: "invalid", message: `"${mod.name}" has no file ${key}` };
+  if (!mine.some((u) => u.enabled)) mine[0].enabled = true;
+  const folders = new Set(mine.flatMap((u) => Object.keys(u.folders)));
+  for (const unit of mod.units) if (unit.part !== key && Object.keys(unit.folders).some((f) => folders.has(f))) unit.enabled = false;
 }
 
 let mods: InstalledMod[] = [
@@ -327,6 +366,24 @@ let mods: InstalledMod[] = [
   installed(8, "hit_sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, units: [{ label: "hit_sounds.vpk", file: "u00_hit_sounds.vpk", chunks: [], enabled: true, size: 3_400_000, entryCount: 53, folders: { sounds: 53 } }] }),
   installed(9, "Clean Minimap", "hud", null),
 ];
+// ?files: "Midnight Haze" holds three files of its page: two colour schemes
+// (one with an update) and optional voice lines.
+if (params.has("files")) {
+  const mod = mods[3];
+  const file = (fileId: number, fileName: string, label: string, days: number): ModFile => ({ key: String(fileId), fileId, fileName, fileAdded: now() - days * DAY, label, installedAt: now() - 3 * DAY, update: null });
+  // Its page is one of the catalogue's: the first file is that page's main file.
+  if (mod.source.type === "gameBanana") mod.source = { ...mod.source, itemId: 5088, profileUrl: "https://gamebanana.com/mods/5088" };
+  mod.files = [file(9088, "midnight_haze_classic_a1b2c.zip", "Classic color scheme", 30), file(9102, "midnight_haze_winter_b2c3d.zip", "Winter Frontier color scheme", 28), file(9103, "midnight_haze_voice_c3d4e.zip", "Voice lines", 20)];
+  mod.files[1].update = { fileId: 9112, fileName: "midnight_haze_winter_v2_d4e5f.zip", fileAdded: now() - 2 * DAY, fileSize: 24_000_000, downloadUrl: "https://gamebanana.com/dl/9112", version: "1.4", checkedAt: now() };
+  mod.units = [
+    { label: "pak01_dir.vpk", file: "u00_pak01_dir.vpk", chunks: [], enabled: true, size: 21_000_000, entryCount: 88, folders: { models: 30, materials: 58 }, part: "9088" },
+    { label: "pak01_dir.vpk", file: "u01_pak01_dir.vpk", chunks: [], enabled: false, size: 21_400_000, entryCount: 88, folders: { models: 30, materials: 58 }, part: "9102" },
+    { label: "pak01_dir.vpk", file: "u02_pak01_dir.vpk", chunks: [], enabled: true, size: 6_300_000, entryCount: 41, folders: { sounds: 41 }, part: "9103" },
+  ];
+  mod.hasVariants = true;
+  mod.size = mod.units.reduce((n, u) => n + u.size, 0);
+}
+for (const mod of mods) syncFiles(mod);
 
 let profiles: { active: string; profiles: Profile[] } = {
   active: "default",
@@ -430,6 +487,7 @@ let revision = 0;
 const missingNames = new Set(params.has("missing") ? ["Neon Infernus", "hit_sounds"] : []);
 
 function library(applyError: string | null = null): LibraryState {
+  for (const mod of mods) syncFiles(mod);
   const deployed = activeProfile().entries.filter((e) => e.enabled).length;
   revision += 1;
   return structuredClone({
@@ -618,7 +676,7 @@ function gbDetails(id: number): GbDetails {
   const summary = CATALOGUE.find((m) => m.id === id);
   if (!summary) throw { code: "gamebanana", message: "GameBanana: this mod does not exist (preview data)." };
   const slug = summary.name.toLowerCase().replace(/\W+/g, "_");
-  const hasUpdate = mods.find((m) => m.source.type === "gameBanana" && m.source.itemId === id)?.update;
+  const newer = pageEntry(id)?.files.flatMap((f) => (f.update ? [f.update] : [])) ?? [];
   return {
     ...summary,
     descriptionHtml: `<p><b>${summary.name}</b> is placeholder content for the DCMM interface preview.</p><ul><li>Replaces the default look</li><li>Works with the current patch</li></ul><p>Made-up link: <a href="https://example.com/">example.com</a></p>`,
@@ -627,7 +685,7 @@ function gbDetails(id: number): GbDetails {
     license: null,
     downloads: Math.floor(summary.views / 9),
     files: [
-      ...(hasUpdate ? [{ id: hasUpdate.fileId, name: hasUpdate.fileName, size: hasUpdate.fileSize, dateAdded: hasUpdate.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false }] : []),
+      ...newer.map((u) => ({ id: u.fileId, name: u.fileName, size: u.fileSize, dateAdded: u.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false })),
       { id: 4000 + id, name: `${slug}_a1b2c.zip`, size: Math.floor(6_000_000 + rand(id) * 60_000_000), dateAdded: summary.dateModified, downloadUrl: "", downloads: Math.floor(summary.views / 10), description: id % 3 === 0 ? "Main file" : null, md5: null, archived: false },
       ...(id % 3 === 0 ? [{ id: 30_000 + id, name: `${slug}_no_fx_9f8e7.7z`, size: 5_200_000, dateAdded: summary.dateModified - DAY, downloadUrl: "", downloads: 41, description: "Without particle effects", md5: null, archived: false }] : []),
       ...(id % 2 === 0 ? [{ id: 20_000 + id, name: `${slug}_old_3c2b1.zip`, size: 4_100_000, dateAdded: summary.dateAdded, downloadUrl: "", downloads: 300, description: null, md5: null, archived: true }] : []),
@@ -747,6 +805,16 @@ const replaceTargets = new Map<string, string>();
 /** Download id -> the request that started it. */
 const requests = new Map<string, DownloadRequest>();
 
+/** The VPKs a download brings. The "without particle effects" files hold
+ *  three colour variants, like archives that ship alternatives: the first is
+ *  switched on. */
+function downloadedUnits(fileName: string, from: number): InstalledMod["units"] {
+  const name = (i: number) => `u${String(from + i).padStart(2, "0")}_pak01_dir.vpk`;
+  if (/_no_fx_/.test(fileName))
+    return ["Crimson", "Teal", "Gold"].map((colour, i) => ({ label: `${colour}/pak01_dir.vpk`, file: name(i), chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
+  return [{ label: "pak01_dir.vpk", file: name(0), chunks: [], enabled: true, size: 12_000_000, entryCount: 64, folders: { models: 12, materials: 52 } }];
+}
+
 let ticking = false;
 function tick() {
   if (ticking) return;
@@ -783,8 +851,11 @@ function tick() {
         }
       } else if (item.status === "installing") {
         active = true;
-        const replaces = replaceTargets.get(item.id);
-        const existing = replaces ? mods.find((m) => m.id === replaces) : undefined;
+        const request = requests.get(item.id);
+        // An update, or a file the library has already, takes that file's place.
+        const existing =
+          mods.find((m) => m.id === replaceTargets.get(item.id)) ??
+          (request ? mods.find((m) => m.files.some((f) => f.fileId === request.fileId && f.fileId !== 0)) : undefined);
         if (existing && holding()) {
           item.status = "waiting";
           item.note = WAITING_NOTE;
@@ -792,41 +863,50 @@ function tick() {
         }
         item.status = "done";
         item.finishedAt = now();
-        if (existing) {
+        const joined = !existing && request ? pageEntry(request.itemId) : undefined;
+        if (existing && request) {
           // An update happens in place, like in the real backend: same id,
           // same position and enabled state; name, hero and notes stay, and
-          // the mod now holds the file that was downloaded.
-          const request = requests.get(item.id);
-          const update = existing.update;
-          if (existing.source.type === "gameBanana") {
-            existing.source = {
-              ...existing.source,
-              fileId: request?.fileId ?? update?.fileId ?? existing.source.fileId,
-              fileName: request?.fileName ?? update?.fileName ?? existing.source.fileName,
-              fileAdded: request?.fileAdded ?? update?.fileAdded ?? existing.source.fileAdded,
-            };
-          }
-          existing.update = null;
+          // the file it replaces is now the one that was downloaded.
+          const old =
+            existing.files.find((f) => f.key === request.replacesFile) ??
+            existing.files.find((f) => f.fileId === request.fileId) ??
+            existing.files[0];
+          const oldKey = old.key;
+          Object.assign(old, { key: String(request.fileId), fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded, label: request.fileLabel ?? old.label, update: null, installedAt: now() });
+          for (const unit of existing.units) if (unit.part === oldKey) unit.part = old.key;
           missingNames.delete(existing.name);
           existing.updatedAt = now();
           existing.version = existing.version ? `${existing.version}+` : "2.0";
+          syncFiles(existing);
           item.modId = existing.id;
+        } else if (joined && request) {
+          // Another file of a page the library has joins its entry; it is
+          // off until it is chosen, as it changes the same things.
+          const key = String(request.fileId);
+          joined.files = joined.files.filter((f) => f.key !== key);
+          joined.files.push({ key, fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded, label: request.fileLabel, installedAt: now(), update: null });
+          joined.units = [...joined.units.filter((u) => u.part !== key), ...downloadedUnits(request.fileName, joined.units.length).map((u) => ({ ...u, enabled: false, part: key }))];
+          joined.hasVariants = true;
+          joined.updatedAt = now();
+          joined.size = joined.units.reduce((n, u) => n + u.size, 0);
+          if (request.useAfter) useFile(joined, key);
+          item.note = request.useAfter ? JOINED_USED_NOTE : JOINED_OFF_NOTE;
+          syncFiles(joined);
+          item.modId = joined.id;
         } else {
           const n = 50 + mods.length;
           const mod = installed(n, item.name, "skin", HEROES.find((h) => item.name.includes(h)) ?? null);
-          // The "without particle effects" files hold three colour variants,
-          // like archives that ship alternatives: the first is switched on.
-          if (/_no_fx_/.test(requests.get(item.id)?.fileName ?? "")) {
-            mod.units = ["Crimson", "Teal", "Gold"].map((colour, i) => ({ label: `${colour}/pak01_dir.vpk`, file: `u0${i}_pak01_dir.vpk`, chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
-            mod.hasVariants = true;
-          }
+          mod.units = downloadedUnits(request?.fileName ?? "", 0);
+          mod.hasVariants = mod.units.length > 1;
           // Like the real backend, the installed mod remembers which store
           // item and file it came from, so the store shows it as installed.
-          const request = requests.get(item.id);
           if (request && mod.source.type === "gameBanana") {
-            mod.source = { ...mod.source, model: request.model, itemId: request.itemId, fileId: request.fileId, fileName: request.fileName };
+            mod.source = { ...mod.source, model: request.model, itemId: request.itemId, fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded };
+            mod.files = [{ key: String(request.fileId), fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded, label: request.fileLabel, installedAt: now(), update: null }];
             mod.thumbnail = request.thumbnail ?? mod.thumbnail;
           }
+          syncFiles(mod);
           mods = [...mods.filter((m) => m.name !== item.name), mod];
           // While the game runs a new mod is added switched off, and with
           // "Switch new mods on" off it always is.
@@ -1295,8 +1375,27 @@ const commands: Record<string, (args: Args) => unknown> = {
   skip_update: (a: { id: string }) => {
     const target = mods.find((m) => m.id === a.id);
     if (!target?.update) throw { code: "invalid", message: "this mod has no update to skip" };
-    const fileId = target.update.fileId;
-    mods = mods.map((m) => (m.id === a.id ? { ...m, update: null, skippedUpdate: fileId } : m));
+    for (const file of target.files) if (file.update) Object.assign(file, { skippedUpdate: file.update.fileId, update: null });
+    return changed();
+  },
+  use_mod_file: (a: { id: string; file: string }) => {
+    useFile(need(a.id), a.file);
+    return changed();
+  },
+  rest_mod_file: (a: { id: string; file: string }) => {
+    const mod = need(a.id);
+    if (!mod.units.some((u) => u.enabled && u.part !== a.file)) throw { code: "invalid", message: "at least one file must stay in use; disable the mod instead" };
+    for (const unit of mod.units) if (unit.part === a.file) unit.enabled = false;
+    return changed();
+  },
+  remove_mod_file: (a: { id: string; file: string }) => {
+    const mod = need(a.id);
+    if (mod.files.length < 2) throw { code: "invalid", message: "this is the mod's only file; remove the mod instead" };
+    mod.units = mod.units.filter((u) => u.part !== a.file);
+    mod.files = mod.files.filter((f) => f.key !== a.file);
+    if (!mod.units.some((u) => u.enabled)) mod.units[0].enabled = true;
+    mod.size = mod.units.reduce((n, u) => n + u.size, 0);
+    if (mod.files.length < 2) mod.hasVariants = mod.units.length > 1;
     return changed();
   },
   replace_local_mod: (a: { request: ReplaceRequest }) => {
@@ -1607,6 +1706,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const origin = mod.localOrigin ?? (mod.source.type === "local" ? mod.source.originalPath : "");
     const newest = page.files.filter((f) => !f.archived).sort((x, y) => y.dateAdded - x.dateAdded)[0];
     const identical = finding?.verdict === "identical";
+    mod.files = [];
     mod.localOrigin = origin;
     mod.linkKind = identical ? "identical" : finding?.verdict === "mostlySame" ? "otherVersion" : "unverified";
     mod.source = {
@@ -1702,16 +1802,20 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(900);
     return { library: library(), checked: mods.filter((m) => m.source.type === "gameBanana").length, updates: mods.filter((m) => m.update).length, failed: 0 };
   },
-  update_mods: (a: { id: string | null; ids?: string[] }) => {
+  update_mods: (a: { id: string | null; ids?: string[]; file?: string | null }) => {
     const wanted = (id: string) => (a.id ? id === a.id : a.ids ? a.ids.includes(id) : true);
-    for (const mod of mods.filter((m) => m.update && wanted(m.id))) {
+    const pending = mods.filter((m) => wanted(m.id)).flatMap((mod) => mod.files.filter((f) => f.update && (!a.file || f.key === a.file)).map((file) => ({ mod, file })));
+    for (const { mod, file } of pending) {
+      const update = file.update;
+      if (!update || mod.source.type !== "gameBanana") continue;
       // Like the real backend: an update that is already on its way is not queued twice,
       // and the mod stays marked until the new version is installed.
-      const onItsWay = downloads.some((d) => replaceTargets.get(d.id) === mod.id && ["queued", "downloading", "waiting", "installing"].includes(d.status));
+      const onItsWay = downloads.some((d) => d.fileId === update.fileId && ["queued", "downloading", "waiting", "installing"].includes(d.status));
       if (onItsWay) continue;
-      const id = `dl-${Date.now().toString(36)}-${mod.id}`;
+      const id = `dl-${Date.now().toString(36)}-${mod.id}-${file.key}`;
       replaceTargets.set(id, mod.id);
-      downloads = [{ id, name: mod.name, fileId: mod.update?.fileId ?? 0, fileName: mod.update?.fileName ?? "", thumbnail: mod.thumbnail, status: "queued", received: 0, total: mod.update?.fileSize ?? 1, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+      requests.set(id, { model: mod.source.model, itemId: mod.source.itemId, fileId: update.fileId, fileName: update.fileName, fileSize: update.fileSize, fileAdded: update.fileAdded, name: mod.name, author: mod.author, category: mod.category, hero: mod.hero, thumbnail: mod.thumbnail, images: [], description: null, version: update.version, nsfw: mod.nsfw, replaceModId: mod.id, replacesFile: file.key, fileLabel: file.label, useAfter: false, md5: null });
+      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
+import { pendingFiles } from "../lib/modFiles";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { Rich } from "./ModPageTabs";
@@ -31,8 +32,10 @@ function NotesSince({ mod }: { mod: InstalledMod }) {
   if (!source) return null;
   if (failed) return <p className="small warning-text">The notes could not be loaded: {failed}</p>;
   if (!notes) return <Spinner label="Loading the author's notes…" />;
-  // Notes posted after the installed file was uploaded.
-  const since = notes.records.filter((n) => n.date > source.fileAdded);
+  // Notes posted after the installed file was uploaded (the oldest of the
+  // files that have an update, when the mod holds several).
+  const from = Math.min(...pendingFiles(mod).map((f) => f.fileAdded), source.fileAdded);
+  const since = notes.records.filter((n) => n.date > from);
   if (since.length === 0) return <p className="small faint">The author has posted no notes since the file you have.</p>;
   return (
     <ol className="note-list update-notes">
@@ -127,18 +130,22 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                     <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="update-thumb" />
                     <div className="grow update-main">
                       <strong className="truncate">{mod.name}</strong>
-                      <div className="small faint update-files">
-                        <span title="The file you have">
-                          {source?.fileName ?? "installed file"}
-                          {mod.version && ` · ${versionLabel(mod.version)}`}
-                          {source && ` · ${formatDate(source.fileAdded)}`}
-                        </span>
-                        <ArrowRight size={12} aria-hidden />
-                        <span title="The newer file">
-                          {update.fileName}
-                          {update.version && ` · ${versionLabel(update.version)}`} · {formatDate(update.fileAdded)} · {formatBytes(update.fileSize)}
-                        </span>
-                      </div>
+                      {/* One line per file of the mod that has a newer upload. */}
+                      {pendingFiles(mod).map((file) => (
+                        <div key={file.key} className="small faint update-files">
+                          <span title="The file you have">
+                            {file.fileName || source?.fileName || "installed file"}
+                            {mod.version && ` · ${versionLabel(mod.version)}`}
+                            {file.fileAdded > 0 && ` · ${formatDate(file.fileAdded)}`}
+                          </span>
+                          <ArrowRight size={12} aria-hidden />
+                          <span title="The newer file">
+                            {file.update?.fileName}
+                            {file.update?.version && ` · ${versionLabel(file.update.version)}`} · {formatDate(file.update?.fileAdded ?? 0)} ·{" "}
+                            {formatBytes(file.update?.fileSize ?? 0)}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                     <Button
                       size="sm"

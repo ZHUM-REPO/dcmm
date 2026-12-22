@@ -584,6 +584,7 @@ button.mod-name:hover {
 }
 
 .unit-list,
+.mod-file-list,
 .conflict-list,
 .game-version-list,
 .other-file-list,
@@ -597,6 +598,7 @@ button.mod-name:hover {
 }
 
 .unit-list li,
+.mod-file-list li,
 .conflict-list li,
 .game-version-list li,
 .other-file-list li,
@@ -610,6 +612,7 @@ button.mod-name:hover {
 }
 
 .unit-list li + li,
+.mod-file-list li + li,
 .conflict-list li + li,
 .game-version-list li + li,
 .other-file-list li + li,
@@ -643,6 +646,36 @@ button.mod-name:hover {
 
 .other-file-list .file-name {
   font-size: 13px;
+}
+
+/* The files a mod holds from its page: the ones in use stand out. */
+.mod-file-list + p {
+  margin-bottom: 14px;
+}
+
+.mod-file-list li.in-use {
+  background: var(--accent-soft);
+}
+
+.mod-file-text {
+  min-width: 0;
+}
+
+.vpk-details > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vpk-details > summary .faint {
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+/* The file a VPK came with, in front of its name. */
+.unit-file {
+  font-weight: 600;
+  margin-right: 8px;
 }
 
 /* Up and down for a VPK inside its mod. */

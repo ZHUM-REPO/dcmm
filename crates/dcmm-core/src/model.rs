@@ -185,6 +185,51 @@ pub struct VpkUnit {
     /// Top-level folder -> number of files (`models`, `sounds`, ...).
     #[serde(default)]
     pub folders: BTreeMap<String, u32>,
+    /// The download this VPK came with: the key of one of the mod's
+    /// [`ModFile`]s. `None` for a mod added from files on disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+}
+
+/// One download of a GameBanana page that is part of a mod. Since 0.49.0 a
+/// library entry holds every file downloaded from its page (colour schemes,
+/// optional extras), each with the VPKs it brought and its own update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModFile {
+    /// Names the file inside its mod; its VPKs point at it (`VpkUnit::part`).
+    pub key: String,
+    /// GameBanana's id of the file; 0 when it is not known (a page linked
+    /// by hand).
+    pub file_id: u64,
+    pub file_name: String,
+    /// Upload time of the file (Unix seconds).
+    pub file_added: i64,
+    /// What the author calls the file ("Winter Frontier color scheme").
+    #[serde(default)]
+    pub label: Option<String>,
+    /// When it was downloaded, or last updated, here.
+    #[serde(default)]
+    pub installed_at: i64,
+    /// A newer upload of this file found by the last update check.
+    #[serde(default)]
+    pub update: Option<UpdateInfo>,
+    /// The GameBanana file whose update the user skipped: it is not offered
+    /// again, a newer file is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update: Option<u64>,
+}
+
+impl ModFile {
+    /// The key a file gets in a mod whose other keys are `taken`: its
+    /// GameBanana id, or a made-up one where that is unknown or used.
+    pub fn key_for<'a>(file_id: u64, taken: impl IntoIterator<Item = &'a str>) -> String {
+        let taken: Vec<&str> = taken.into_iter().collect();
+        if file_id != 0 && !taken.contains(&file_id.to_string().as_str()) {
+            return file_id.to_string();
+        }
+        (1..).map(|n| format!("x{n}")).find(|k| !taken.contains(&k.as_str())).unwrap_or_default()
+    }
 }
 
 /// A newer file found on GameBanana for an installed mod.
@@ -262,15 +307,100 @@ pub struct InstalledMod {
     /// switches the mod on or off themselves.
     #[serde(default)]
     pub held: bool,
-    /// The GameBanana file whose update the user skipped: it is not offered
-    /// again, a newer file is.
+    /// Before 0.49.0: the GameBanana file whose update the user skipped. Now
+    /// kept per file (`ModFile::skipped_update`); read only to carry it over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped_update: Option<u64>,
+    /// The downloads of the mod's GameBanana page that it holds, in the
+    /// order they arrived. Empty for a mod added from files on disk. The
+    /// first one is repeated in `source`, and the first pending update in
+    /// `update`, for code that only cares whether there is one.
+    #[serde(default)]
+    pub files: Vec<ModFile>,
 }
 
 impl InstalledMod {
     pub fn enabled_units(&self) -> impl Iterator<Item = (usize, &VpkUnit)> {
         self.units.iter().enumerate().filter(|(_, u)| u.enabled)
+    }
+
+    /// Whether the mod is the library's entry of this GameBanana page.
+    pub fn is_page(&self, model: &str, item_id: u64) -> bool {
+        matches!(&self.source, ModSource::GameBanana { model: m, item_id: i, .. } if item_id != 0 && *i == item_id && m.eq_ignore_ascii_case(model))
+    }
+
+    /// The file of the mod with this key.
+    pub fn file(&self, key: &str) -> Option<&ModFile> {
+        self.files.iter().find(|f| f.key == key)
+    }
+
+    /// The mod's file with this GameBanana id (never for the unknown id 0).
+    pub fn file_by_id(&self, file_id: u64) -> Option<&ModFile> {
+        self.files.iter().find(|f| file_id != 0 && f.file_id == file_id)
+    }
+
+    /// Positions of the VPKs that came with the file `key`.
+    pub fn units_of(&self, key: &str) -> Vec<usize> {
+        self.units
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.part.as_deref() == Some(key))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Brings the mod's files into the shape everything else relies on:
+    /// a GameBanana mod has at least one file (made from `source` for a
+    /// library written before 0.49.0, with the update and the skipped update
+    /// it had), every VPK names its file, a file without VPKs is dropped,
+    /// and `source` and `update` repeat the first file and the first pending
+    /// update. A mod from disk has no files. Returns whether anything changed.
+    pub fn sync_files(&mut self) -> bool {
+        let before = (self.files.clone(), self.source.clone(), self.update.clone(), self.skipped_update, self.units.clone());
+        match &self.source {
+            ModSource::Local { .. } => {
+                self.files.clear();
+                for unit in &mut self.units {
+                    unit.part = None;
+                }
+            }
+            ModSource::GameBanana { file_id, file_name, file_added, .. } => {
+                if self.files.is_empty() {
+                    self.files.push(ModFile {
+                        key: ModFile::key_for(*file_id, []),
+                        file_id: *file_id,
+                        file_name: file_name.clone(),
+                        file_added: *file_added,
+                        label: None,
+                        installed_at: self.updated_at,
+                        update: self.update.take(),
+                        skipped_update: self.skipped_update.take(),
+                    });
+                }
+                self.skipped_update = None;
+                let first = self.files[0].key.clone();
+                for unit in &mut self.units {
+                    let known = unit.part.as_deref().is_some_and(|k| self.files.iter().any(|f| f.key == k));
+                    if !known {
+                        unit.part = Some(first.clone());
+                    }
+                }
+                // A file whose VPKs are all gone is no longer part of the mod
+                // (the last file stays, so the page is not forgotten).
+                let used: Vec<String> = self.units.iter().filter_map(|u| u.part.clone()).collect();
+                if self.files.len() > 1 && !used.is_empty() {
+                    self.files.retain(|f| used.contains(&f.key));
+                }
+                let primary = self.files[0].clone();
+                if let ModSource::GameBanana { file_id, file_name, file_added, .. } = &mut self.source {
+                    *file_id = primary.file_id;
+                    *file_name = primary.file_name;
+                    *file_added = primary.file_added;
+                }
+                self.update = self.files.iter().find_map(|f| f.update.clone());
+            }
+        }
+        before != (self.files.clone(), self.source.clone(), self.update.clone(), self.skipped_update, self.units.clone())
     }
 
     /// A hero skin: classified as one from its contents, or filed under a
@@ -298,6 +428,8 @@ pub struct ModMeta {
     pub version: Option<String>,
     pub nsfw: bool,
     pub source: Option<ModSource>,
+    /// What the author calls the downloaded file, when `source` is one.
+    pub file_label: Option<String>,
 }
 
 /// How mods are placed into the addons folder.

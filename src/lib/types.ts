@@ -25,6 +25,8 @@ export interface VpkUnit {
   size: number;
   entryCount: number;
   folders: Record<string, number>;
+  /** The key of the mod's file (`ModFile`) this VPK came with; none for a mod from disk. */
+  part?: string | null;
 }
 
 export interface UpdateInfo {
@@ -37,6 +39,23 @@ export interface UpdateInfo {
   checkedAt: number;
   /** GameBanana's MD5 checksum of the file. */
   md5?: string | null;
+}
+
+/** One of the files a mod holds from its GameBanana page. A page is one
+ *  library entry: files that change the same things are its variants. */
+export interface ModFile {
+  /** Names the file inside its mod. */
+  key: string;
+  /** GameBanana's id of the file; 0 when it is not known (a page linked by hand). */
+  fileId: number;
+  fileName: string;
+  fileAdded: number;
+  /** What the author calls the file. */
+  label: string | null;
+  installedAt: number;
+  /** A newer upload of this file. */
+  update: UpdateInfo | null;
+  skippedUpdate?: number | null;
 }
 
 export interface InstalledMod {
@@ -58,9 +77,10 @@ export interface InstalledMod {
   units: VpkUnit[];
   hasVariants: boolean;
   notes: string | null;
+  /** The first pending update among the mod's files (see `files`). */
   update: UpdateInfo | null;
-  /** The file whose update the user skipped (a newer one is offered again). */
-  skippedUpdate?: number | null;
+  /** The files it holds from its GameBanana page; none for a mod from disk. */
+  files: ModFile[];
   /** Set once the user renamed the mod or chose its hero; updates then keep that value. */
   nameEdited?: boolean;
   heroEdited?: boolean;
@@ -719,6 +739,12 @@ export interface DownloadRequest {
   version: string | null;
   nsfw: boolean;
   replaceModId: string | null;
+  /** With `replaceModId`: the key of the mod's file this download replaces. */
+  replacesFile: string | null;
+  /** What the author calls the file; it names the file among the mod's files. */
+  fileLabel: string | null;
+  /** Put the file in use once it has arrived ("Use this one" on a file not downloaded yet). */
+  useAfter: boolean;
   /** GameBanana's MD5 checksum of the file, compared once it has arrived. */
   md5: string | null;
 }

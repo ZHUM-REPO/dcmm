@@ -13,7 +13,7 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, ReplaceRequest,
+    DeployMethod, InstalledMod, ModFile, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, ReplaceRequest,
     Settings, UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
@@ -22,7 +22,7 @@ use crate::steam::{self, DetectedGame};
 use crate::util;
 use crate::vpk;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -78,6 +78,35 @@ pub(crate) struct StagedUnit {
     size: u64,
 }
 
+/// What an install does to the library (see [`Manager::install_plan`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallPlan {
+    /// A new library entry.
+    New,
+    /// The whole entry is replaced (a mod from files, or new files for one).
+    ReplaceMod { id: String },
+    /// One file of the entry is replaced by the download: an update, or the
+    /// same file again.
+    ReplaceFile { id: String, key: String },
+    /// The download joins the entry of its GameBanana page as another file.
+    AddFile { id: String },
+}
+
+impl InstallPlan {
+    /// The entry the install changes; `None` for a new one.
+    pub fn mod_id(&self) -> Option<&str> {
+        match self {
+            InstallPlan::New => None,
+            InstallPlan::ReplaceMod { id } | InstallPlan::ReplaceFile { id, .. } | InstallPlan::AddFile { id } => Some(id),
+        }
+    }
+
+    /// Whether files the game may have open are replaced.
+    pub fn replaces_files(&self) -> bool {
+        matches!(self, InstallPlan::ReplaceMod { .. } | InstallPlan::ReplaceFile { .. })
+    }
+}
+
 /// A GameBanana page the user attaches to a mod that was added from a file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkRequest {
@@ -99,6 +128,8 @@ pub struct Manager {
     index_cache: HashMap<String, ModIndex>,
     health: health::Checker,
     fixes: FixesState,
+    /// Entries merged into another one when the library was opened.
+    merged_on_open: usize,
 }
 
 impl Manager {
@@ -143,8 +174,10 @@ impl Manager {
             index_cache: HashMap::new(),
             health: health::Checker::default(),
             fixes,
+            merged_on_open: 0,
         };
         manager.repair()?;
+        manager.merge_pages()?;
         log::info!(
             "library opened at {}: {} mod(s), {} profile(s), active profile \"{}\"",
             manager.paths.root().display(),
@@ -191,6 +224,297 @@ impl Manager {
             self.save_profiles()?;
         }
         Ok(())
+    }
+
+    /// Gives every GameBanana entry its list of files and merges entries
+    /// that share a GameBanana page into one (since 0.49.0 a page has one
+    /// entry and its files are that entry's variants). Runs when the library
+    /// is opened; before entries are merged the library and profile files
+    /// are copied aside. An entry that cannot be merged stays as it was.
+    fn merge_pages(&mut self) -> Result<()> {
+        let mut changed = false;
+        for m in &mut self.mods {
+            changed |= m.sync_files();
+        }
+        let mut pages: BTreeMap<(String, u64), Vec<String>> = BTreeMap::new();
+        for m in &self.mods {
+            if let ModSource::GameBanana { model, item_id, .. } = &m.source {
+                if *item_id != 0 {
+                    pages.entry((model.to_ascii_lowercase(), *item_id)).or_default().push(m.id.clone());
+                }
+            }
+        }
+        let doubles: Vec<Vec<String>> = pages.into_values().filter(|ids| ids.len() > 1).collect();
+        if !doubles.is_empty() {
+            log::info!("{} GameBanana page(s) have more than one library entry: merging each into one", doubles.len());
+            for file in [self.paths.library_file(), self.paths.profiles_file()] {
+                let copy = file.with_extension("before-merge.json");
+                if file.is_file() && !copy.exists() {
+                    match fs::copy(&file, &copy) {
+                        Ok(_) => log::info!("kept a copy of {} as {}", file.display(), copy.display()),
+                        Err(e) => log::warn!("could not keep a copy of {}: {e}", file.display()),
+                    }
+                }
+            }
+        }
+        let mut merged = false;
+        let mut gone: Vec<String> = Vec::new();
+        for ids in doubles {
+            match self.merge_entries(&ids) {
+                Ok(m) => {
+                    merged = true;
+                    gone.extend(ids.iter().filter(|id| **id != m.id).cloned());
+                    log::info!("merged {} entries into \"{}\" ({}): {} file(s), {} VPK(s)", ids.len(), m.name, m.id, m.files.len(), m.units.len());
+                }
+                Err(e) => log::error!("could not merge the entries {}: {e}; they stay separate", ids.join(", ")),
+            }
+        }
+        if changed || merged {
+            self.save_library()?;
+        }
+        if merged {
+            self.save_profiles()?;
+        }
+        self.merged_on_open = gone.len();
+        self.drop_merged_folders(&gone);
+        Ok(())
+    }
+
+    /// How many entries were merged into others when the library was opened
+    /// (the game folder may then hold VPKs that are no longer in use).
+    pub fn merged_on_open(&self) -> usize {
+        self.merged_on_open
+    }
+
+    /// Deletes the folders of entries that were merged into another one:
+    /// only once the library that no longer needs them has been saved.
+    fn drop_merged_folders(&self, ids: &[String]) {
+        for id in ids {
+            if let Err(e) = util::remove_dir_if_exists(&self.paths.mod_dir(id)) {
+                log::warn!("could not remove the emptied folder of {id}: {e}");
+            }
+        }
+    }
+
+    /// After a change that can leave two entries for one GameBanana page
+    /// (linking a mod from disk to a page): merges the entry `id` with the
+    /// others of its page. Returns the entry that holds its files now.
+    pub fn merge_page_of(&mut self, id: &str) -> Result<InstalledMod> {
+        let m = self.get_mod(id)?;
+        let ids: Vec<String> = match &m.source {
+            ModSource::GameBanana { model, item_id, .. } => self.mods.iter().filter(|x| x.is_page(model, *item_id)).map(|x| x.id.clone()).collect(),
+            ModSource::Local { .. } => Vec::new(),
+        };
+        if ids.len() < 2 {
+            return Ok(m.clone());
+        }
+        let merged = self.merge_entries(&ids)?;
+        self.save_library()?;
+        self.save_profiles()?;
+        self.drop_merged_folders(&ids.iter().filter(|x| **x != merged.id).cloned().collect::<Vec<_>>());
+        log::info!("merged {} entries into \"{}\" ({})", ids.len(), merged.name, merged.id);
+        Ok(merged)
+    }
+
+    /// Merges library entries of one GameBanana page into the one highest in
+    /// the active profile. The others' VPKs are linked into its folder, their
+    /// files become files of it, and what the game loads in the active
+    /// profile stays the same: a VPK is in use if it was in use, its entry
+    /// was switched on, and it was not wholly overridden by another of these
+    /// entries (so only the variant the game showed is marked as in use).
+    /// Where no entry was on, the first entry's choice stays and the other
+    /// files are off, ready to be chosen. In other profiles the entry is on
+    /// if any of the merged ones was. Nothing is saved here, and the merged
+    /// entries' own folders stay until the caller has saved the library, so
+    /// an interruption loses no files.
+    fn merge_entries(&mut self, ids: &[String]) -> Result<InstalledMod> {
+        let active = self.profiles.active().clone();
+        let mut order: Vec<String> = ids.to_vec();
+        order.sort_by_key(|id| active.position(id).unwrap_or(usize::MAX));
+        let entries: Vec<InstalledMod> = order.iter().map(|id| self.get_mod(id).cloned()).collect::<Result<_>>()?;
+        let (target, others) = entries.split_first().ok_or_else(|| Error::invalid("nothing to merge"))?;
+        // What each VPK packs, where it can still be read.
+        let indexes: Vec<Option<ModIndex>> = entries
+            .iter()
+            .map(|m| self.index(&m.id).ok().cloned().filter(|i| i.units.len() == m.units.len()))
+            .collect();
+        let on: Vec<bool> = entries.iter().map(|m| active.is_enabled(&m.id)).collect();
+        let any_on = on.iter().any(|v| *v);
+        let target_dir = self.paths.mod_dir(&target.id);
+        fs::create_dir_all(&target_dir).ctx("create folder", &target_dir)?;
+
+        // One entry: the page's name without a file's name in brackets
+        // (DCMM named a page's second file "Mod (File)").
+        let base = |name: &str| name.strip_suffix(')').and_then(|n| n.rsplit_once(" (")).map(|(b, l)| (b.to_string(), l.to_string()));
+        let name = if target.name_edited {
+            target.name.clone()
+        } else {
+            let mut candidates: Vec<String> = entries.iter().flat_map(|m| [Some(m.name.clone()), base(&m.name).map(|b| b.0)]).flatten().collect();
+            candidates.sort_by_key(|c| std::cmp::Reverse(c.len()));
+            let fits = |c: &String| entries.iter().all(|m| &m.name == c || m.name.starts_with(&format!("{c} (")));
+            candidates.into_iter().find(fits).unwrap_or_else(|| target.name.clone())
+        };
+        // A file without a name of its own takes the one its entry carried.
+        let labelled = |m: &InstalledMod, file: &ModFile| -> Option<String> {
+            file.label.clone().or_else(|| base(&m.name).filter(|(b, _)| m.files.len() == 1 && *b == name).map(|(_, label)| label))
+        };
+
+        // Plan: every other entry's VPKs get the next free numbers.
+        let mut next = target
+            .units
+            .iter()
+            .flat_map(|u| std::iter::once(&u.file).chain(u.chunks.iter()))
+            .filter_map(|name| storage_number(name))
+            .max()
+            .map_or(0, |n| n + 1);
+        let mut units: Vec<VpkUnit> = target
+            .units
+            .iter()
+            .map(|u| VpkUnit { enabled: u.enabled && (on[0] || !any_on), ..u.clone() })
+            .collect();
+        let mut files: Vec<ModFile> = target.files.iter().map(|f| ModFile { label: labelled(target, f), ..f.clone() }).collect();
+        let mut moves: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for (n, other) in others.iter().enumerate() {
+            let from_dir = self.paths.mod_dir(&other.id);
+            let mut keys: HashMap<String, String> = HashMap::new();
+            for file in &other.files {
+                let key = ModFile::key_for(file.file_id, files.iter().map(|f| f.key.as_str()));
+                keys.insert(file.key.clone(), key.clone());
+                files.push(ModFile { key, label: labelled(other, file), ..file.clone() });
+            }
+            for unit in &other.units {
+                let rest = unit.file.split_once('_').filter(|_| storage_number(&unit.file).is_some()).map_or(unit.file.as_str(), |(_, rest)| rest);
+                let file = format!("u{next:02}_{rest}");
+                moves.push((from_dir.join(&unit.file), target_dir.join(&file)));
+                let chunks: Vec<String> = (0..unit.chunks.len()).map(|c| format!("u{next:02}_chunk_{c:03}.vpk")).collect();
+                for (old, new) in unit.chunks.iter().zip(&chunks) {
+                    moves.push((from_dir.join(old), target_dir.join(new)));
+                }
+                next += 1;
+                units.push(VpkUnit {
+                    file,
+                    chunks,
+                    enabled: unit.enabled && on[n + 1] && any_on,
+                    part: unit.part.as_ref().and_then(|k| keys.get(k).cloned()),
+                    ..unit.clone()
+                });
+            }
+        }
+        let index: Option<ModIndex> = indexes
+            .into_iter()
+            .collect::<Option<Vec<ModIndex>>>()
+            .map(|all| ModIndex { units: all.into_iter().flat_map(|i| i.units).collect() });
+        if let Some(index) = &index {
+            // A VPK whose every file a VPK above it also changes never
+            // reached the game: it is a variant that was not the one shown.
+            let mut covered: HashSet<&str> = HashSet::new();
+            for (unit, packed) in units.iter_mut().zip(&index.units) {
+                if !unit.enabled {
+                    continue;
+                }
+                if !packed.is_empty() && packed.iter().all(|e| covered.contains(e.0.as_str())) {
+                    unit.enabled = false;
+                    log::info!("merge: {} was wholly overridden by a file above it, so it is not marked as in use", unit.label);
+                } else {
+                    covered.extend(packed.iter().map(|e| e.0.as_str()));
+                }
+            }
+        }
+        if !units.iter().any(|u| u.enabled) {
+            if let Some(first) = units.first_mut() {
+                first.enabled = true;
+            }
+        }
+
+        // Link the files (or copy them where links are not possible); undone
+        // if one of them fails.
+        let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
+        for pair in &moves {
+            // A file deleted outside DCMM stays missing; the entry is marked.
+            if !pair.0.is_file() {
+                continue;
+            }
+            if let Err(e) = util::link_or_copy(&pair.0, &pair.1, true) {
+                for (_, to) in &done {
+                    let _ = util::remove_file_if_exists(to);
+                }
+                return Err(e);
+            }
+            done.push(pair);
+        }
+
+        let mut merged = target.clone();
+        merged.name = name;
+        let first = |pick: fn(&InstalledMod) -> Option<String>| entries.iter().find_map(pick);
+        merged.author = first(|m| m.author.clone());
+        merged.category = first(|m| m.category.clone());
+        merged.thumbnail = first(|m| m.thumbnail.clone());
+        merged.description = first(|m| m.description.clone());
+        merged.version = first(|m| m.version.clone());
+        if !merged.hero_edited {
+            merged.hero = first(|m| m.hero.clone());
+        }
+        if merged.images.is_empty() {
+            merged.images = entries.iter().map(|m| m.images.clone()).find(|i| !i.is_empty()).unwrap_or_default();
+        }
+        let notes: Vec<String> = entries.iter().filter_map(|m| m.notes.clone()).filter(|n| !n.trim().is_empty()).collect();
+        merged.notes = (!notes.is_empty()).then(|| notes.join("\n"));
+        merged.nsfw = entries.iter().any(|m| m.nsfw);
+        merged.held = entries.iter().any(|m| m.held);
+        merged.installed_at = entries.iter().map(|m| m.installed_at).min().unwrap_or(merged.installed_at);
+        merged.updated_at = entries.iter().map(|m| m.updated_at).max().unwrap_or(merged.updated_at);
+        merged.size = units.iter().map(|u| u.size).sum();
+        let mut folders: BTreeMap<String, u32> = BTreeMap::new();
+        for unit in &units {
+            for (folder, count) in &unit.folders {
+                *folders.entry(folder.clone()).or_default() += count;
+            }
+        }
+        merged.kind = heroes::classify(&folders);
+        merged.has_variants = match &index {
+            Some(index) => index.units_overlap(),
+            None => files.len() > 1,
+        };
+        merged.units = units;
+        merged.files = files;
+        // Several files make a regular page entry, also when one of them
+        // was a file from disk linked by hand.
+        merged.link_kind = None;
+        merged.local_origin = None;
+        merged.sync_files();
+
+        // The library: the merged entry in the target's place, the others gone.
+        let gone: Vec<String> = others.iter().map(|m| m.id.clone()).collect();
+        self.mods.retain(|m| !gone.contains(&m.id));
+        if let Some(slot) = self.mods.iter_mut().find(|m| m.id == merged.id) {
+            *slot = merged.clone();
+        }
+        for id in &gone {
+            self.index_cache.remove(id);
+            self.health.forget(id);
+            self.fixes.choices.remove(id);
+        }
+        self.health.forget(&merged.id);
+        match index {
+            Some(index) => {
+                util::write_json(&target_dir.join(INDEX_FILE), &index)?;
+                self.index_cache.insert(merged.id.clone(), index);
+            }
+            None => {
+                // Read again from the VPKs when it is needed.
+                util::remove_file_if_exists(&target_dir.join(INDEX_FILE))?;
+                self.forget_index(&merged.id);
+            }
+        }
+
+        // Profiles: one entry where the highest of them was, on if any was.
+        for profile in &mut self.profiles.profiles {
+            let Some(at) = profile.entries.iter().position(|e| ids.contains(&e.mod_id)) else { continue };
+            let enabled = profile.entries.iter().any(|e| ids.contains(&e.mod_id) && e.enabled);
+            profile.entries.retain(|e| !ids.contains(&e.mod_id));
+            profile.entries.insert(at.min(profile.entries.len()), ProfileEntry { mod_id: merged.id.clone(), enabled });
+        }
+        Ok(merged)
     }
 
     // -- accessors -----------------------------------------------------------
@@ -440,14 +764,27 @@ impl Manager {
         replace: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::File(source), meta, replace, enable_new)
+        self.install_from(InstallFrom::File(source), meta, replace, None, enable_new)
+    }
+
+    /// [`Manager::install_as`] for a GameBanana download that replaces one
+    /// file of an entry (an update): `replaces_file` is that file's key.
+    pub fn install_download(
+        &mut self,
+        source: &Path,
+        meta: ModMeta,
+        replace: Option<&str>,
+        replaces_file: Option<&str>,
+        enable_new: bool,
+    ) -> Result<InstalledMod> {
+        self.install_from(InstallFrom::File(source), meta, replace, replaces_file, enable_new)
     }
 
     /// Installs VPKs chosen by hand as one new mod, in the order given (the
     /// first wins where two change the same file): `(name in the mod, path)`,
     /// each `*_dir.vpk` with the chunk files next to it.
     pub fn install_parts(&mut self, parts: &[(String, PathBuf)], meta: ModMeta, enable_new: bool) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::Parts(parts), meta, None, enable_new)
+        self.install_from(InstallFrom::Parts(parts), meta, None, None, enable_new)
     }
 
     fn install_from(
@@ -455,11 +792,12 @@ impl Manager {
         from: InstallFrom<'_>,
         meta: ModMeta,
         replace: Option<&str>,
+        replaces_file: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
         let source = from.origin();
         let tmp = self.paths.tmp_dir().join(util::new_id("install"));
-        let result = self.install_inner(from, &tmp, meta, replace, enable_new);
+        let result = self.install_inner(from, &tmp, meta, replace, replaces_file, enable_new);
         if let Err(e) = util::remove_dir_if_exists(&tmp) {
             log::warn!("could not clean up {}: {e}", tmp.display());
         }
@@ -477,17 +815,44 @@ impl Manager {
         result
     }
 
-    /// The library entry that installing with these arguments would replace:
-    /// the mod named by `replace`, or the mod that already holds the same
-    /// GameBanana file. `None` means a new mod would be added.
-    pub fn install_target(&self, source: Option<&ModSource>, replace: Option<&str>) -> Option<&InstalledMod> {
-        if let Some(id) = replace {
-            if let Some(found) = self.mods.iter().find(|m| m.id == id) {
-                return Some(found);
+    /// What installing with these arguments would do to the library: add an
+    /// entry, replace one, or (for a GameBanana download) replace one file
+    /// of the entry of its page or join that entry as another file. A page
+    /// has one entry: its files are the entry's variants.
+    pub fn install_plan(&self, source: Option<&ModSource>, replace: Option<&str>, replaces_file: Option<&str>) -> InstallPlan {
+        let page = source.and_then(|s| match s {
+            ModSource::GameBanana { model, item_id, file_id, file_name, .. } => {
+                Some((model.as_str(), *item_id, *file_id, file_name.as_str()))
+            }
+            ModSource::Local { .. } => None,
+        });
+        let target = replace.and_then(|id| self.mods.iter().find(|m| m.id == id)).or_else(|| {
+            page.and_then(|(model, item, file, _)| {
+                self.mods
+                    .iter()
+                    .find(|m| m.is_page(model, item))
+                    .or_else(|| self.mods.iter().find(|m| m.file_by_id(file).is_some()))
+            })
+        });
+        let Some(target) = target else { return InstallPlan::New };
+        let id = target.id.clone();
+        let Some((_, _, file_id, file_name)) = page else { return InstallPlan::ReplaceMod { id } };
+        if target.files.is_empty() {
+            return InstallPlan::ReplaceMod { id };
+        }
+        if let Some(file) = replaces_file.and_then(|key| target.file(key)).or_else(|| target.file_by_id(file_id)) {
+            return InstallPlan::ReplaceFile { id, key: file.key.clone() };
+        }
+        if replace.is_some() {
+            // Asked to update this entry without naming the file: the same
+            // download by name, or the only one there is.
+            let wanted = crate::updates::normalized_name(file_name);
+            let same = target.files.iter().find(|f| crate::updates::normalized_name(&f.file_name) == wanted);
+            if let Some(file) = same.or_else(|| (target.files.len() == 1).then(|| &target.files[0])) {
+                return InstallPlan::ReplaceFile { id, key: file.key.clone() };
             }
         }
-        let file_id = source.and_then(|s| s.file_id()).filter(|id| *id != 0)?;
-        self.mods.iter().find(|m| m.source.file_id() == Some(file_id))
+        InstallPlan::AddFile { id }
     }
 
     fn install_inner(
@@ -496,6 +861,7 @@ impl Manager {
         tmp: &Path,
         meta: ModMeta,
         replace: Option<&str>,
+        replaces_file: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
         let source = from.origin();
@@ -509,66 +875,167 @@ impl Manager {
         };
         let staged = stage_units(extracted, source)?;
 
-        // Which library entry (if any) does this install replace?
-        let existing_id: Option<String> = match replace {
-            Some(id) => Some(self.get_mod(id)?.id.clone()),
-            // A file id of 0 means "not known" (a page linked by hand, an
-            // imported mod): it identifies nothing.
-            None => meta
-                .source
-                .as_ref()
-                .and_then(|s| s.file_id())
-                .filter(|file_id| *file_id != 0)
-                .and_then(|file_id| {
-                    self.mods
-                        .iter()
-                        .find(|m| m.source.file_id() == Some(file_id))
-                        .map(|m| m.id.clone())
-                }),
-        };
-        let previous = existing_id
-            .as_deref()
-            .and_then(|id| self.mods.iter().find(|m| m.id == id).cloned());
-        let id = match &existing_id {
-            Some(id) => id.clone(),
+        // Which library entry (if any) does this install change, and how?
+        if let Some(id) = replace {
+            self.get_mod(id)?;
+        }
+        let plan = self.install_plan(meta.source.as_ref(), replace, replaces_file);
+        let previous: Option<InstalledMod> = plan.mod_id().and_then(|id| self.mods.iter().find(|m| m.id == id).cloned());
+        let id = match plan.mod_id() {
+            Some(id) => id.to_string(),
             None => self.fresh_id(meta.source.as_ref()),
         };
+        let replaced_key: Option<String> = match &plan {
+            InstallPlan::ReplaceFile { key, .. } => Some(key.clone()),
+            _ => None,
+        };
+        // The entry's other VPKs stay as they are, with what they pack.
+        let keeps_units = matches!(plan, InstallPlan::ReplaceFile { .. } | InstallPlan::AddFile { .. });
+        let old_units: Vec<VpkUnit> = previous.as_ref().map(|p| p.units.clone()).unwrap_or_default();
+        let old_index: Option<ModIndex> = if keeps_units {
+            self.index(&id).ok().cloned().filter(|i| i.units.len() == old_units.len())
+        } else {
+            None
+        };
+        let is_replaced = |u: &VpkUnit| replaced_key.is_some() && u.part == replaced_key;
+        let kept: Vec<usize> = if keeps_units {
+            (0..old_units.len()).filter(|i| !is_replaced(&old_units[*i])).collect()
+        } else {
+            Vec::new()
+        };
+        // Whose choices (on or off) the new VPKs take over, by name.
+        let flags_from: Vec<VpkUnit> = match &plan {
+            InstallPlan::ReplaceMod { .. } => old_units.clone(),
+            InstallPlan::ReplaceFile { .. } => old_units.iter().filter(|u| is_replaced(u)).cloned().collect(),
+            _ => Vec::new(),
+        };
 
-        // Move the VPKs into a staging folder next to the final one, so a
-        // failure never damages the currently installed version.
+        // Put the VPKs into a staging folder next to the final one, so a
+        // failure never damages the currently installed version. VPKs that
+        // stay are linked there (copied where links are not possible).
         let final_dir = self.paths.mod_dir(&id);
         let staging_dir = self
             .paths
             .mods_dir()
             .join(format!(".staging-{}", util::new_id("s")));
         fs::create_dir_all(&staging_dir).ctx("create folder", &staging_dir)?;
-        let built = build_units(&staged, &staging_dir, previous.as_ref());
-        let (mut units, index) = match built {
+        let assembled = (|| -> Result<(Vec<VpkUnit>, Option<ModIndex>, bool, bool)> {
+            let mut first = 0;
+            for i in &kept {
+                let unit = &old_units[*i];
+                for name in std::iter::once(&unit.file).chain(unit.chunks.iter()) {
+                    first = first.max(storage_number(name).map_or(0, |n| n + 1));
+                    let from = final_dir.join(name);
+                    // A file deleted outside DCMM stays missing; the mod is marked.
+                    if from.is_file() {
+                        util::link_or_copy(&from, &staging_dir.join(name), true)?;
+                    }
+                }
+            }
+            let (mut fresh, fresh_index) = build_units(&staged, &staging_dir, &flags_from, first)?;
+            let carried = staged.iter().any(|s| flags_from.iter().any(|u| u.label == s.label));
+            let alternatives = fresh_index.units_overlap();
+            let mut added_off = false;
+            match &plan {
+                InstallPlan::New | InstallPlan::ReplaceMod { .. } => {
+                    if alternatives && previous.is_none() && pick_one {
+                        // "Pick one" variants: enable only the first.
+                        for unit in fresh.iter_mut().skip(1) {
+                            unit.enabled = false;
+                        }
+                    }
+                }
+                InstallPlan::ReplaceFile { .. } => {
+                    let was_on = flags_from.is_empty() || flags_from.iter().any(|u| u.enabled);
+                    if !was_on {
+                        // The file was not in use: its new version is not either.
+                        for unit in &mut fresh {
+                            unit.enabled = false;
+                        }
+                    } else if !carried && alternatives && pick_one {
+                        for unit in fresh.iter_mut().skip(1) {
+                            unit.enabled = false;
+                        }
+                    }
+                    if was_on && !fresh.iter().any(|u| u.enabled) {
+                        fresh[0].enabled = true;
+                    }
+                }
+                InstallPlan::AddFile { .. } => {
+                    if alternatives && pick_one {
+                        for unit in fresh.iter_mut().skip(1) {
+                            unit.enabled = false;
+                        }
+                    }
+                    // A file that changes what a VPK in use already changes
+                    // is another variant: it arrives switched off, so the
+                    // game keeps loading what the user chose.
+                    if let Some(old) = &old_index {
+                        let in_use: HashSet<&str> = kept
+                            .iter()
+                            .filter(|i| old_units[**i].enabled)
+                            .flat_map(|i| old.units[*i].iter().map(|e| e.0.as_str()))
+                            .collect();
+                        let clashes = fresh
+                            .iter()
+                            .zip(&fresh_index.units)
+                            .any(|(unit, entries)| unit.enabled && entries.iter().any(|e| in_use.contains(e.0.as_str())));
+                        if clashes {
+                            for unit in &mut fresh {
+                                unit.enabled = false;
+                            }
+                            added_off = true;
+                        }
+                    }
+                }
+            }
+
+            // The entry's VPKs in order: a replaced file's new VPKs take its
+            // place, an added file's go last.
+            let at = match &plan {
+                InstallPlan::ReplaceFile { .. } => {
+                    let first_replaced = old_units.iter().position(is_replaced).unwrap_or(old_units.len());
+                    kept.iter().filter(|i| **i < first_replaced).count()
+                }
+                _ => kept.len(),
+            };
+            let mut units: Vec<VpkUnit> = kept.iter().map(|i| old_units[*i].clone()).collect();
+            let mut index: Option<ModIndex> = match (&old_index, kept.is_empty()) {
+                (Some(old), _) => Some(ModIndex { units: kept.iter().map(|i| old.units[*i].clone()).collect() }),
+                (None, true) => Some(ModIndex::default()),
+                // What the kept VPKs pack is unknown: the index is rebuilt
+                // from the VPKs the next time it is needed.
+                (None, false) => None,
+            };
+            let fresh_count = fresh.len();
+            units.splice(at..at, fresh);
+            if let Some(index) = &mut index {
+                index.units.splice(at..at, fresh_index.units);
+                util::write_json(&staging_dir.join(INDEX_FILE), index)?;
+            }
+            if !units.iter().any(|u| u.enabled) {
+                let pick = at.min(units.len() - 1);
+                units[pick].enabled = true;
+            }
+            log::debug!("install plan {plan:?}: {} VPK(s) kept, {fresh_count} new at #{}", kept.len(), at + 1);
+            Ok((units, index, added_off, alternatives))
+        })();
+        let (mut units, index, added_off, fresh_alternatives) = match assembled {
             Ok(v) => v,
             Err(e) => {
                 let _ = util::remove_dir_if_exists(&staging_dir);
                 return Err(e);
             }
         };
+        let has_variants = match &index {
+            Some(index) => index.units_overlap(),
+            None => fresh_alternatives || previous.as_ref().is_some_and(|p| p.has_variants),
+        };
 
-        let has_variants = index.units_overlap();
-        if has_variants && previous.is_none() && pick_one {
-            // "Pick one" variants: enable only the first.
-            for unit in units.iter_mut().skip(1) {
-                unit.enabled = false;
-            }
-        }
-        if !units.iter().any(|u| u.enabled) {
-            units[0].enabled = true;
-        }
-        if let Err(e) = util::write_json(&staging_dir.join(INDEX_FILE), &index) {
-            let _ = util::remove_dir_if_exists(&staging_dir);
-            return Err(e);
-        }
-
-        // Swap the new files in.
+        // Swap the new files in. The version an update replaces is kept when
+        // the setting asks for it; adding a file replaces nothing.
         if final_dir.exists() {
-            let keep = previous.is_some() && self.settings.backup_before_update;
+            let keep = previous.is_some() && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
             let swapped = match (&previous, keep) {
                 (Some(old), true) => self.archive_mod_dir(old),
                 _ => util::remove_dir_if_exists(&final_dir),
@@ -584,8 +1051,9 @@ impl Manager {
         }
 
         // Describe the mod.
-        let all_paths = index.units.iter().flatten().map(|e| e.0.as_str());
-        let detected_hero = self.heroes.detect(all_paths);
+        let detected_hero = index
+            .as_ref()
+            .and_then(|index| self.heroes.detect(index.units.iter().flatten().map(|e| e.0.as_str())));
         let mut folders: BTreeMap<String, u32> = BTreeMap::new();
         for unit in &units {
             for (folder, count) in &unit.folders {
@@ -617,14 +1085,54 @@ impl Manager {
             (None, Some(p)) => (p.local_origin.clone(), p.link_kind),
             _ => (None, None),
         };
-        let source_info = meta
-            .source
-            .or_else(|| previous.as_ref().map(|p| p.source.clone()))
-            .unwrap_or_else(|| ModSource::Local {
-                original_path: source.display().to_string(),
-            });
 
-        let installed = InstalledMod {
+        // The entry's files: the download replaces one, joins them, or is
+        // the only one. Installing from disk leaves them as they were.
+        let old_files: Vec<ModFile> = previous.as_ref().map(|p| p.files.clone()).unwrap_or_default();
+        let files: Vec<ModFile> = match &meta.source {
+            Some(ModSource::GameBanana { file_id, file_name, file_added, .. }) => {
+                let others: Vec<&ModFile> = old_files.iter().filter(|f| keeps_units && Some(&f.key) != replaced_key.as_ref()).collect();
+                let replaced = replaced_key.as_ref().and_then(|key| old_files.iter().find(|f| &f.key == key));
+                let file = ModFile {
+                    key: ModFile::key_for(*file_id, others.iter().map(|f| f.key.as_str())),
+                    file_id: *file_id,
+                    file_name: file_name.clone(),
+                    file_added: *file_added,
+                    label: meta
+                        .file_label
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .map(str::to_string)
+                        .or_else(|| replaced.and_then(|f| f.label.clone())),
+                    installed_at: now,
+                    update: None,
+                    skipped_update: None,
+                };
+                for unit in units.iter_mut().filter(|u| u.part.is_none()) {
+                    unit.part = Some(file.key.clone());
+                }
+                match &plan {
+                    InstallPlan::AddFile { .. } => old_files.iter().cloned().chain([file]).collect(),
+                    InstallPlan::ReplaceFile { key, .. } => old_files.iter().map(|f| if &f.key == key { file.clone() } else { f.clone() }).collect(),
+                    _ => vec![file],
+                }
+            }
+            _ => old_files,
+        };
+        // A page's entry keeps its page; only a new or wholly replaced entry
+        // takes the source it was given.
+        let source_info = match (&plan, &previous) {
+            (InstallPlan::AddFile { .. } | InstallPlan::ReplaceFile { .. }, Some(p)) => p.source.clone(),
+            _ => meta
+                .source
+                .or_else(|| previous.as_ref().map(|p| p.source.clone()))
+                .unwrap_or_else(|| ModSource::Local {
+                    original_path: source.display().to_string(),
+                }),
+        };
+
+        let mut installed = InstalledMod {
             id: id.clone(),
             name,
             author: meta.author.or_else(|| previous.as_ref().and_then(|p| p.author.clone())),
@@ -650,7 +1158,7 @@ impl Manager {
             description: meta
                 .description
                 .or_else(|| previous.as_ref().and_then(|p| p.description.clone())),
-            version: meta.version,
+            version: meta.version.or_else(|| previous.as_ref().filter(|_| keeps_units).and_then(|p| p.version.clone())),
             nsfw: meta.nsfw || previous.as_ref().is_some_and(|p| p.nsfw),
             source: source_info,
             installed_at: previous.as_ref().map(|p| p.installed_at).unwrap_or(now),
@@ -665,11 +1173,27 @@ impl Manager {
             local_origin,
             link_kind,
             held: previous.as_ref().is_some_and(|p| p.held),
-            // An update installed (or another file put in) ends the skip.
             skipped_update: None,
+            files,
         };
+        installed.sync_files();
+        match &plan {
+            InstallPlan::AddFile { .. } => log::info!(
+                "\"{}\" ({id}): another file of its page joined it as a variant, {}; it now holds {} file(s)",
+                installed.name,
+                if added_off { "switched off because it changes files a variant in use changes" } else { "switched on" },
+                installed.files.len()
+            ),
+            InstallPlan::ReplaceFile { key, .. } => log::info!("\"{}\" ({id}): its file {key} was replaced by the download", installed.name),
+            _ => {}
+        }
 
-        self.index_cache.insert(id.clone(), index);
+        match index {
+            Some(index) => {
+                self.index_cache.insert(id.clone(), index);
+            }
+            None => self.forget_index(&id),
+        }
         match self.mods.iter_mut().find(|m| m.id == id) {
             Some(slot) => *slot = installed.clone(),
             None => {
@@ -882,30 +1406,215 @@ impl Manager {
     /// Records (or clears) an available update for a mod. A file whose
     /// update the user skipped is not recorded; a newer one is.
     pub fn set_update(&mut self, id: &str, update: Option<UpdateInfo>) -> Result<()> {
+        match self.get_mod(id)?.files.first().map(|f| f.key.clone()) {
+            Some(key) => self.set_file_updates(id, vec![(key, update)]),
+            // A mod from disk has no page to update from.
+            None => Ok(()),
+        }
+    }
+
+    /// Records (or clears) the newer upload found for files of a mod, each
+    /// named by its key. A file whose update the user skipped is not marked
+    /// again; a newer one is.
+    pub fn set_file_updates(&mut self, id: &str, updates: Vec<(String, Option<UpdateInfo>)>) -> Result<()> {
         let m = self.get_mod_mut(id)?;
-        let skipped = update.as_ref().is_some_and(|u| m.skipped_update == Some(u.file_id));
-        log::debug!(
-            "mod {id}: {}",
-            match (&update, skipped) {
-                (Some(u), true) => format!("the update to {} was skipped", u.file_name),
-                (Some(_), false) => "an update is available".to_string(),
-                (None, _) => "no update pending".to_string(),
-            }
-        );
-        m.update = if skipped { None } else { update };
+        for (key, update) in updates {
+            let Some(file) = m.files.iter_mut().find(|f| f.key == key) else { continue };
+            let skipped = update.as_ref().is_some_and(|u| file.skipped_update == Some(u.file_id));
+            log::debug!(
+                "mod {id}, file {}: {}",
+                file.file_name,
+                match (&update, skipped) {
+                    (Some(u), true) => format!("the update to {} was skipped", u.file_name),
+                    (Some(_), false) => "an update is available".to_string(),
+                    (None, _) => "no update pending".to_string(),
+                }
+            );
+            file.update = if skipped { None } else { update };
+        }
+        m.sync_files();
         self.save_library()
     }
 
-    /// Skips a mod's pending update: it is not offered again until the
-    /// author publishes a newer file.
+    /// Skips a mod's pending updates (of every file that has one): they are
+    /// not offered again until the author publishes newer files.
     pub fn skip_update(&mut self, id: &str) -> Result<()> {
         let m = self.get_mod_mut(id)?;
-        let Some(update) = m.update.take() else {
+        let mut skipped: Vec<String> = Vec::new();
+        for file in &mut m.files {
+            if let Some(update) = file.update.take() {
+                file.skipped_update = Some(update.file_id);
+                skipped.push(update.file_name);
+            }
+        }
+        if skipped.is_empty() {
             return Err(Error::invalid(format!("\"{}\" has no update to skip", m.name)));
-        };
-        m.skipped_update = Some(update.file_id);
-        log::info!("mod \"{}\" ({id}): the update to {} is skipped", m.name, update.file_name);
+        }
+        m.sync_files();
+        log::info!("mod \"{}\" ({id}): the update to {} is skipped", m.name, skipped.join(", "));
         self.save_library()
+    }
+
+    /// Puts one of a mod's files in use: its VPKs are switched on (of ones
+    /// that are alternatives of each other, the first; a choice made among
+    /// them before stays), and VPKs of the mod's other files that change the
+    /// same game files are switched off, the way choosing a skin does.
+    pub fn use_file(&mut self, id: &str, key: &str) -> Result<InstalledMod> {
+        let m = self.get_mod(id)?.clone();
+        let file = m.file(key).ok_or_else(|| Error::invalid(format!("\"{}\" has no file {key}", m.name)))?.clone();
+        let mine = m.units_of(key);
+        let index = self.index(id)?.clone();
+        if mine.is_empty() || index.units.len() != m.units.len() {
+            return Err(Error::invalid(format!("the VPKs of {} cannot be read", file.file_name)));
+        }
+        let mut enabled: Vec<bool> = m.units.iter().map(|u| u.enabled).collect();
+        if !mine.iter().any(|i| enabled[*i]) {
+            let mut taken: HashSet<&str> = HashSet::new();
+            for i in &mine {
+                if index.units[*i].iter().any(|e| taken.contains(e.0.as_str())) {
+                    continue;
+                }
+                enabled[*i] = true;
+                taken.extend(index.units[*i].iter().map(|e| e.0.as_str()));
+            }
+        }
+        let in_use: HashSet<&str> = mine
+            .iter()
+            .filter(|i| enabled[**i])
+            .flat_map(|i| index.units[*i].iter().map(|e| e.0.as_str()))
+            .collect();
+        let mut off: Vec<String> = Vec::new();
+        for (i, unit) in m.units.iter().enumerate() {
+            if !mine.contains(&i) && enabled[i] && index.units[i].iter().any(|e| in_use.contains(e.0.as_str())) {
+                enabled[i] = false;
+                off.push(unit.label.clone());
+            }
+        }
+        let m = self.get_mod_mut(id)?;
+        for (unit, on) in m.units.iter_mut().zip(&enabled) {
+            unit.enabled = *on;
+        }
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!(
+            "mod \"{}\" ({id}): file {} is in use now{}",
+            updated.name,
+            file.file_name,
+            if off.is_empty() { String::new() } else { format!("; switched off: {}", off.join(", ")) }
+        );
+        Ok(updated)
+    }
+
+    /// Says which GameBanana file each VPK of a mod came with: `files` are
+    /// the page's files the mod holds and `parts` names, VPK by VPK, the key
+    /// of its file (a library exported by DCMM and imported again). Refused
+    /// unless every VPK names a listed file, every file has a VPK, and no
+    /// other mod holds one of the files.
+    pub fn restore_files(&mut self, id: &str, files: Vec<ModFile>, parts: Vec<String>) -> Result<InstalledMod> {
+        let m = self.get_mod(id)?;
+        if !matches!(m.source, ModSource::GameBanana { .. }) {
+            return Err(Error::invalid("only a GameBanana mod has files"));
+        }
+        let keys: Vec<&str> = files.iter().map(|f| f.key.as_str()).collect();
+        let unique = keys.iter().collect::<HashSet<_>>().len() == keys.len();
+        let ids: Vec<u64> = files.iter().map(|f| f.file_id).filter(|i| *i != 0).collect();
+        let unique_ids = ids.iter().collect::<HashSet<_>>().len() == ids.len();
+        if parts.len() != m.units.len()
+            || files.is_empty()
+            || !unique
+            || !unique_ids
+            || parts.iter().any(|p| !keys.contains(&p.as_str()))
+            || keys.iter().any(|k| !parts.iter().any(|p| p == k))
+        {
+            return Err(Error::invalid("the files and the VPKs do not fit together"));
+        }
+        if let Some(other) = self.mods.iter().find(|x| x.id != id && ids.iter().any(|i| x.file_by_id(*i).is_some())) {
+            return Err(Error::invalid(format!("\"{}\" already holds one of these files", other.name)));
+        }
+        let now = util::now_unix();
+        let m = self.get_mod_mut(id)?;
+        m.files = files.into_iter().map(|f| ModFile { installed_at: now, update: None, skipped_update: None, ..f }).collect();
+        for (unit, part) in m.units.iter_mut().zip(parts) {
+            unit.part = Some(part);
+        }
+        m.sync_files();
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!("mod \"{}\" ({id}): {} file(s) of its page told apart", updated.name, updated.files.len());
+        Ok(updated)
+    }
+
+    /// Takes one of a mod's files out of use (its VPKs are switched off).
+    /// Another file must stay in use; otherwise the mod is switched off
+    /// instead.
+    pub fn rest_file(&mut self, id: &str, key: &str) -> Result<InstalledMod> {
+        let m = self.get_mod_mut(id)?;
+        if !m.files.iter().any(|f| f.key == key) {
+            return Err(Error::invalid(format!("\"{}\" has no file {key}", m.name)));
+        }
+        let stays = m.units.iter().any(|u| u.enabled && u.part.as_deref() != Some(key));
+        if !stays {
+            return Err(Error::invalid("at least one file must stay in use; disable the mod instead"));
+        }
+        for unit in m.units.iter_mut().filter(|u| u.part.as_deref() == Some(key)) {
+            unit.enabled = false;
+        }
+        let updated = m.clone();
+        self.save_library()?;
+        log::info!("mod \"{}\" ({id}): file {key} is out of use", updated.name);
+        Ok(updated)
+    }
+
+    /// Removes one of a mod's files with its VPKs. The mod's only file
+    /// cannot be removed: remove the mod instead.
+    pub fn remove_file(&mut self, id: &str, key: &str) -> Result<InstalledMod> {
+        let m = self.get_mod(id)?.clone();
+        let file = m.file(key).ok_or_else(|| Error::invalid(format!("\"{}\" has no file {key}", m.name)))?.clone();
+        let gone = m.units_of(key);
+        if m.files.len() < 2 || gone.len() == m.units.len() {
+            return Err(Error::invalid("this is the mod's only file; remove the mod instead"));
+        }
+        let dir = self.paths.mod_dir(id);
+        let index = self.index(id).ok().cloned().filter(|i| i.units.len() == m.units.len());
+        for i in &gone {
+            for name in std::iter::once(&m.units[*i].file).chain(m.units[*i].chunks.iter()) {
+                util::remove_file_if_exists(&dir.join(name))?;
+            }
+        }
+        let keep = |i: usize| !gone.contains(&i);
+        let reduced = index.map(|index| ModIndex { units: index.units.into_iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, e)| e).collect() });
+        let m = self.get_mod_mut(id)?;
+        let mut position = 0;
+        m.units.retain(|_| {
+            position += 1;
+            keep(position - 1)
+        });
+        m.files.retain(|f| f.key != key);
+        if !m.units.iter().any(|u| u.enabled) {
+            // The file in use was removed: the first one left takes over.
+            m.units[0].enabled = true;
+        }
+        m.size = m.units.iter().map(|u| u.size).sum();
+        m.updated_at = util::now_unix();
+        if let Some(index) = &reduced {
+            m.has_variants = index.units_overlap();
+        }
+        m.sync_files();
+        let updated = m.clone();
+        self.save_library()?;
+        match reduced {
+            Some(index) => {
+                util::write_json(&dir.join(INDEX_FILE), &index)?;
+                self.index_cache.insert(id.to_string(), index);
+            }
+            None => {
+                util::remove_file_if_exists(&dir.join(INDEX_FILE))?;
+                self.forget_index(id);
+            }
+        }
+        self.health.forget(id);
+        log::info!("mod \"{}\" ({id}): file {} removed with {} VPK(s)", updated.name, file.file_name, gone.len());
+        Ok(updated)
     }
 
     /// What is packed in each VPK of a mod: path, checksum and size.
@@ -929,9 +1638,10 @@ impl Manager {
                 current.name
             )));
         }
-        // Two library entries for one GameBanana file would confuse updates.
+        // The same GameBanana file twice would confuse updates. (Another file
+        // of the same page is fine: the caller merges the two entries.)
         if file_id != 0 {
-            if let Some(other) = self.mods.iter().find(|m| m.id != id && m.source.file_id() == Some(file_id)) {
+            if let Some(other) = self.mods.iter().find(|m| m.id != id && m.file_by_id(file_id).is_some()) {
                 return Err(Error::invalid(format!(
                     "this GameBanana file is already installed as \"{}\"",
                     other.name
@@ -962,6 +1672,9 @@ impl Manager {
         m.source = link.source;
         m.link_kind = Some(link.kind);
         m.update = None;
+        m.skipped_update = None;
+        m.files.clear();
+        m.sync_files();
         let updated = m.clone();
         self.save_library()?;
         log::info!(
@@ -1007,6 +1720,7 @@ impl Manager {
         m.source = ModSource::Local { original_path: origin };
         m.link_kind = None;
         m.update = None;
+        m.sync_files();
         // What the page said about the mod goes with the page.
         m.author = None;
         m.category = None;
@@ -1805,7 +2519,7 @@ impl Manager {
             ..ModMeta::default()
         };
         match from {
-            Some(parts) => self.install_from(InstallFrom::Parts(&parts), meta, Some(&id), true),
+            Some(parts) => self.install_from(InstallFrom::Parts(&parts), meta, Some(&id), None, true),
             None => self.install_as(Path::new(&origin), meta, Some(&id), true),
         }
     }
@@ -2003,14 +2717,25 @@ pub(crate) fn stage_units(extracted: Vec<ExtractedVpk>, source: &Path) -> Result
 }
 
 /// Moves staged units into `dir` under collision-free names and describes them.
+/// The number in a storage name (`u03_pak01_dir.vpk`, `u03_chunk_000.vpk`).
+fn storage_number(name: &str) -> Option<usize> {
+    let digits: String = name.strip_prefix('u')?.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// Moves staged units into `dir` under collision-free names, numbered from
+/// `first` (VPKs the mod keeps hold the numbers below), and describes them.
+/// A unit named like one of `previous` takes over whether that was in use.
 fn build_units(
     staged: &[StagedUnit],
     dir: &Path,
-    previous: Option<&InstalledMod>,
+    previous: &[VpkUnit],
+    first: usize,
 ) -> Result<(Vec<VpkUnit>, ModIndex)> {
     let mut units = Vec::with_capacity(staged.len());
     let mut index = ModIndex::default();
     for (n, unit) in staged.iter().enumerate() {
+        let n = first + n;
         let base = unit.label.rsplit('/').next().unwrap_or(&unit.label);
         let file = format!("u{n:02}_{}", util::sanitize_file_name(base));
         util::move_file(&unit.dir_file, &dir.join(&file))?;
@@ -2021,10 +2746,7 @@ fn build_units(
             chunk_names.push(name);
         }
         // Keep the user's file selection across updates when labels match.
-        let enabled = previous
-            .and_then(|p| p.units.iter().find(|u| u.label == unit.label))
-            .map(|u| u.enabled)
-            .unwrap_or(true);
+        let enabled = previous.iter().find(|u| u.label == unit.label).map(|u| u.enabled).unwrap_or(true);
         units.push(VpkUnit {
             label: unit.label.clone(),
             file,
@@ -2033,6 +2755,7 @@ fn build_units(
             size: unit.size,
             entry_count: unit.entries.len() as u32,
             folders: heroes::folder_counts(unit.entries.iter().map(|e| e.0.as_str())),
+            part: None,
         });
         index.units.push(unit.entries.clone());
     }

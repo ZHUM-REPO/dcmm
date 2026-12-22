@@ -11,7 +11,7 @@ use crate::commands::downloads::update_info;
 use crate::commands::gamebanana::details;
 use crate::error::{CmdError, CmdResult};
 use crate::services::http::CANCELLED;
-use crate::state::{snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::deadlock_api::strip_html;
 use dcmm_core::gamebanana::{self, ModDetails};
 use dcmm_core::linking::{self, Comparison, Skip, Verdict, MAX_COMPARE_FILE_BYTES};
@@ -443,6 +443,7 @@ fn meta_from(page: &ModDetails) -> ModMeta {
         version: page.version.clone(),
         nsfw: summary.nsfw,
         source: None,
+        file_label: None,
     }
 }
 
@@ -516,8 +517,16 @@ pub async fn link_mod(
             .run(move |m| {
                 m.link_mod(&id, request)?;
                 m.set_update(&id, update)?;
-                // Nothing about the game folder changes, so nothing is applied.
-                Ok(snapshot(m, None))
+                // A page has one entry: if the library already has one for
+                // this page, the linked file joins it as another file.
+                let entry = m.merge_page_of(&id)?;
+                if entry.files.len() < 2 {
+                    // Nothing about the game folder changes, so nothing is applied.
+                    return Ok(snapshot(m, None));
+                }
+                log::info!("\"{}\" joined the entry its page already had ({}), which holds {} files now", entry.name, entry.id, entry.files.len());
+                let error = apply_if_auto(m);
+                Ok(snapshot(m, error))
             })
             .await?
     };
@@ -683,6 +692,7 @@ mod tests {
             size: 1,
             entry_count: 1,
             folders: Default::default(),
+            part: None,
         };
         let m: InstalledMod = serde_json::from_value(serde_json::json!({
             "id": "local-1",
