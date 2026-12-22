@@ -1,12 +1,12 @@
 {
-  "version": "0.45.0",
-  "notes": "Import from other mod managers",
+  "version": "0.46.0",
+  "notes": "Stop game, and changes wait for Deadlock to close",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.45.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.45.0-setup.exe",
-    "size": 3607821,
-    "sha256": "053bcbb636b6fe872ea06587899fe977a21496f6a566920745b3652de6e9d7e7"
+    "name": "DCMM-0.46.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.46.0-setup.exe",
+    "size": 3612775,
+    "sha256": "12ddf7f195647a97541d437c77c1968d4f66f0b3e42ecdb6a2073913d59d45e1"
   },
-  "signature": "zcbBWxtP5e8XaGpjdiQi35tW6Qrz77Tdj4MHMIzRcegM+O2UbjJGfnj4Uo8j0Ka0ZG8R7Zra4nS/Hj6YckUKAg=="
+  "signature": "Dfz4r5m/ZqekaQBKusvXDsEvkh88h5J9As6N/zImT/K5Pizgp9aXe4xi6/TcYeiHt1BvjU1Ds2EoxOycmr/8AQ=="
 }
