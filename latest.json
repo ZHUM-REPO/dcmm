@@ -1,12 +1,12 @@
 {
-  "version": "0.46.0",
-  "notes": "Stop game, and changes wait for Deadlock to close",
+  "version": "0.47.0",
+  "notes": "gameinfo.gi tools",
   "published": "2026-12-19",
   "installer": {
-    "name": "DCMM-0.46.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.46.0-setup.exe",
-    "size": 3612775,
-    "sha256": "12ddf7f195647a97541d437c77c1968d4f66f0b3e42ecdb6a2073913d59d45e1"
+    "name": "DCMM-0.47.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.47.0-setup.exe",
+    "size": 3632483,
+    "sha256": "dc0b2e89c1cb0a68bd15bc748aeed038bcf10ce5b97675edb1f3efe4b4649874"
   },
-  "signature": "Dfz4r5m/ZqekaQBKusvXDsEvkh88h5J9As6N/zImT/K5Pizgp9aXe4xi6/TcYeiHt1BvjU1Ds2EoxOycmr/8AQ=="
+  "signature": "B5i+TDXxyGocLNEJvr9aLlgi80XeIleLNeWktRC0qTmdPFBIGK0qqMFWCb0oazkNbXyQezuRU5UoaR1qRcazDw=="
 }
