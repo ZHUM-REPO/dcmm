@@ -1,0 +1,393 @@
+import { ExternalLink, LogIn, LogOut, RefreshCw, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Avatar } from "../components/Avatar";
+import { steamPage } from "../components/PlayerButton";
+import { Badge, Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
+import { api } from "../lib/api";
+import { formatDate, matchLength, percent, playTime, plural, timeAgo } from "../lib/format";
+import { useAsync } from "../lib/hooks";
+import { logger } from "../lib/log";
+import type { FoundPlayer, Hero, MatchKind, PlayerOverview, PlayerRecord } from "../lib/types";
+import { useApp } from "../store/app";
+
+type Kind = "all" | MatchKind;
+const KIND_NAMES: Record<MatchKind, string> = { standard: "Standard", ranked: "Ranked", streetBrawl: "Street Brawl" };
+
+export function PlayerPage() {
+  const player = useApp((s) => s.player);
+  return player ? <Profile key={player.accountId} /> : <Connect />;
+}
+
+// -- connecting an account --------------------------------------------------------
+
+function Connect() {
+  const signingIn = useApp((s) => s.steamSigningIn);
+  const signIn = useApp((s) => s.signInWithSteam);
+  const cancel = useApp((s) => s.cancelSteamSignIn);
+  const connect = useApp((s) => s.connectPlayer);
+  const busy = useApp((s) => s.busy);
+  const accounts = useAsync(() => api.playerAccounts(), [], "Steam accounts of this PC");
+  const [text, setText] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<FoundPlayer[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const search = async () => {
+    if (!text.trim() || searching) return;
+    setSearching(true);
+    setProblem(null);
+    try {
+      setFound(await api.playerSearch(text.trim()));
+    } catch (e) {
+      logger.warn("the player search failed", e);
+      setFound(null);
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="page-inner">
+      <PageHead title="Your player profile" sub="Connect your Steam account to see your Deadlock matches, heroes, streaks and rank here." />
+
+      <section className="player-connect">
+        <div className="grow">
+          <h2>Sign in through Steam</h2>
+          <p className="muted">
+            Steam's own page opens in your browser. You sign in there, never in DCMM: Steam only tells DCMM which account is yours, not
+            your password, and DCMM can change nothing on it.
+          </p>
+        </div>
+        {signingIn ? (
+          <div className="row">
+            <Spinner label="Finish signing in in your browser" />
+            <Button icon={<X size={15} aria-hidden />} onClick={() => void cancel()}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" icon={<LogIn size={16} aria-hidden />} onClick={() => void signIn()}>
+            Sign in through Steam
+          </Button>
+        )}
+      </section>
+
+      {accounts.data && accounts.data.length > 0 && (
+        <section>
+          <h2>Accounts on this PC</h2>
+          <p className="muted small">Steam remembers these here. Picking one needs no sign-in.</p>
+          <ul className="account-list">
+            {accounts.data.map((a) => (
+              <li key={a.accountId}>
+                <Avatar player={{ name: a.name, avatar: null }} size={34} />
+                <div className="grow">
+                  <strong>{a.name}</strong>
+                  <div className="faint small">
+                    Account {a.accountId}
+                    {a.lastLogin > 0 && ` · signed in ${timeAgo(a.lastLogin)}`}
+                  </div>
+                </div>
+                {a.mostRecent && <Badge tone="accent">Used last</Badge>}
+                <Button size="sm" busy={busy[`player:${a.accountId}`]} aria-label={`Use ${a.name}`} onClick={() => void connect(a.accountId, a.name, true)}>
+                  Use this account
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h2>Find an account</h2>
+        <form
+          className="row player-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void search();
+          }}
+        >
+          <input
+            className="input grow"
+            value={text}
+            maxLength={200}
+            aria-label="Name, Steam ID or profile link"
+            placeholder="Name, Steam ID or link to a Steam profile"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <Button icon={<Search size={15} aria-hidden />} busy={searching} disabled={!text.trim()} type="submit">
+            Search
+          </Button>
+        </form>
+        {problem && <Notice tone="warning">{problem}</Notice>}
+        {found?.length === 0 && <p className="muted">No Deadlock player was found for that. A Steam ID or the link to the profile finds an account for sure.</p>}
+        {found && found.length > 0 && (
+          <ul className="account-list">
+            {found.map((p) => (
+              <li key={p.accountId}>
+                <Avatar player={p} size={34} />
+                <div className="grow">
+                  <strong>{p.name}</strong>
+                  <div className="faint small">
+                    Account {p.accountId} · {plural(p.recentMatches, "match", "matches")} in the last 30 days
+                  </div>
+                </div>
+                <Button size="sm" busy={busy[`player:${p.accountId}`]} aria-label={`Use ${p.name}`} onClick={() => void connect(p.accountId, p.name, false)}>
+                  Use this account
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -- the profile ----------------------------------------------------------------------
+
+const kdaOf = (r: { kills: number; deaths: number; assists: number }) => (r.kills + r.assists) / Math.max(1, r.deaths);
+
+function Profile() {
+  const player = useApp((s) => s.player);
+  const setPlayer = useApp((s) => s.setPlayer);
+  const disconnect = useApp((s) => s.disconnectPlayer);
+  const heroes = useAsync(() => api.getHeroes(), [], "hero list");
+  const [data, setData] = useState<PlayerOverview | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [kind, setKind] = useState<Kind>("all");
+
+  const load = async (refresh: boolean) => {
+    setLoading(true);
+    setProblem(null);
+    try {
+      const overview = await api.playerOverview(refresh);
+      setData(overview);
+      setPlayer(overview.player);
+    } catch (e) {
+      logger.warn("the player profile could not be loaded", e);
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    void load(false);
+    // Once per connected account.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const byId = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);
+  if (!player) return null;
+  const counts = data?.records;
+
+  return (
+    <div className="page-inner">
+      <header className="player-head">
+        <Avatar player={player} size={84} />
+        <div className="grow">
+          <h1 className="truncate">{player.name}</h1>
+          <div className="muted small">
+            Account {player.accountId} ·{" "}
+            {player.connectedBy === "signIn" ? "signed in through Steam" : player.connectedBy === "thisPc" ? "an account of this PC" : "found by search"}
+            {data?.since && ` · matches since ${formatDate(data.since)}`}
+          </div>
+          <div className="row player-rank">
+            {data?.rank ? (
+              <>
+                {data.rank.image && <img src={data.rank.image} alt="" />}
+                <strong style={{ color: `color-mix(in srgb, ${data.rank.color} 55%, var(--text))` }}>{data.rank.name}</strong>
+              </>
+            ) : (
+              data && <span className="faint">No rank from recent ranked matches</span>
+            )}
+          </div>
+        </div>
+        <div className="row wrap player-actions">
+          <Button size="sm" variant="ghost" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal(steamPage(player.accountId))}>
+            Steam page
+          </Button>
+          <Button size="sm" variant="ghost" icon={<LogOut size={14} aria-hidden />} onClick={() => void disconnect()}>
+            Disconnect
+          </Button>
+          <Button size="sm" icon={<RefreshCw size={14} aria-hidden />} busy={loading} onClick={() => void load(true)}>
+            Refresh
+          </Button>
+        </div>
+      </header>
+
+      {data?.notes.map((note) => (
+        <Notice key={note} tone="warning">
+          {note}
+        </Notice>
+      ))}
+      {!data && loading && <Spinner label="Loading your matches…" />}
+      {problem && (
+        <Empty title="Your matches could not be loaded" actions={<Button onClick={() => void load(true)}>Try again</Button>}>
+          {problem}
+        </Empty>
+      )}
+      {data && counts && counts.all.matches === 0 && (
+        <Empty title="No matches known yet">
+          The Deadlock API has no matches of this account. It collects them on its own, so they can appear later.
+        </Empty>
+      )}
+      {data && counts && counts.all.matches > 0 && (
+        <>
+          <Segmented
+            label="Kind of match"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "all", label: `All (${counts.all.matches})` },
+              { value: "standard", label: `Standard (${counts.standard.matches})` },
+              { value: "ranked", label: `Ranked (${counts.ranked.matches})` },
+              { value: "streetBrawl", label: `Street Brawl (${counts.streetBrawl.matches})` },
+            ]}
+          />
+          <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />
+        </>
+      )}
+      <p className="faint small">
+        Data: deadlock-api.com, a community project that is not part of Valve. It can miss matches, and new ones take a while to appear.
+      </p>
+    </div>
+  );
+}
+
+function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: PlayerOverview; kind: Kind; byId: Map<number, Hero> }) {
+  const [shown, setShown] = useState(10);
+  useEffect(() => setShown(10), [kind]);
+  if (record.matches === 0) return <Empty title="No matches of this kind">Pick another kind above.</Empty>;
+  const losses = record.matches - record.wins;
+  const share = record.wins / record.matches;
+  const matches = data.matches.filter((m) => kind === "all" || m.kind === kind);
+  const each = (n: number) => (n / record.matches).toFixed(1);
+  const heroName = (id: number) => byId.get(id)?.name ?? `Hero #${id}`;
+  const icon = (id: number) => {
+    const url = byId.get(id)?.icon;
+    return url ? <img src={url} alt="" loading="lazy" /> : <span className="hero-blank" />;
+  };
+  // Circumference of the ring: 2 * pi * 34.
+  const ring = 213.63;
+  return (
+    <>
+      <div className="player-tiles">
+        <div className="player-tile win-ring">
+          <svg viewBox="0 0 80 80" role="img" aria-label={`${percent(share, 0)} of matches won`}>
+            <circle cx="40" cy="40" r="34" className="ring-lost" />
+            <circle cx="40" cy="40" r="34" className="ring-won" strokeDasharray={`${share * ring} ${ring}`} transform="rotate(-90 40 40)" />
+            <text x="40" y="45" textAnchor="middle">
+              {percent(share, 0)}
+            </text>
+          </svg>
+          <div>
+            <strong>
+              {record.wins} W · {losses} L
+            </strong>
+            <span>{plural(record.matches, "match", "matches")}</span>
+          </div>
+        </div>
+        <div className="player-tile">
+          <strong>{playTime(record.timeS)}</strong>
+          <span>played</span>
+        </div>
+        <div className="player-tile">
+          <strong>{kdaOf(record).toFixed(2)}</strong>
+          <span>
+            KDA · {each(record.kills)} / {each(record.deaths)} / {each(record.assists)} a match
+          </span>
+        </div>
+        <div className="player-tile">
+          <strong className={record.streak > 0 ? "good" : "bad"}>
+            {Math.abs(record.streak)} {record.streak > 0 ? (record.streak === 1 ? "win" : "wins") : record.streak === -1 ? "loss" : "losses"}
+          </strong>
+          <span>in a row now</span>
+        </div>
+        <div className="player-tile">
+          <strong>{record.longestWins}</strong>
+          <span>most wins in a row</span>
+        </div>
+      </div>
+
+      <div className="player-columns">
+        <div className="col">
+          <section>
+            <h2>Most played heroes</h2>
+            <ul className="player-heroes">
+              {record.heroes.slice(0, 6).map((h) => (
+                <li key={h.heroId}>
+                  <span className="hero-cell">
+                    {icon(h.heroId)}
+                    <strong className="truncate">{heroName(h.heroId)}</strong>
+                  </span>
+                  <span className="faint small nowrap">{kdaOf(h).toFixed(2)} KDA</span>
+                  <span className="nowrap">
+                    <span className={h.wins * 2 >= h.matches ? "good" : "bad"}>{percent(h.wins / h.matches, 0)}</span>{" "}
+                    <span className="faint small">
+                      {h.wins} W · {h.matches - h.wins} L
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <Activity days={data.activity} />
+        </div>
+        <section className="player-matches">
+          <h2>Matches</h2>
+          <ul>
+            {matches.slice(0, shown).map((m) => (
+              <li key={m.id} className={m.won ? "won" : "lost"}>
+                <span className="hero-cell">{icon(m.heroId)}</span>
+                <div className="grow">
+                  <div>
+                    <strong className={m.won ? "good" : "bad"}>{m.won ? "Won" : "Lost"}</strong> <strong>{heroName(m.heroId)}</strong>
+                  </div>
+                  <div className="faint small" title={new Date(m.start * 1000).toLocaleString()}>
+                    {KIND_NAMES[m.kind]} · {matchLength(m.durationS)} · {timeAgo(m.start)}
+                  </div>
+                </div>
+                <div className="match-score">
+                  <strong>
+                    {m.kills} / {m.deaths} / {m.assists}
+                  </strong>
+                  <span className="faint small">{Math.round(m.souls / 1000)}k souls</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {matches.length === 0 && <p className="muted">None of the newest {data.matches.length} matches is of this kind.</p>}
+          {matches.length > shown && (
+            <Button size="sm" variant="ghost" onClick={() => setShown((n) => n + 20)}>
+              Show more
+            </Button>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** Matches per day of the last 13 weeks, a column per week. */
+function Activity({ days }: { days: number[] }) {
+  const most = Math.max(1, ...days);
+  const today = new Date();
+  const label = (index: number) => {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days.length - 1 - index));
+    return `${day.toLocaleDateString("en-US", { day: "numeric", month: "short" })}: ${plural(days[index], "match", "matches")}`;
+  };
+  return (
+    <section>
+      <h2>Last 13 weeks</h2>
+      <div className="activity" role="img" aria-label={`${days.reduce((n, d) => n + d, 0)} matches on ${days.filter((d) => d > 0).length} days of the last 13 weeks`}>
+        {days.map((n, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: one square per day
+          <span key={i} title={label(i)} className={n === 0 ? "none" : undefined} style={n > 0 ? { opacity: 0.35 + 0.65 * (n / most) } : undefined} />
+        ))}
+      </div>
+      <p className="faint small">Every kind of match, a column per week, today at the bottom right.</p>
+    </section>
+  );
+}

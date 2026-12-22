@@ -100,3 +100,14 @@ export function versionLabel(version: string): string {
   const text = version.trim();
   return /^v/i.test(text) ? text : `v${text}`;
 }
+
+/** The length of a match: "50:26". */
+export function matchLength(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Time played: "42 min" below two hours, then whole hours ("1,204 h"). */
+export function playTime(seconds: number): string {
+  return seconds < 7200 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 3600).toLocaleString("en-US")} h`;
+}

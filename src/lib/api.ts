@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, GameInfoReport, GameInfoRestored, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalModRequest, LocalPreview, OneClick, Patch, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -101,6 +101,18 @@ export const api = {
   uiReady: () => call<OneClick[]>("ui_ready"),
   openFolder: (kind: string) => call<void>("open_folder", { kind }),
   openExternal: (url: string) => call<void>("open_external", { url }),
+
+  // the player profile
+  player: () => call<Player | null>("player_get"),
+  /** The Steam accounts this PC remembers. */
+  playerAccounts: () => call<LocalAccount[]>("player_accounts"),
+  playerSearch: (query: string) => call<FoundPlayer[]>("player_search", { query }),
+  /** Opens Steam's sign-in page and waits until the browser comes back from it. */
+  playerSignIn: () => call<Player>("player_sign_in"),
+  playerSignInCancel: () => call<void>("player_sign_in_cancel"),
+  playerConnect: (accountId: number, name: string | null, fromThisPc: boolean) => call<Player>("player_connect", { accountId, name, fromThisPc }),
+  playerDisconnect: () => call<void>("player_disconnect"),
+  playerOverview: (refresh: boolean) => call<PlayerOverview>("player_overview", { refresh }),
   readLog: (lines = 400) => call<string>("read_log", { lines }),
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),

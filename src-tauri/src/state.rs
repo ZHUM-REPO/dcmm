@@ -4,6 +4,7 @@ use crate::commands::linking::Comparisons;
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
+use crate::services::steam_login::SteamLogin;
 use crate::services::updater::Updater;
 use dcmm_core::conflicts::Conflict;
 use dcmm_core::deadlock_api::Hero;
@@ -53,6 +54,8 @@ pub struct AppState {
     pub heroes: Mutex<Vec<Hero>>,
     /// DCMM's own updates.
     pub updater: Updater,
+    /// Signing in through Steam for the player profile.
+    pub steam_login: SteamLogin,
     /// Comparing local mods with GameBanana downloads.
     pub comparisons: Comparisons,
     /// The watch that switches held mods on when Deadlock closes is running.

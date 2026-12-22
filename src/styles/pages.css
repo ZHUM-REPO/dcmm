@@ -3159,3 +3159,288 @@ button.mod-name:hover {
   justify-content: center;
   color: var(--accent);
 }
+
+/* ---- the player profile --------------------------------------------------- */
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.avatar-letters {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.player-box {
+  position: relative;
+}
+
+.player-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+}
+
+.player-button.empty {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.player-button:hover,
+.player-button.active {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.player-menu {
+  left: auto;
+  right: 0;
+  width: 240px;
+}
+
+.player-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.player-menu-head .grow {
+  min-width: 0;
+}
+
+.player-menu-head strong {
+  display: block;
+}
+
+.page-inner > section > h2,
+.player-columns h2,
+.player-connect h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.player-connect {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.player-connect .grow {
+  flex: 1 1 320px;
+}
+
+.player-connect p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.player-search {
+  max-width: 620px;
+  margin-bottom: 10px;
+}
+
+.account-list,
+.player-heroes,
+.player-matches ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-list li,
+.player-heroes li,
+.player-matches li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.player-head > .grow {
+  min-width: 220px;
+}
+
+.player-head h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.player-rank {
+  margin-top: 6px;
+  min-height: 30px;
+}
+
+.player-rank img {
+  height: 30px;
+}
+
+.good {
+  color: var(--success);
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.player-tiles {
+  display: grid;
+  grid-template-columns: minmax(230px, 1.4fr) repeat(4, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.player-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.player-tile strong {
+  font-size: 21px;
+}
+
+.player-tile span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.win-ring {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
+.win-ring strong {
+  display: block;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.win-ring svg {
+  width: 72px;
+  flex: none;
+}
+
+.win-ring circle {
+  fill: none;
+  stroke-width: 7;
+}
+
+.ring-lost {
+  stroke: var(--danger);
+  opacity: 0.35;
+}
+
+.ring-won {
+  stroke: var(--success);
+}
+
+.win-ring text {
+  fill: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.player-columns {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.4fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.player-columns .col {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+@media (max-width: 1040px) {
+  .player-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  .player-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.player-heroes li .hero-cell {
+  flex: 1;
+  min-width: 0;
+}
+
+.player-matches li {
+  border-left-width: 3px;
+}
+
+.player-matches li.won {
+  border-left-color: var(--success);
+}
+
+.player-matches li.lost {
+  border-left-color: var(--danger);
+}
+
+.match-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.activity {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  max-width: 380px;
+}
+
+.activity span {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.activity span.none {
+  background: var(--surface-2);
+}

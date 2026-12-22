@@ -35,6 +35,7 @@ pub mod manager;
 pub mod model;
 pub mod modelfix;
 pub mod paths;
+pub mod player;
 pub mod profiles;
 pub mod resource;
 pub mod resume;

@@ -8,4 +8,5 @@ pub mod gamebanana;
 pub mod library;
 pub mod linking;
 pub mod online;
+pub mod player;
 pub mod tweaks;

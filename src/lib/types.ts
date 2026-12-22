@@ -973,3 +973,96 @@ export interface AppUpdateStatus {
   /** Set when a downloaded update had to be dropped at start. */
   startProblem: string | null;
 }
+
+// -- the player profile --------------------------------------------------------
+
+/** How the Steam account was connected. */
+export type ConnectedBy = "signIn" | "thisPc" | "search";
+
+/** The connected Steam account. */
+export interface Player {
+  accountId: number;
+  name: string;
+  avatar: string | null;
+  connectedBy: ConnectedBy;
+  connectedAt: number;
+}
+
+/** A Steam account that has been signed in on this PC. */
+export interface LocalAccount {
+  accountId: number;
+  name: string;
+  mostRecent: boolean;
+  lastLogin: number;
+}
+
+export interface FoundPlayer {
+  accountId: number;
+  name: string;
+  avatar: string | null;
+  recentMatches: number;
+}
+
+export interface RankBadge {
+  badge: number;
+  /** "Oracle 4" */
+  name: string;
+  color: string;
+  image: string | null;
+}
+
+export type MatchKind = "standard" | "ranked" | "streetBrawl";
+
+export interface PlayerMatch {
+  id: number;
+  start: number;
+  durationS: number;
+  heroId: number;
+  kind: MatchKind;
+  won: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  souls: number;
+  lastHits: number;
+  denies: number;
+  heroLevel: number;
+  badge: number | null;
+}
+
+export interface HeroRecord {
+  heroId: number;
+  matches: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  timeS: number;
+}
+
+/** What a set of matches adds up to. */
+export interface PlayerRecord {
+  matches: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  timeS: number;
+  /** Won (positive) or lost (negative) in a row up to the newest match. */
+  streak: number;
+  longestWins: number;
+  longestLosses: number;
+  heroes: HeroRecord[];
+}
+
+export interface PlayerOverview {
+  player: Player;
+  rank: RankBadge | null;
+  records: { all: PlayerRecord; standard: PlayerRecord; ranked: PlayerRecord; streetBrawl: PlayerRecord };
+  /** The newest matches (at most 100), newest first. */
+  matches: PlayerMatch[];
+  since: number | null;
+  /** Matches per day of the last 13 weeks, oldest first; the last one is today. */
+  activity: number[];
+  notes: string[];
+}

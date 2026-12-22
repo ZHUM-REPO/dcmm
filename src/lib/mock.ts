@@ -24,6 +24,12 @@ import type {
   Hero,
   HeroStat,
   InstalledMod,
+  FoundPlayer,
+  LocalAccount,
+  Player,
+  PlayerMatch,
+  PlayerOverview,
+  PlayerRecord,
   ModFile,
   ItemRef,
   LibraryState,
@@ -935,6 +941,82 @@ function tick() {
 }
 if (downloads.some((d) => d.status === "downloading")) window.setTimeout(tick, 1200);
 
+// -- the player profile --------------------------------------------------------
+
+/** ?player: a Steam account is connected from the start. */
+let player: Player | null = params.has("player") ? { accountId: 1234567, name: "Preview Player", avatar: art(640, "Preview Player"), connectedBy: "signIn", connectedAt: now() - DAY } : null;
+/** Ends the sign-in under way, as Cancel does. */
+let endSignIn: (() => void) | null = null;
+const PC_ACCOUNTS: LocalAccount[] = [
+  { accountId: 1234567, name: "Preview Player", mostRecent: true, lastLogin: now() - 3 * 3600 },
+  { accountId: 7654321, name: "Second Account", mostRecent: false, lastLogin: now() - 40 * DAY },
+];
+const PLAYERS: FoundPlayer[] = [
+  { accountId: 2223334, name: "nightowl", avatar: art(641, "Night Owl"), recentMatches: 31 },
+  { accountId: 2223335, name: "nightowl_2", avatar: null, recentMatches: 0 },
+];
+/** 160 made-up matches over the year, newest first. */
+const PLAYED: PlayerMatch[] = Array.from({ length: 160 }, (_, i) => {
+  const r = (n: number) => rand(9000 + i * 7 + n);
+  const kind = i % 9 === 4 ? "streetBrawl" : i % 3 === 0 ? "ranked" : "standard";
+  const won = r(1) < 0.55;
+  return {
+    id: 90_000_000 - i * 411,
+    start: now() - 5400 - Math.floor(i * 2.1 * DAY + r(2) * 40_000),
+    durationS: kind === "streetBrawl" ? 700 + Math.floor(r(3) * 400) : 1700 + Math.floor(r(3) * 1300),
+    heroId: [4, 4, 5, 13, 4, 5, 9][Math.floor(r(4) * 7)],
+    kind,
+    won,
+    kills: Math.floor((won ? 6 : 3) + r(5) * 11),
+    deaths: Math.floor((won ? 2 : 5) + r(6) * 7),
+    assists: Math.floor(4 + r(7) * 14),
+    souls: Math.floor(28_000 + r(8) * 34_000),
+    lastHits: Math.floor(90 + r(9) * 210),
+    denies: Math.floor(r(10) * 14),
+    heroLevel: Math.floor(24 + r(11) * 12),
+    badge: kind === "ranked" ? 82 + Math.floor((160 - i) / 60) : null,
+  };
+});
+function recordOf(list: PlayerMatch[]): PlayerRecord {
+  const total = (pick: (m: PlayerMatch) => number, of = list) => of.reduce((n, m) => n + pick(m), 0);
+  let run = 0;
+  let streak = 0;
+  let ended = false;
+  let longestWins = 0;
+  let longestLosses = 0;
+  for (const m of list) {
+    if (run !== 0 && m.won !== run > 0) {
+      ended = true;
+      run = 0;
+    }
+    run += m.won ? 1 : -1;
+    if (!ended) streak = run;
+    longestWins = Math.max(longestWins, run);
+    longestLosses = Math.max(longestLosses, -run);
+  }
+  const heroes = [...new Set(list.map((m) => m.heroId))].map((heroId) => {
+    const of = list.filter((m) => m.heroId === heroId);
+    return { heroId, matches: of.length, wins: of.filter((m) => m.won).length, kills: total((m) => m.kills, of), deaths: total((m) => m.deaths, of), assists: total((m) => m.assists, of), timeS: total((m) => m.durationS, of) };
+  });
+  heroes.sort((a, b) => b.matches - a.matches);
+  return { matches: list.length, wins: list.filter((m) => m.won).length, kills: total((m) => m.kills), deaths: total((m) => m.deaths), assists: total((m) => m.assists), timeS: total((m) => m.durationS), streak, longestWins, longestLosses, heroes };
+}
+function playerOverview(): PlayerOverview {
+  if (!player) throw { code: "invalid", message: "no Steam account is connected" };
+  const list = params.has("nomatches") ? [] : PLAYED;
+  const of = (kind: PlayerMatch["kind"]) => recordOf(list.filter((m) => m.kind === kind));
+  const activity = Array.from({ length: 91 }, (_, i) => list.filter((m) => Math.floor((now() - m.start) / DAY) === 90 - i).length);
+  return {
+    player,
+    rank: list.length > 0 ? { badge: 84, name: "Oracle 4", color: "#955138", image: null } : null,
+    records: { all: recordOf(list), standard: of("standard"), ranked: of("ranked"), streetBrawl: of("streetBrawl") },
+    matches: list.slice(0, 100),
+    since: list.at(-1)?.start ?? null,
+    activity,
+    notes: [],
+  };
+}
+
 // -- other data --------------------------------------------------------------
 
 const heroList: Hero[] = HEROES.map((name, i) => ({ id: i + 1, name, className: `hero_${name.toLowerCase().replace(/\W+/g, "")}`, icon: null, card: null, role: null }));
@@ -1238,6 +1320,40 @@ const commands: Record<string, (args: Args) => unknown> = {
     return changed();
   },
 
+  player_get: () => player,
+  player_accounts: () => (params.has("noaccounts") ? [] : PC_ACCOUNTS),
+  player_search: async (a: { query: string }) => {
+    await delay(200);
+    const text = a.query.toLowerCase();
+    return PLAYERS.filter((p) => p.name.includes(text) || String(p.accountId) === text);
+  },
+  // Steam's page is "open" for a moment; Cancel ends it, as in the real app.
+  player_sign_in: () =>
+    new Promise((resolve, reject) => {
+      const done = window.setTimeout(() => {
+        endSignIn = null;
+        player = { accountId: 1234567, name: "Preview Player", avatar: art(640, "Preview Player"), connectedBy: "signIn", connectedAt: now() };
+        resolve(player);
+      }, 1500);
+      endSignIn = () => {
+        window.clearTimeout(done);
+        endSignIn = null;
+        reject({ code: "cancelled", message: "The sign-in was cancelled." });
+      };
+    }),
+  player_sign_in_cancel: () => endSignIn?.(),
+  player_connect: (a: { accountId: number; name: string | null; fromThisPc: boolean }) => {
+    const known = PLAYERS.find((p) => p.accountId === a.accountId);
+    player = { accountId: a.accountId, name: a.name ?? "Steam account", avatar: known?.avatar ?? null, connectedBy: a.fromThisPc ? "thisPc" : "search", connectedAt: now() };
+    return player;
+  },
+  player_disconnect: () => {
+    player = null;
+  },
+  player_overview: async () => {
+    await delay(150);
+    return playerOverview();
+  },
   get_library: () => library(),
   set_mod_enabled: (a: { id: string; enabled: boolean }) => {
     need(a.id).held = false;

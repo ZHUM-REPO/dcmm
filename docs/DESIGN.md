@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.49.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.50.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 272 tests pass (271 without RAR support) |
-| `cargo test -p dcmm` | 47 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 280 tests pass (279 without RAR support) |
+| `cargo test -p dcmm` | 54 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 125 interface checks pass |
+| `npm run test:ui` | 128 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,36 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.50.0: the player profile.** Asked for by the user, modelled on how
+DeadChaps does it (an avatar at the top right with a small menu, a profile
+page behind it); not a DMM feature. The matches of 0.51.0's year review come
+from the account connected here.
+- **Signing in.** Steam's OpenID 2.0 page is the only sign-in Steam offers to
+  other programs without a registered key. `services/steam_login.rs` listens
+  on 127.0.0.1 on a free port, opens Steam's page with that address to come
+  back to, and answers until Steam's answer arrives, the user cancels or five
+  minutes pass. `player::openid` (pure, tested) accepts an answer only if it
+  carries this sign-in's random value, names Steam's endpoint and the exact
+  return address, is signed over the account and names one 17-digit id twice;
+  Steam then confirms the signature (`check_authentication`) before the
+  account is believed. Requests that name another host are refused, so a page
+  elsewhere cannot use the port. DCMM never sees a password or a session, and
+  the answer lets it do nothing on Steam.
+- **Without signing in:** the accounts in Steam's `config/loginusers.vdf`
+  (profile names only, not login names), or a search by name, id or link.
+- **The page** reads the Deadlock API: profile, rank, match history (bots,
+  private lobbies and matches that were not scored are left out; a win is
+  `match_result == player_team`). `player::record` adds matches up for all of
+  them and per kind. Only the account's id, name and picture are stored
+  (`store/player.json`); the log shows the last three digits of the id.
+Tested: every refusal of a sign-in answer, the local listener with real
+connections (a stranger's request, a wrong value, a refused confirmation,
+cancelling, time running out), reading the PC's accounts, ids in every
+spelling, records and streaks; interface checks for the page and the menu.
+Not tested from here: Steam's real page.
+Also: the Stats page called ranks 6 and 7 by their old names; they are
+Ritualist and Emissary now.
 
 **0.49.0: a GameBanana page is one library entry.** Until 0.48.0 every
 GameBanana file was an entry of its own, so a mod with four colour schemes

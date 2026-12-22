@@ -28,9 +28,13 @@ pub fn is_allowed_host(url: &str) -> bool {
     })
 }
 
+/// Answers by address, with when they arrived.
+type Cache = HashMap<String, (Instant, Arc<Value>)>;
+
+#[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
-    cache: Mutex<HashMap<String, (Instant, Arc<Value>)>>,
+    cache: Arc<Mutex<Cache>>,
 }
 
 impl Http {
@@ -53,7 +57,7 @@ impl Http {
             .build()?;
         Ok(Http {
             client,
-            cache: Mutex::new(HashMap::new()),
+            cache: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
@@ -157,6 +161,30 @@ impl Http {
                 ),
             )
         })
+    }
+}
+
+impl Http {
+    /// Asks Steam whether a sign-in answer is its own (`form` is what
+    /// `openid::read_answer` made of it). Steam is contacted for nothing
+    /// else, so its address is not one of the allowed hosts; it is fixed here.
+    pub async fn steam_confirms(&self, form: String) -> CmdResult<bool> {
+        let url = dcmm_core::player::openid::ENDPOINT;
+        let response = self
+            .client
+            .post(url)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .timeout(Duration::from_secs(20))
+            .body(form)
+            .send()
+            .await
+            .map_err(|e| describe(&e, url))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(CmdError::new("network", format!("Steam answered with HTTP {}.", status.as_u16())));
+        }
+        let body = response.text().await.map_err(|e| describe(&e, url))?;
+        Ok(dcmm_core::player::openid::is_valid(&body))
     }
 }
 

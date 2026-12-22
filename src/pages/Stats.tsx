@@ -12,8 +12,8 @@ type SortKey = "name" | "winRate" | "pickRate" | "matches" | "kda";
 /** Lowest badge level of each rank tier (badge = tier * 10 + subrank). */
 const RANKS: { label: string; min: number | null }[] = [
   { label: "All ranks", min: null },
-  { label: "Emissary and above", min: 61 },
-  { label: "Archon and above", min: 71 },
+  { label: "Ritualist and above", min: 61 },
+  { label: "Emissary and above", min: 71 },
   { label: "Oracle and above", min: 81 },
   { label: "Phantom and above", min: 91 },
   { label: "Ascendant and above", min: 101 },

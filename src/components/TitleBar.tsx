@@ -4,6 +4,7 @@ import { isTauri, onMaximizedChange, windowAction, type WindowAction } from "../
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { activeProfile, useApp } from "../store/app";
+import { PlayerButton } from "./PlayerButton";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { Button } from "./ui";
 
@@ -55,8 +56,8 @@ function WindowControls() {
   );
 }
 
-/** The strip across the top of the window: profile on the left, the two
- *  launch buttons and the window controls on the right. Empty parts of it
+/** The strip across the top of the window: mod profile on the left, the two
+ *  launch buttons, the player's Steam account and the window controls on the right. Empty parts of it
  *  move the window when dragged (and maximize it on a double click). */
 export function TitleBar() {
   const library = useApp((s) => s.library);
@@ -138,6 +139,7 @@ export function TitleBar() {
           </Button>
         </>
       )}
+      <PlayerButton />
       <WindowControls />
     </header>
   );

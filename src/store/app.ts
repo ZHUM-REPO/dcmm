@@ -12,6 +12,7 @@ import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
+  Player,
   AppUpdateStatus,
   DownloadItem,
   DownloadRequest,
@@ -39,6 +40,7 @@ export type PageId =
   | "autoexec"
   | "servers"
   | "stats"
+  | "player"
   | "themes"
   | "settings";
 
@@ -458,6 +460,10 @@ interface AppStore {
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
   gameRunning: boolean;
+  /** The connected Steam account (the player profile), if there is one. */
+  player: Player | null;
+  /** Steam's sign-in page is open in the browser and DCMM waits for it. */
+  steamSigningIn: boolean;
   /** Mods and sounds saved with the heart, newest first. */
   favorites: Favorite[];
   /** GameBanana mod shown in the details dialog. */
@@ -480,6 +486,14 @@ interface AppStore {
   busy: Record<string, boolean>;
 
   init: () => Promise<void>;
+  /** Connects the account signed in on Steam's own page. */
+  signInWithSteam: () => Promise<void>;
+  cancelSteamSignIn: () => Promise<void>;
+  /** Connects an account of this PC, or one that was searched for. */
+  connectPlayer: (accountId: number, name: string, fromThisPc: boolean) => Promise<void>;
+  disconnectPlayer: () => Promise<void>;
+  /** A newer name or picture of the connected account arrived. */
+  setPlayer: (player: Player) => void;
   navigate: (page: PageId) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setLibraryView: (view: LibraryView) => void;
@@ -664,6 +678,8 @@ export const useApp = create<AppStore>((set, get) => ({
   welcomeOpen: false,
   whatsNew: null,
   filePicks: [],
+  player: null,
+  steamSigningIn: false,
   toasts: [],
   confirm: null,
   busy: {},
@@ -749,7 +765,12 @@ export const useApp = create<AppStore>((set, get) => ({
         .filter((t): t is Theme => t !== null);
       const favorites = parseFavorites(await api.storeGet<unknown>("favorites").catch(() => null));
       if (favorites.length > 0) logger.info(`${favorites.length} favorite(s) loaded`);
-      set({ favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
+      const player = await api.player().catch((error) => {
+        logger.warn("the connected Steam account could not be read", error);
+        return null;
+      });
+      if (player) logger.info(`a Steam account is connected (${player.connectedBy})`);
+      set({ player, favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
       applyTheme(findTheme(boot.settings.theme, customThemes));
       setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
 
@@ -1073,6 +1094,63 @@ export const useApp = create<AppStore>((set, get) => ({
   answer: (choice) => {
     get().confirm?.resolve(choice === true ? "confirm" : choice === false ? "cancel" : choice);
     set({ confirm: null });
+  },
+
+  signInWithSteam: async () => {
+    if (get().steamSigningIn) return;
+    set({ steamSigningIn: true });
+    logger.info("steam sign-in: asked for");
+    try {
+      const player = await api.playerSignIn();
+      set({ player, page: "player" });
+      get().toast("success", `Signed in as "${player.name}"`);
+    } catch (error) {
+      // Cancelling is not a failure.
+      if (error instanceof AppError && error.code === "cancelled") logger.info("steam sign-in: cancelled");
+      else {
+        logger.error("steam sign-in failed", error);
+        get().toast("error", describeError(error));
+      }
+    } finally {
+      set({ steamSigningIn: false });
+    }
+  },
+
+  cancelSteamSignIn: async () => {
+    await api.playerSignInCancel().catch((error) => logger.warn("the sign-in could not be cancelled", error));
+  },
+
+  connectPlayer: async (accountId, name, fromThisPc) => {
+    const player = await get().run(`player:${accountId}`, () => api.playerConnect(accountId, name, fromThisPc));
+    if (player) {
+      logger.info(`a Steam account was connected (${player.connectedBy})`);
+      set({ player });
+      get().toast("success", `Connected "${player.name}"`);
+    }
+  },
+
+  disconnectPlayer: async () => {
+    const player = get().player;
+    if (!player) return;
+    const ok = await get().ask({
+      title: `Disconnect "${player.name}"?`,
+      message: "DCMM forgets this Steam account. Nothing changes on Steam, and you can connect it again at any time.",
+      confirmLabel: "Disconnect",
+    });
+    if (!ok) return;
+    const done = await get().run("player-disconnect", async () => {
+      await api.playerDisconnect();
+      return true;
+    });
+    if (done) {
+      logger.info("the Steam account was disconnected");
+      set({ player: null });
+    }
+  },
+
+  setPlayer: (player) => {
+    const now = get().player;
+    if (now && now.accountId === player.accountId && (now.name !== player.name || now.avatar !== player.avatar)) set({ player });
   },
 
   run: async (key, action, success) => {

@@ -2308,6 +2308,76 @@ try {
   });
   await page.context().close();
 
+  // ---- the player profile --------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("player profile: signing in through Steam can be cancelled, connects the account and shows its matches", async () => {
+    await page.click('.titlebar button[aria-label="Your player profile"]');
+    await page.locator('h1:has-text("Your player profile")').waitFor();
+    await page.locator(".account-list li").nth(1).waitFor();
+    expect((await page.locator(".account-list li").count()) === 2, "the accounts of this PC are offered");
+    await page.locator('.player-connect p:has-text("not your password")').waitFor();
+    await page.click('button:has-text("Sign in through Steam")');
+    await page.locator('.player-connect:has-text("Finish signing in in your browser")').waitFor();
+    await page.click('.player-connect button:has-text("Cancel")');
+    await page.locator('.player-connect button:has-text("Sign in through Steam")').waitFor();
+    expect((await page.locator(".toast").count()) === 0, "cancelling is not an error");
+    await page.click('.player-connect button:has-text("Sign in through Steam")');
+    await page.locator('.player-head h1:has-text("Preview Player")').waitFor();
+    await page.locator('.player-rank:has-text("Oracle 4")').waitFor();
+    // Won and lost add up for each kind of match.
+    const kinds = page.locator('.segmented[aria-label="Kind of match"], [aria-label="Kind of match"]').first();
+    for (const label of ["Standard", "Ranked", "Street Brawl", "All"]) {
+      const button = kinds.locator(`button:has-text("${label}")`);
+      await button.click();
+      const count = Number(((await button.innerText()).match(/\((\d+)\)/) ?? [])[1]);
+      const [, wins, losses] = (await page.locator(".win-ring strong").innerText()).match(/(\d+) W · (\d+) L/) ?? [];
+      expect(count > 0 && Number(wins) + Number(losses) === count, `${label}: ${count} matches, ${wins} W and ${losses} L`);
+      if (label === "Street Brawl") {
+        const rows = await page.locator(".player-matches li").allInnerTexts();
+        expect(rows.length > 0 && rows.every((r) => r.includes("Street Brawl")), "the list shows that kind only");
+      }
+    }
+    expect((await page.locator(".player-matches li").count()) === 10, "ten matches at first");
+    await page.click('.player-matches button:has-text("Show more")');
+    expect((await page.locator(".player-matches li").count()) === 30, "then more");
+    expect((await page.locator(".activity span").count()) === 91, "a square per day");
+  });
+
+  await check("player profile: the title bar menu leads to the profile and disconnects; another account is found by name or picked from this PC", async () => {
+    await nav(page, "Dashboard");
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    const menu = page.locator(".player-menu");
+    await menu.locator("text=Account 1234567").waitFor();
+    await menu.locator('button:has-text("Steam page")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.at(-1) === "https://steamcommunity.com/profiles/76561197961500295");
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await menu.locator('button:has-text("Your profile")').click();
+    await page.locator(".player-head").waitFor();
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await menu.locator('button:has-text("Disconnect")').click();
+    await page.locator('.modal:has-text("Nothing changes on Steam") button:has-text("Disconnect")').click();
+    await page.locator('h1:has-text("Your player profile")').waitFor();
+    await page.fill('input[aria-label="Name, Steam ID or profile link"]', "nobody at all");
+    await page.click('.player-search button:has-text("Search")');
+    await page.locator("text=No Deadlock player was found").waitFor();
+    await page.fill('input[aria-label="Name, Steam ID or profile link"]', "nightowl");
+    await page.keyboard.press("Enter");
+    await page.click('button[aria-label="Use nightowl"]');
+    await page.locator('.player-head:has-text("found by search")').waitFor();
+    await page.click('.player-actions button:has-text("Disconnect")');
+    await page.locator('.modal button:has-text("Disconnect")').click();
+    await page.click('button[aria-label="Use Second Account"]');
+    await page.locator('.player-head:has-text("an account of this PC")').waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?player&nomatches", problems);
+  await check("player profile: an account without known matches says so", async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Your profile")');
+    await page.locator("text=No matches known yet").waitFor();
+  });
+  await page.context().close();
+
   // ---- several files of one page -------------------------------------------------------
   page = await openApp(browser, "?files", problems);
   await check("variants: a page is one entry; its files are switched with one click, updated and reinstalled one by one", async () => {

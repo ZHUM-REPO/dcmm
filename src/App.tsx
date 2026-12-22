@@ -19,6 +19,7 @@ import { CrosshairPage } from "./pages/Crosshair";
 import { Dashboard } from "./pages/Dashboard";
 import { Downloads } from "./pages/Downloads";
 import { Library } from "./pages/Library";
+import { PlayerPage } from "./pages/Player";
 import { Servers } from "./pages/Servers";
 import { SettingsShell } from "./pages/SettingsShell";
 import { Skins } from "./pages/Skins";
@@ -35,6 +36,7 @@ const PAGES: Record<PageId, () => React.JSX.Element> = {
   autoexec: SettingsShell,
   servers: Servers,
   stats: Stats,
+  player: PlayerPage,
   themes: SettingsShell,
   settings: SettingsShell,
 };

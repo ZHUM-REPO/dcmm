@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.50.0",
+    "date": "2026-12-23",
+    "added": [
+      "Your player profile: the new button at the top right connects your Steam account. Sign in through Steam on Steam's own page (DCMM never sees your password), pick an account Steam remembers on this PC, or search for one by name, Steam ID or profile link.",
+      "The profile shows your rank, wins and losses, time played, KDA, streaks, most played heroes, the last 13 weeks and your matches, for everything together or for Standard, Ranked and Street Brawl."
+    ],
+    "changed": [],
+    "fixed": [
+      "Stats called two ranks by their old names in its rank filter: they are Ritualist and Emissary."
+    ]
+  },
+  {
     "version": "0.49.0",
     "date": "2026-12-23",
     "added": [
