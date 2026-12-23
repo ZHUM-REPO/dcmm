@@ -1,12 +1,12 @@
 {
-  "version": "0.60.0",
-  "notes": "Settings > Network checks every service DCMM uses and says what may be in the way and what to do. GameBanana's file servers can be compared and one chosen to be tried first. DCMM can use a proxy of your own (HTTP, HTTPS or SOCKS5) or none at all; it is tested before it is saved and used without a restart.",
+  "version": "0.61.0",
+  "notes": "Privacy & Content has more ways to handle NSFW mods: a mod that is NSFW only by its name is treated like a marked one (labelled NSFW?, and the rule can be switched off), Show and Hide on a single mod are remembered for that mod everywhere, and the strength of the blur can be set.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.60.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.60.0-setup.exe",
-    "size": 4129120,
-    "sha256": "99e99b9604aed0a4c4699502665554a973a372941413c83cf19cc21e03eb98ca"
+    "name": "DCMM-0.61.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.61.0-setup.exe",
+    "size": 4132278,
+    "sha256": "02915be3f0899f28ff863c882d0992a57ae83a4d6e56bca1023d10d10d3fc2d5"
   },
-  "signature": "ZzI05KSXAG1BNeIIorGdZcDWb+T06WLPibGQ2gDM/+RwUDHaMa79gaG8XE68wP6i/b5VSNVT8a9KguZiyTCKCA=="
+  "signature": "6rlLi0avKgPej3arN8JLCt/9jb0cpy7RtPQViLQAH+R3bNXtu8xkbOpU7hKzOdqo5wg1lgDxk+E8fP8PBRQqAQ=="
 }
