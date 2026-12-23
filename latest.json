@@ -1,12 +1,12 @@
 {
-  "version": "0.61.0",
-  "notes": "Privacy & Content has more ways to handle NSFW mods: a mod that is NSFW only by its name is treated like a marked one (labelled NSFW?, and the rule can be switched off), Show and Hide on a single mod are remembered for that mod everywhere, and the strength of the blur can be set.",
+  "version": "0.62.0",
+  "notes": "Settings > Logging saves a troubleshooting bundle: one zip with DCMM's logs, the list of your mods and the state of the game folder, for someone who helps you with a problem. Your Steam account, proxy, notes and pictures are not in it, and the name of your user folder is replaced. The crash reports Deadlock has written are counted there; the newest can be shown in its folder or put into the bundle.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.61.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.61.0-setup.exe",
-    "size": 4132278,
-    "sha256": "02915be3f0899f28ff863c882d0992a57ae83a4d6e56bca1023d10d10d3fc2d5"
+    "name": "DCMM-0.62.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.62.0-setup.exe",
+    "size": 4209090,
+    "sha256": "38102481b236ecaca9973ea764a833de1c61e93d31cc3896f6afbebe41031ea3"
   },
-  "signature": "6rlLi0avKgPej3arN8JLCt/9jb0cpy7RtPQViLQAH+R3bNXtu8xkbOpU7hKzOdqo5wg1lgDxk+E8fP8PBRQqAQ=="
+  "signature": "2jV9Aub78/+RP8taJXBOHnP3Lz0n8qm+Dbwmlq5D/u9+2EV5MPs/UExjvE1HDH+n30dltkGtJTG8XpvJjN0jBA=="
 }
