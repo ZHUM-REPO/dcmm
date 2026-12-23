@@ -1,12 +1,12 @@
 {
-  "version": "0.56.0",
-  "notes": "Find a broken mod: when something is wrong in the game and you don't know which mod it is, DCMM switches some of them off, you launch and say whether the problem is still there, and after a few launches it names the mod, also when two only break together. Start it in the Mods Library or from the crash check; at the end your mods are on again as before.",
+  "version": "0.57.0",
+  "notes": "Before several mods are updated together, DCMM takes a snapshot of the game's addons folder; Settings > Backups switches that off or does it before every update, and says how many snapshots and previous versions of a mod are kept.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.56.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.56.0-setup.exe",
-    "size": 4011312,
-    "sha256": "6f7d790c672da68b8bb250e77fda14fe87e65852cb4c526c9281edd4911bd309"
+    "name": "DCMM-0.57.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.57.0-setup.exe",
+    "size": 4017786,
+    "sha256": "6dddf5777a17fe0273b1aa2058fcdd0da7c36ea2af8b901b37aff577f08f46bf"
   },
-  "signature": "xQu0BL8g9hvm68vkZvPCG3QmpGL3nxCGCyyPvkhg72WB9DJ+0TyCnQ6AUZd3GCFimBq8dM9huip1bLc+6Fh4Cg=="
+  "signature": "qtvbCRY7O1nNRs0rR4ya59IUvEfpTc2PsTjMUZsqDcSVr4UzBA1k35vrhg4xzOfp61g5e26fx4A4OBIYnuaSCg=="
 }
