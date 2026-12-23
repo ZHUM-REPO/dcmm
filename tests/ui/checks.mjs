@@ -2345,6 +2345,32 @@ try {
   });
   await page.context().close();
 
+  // ---- snapshots before updates --------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("backups: a snapshot is taken before an update when the settings say so, and how much is kept can be chosen", async () => {
+    await nav(page, "Settings");
+    await settingsSection(page, "Backups");
+    const part = page.locator(".settings-section");
+    const when = part.locator('[role="radiogroup"][aria-label="Take a snapshot before updating"]');
+    expect((await when.locator('[aria-checked="true"]').innerText()) === "Several mods at once", "the default");
+    await when.locator('button:has-text("Every update")').click();
+    await part.locator('select[aria-label="Snapshots kept"]').selectOption("10");
+    await part.locator('select[aria-label="Versions kept of each mod"]').selectOption("5");
+    await toLibraryList(page);
+    await page.click('button:has-text("Update all (1)")');
+    const dialog = page.locator('.modal:has-text("Update mods")');
+    await dialog.waitFor();
+    expect((await dialog.locator(".modal-foot").innerText()).includes("A snapshot of the addons folder is taken first"), await dialog.locator(".modal-foot").innerText());
+    await dialog.locator('.modal-foot button:has-text("Update 1 mod")').click();
+    await dialog.waitFor({ state: "detached" });
+    await nav(page, "Settings");
+    await settingsSection(page, "Backups");
+    const taken = part.locator(".backup-list li").filter({ hasText: "Before updating Noir Detective Haze" });
+    await taken.locator('.badge:has-text("automatic")').waitFor();
+    expect((await part.locator('select[aria-label="Snapshots kept"]').inputValue()) === "10" && (await part.locator('select[aria-label="Versions kept of each mod"]').inputValue()) === "5", "both numbers are kept");
+  });
+  await page.context().close();
+
   // ---- the player profile --------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("player profile: signing in through Steam can be cancelled, connects the account and shows its matches", async () => {

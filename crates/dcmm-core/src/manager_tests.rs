@@ -1437,6 +1437,43 @@ fn snapshots_capture_and_restore_the_addons_folder() {
 }
 
 #[test]
+fn snapshots_before_updates_are_kept_apart_from_the_players_own() {
+    use crate::model::AutoSnapshot;
+    let mut w = World::new();
+    let names = |n: usize| -> Vec<String> { (0..n).map(|i| format!("Mod {i}")).collect() };
+    assert!(w.manager.snapshot_before_update(&names(3)).unwrap().is_none(), "nothing is in the game folder yet");
+    let a = w.install("A", &[("a.txt", b"AAA")]);
+    w.manager.deploy().unwrap();
+    // The default: only when several mods are updated together.
+    assert!(w.manager.snapshot_before_update(&names(1)).unwrap().is_none());
+    let taken = w.manager.snapshot_before_update(&names(3)).unwrap().unwrap();
+    assert_eq!((taken.label.as_str(), taken.auto, taken.vpk_count()), ("Before updating 3 mods", true, 1));
+    let mut set = |auto_snapshot, max_snapshots| {
+        let settings = Settings { auto_snapshot, max_snapshots, ..w.manager.settings().clone() };
+        w.manager.update_settings(settings).unwrap();
+    };
+    set(AutoSnapshot::Always, 2);
+    w.manager.create_snapshot("mine").unwrap();
+    for name in ["x", "y", "z"] {
+        w.manager.snapshot_before_update(&[name.to_string()]).unwrap().unwrap();
+    }
+    let all = w.manager.list_snapshots();
+    assert_eq!(all.iter().filter(|s| s.auto).count(), 2);
+    assert_eq!(all.iter().filter(|s| !s.auto).map(|s| s.label.as_str()).collect::<Vec<_>>(), ["mine"], "automatic ones do not push it out");
+    let settings = Settings { auto_snapshot: AutoSnapshot::Never, ..w.manager.settings().clone() };
+    w.manager.update_settings(settings).unwrap();
+    assert!(w.manager.snapshot_before_update(&names(9)).unwrap().is_none());
+
+    // A snapshot outlives the mod: it can be put back after the mod is gone.
+    let mine = w.manager.list_snapshots().into_iter().find(|s| !s.auto).unwrap();
+    let before = w.deployed();
+    w.manager.remove_mod(&a.id).unwrap();
+    w.manager.deploy().unwrap();
+    w.manager.restore_snapshot(&mine.id).unwrap();
+    assert_eq!(w.deployed(), before);
+}
+
+#[test]
 fn old_snapshots_are_pruned() {
     let mut w = World::new();
     let mut settings = w.manager.settings().clone();

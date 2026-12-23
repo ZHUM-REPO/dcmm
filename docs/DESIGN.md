@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.56.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.57.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 310 tests pass (309 without RAR support) |
+| `cargo test -p dcmm-core` | 311 tests pass (310 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 142 interface checks pass |
+| `npm run test:ui` | 143 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,24 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.57.0: snapshots before updates.** DMM backs up before a batch update and
+lets the player choose how many backups stay. DCMM had snapshots by hand and
+the previous versions of each mod; both now have a number to keep, and a
+snapshot can be taken before updates (`AutoSnapshot`: never, several mods at
+once, every update).
+- `update_mods` takes it before anything is downloaded. When it fails,
+  nothing is updated.
+- The player's own snapshots and the automatic ones are counted apart, so a
+  busy month of updates never pushes out "before tournament".
+- A file in a snapshot is a hard link to DCMM's stored copy of the mod when
+  the mod still has the deployed version (size and time as in the deploy
+  manifest), else to the file in the addons folder, and only then a copy. It
+  takes up no space until the mod changes, also when the game is on another
+  drive than DCMM's data. DCMM never edits a stored VPK in place, so a link
+  keeps the old content.
+Tested: when one is taken, pruning, restoring after the mod is gone, and the
+settings and the update window in the preview.
 
 **0.56.0: finding a broken mod.** DMM's search turns mods off in rounds and
 narrows the cause down by the player's answers.

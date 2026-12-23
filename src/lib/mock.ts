@@ -160,6 +160,8 @@ let settings: Settings = {
   checkUpdatesOnStart: false,
   backupBeforeUpdate: true,
   maxSnapshots: 5,
+  autoSnapshot: "several",
+  keptVersions: 2,
   deployMethod: "auto",
   nsfwMode: "blur",
   theme: params.get("theme") ?? "nocturne",
@@ -1278,7 +1280,7 @@ let autoexec: Autoexec = {
 };
 
 let backups: Backups = {
-  snapshots: [{ id: "2026-12-10_19-02-11_before-tournament", label: "before tournament", createdAt: now() - 4 * DAY, profile: "Default", files: ["pak01_dir.vpk", "pak02_dir.vpk", "pak03_dir.vpk", ".dcmm-deploy.json"], size: 61_000_000 }],
+  snapshots: [{ id: "2026-12-10_19-02-11_before-tournament", label: "before tournament", createdAt: now() - 4 * DAY, profile: "Default", files: ["pak01_dir.vpk", "pak02_dir.vpk", "pak03_dir.vpk", ".dcmm-deploy.json"], size: 61_000_000, auto: false }],
   modBackups: [{ id: "gb-5002-9002/2026-12-01_08-15-00", modId: mods[1].id, name: "Noir Detective Haze", version: "1.0", fileName: "noir_haze_v1_a1b2c.zip", createdAt: now() - 13 * DAY, size: 29_000_000, installed: true }],
 };
 
@@ -2198,6 +2200,11 @@ const commands: Record<string, (args: Args) => unknown> = {
   update_mods: (a: { id: string | null; ids?: string[]; file?: string | null }) => {
     const wanted = (id: string) => (a.id ? id === a.id : a.ids ? a.ids.includes(id) : true);
     const pending = mods.filter((m) => wanted(m.id)).flatMap((mod) => mod.files.filter((f) => f.update && (!a.file || f.key === a.file)).map((file) => ({ mod, file })));
+    const names = [...new Set(pending.map((p) => p.mod.name))];
+    if (settings.autoSnapshot === "always" ? names.length > 0 : settings.autoSnapshot === "several" && names.length > 1) {
+      const label = names.length === 1 ? `Before updating ${names[0]}` : `Before updating ${names.length} mods`;
+      backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", ".dcmm-deploy.json"], size: 40_000_000, auto: true }, ...backups.snapshots] };
+    }
     for (const { mod, file } of pending) {
       const update = file.update;
       if (!update || mod.source.type !== "gameBanana") continue;
@@ -2216,7 +2223,7 @@ const commands: Record<string, (args: Args) => unknown> = {
 
   list_backups: () => backups,
   create_snapshot: (a: { label: string }) => {
-    backups = { ...backups, snapshots: [{ id: `snap-${Date.now()}`, label: a.label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", ".dcmm-deploy.json"], size: 40_000_000 }, ...backups.snapshots] };
+    backups = { ...backups, snapshots: [{ id: `snap-${Date.now()}`, label: a.label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", ".dcmm-deploy.json"], size: 40_000_000, auto: false }, ...backups.snapshots] };
     return backups;
   },
   restore_snapshot: () => library(),

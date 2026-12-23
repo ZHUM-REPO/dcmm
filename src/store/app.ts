@@ -499,6 +499,8 @@ const DEFAULT_SETTINGS: Settings = {
   checkUpdatesOnStart: true,
   backupBeforeUpdate: true,
   maxSnapshots: 5,
+  autoSnapshot: "several",
+  keptVersions: 2,
   deployMethod: "auto",
   nsfwMode: "blur",
   theme: DEFAULT_THEME.id,

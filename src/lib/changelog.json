@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.57.0",
+    "date": "2026-12-23",
+    "added": [
+      "Before several mods are updated together, DCMM takes a snapshot of the game's addons folder. Settings > Backups can switch that off or do it before every update. If the snapshot cannot be taken, nothing is updated.",
+      "Settings > Backups also says how many snapshots and how many previous versions of each mod are kept. Your own snapshots and the automatic ones are counted apart."
+    ],
+    "changed": [
+      "A snapshot takes up no extra space until its mods change, now also when Deadlock is on another drive than DCMM's data."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.56.0",
     "date": "2026-12-23",
     "added": [

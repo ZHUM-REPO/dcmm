@@ -403,7 +403,12 @@ export interface Settings {
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
   backupBeforeUpdate: boolean;
+  /** Snapshots kept: of the player's own, and of the automatic ones. */
   maxSnapshots: number;
+  /** When a snapshot is taken before an update. */
+  autoSnapshot: "never" | "several" | "always";
+  /** Previous versions kept of each mod. */
+  keptVersions: number;
   deployMethod: DeployMethod;
   nsfwMode: NsfwMode;
   theme: string;
@@ -880,6 +885,8 @@ export interface Snapshot {
   profile: string;
   files: string[];
   size: number;
+  /** Taken by DCMM before an update. */
+  auto: boolean;
 }
 
 export interface ModBackup {

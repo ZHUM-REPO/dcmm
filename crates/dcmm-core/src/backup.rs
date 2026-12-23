@@ -12,13 +12,12 @@
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::error::{Error, IoContext, Result};
 use crate::manager::Manager;
-use crate::model::InstalledMod;
+use crate::model::{AutoSnapshot, InstalledMod};
 use crate::util;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const MOD_BACKUPS_KEPT: usize = 2;
 const MOD_RECORD: &str = "mod.json";
 const SNAPSHOT_RECORD: &str = "snapshot.json";
 
@@ -50,6 +49,9 @@ pub struct Snapshot {
     pub files: Vec<String>,
     /// Bytes taken up by the VPK files.
     pub size: u64,
+    /// Taken by DCMM before an update, not by the player.
+    #[serde(default)]
+    pub auto: bool,
 }
 
 impl Snapshot {
@@ -112,7 +114,7 @@ impl Manager {
             old.name,
             target.display()
         );
-        prune_dirs(&parent, MOD_BACKUPS_KEPT);
+        prune_dirs(&parent, self.settings.kept_versions as usize);
         Ok(())
     }
 
@@ -251,10 +253,56 @@ impl Manager {
     /// Copies everything DCMM-relevant in the addons folder (all `pak*.vpk`
     /// files and the deploy manifest) into a new snapshot.
     pub fn create_snapshot(&mut self, label: &str) -> Result<Snapshot> {
+        self.take_snapshot(label, false)
+    }
+
+    /// The snapshot before mods are updated, if the settings ask for one and
+    /// there is something in the addons folder.
+    pub fn snapshot_before_update(&mut self, names: &[String]) -> Result<Option<Snapshot>> {
+        let wanted = match self.settings.auto_snapshot {
+            AutoSnapshot::Never => false,
+            AutoSnapshot::Several => names.len() > 1,
+            AutoSnapshot::Always => !names.is_empty(),
+        };
+        if !wanted || !self.game().is_ok_and(|g| snapshot_candidates(&g.addons()).iter().any(|n| n != MANIFEST_NAME)) {
+            return Ok(None);
+        }
+        let label = match names {
+            [one] => format!("Before updating {one}"),
+            more => format!("Before updating {} mods", more.len()),
+        };
+        self.take_snapshot(&label, true).map(Some)
+    }
+
+    /// The file in DCMM's storage that a file in the addons folder was made
+    /// from, if the mod still has the version that was deployed. A snapshot
+    /// can be a link to it even when the game is on another drive, and then
+    /// takes up no space until the mod changes.
+    fn stored_twin(&self, manifest: &deploy::Manifest, addons: &Path, name: &str) -> Option<PathBuf> {
+        let deployed = manifest.units.iter().find(|u| u.files.iter().any(|f| f == name))?;
+        let place = deployed.files.iter().position(|f| f == name)?;
+        let unit = self
+            .mods
+            .iter()
+            .find(|m| m.id == deployed.mod_id)?
+            .units
+            .iter()
+            .find(|u| u.file == deployed.src_file)?;
+        let dir = self.paths.mod_dir(&deployed.mod_id);
+        let main = fs::metadata(dir.join(&unit.file)).ok()?;
+        if (main.len(), util::mtime_millis(&main)) != (deployed.src_size, deployed.src_mtime) {
+            return None;
+        }
+        let stored = dir.join(if place == 0 { &unit.file } else { unit.chunks.get(place - 1)? });
+        let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
+        (size(&stored)? == size(&addons.join(name))?).then_some(stored)
+    }
+
+    fn take_snapshot(&mut self, label: &str, auto: bool) -> Result<Snapshot> {
         let game = self.game()?;
         let addons = game.addons();
         let created_at = util::now_unix();
-        let label: String = label.trim().chars().take(40).collect();
+        let label: String = label.trim().chars().take(if auto { 80 } else { 40 }).collect();
         let slug: String = label
             .chars()
             .map(|c| if c.is_alphanumeric() { c } else { '-' })
@@ -277,11 +325,12 @@ impl Manager {
             .unwrap_or(id);
         fs::create_dir_all(&dir).ctx("create folder", &dir)?;
 
+        let manifest = deploy::load_manifest(&addons);
         let mut files = Vec::new();
         let mut size = 0;
         let mut copy = || -> Result<()> {
             for name in snapshot_candidates(&addons) {
-                let source = addons.join(&name);
+                let source = self.stored_twin(&manifest, &addons, &name).unwrap_or_else(|| addons.join(&name));
                 util::link_or_copy(&source, &dir.join(&name), true)?;
                 // The size is what the mods take up; the small manifest
                 // that travels with them is not counted.
@@ -303,6 +352,7 @@ impl Manager {
             profile: self.profiles.active().name.clone(),
             files,
             size,
+            auto,
         };
         util::write_json(&dir.join(SNAPSHOT_RECORD), &snapshot)?;
         log::info!(
@@ -311,8 +361,24 @@ impl Manager {
             snapshot.vpk_count(),
             util::human_size(snapshot.size)
         );
-        prune_dirs(&self.snapshots_dir(), self.settings.max_snapshots as usize);
+        self.prune_snapshots();
         Ok(snapshot)
+    }
+
+    /// Deletes the oldest snapshots beyond the number that is kept. The
+    /// player's own and the automatic ones are counted apart, so neither
+    /// pushes the other out.
+    fn prune_snapshots(&self) {
+        let keep = self.settings.max_snapshots as usize;
+        let all = self.list_snapshots();
+        for auto in [false, true] {
+            for old in all.iter().filter(|s| s.auto == auto).skip(keep) {
+                match util::remove_dir_if_exists(&self.snapshots_dir().join(&old.id)) {
+                    Ok(()) => log::info!("removed the old snapshot {}", old.id),
+                    Err(e) => log::warn!("could not remove the old snapshot {}: {e}", old.id),
+                }
+            }
+        }
     }
 
     pub fn list_snapshots(&self) -> Vec<Snapshot> {

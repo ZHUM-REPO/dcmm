@@ -118,6 +118,20 @@ function PatternToggle() {
   );
 }
 
+/** How many of something are kept. A number set elsewhere is offered, too. */
+function KeepSelect({ label, value, options, onChange }: { label: string; value: number; options: number[]; onChange: (value: number) => void }) {
+  const all = options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
+  return (
+    <select className="input" aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+      {all.map((n) => (
+        <option key={n} value={n}>
+          {n}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function SettingsPage() {
   const boot = useApp((s) => s.boot);
   const settings = useApp((s) => s.settings);
@@ -342,7 +356,7 @@ export function SettingsPage() {
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>
-        <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back in Settings > Backups. The two most recent versions are kept.">
+        <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back in Settings > Backups. Settings > Backups says how many are kept.">
           <Toggle checked={settings.backupBeforeUpdate} label="Back up before update" onChange={(backupBeforeUpdate) => void saveSettings({ backupBeforeUpdate })} />
         </Field>
         <Field
@@ -471,9 +485,26 @@ export function SettingsPage() {
 
       <Section id="backups" title="Backups">
         <h3>Addons folder snapshots</h3>
-        <p className="muted small">
-          A snapshot is a copy of everything currently deployed to the game. Up to {settings.maxSnapshots} are kept.
-        </p>
+        <p className="muted small">A snapshot is a copy of everything that is in the game's addons folder now. Restore puts it back.</p>
+        <div className="field field-inline">
+          <span className="field-text">
+            <span className="field-label">Take one before updating</span>
+            <span className="field-hint">If the snapshot cannot be taken, nothing is updated.</span>
+          </span>
+          <Segmented
+            label="Take a snapshot before updating"
+            value={settings.autoSnapshot}
+            options={[
+              { value: "never", label: "Never" },
+              { value: "several", label: "Several mods at once" },
+              { value: "always", label: "Every update" },
+            ]}
+            onChange={(autoSnapshot) => void saveSettings({ autoSnapshot })}
+          />
+        </div>
+        <Field inline label="Snapshots kept" hint="Yours and the automatic ones are counted apart. The oldest goes first.">
+          <KeepSelect label="Snapshots kept" value={settings.maxSnapshots} options={[3, 5, 10, 20, 50]} onChange={(maxSnapshots) => void saveSettings({ maxSnapshots })} />
+        </Field>
         <form
           className="row"
           onSubmit={(e) => {
@@ -499,7 +530,7 @@ export function SettingsPage() {
                 {backups.data?.snapshots.map((s) => (
                   <li key={s.id}>
                     <div className="grow">
-                      <strong>{s.label || "Snapshot"}</strong>
+                      <strong>{s.label || "Snapshot"}</strong> {s.auto && <Badge title="Taken by DCMM before an update">automatic</Badge>}
                       <div className="faint small">
                         {formatDateTime(s.createdAt)} · profile "{s.profile}" · {plural(s.files.filter((f) => f.toLowerCase().endsWith(".vpk")).length, "VPK file")} · {formatBytes(s.size)}
                       </div>
@@ -516,6 +547,9 @@ export function SettingsPage() {
             )}
 
             <h3>Previous mod versions</h3>
+            <Field inline label="Versions kept of each mod" hint="Kept when a mod is updated, if Settings > Mods says so.">
+              <KeepSelect label="Versions kept of each mod" value={settings.keptVersions} options={[1, 2, 3, 5, 10]} onChange={(keptVersions) => void saveSettings({ keptVersions })} />
+            </Field>
             {(backups.data?.modBackups.length ?? 0) === 0 ? (
               <p className="faint small">Nothing yet. A copy is kept here whenever a mod is updated.</p>
             ) : (

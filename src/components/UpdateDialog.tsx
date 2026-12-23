@@ -70,12 +70,14 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const setLibrary = useApp((s) => s.setLibrary);
   const updateSelected = useApp((s) => s.updateSelected);
   const keepsBackup = useApp((s) => s.settings.backupBeforeUpdate);
+  const autoSnapshot = useApp((s) => s.settings.autoSnapshot);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const pending = mods.filter((m) => m.update);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(pending.map((m) => m.id)));
   const [opened, setOpened] = useState<string | null>(null);
 
   const chosen = pending.filter((m) => picked.has(m.id));
+  const snapshotFirst = autoSnapshot === "always" || (autoSnapshot === "several" && chosen.length > 1);
   const toggle = (id: string) => {
     const next = new Set(picked);
     if (next.has(id)) next.delete(id);
@@ -101,7 +103,10 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <span className="faint small grow">
-            {keepsBackup ? "The installed versions are kept as backups (Settings > Backups)." : "No backup is kept: keeping the previous version is off in Settings > Mods."}
+            {snapshotFirst && "A snapshot of the addons folder is taken first. "}
+            {keepsBackup
+              ? "The installed versions are kept as backups (Settings > Backups)."
+              : `${snapshotFirst ? "The previous versions are not kept: that" : "No backup is kept: keeping the previous version"} is off in Settings > Mods.`}
           </span>
           <Button variant="ghost" onClick={onClose}>
             Cancel

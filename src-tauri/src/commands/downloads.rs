@@ -256,6 +256,16 @@ pub async fn update_mods(
             "there is no update to install; run \"Check for updates\" first",
         ));
     }
+    // Without the snapshot that was asked for nothing is updated.
+    let names: Vec<String> = mods
+        .iter()
+        .filter(|m| requests.iter().any(|r| r.replace_mod_id.as_deref() == Some(m.id.as_str())))
+        .map(|m| m.name.clone())
+        .collect();
+    state
+        .run(move |m| m.snapshot_before_update(&names))
+        .await
+        .map_err(|e| CmdError::new("snapshot", format!("The snapshot before the update could not be taken, so nothing was updated: {}", e.message)))?;
     for request in requests {
         state
             .downloads

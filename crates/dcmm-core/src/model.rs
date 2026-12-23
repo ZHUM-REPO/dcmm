@@ -443,6 +443,18 @@ pub enum DeployMethod {
     Copy,
 }
 
+/// When a snapshot of the addons folder is taken by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoSnapshot {
+    Never,
+    /// Before several mods are updated together.
+    #[default]
+    Several,
+    /// Before every update.
+    Always,
+}
+
 /// How mature content from GameBanana is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -475,8 +487,12 @@ pub struct Settings {
     pub check_updates_on_start: bool,
     /// Keep the previous files of a mod when updating it.
     pub backup_before_update: bool,
-    /// How many addons snapshots to keep.
+    /// How many addons snapshots to keep: of the player's own, and of the
+    /// ones taken automatically.
     pub max_snapshots: u32,
+    pub auto_snapshot: AutoSnapshot,
+    /// How many previous versions of a mod are kept.
+    pub kept_versions: u32,
     pub deploy_method: DeployMethod,
     pub nsfw_mode: NsfwMode,
     /// Id of the active UI theme.
@@ -543,6 +559,8 @@ impl Default for Settings {
             check_updates_on_start: true,
             backup_before_update: true,
             max_snapshots: 5,
+            auto_snapshot: AutoSnapshot::Several,
+            kept_versions: 2,
             deploy_method: DeployMethod::Auto,
             nsfw_mode: NsfwMode::Blur,
             theme: "nocturne".into(),
@@ -574,6 +592,7 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         self.concurrent_downloads = self.concurrent_downloads.clamp(1, 4);
         self.max_snapshots = self.max_snapshots.clamp(1, 50);
+        self.kept_versions = self.kept_versions.clamp(1, 20);
         if !matches!(
             self.log_level.as_str(),
             "error" | "warn" | "info" | "debug" | "trace"
