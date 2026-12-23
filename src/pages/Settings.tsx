@@ -4,6 +4,7 @@ import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../com
 import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
 import { NetworkPart } from "../components/Network";
+import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
@@ -664,6 +665,7 @@ export function SettingsPage() {
           )}
         </div>
         {log !== null && <pre className="log-view">{log}</pre>}
+        <Troubleshooting />
       </Section>
 
       <Section id="information" title="Information">

@@ -9,6 +9,7 @@ import type {
   Bootstrap,
   CmdError,
   CompareReport,
+  CrashDumps,
   CrashReport,
   Crosshair,
   DownloadItem,
@@ -64,6 +65,7 @@ import type {
   Settings,
   SettingsSaved,
   StorageState,
+  SupportBundle,
   UnitFiles,
   UnmanagedFile,
   UpdateCheck,
@@ -332,6 +334,12 @@ export const api = {
   skipUpdate: (id: string) => call<LibraryState>("skip_update", { id }),
   /** The newer files of the selected mods. */
   updateSelected: (ids: string[]) => call<DownloadItem[]>("update_mods", { id: null, ids }),
+
+  // troubleshooting
+  crashDumps: () => call<CrashDumps>("crash_dumps"),
+  showCrashDump: () => call<void>("show_crash_dump"),
+  supportBundle: (folder: string, withDump: boolean) => call<SupportBundle>("support_bundle", { folder, withDump }),
+  showBundle: (path: string) => call<void>("show_bundle", { path }),
 
   // network
   networkState: () => call<NetworkState>("network_state"),

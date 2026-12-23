@@ -351,6 +351,23 @@ export interface MoveCheck {
   picked: string;
 }
 
+/** The crash reports Deadlock has written. */
+export interface CrashDumps {
+  count: number;
+  newest: { name: string; modified: number; size: number } | null;
+  /** A larger crash report does not go into a bundle. */
+  maxBytes: number;
+}
+
+/** A troubleshooting bundle that was written. */
+export interface SupportBundle {
+  path: string;
+  bytes: number;
+  entries: { name: string; bytes: number }[];
+  /** A crash report was asked for but is not in it, and why. */
+  dumpNote: string | null;
+}
+
 /** How DCMM reaches the internet. */
 export interface Proxy {
   mode: "system" | "direct" | "own";

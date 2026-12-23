@@ -1326,6 +1326,13 @@ let backups: Backups = {
   modBackups: [{ id: "gb-5002-9002/2026-12-01_08-15-00", modId: mods[1].id, name: "Noir Detective Haze", version: "1.0", fileName: "noir_haze_v1_a1b2c.zip", createdAt: now() - 13 * DAY, size: 29_000_000, installed: true }],
 };
 
+/** The small stores the app lets the interface keep (STORES in commands/app.rs). Any other name is refused there, so it is refused here too. */
+const STORES = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices"];
+function storeNamed(name: string): string {
+  if (!STORES.includes(name)) throw { code: "invalid", message: `unknown store: ${name}` };
+  return name;
+}
+
 const stores = new Map<string, unknown>([
   ["servers", [
     { id: "srv-1", name: "Friday Night Customs", address: "203.0.113.10:27015" },
@@ -1476,8 +1483,8 @@ const commands: Record<string, (args: Args) => unknown> = {
     window.open(a.url, "_blank", "noopener");
   },
   read_log: () => `[2026-12-14][10:02:11][INFO][dcmm] DCMM 0.1.0 starting on windows (x86_64)\n[2026-12-14][10:02:11][INFO][dcmm_core::manager] library opened: ${mods.length} mod(s), 2 profile(s)\n[2026-12-14][10:02:12][INFO][dcmm_core::steam] Deadlock detected at D:\\SteamLibrary\\steamapps\\common\\Deadlock\n[2026-12-14][10:02:12][INFO][dcmm] startup complete\n[2026-12-14][10:03:40][INFO][dcmm_core::deploy] deployed 7 unit(s): kept 6, renamed 0, linked 1, copied 0, removed 0\n(browser preview: this is sample text)`,
-  store_get: (a: { name: string }) => stores.get(a.name) ?? null,
-  store_set: (a: { name: string; value: unknown }) => void stores.set(a.name, a.value),
+  store_get: (a: { name: string }) => stores.get(storeNamed(a.name)) ?? null,
+  store_set: (a: { name: string; value: unknown }) => void stores.set(storeNamed(a.name), a.value),
 
   game_status: () => game,
   detect_game: () => {
@@ -2263,6 +2270,31 @@ const commands: Record<string, (args: Args) => unknown> = {
     return downloads;
   },
 
+  // ?dumps: Deadlock has written two crash reports.
+  crash_dumps: () => (params.has("dumps") ? { count: 2, newest: { name: "deadlock_2026_1221_140512_0_accessviolation.mdmp", modified: now() - 2 * DAY, size: 48_000_000 }, maxBytes: 400 * 1024 * 1024 } : { count: 0, newest: null, maxBytes: 400 * 1024 * 1024 }),
+  show_crash_dump: () => {
+    revealed.push("newest crash report");
+    return null;
+  },
+  support_bundle: (a: { folder: string; withDump: boolean }) => {
+    if (/nowhere/i.test(a.folder)) throw { code: "invalid", message: `${a.folder} is not a folder` };
+    const entries = [
+      { name: "summary.txt", bytes: 2_300 },
+      { name: "library.json", bytes: 18_400 },
+      { name: "profiles.json", bytes: 900 },
+      { name: "addons.txt", bytes: 1_200 },
+      { name: "gameinfo.gi", bytes: 5_100 },
+      { name: "logs/dcmm.log", bytes: 410_000 },
+      { name: "state/sessions.json", bytes: 700 },
+    ];
+    const dump = a.withDump && params.has("dumps");
+    if (dump) entries.push({ name: "crash/deadlock_2026_1221_140512_0_accessviolation.mdmp", bytes: 48_000_000 });
+    return { path: `${a.folder}\\dcmm-troubleshooting-2026-12-23_14-00-00.zip`, bytes: dump ? 9_800_000 : 61_000, entries, dumpNote: a.withDump && !dump ? "Deadlock has written no crash report" : null };
+  },
+  show_bundle: (a: { path: string }) => {
+    revealed.push(`bundle:${a.path}`);
+    return null;
+  },
   network_state: () => ({ hasPassword: proxyPassword !== null, servers: ["filecache20", "filecache39", "filecache41"] }),
   network_save: (a: { proxy: Proxy; password: string | null }) => {
     if (a.proxy.mode === "own" && !/^[a-z0-9.-]+$/i.test(a.proxy.host)) throw { code: "invalid", message: `"${a.proxy.host}" is not a host name or address` };

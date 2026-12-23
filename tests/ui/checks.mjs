@@ -2482,6 +2482,32 @@ try {
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));
 
+  // ---- troubleshooting ------------------------------------------------------------------
+  page = await openApp(browser, "?dumps", problems);
+  await check("troubleshooting: a bundle is saved and says what it holds, with the game's crash report if ticked; the crash reports are counted and shown", async () => {
+    await settingsSection(page, "Logging");
+    const part = page.locator(".settings-section");
+    await part.locator('span:has-text("2 crash reports in the game\'s folder")').waitFor();
+    await part.locator('button:has-text("Show the newest")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.includes("newest crash report"));
+    await nextPickGlobal(["C:\\Users\\zz\\Desktop"]);
+    await part.locator('button:has-text("Save a bundle")').click();
+    const saved = part.locator(".notice-success");
+    await saved.waitFor();
+    const first = await saved.innerText();
+    expect(first.includes("dcmm-troubleshooting-") && first.includes("logs/dcmm.log") && !first.includes(".mdmp"), first);
+    await part.locator('.check-line input').check();
+    await nextPickGlobal(["C:\\Users\\zz\\Desktop"]);
+    await part.locator('button:has-text("Save a bundle")').click();
+    await part.locator('.notice-success:has-text("accessviolation.mdmp")').waitFor();
+    await saved.locator('button:has-text("Show in folder")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.some((r) => r.startsWith("bundle:") && r.endsWith(".zip")));
+    // The settings search finds it.
+    await page.locator('input[aria-label="Search settings"]').fill("bundle");
+    expect((await page.locator(".settings-nav-item").allInnerTexts()).join().trim() === "Logging", "found by searching for bundle");
+  });
+  await page.context().close();
+
   // ---- NSFW options ---------------------------------------------------------------------
   page = await openApp(browser, "?likely", problems);
   await check("NSFW options: a mod that is NSFW by its name is veiled too; Show and Hide on one mod are remembered and can be cleared; the blur strength is a setting", async () => {

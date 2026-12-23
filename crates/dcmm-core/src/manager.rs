@@ -133,7 +133,7 @@ pub struct Manager {
     /// Entries merged into another one when the library was opened.
     merged_on_open: usize,
     /// The search for a broken mod that is going on.
-    search: Option<Search>,
+    pub(crate) search: Option<Search>,
 }
 
 impl Manager {

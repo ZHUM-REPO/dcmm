@@ -3650,3 +3650,17 @@ button.mod-name:hover {
   overflow: hidden;
   border: 1px solid var(--border);
 }
+
+/* A tick box with a sentence, as in Settings > Logging. */
+.check-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+
+.check-line input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}

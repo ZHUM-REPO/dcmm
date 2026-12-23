@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.61.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.62.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 320 tests pass (319 without RAR support) |
-| `cargo test -p dcmm` | 64 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 322 tests pass (321 without RAR support) |
+| `cargo test -p dcmm` | 65 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 148 interface checks pass |
+| `npm run test:ui` | 149 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,26 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.62.0: troubleshooting bundle.** DMM's Logging page prepares information
+for troubleshooting and lists the game's crash dumps.
+- `support.rs` writes one zip: a summary (version, game, state of the game
+  folder, settings), the library without pictures, descriptions and notes,
+  the profiles, a listing of `addons` with DCMM's record of it, the game's
+  `gameinfo.gi`, the end of each log file, and DCMM's notes on sessions, a
+  search and the game's version.
+- **Left out**: everything else of the store folder (it holds the connected
+  Steam account), the proxy's host, user and password, favorites and themes.
+  The home folder is replaced by `~` in every text, in each way it is
+  written (as it is, with forward slashes, escaped as in JSON, in any case).
+- The game's newest crash report (`game/bin/win64/*.mdmp`) goes in only when
+  ticked, with a sentence about what such a file can hold, and up to 400 MB.
+- The interface lists what the bundle holds and can show it in its folder;
+  only a path that names a bundle DCMM wrote is shown.
+Tested: a bundle from a library with a proxy, a password, a note, a cover and
+an account on file holds none of them nor the home folder's name, and does
+hold the state and the logs; with and without a crash report; the page in the
+preview.
 
 **0.61.0: more NSFW options.** DMM has a likely-NSFW rule, a blur strength
 and saved per-item choices.

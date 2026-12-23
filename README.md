@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Troubleshooting bundle** (since 0.62.0): Settings > Logging saves one zip
+  with DCMM's logs, your list of mods and the state of the game folder, to
+  send to someone who helps you. Your Steam account, proxy, notes and
+  pictures are left out and your user folder's name is replaced. The game's
+  newest crash report goes in if you tick it; the crash reports Deadlock has
+  written are counted and shown there, too.
 - **More NSFW options** (since 0.61.0): mods that are NSFW only by their name
   ("nude", "18+") are treated like marked ones and labelled "NSFW?"; "Show"
   and "Hide" on a single mod are remembered for that mod; the blur strength is
@@ -974,9 +980,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 320 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 65 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 148 interface checks in a real browser
+cargo test -p dcmm-core     # 322 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 66 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 149 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -995,7 +1001,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.61.0. The test suites above pass, and the real application was run in
+Version 0.62.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

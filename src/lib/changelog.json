@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.62.0",
+    "date": "2026-12-23",
+    "added": [
+      "Settings > Logging saves a troubleshooting bundle: one zip with DCMM's logs, the list of your mods and the state of the game folder, for someone who helps you with a problem. Your Steam account, proxy, notes and pictures are not in it, and the name of your user folder is replaced.",
+      "The crash reports Deadlock has written are counted there and the newest can be shown in its folder, or put into the bundle."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.61.0",
     "date": "2026-12-23",
     "added": [

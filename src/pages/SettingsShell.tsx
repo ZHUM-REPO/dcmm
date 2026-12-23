@@ -56,7 +56,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { label: "Storage", keywords: "space disk drive folder move another location clear cache delete old logs size reinstall place again repair remove all mods addons", icon: <HardDrive size={15} />, section: "storage" },
       { label: "Backups", keywords: "snapshot restore roll back addons previous version", icon: <DatabaseBackup size={15} />, section: "backups" },
-      { label: "Logging", keywords: "log file debug detail troubleshooting", icon: <ScrollText size={15} />, section: "logging" },
+      { label: "Logging", keywords: "log file debug detail troubleshooting bundle support help report crash dump zip", icon: <ScrollText size={15} />, section: "logging" },
       { label: "Information", keywords: "about licenses credits help", icon: <Info size={15} />, section: "information" },
     ],
   },

@@ -13,4 +13,5 @@ pub mod player;
 pub mod reinstall;
 pub mod search;
 pub mod storage;
+pub mod support;
 pub mod tweaks;

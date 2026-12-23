@@ -458,5 +458,12 @@ mod tests {
         for name in &names {
             assert!(STORES.contains(&name.as_str()), "the interface uses the store \"{name}\", which store_get and store_set refuse");
         }
+
+        // The preview backend refuses the same names, so the interface
+        // checks meet the same rule: its list has to be this one.
+        let mock = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/mock.ts")).unwrap();
+        let list = mock.split_once("const STORES = [").and_then(|(_, rest)| rest.split_once(']')).map(|(list, _)| list).expect("the preview backend's list of stores");
+        let preview: Vec<&str> = list.split(',').map(|s| s.trim().trim_matches('"')).filter(|s| !s.is_empty()).collect();
+        assert_eq!(preview, STORES, "the preview backend's stores differ from the app's");
     }
 }
