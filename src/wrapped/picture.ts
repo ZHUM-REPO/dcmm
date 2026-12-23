@@ -51,6 +51,25 @@ function moon(c: CanvasRenderingContext2D, x: number, y: number, r: number, lit:
   c.restore();
 }
 
+/** The portrait with soft sides: many are cut off there by their card. */
+function softSides(image: HTMLImageElement, width: number, height: number): CanvasImageSource {
+  const layer = document.createElement("canvas");
+  layer.width = Math.round(width);
+  layer.height = Math.round(height);
+  const c = layer.getContext("2d");
+  if (!c) return image;
+  c.drawImage(image, 0, 0, layer.width, layer.height);
+  const sides = c.createLinearGradient(0, 0, layer.width, 0);
+  sides.addColorStop(0, "transparent");
+  sides.addColorStop(0.09, "#000");
+  sides.addColorStop(0.88, "#000");
+  sides.addColorStop(1, "transparent");
+  c.globalCompositeOperation = "destination-in";
+  c.fillStyle = sides;
+  c.fillRect(0, 0, layer.width, layer.height);
+  return layer;
+}
+
 /** The largest size, at most `size`, at which `text` fits into `width`. */
 function fit(c: CanvasRenderingContext2D, text: string, weight: number, family: string, size: number, width: number): number {
   let s = size;
@@ -128,7 +147,7 @@ export async function drawPicture(canvas: HTMLCanvasElement, shape: PictureShape
     c.save();
     c.shadowColor = "rgba(5, 6, 20, 0.7)";
     c.shadowBlur = 40;
-    c.drawImage(portrait, x, y, width, height);
+    c.drawImage(softSides(portrait, width, height), x, y, width, height);
     c.restore();
     if (tall) {
       // The portrait ends in the night instead of at an edge.

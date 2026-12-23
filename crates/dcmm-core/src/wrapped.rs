@@ -134,11 +134,13 @@ pub fn years(matches: &[Match], offset: impl Fn(i64) -> i64) -> Vec<i32> {
     out
 }
 
-/// How good a match was, to pick the year's best: taking part in kills
-/// without dying, souls for the time it took, and winning.
+/// How good a match was, to pick the year's best: kills without dying,
+/// souls for the time it took, and winning. Assists count less than half a
+/// kill: there are about twice as many of them, and with more weight a match
+/// full of deaths beside a winning team came out ahead of a great one.
 fn quality(m: &Match) -> f64 {
     let minutes = f64::from(m.duration_s.max(60)) / 60.0;
-    let fights = f64::from(m.kills) + 0.6 * f64::from(m.assists) - 0.9 * f64::from(m.deaths);
+    let fights = f64::from(m.kills) + 0.4 * f64::from(m.assists) - f64::from(m.deaths);
     // Long matches have more of everything: measured at 35 minutes.
     fights * (35.0 / minutes.max(20.0)) + f64::from(m.souls) / minutes / 120.0 + if m.won { 6.0 } else { 0.0 }
 }
@@ -465,10 +467,12 @@ mod tests {
 
     #[test]
     fn the_best_match_is_strong_not_just_long_or_short() {
-        let great = Match { kills: 20, deaths: 3, assists: 8, souls: 73_784, duration_s: 3026, ..m(1, JAN, true) };
+        let great = Match { kills: 19, deaths: 2, assists: 9, souls: 70_000, duration_s: 3000, ..m(1, JAN, true) };
         let long_and_even = Match { kills: 14, deaths: 14, assists: 20, souls: 80_000, duration_s: 4200, ..m(2, JAN + 1, true) };
         let left_early = Match { kills: 3, deaths: 0, assists: 1, souls: 3000, duration_s: 240, ..m(3, JAN + 2, true) };
-        let y = year(&newest_first(vec![great, long_and_even, left_early.clone()]), 2026, |_| 0).unwrap();
+        // Beside a winning team: many assists, but as many deaths as kills.
+        let carried = Match { kills: 14, deaths: 11, assists: 30, souls: 70_000, duration_s: 2700, ..m(4, JAN + 3, true) };
+        let y = year(&newest_first(vec![great, long_and_even, left_early.clone(), carried]), 2026, |_| 0).unwrap();
         assert_eq!(y.best.unwrap().id, 1);
         assert_eq!(year(&[left_early], 2026, |_| 0).unwrap().best.unwrap().id, 3, "the only match there is");
     }

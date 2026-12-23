@@ -135,7 +135,7 @@ function Clock({ year }: { year: WrappedYear }) {
         <p className="wr-kicker">Your hour</p>
         <h2 className="wr-title">{hourName(hour)}</h2>
         <p className="wr-lead">
-          is when most of your matches began. {mood}
+          is when you started the most matches. {mood}
         </p>
         <ol className="week-bars" aria-label="Matches by day of the week">
           {year.weekdays.map((n, i) => (
@@ -158,7 +158,11 @@ function TopHero({ record, hero, year }: { record: HeroRecord; hero: Hero | unde
   return (
     <div className="wr-hero">
       {hero?.background && <img className="wr-hero-art" src={hero.background} alt="" />}
-      {(hero?.card ?? hero?.icon) && <img className="wr-hero-pose" src={hero?.card ?? hero?.icon ?? ""} alt="" />}
+      {(hero?.card ?? hero?.icon) && (
+        <div className="wr-hero-pose">
+          <img src={hero?.card ?? hero?.icon ?? ""} alt="" />
+        </div>
+      )}
       <div className="wr-hero-text">
         <p className="wr-kicker">You kept coming back to</p>
         <h2 className={`wr-title${name.length > 9 ? " long" : ""}`}>{name}</h2>

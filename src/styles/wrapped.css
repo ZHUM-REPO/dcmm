@@ -123,8 +123,10 @@
   animation: wr-enter 0.5s ease-out;
 }
 
-/* The portrait stands on the edge of the stage. */
-.wr-body[data-chapter="hero"] {
+/* The portrait stands on the edge of the stage; the picture's shadow is wider
+   than its column. */
+.wr-body[data-chapter="hero"],
+.wr-body[data-chapter="picture"] {
   overflow: visible;
 }
 
@@ -629,6 +631,14 @@ h2.wr-year {
   height: 84cqh;
   filter: drop-shadow(0 0 60px color-mix(in srgb, var(--hero) 55%, transparent));
   animation: wr-hero 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Many portraits are cut off at the sides of their card: here, without a
+   card around them, they end softly. */
+.wr-hero-pose img {
+  display: block;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 88%, transparent);
 }
 
 @keyframes wr-hero {
