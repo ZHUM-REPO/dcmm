@@ -146,6 +146,45 @@ svg {
   background: var(--bg);
 }
 
+/* Steam is updating the game, or has just done so. */
+.game-update-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--warning) 11%, var(--bg));
+  font-size: 13px;
+}
+
+.game-update-bar.done {
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
+}
+
+.game-update-bar > svg {
+  flex-shrink: 0;
+  color: var(--warning);
+}
+
+.game-update-bar.done > svg {
+  color: var(--accent);
+}
+
+.game-update-bar p {
+  margin: 0;
+}
+
+.game-update-far {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--warning);
+  transition: width 0.4s;
+}
+
 /* Browser preview: no window buttons follow the launch button. */
 .titlebar-web {
   padding-right: 8px;

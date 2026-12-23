@@ -12,12 +12,12 @@ import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
-  Player,
   AppUpdateStatus,
   DownloadItem,
   DownloadRequest,
   FixChoice,
   GameStatus,
+  GameUpdate,
   GbModel,
   GbSort,
   GbSummary,
@@ -25,6 +25,7 @@ import type {
   LaunchProgress,
   LibraryState,
   OneClick,
+  Player,
   Profile,
   Settings,
   ToastMessage,
@@ -282,6 +283,28 @@ async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
   );
 }
 
+/** With an update waiting, Steam installs it before the game starts. That can
+ *  put gameinfo.gi back after DCMM has just switched the mods on, and the
+ *  game opens without them. */
+async function askAboutSteamUpdate(get: () => AppStore): Promise<boolean> {
+  await get().refreshGameUpdate();
+  const { state } = get().gameUpdate;
+  if (state === "none") return true;
+  const answer = await get().choose({
+    title: state === "running" ? "Steam is updating Deadlock" : "Steam has an update for Deadlock",
+    message: "Steam finishes the update before the game starts, and an update can switch your mods off: the game would open without them. Let Steam finish first, then launch.",
+    confirmLabel: "Open Steam's downloads",
+    altLabel: "Launch anyway",
+  });
+  if (answer === "alt") {
+    logger.info(`launch with mods: goes on although an update is ${state}`);
+    return true;
+  }
+  logger.info(`launch with mods: not started, an update is ${state}`);
+  if (answer === "confirm") await get().run("steam-downloads", () => api.openSteamDownloads());
+  return false;
+}
+
 /** Two things keep Deadlock from starting where the player expects: a command
  *  in autoexec.cfg that loads a map, and mods that change maps. Both are asked
  *  about before a launch; `false`: do not launch. */
@@ -520,6 +543,8 @@ interface AppStore {
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
   gameRunning: boolean;
+  /** Steam at work on the game, and whether it was updated since. */
+  gameUpdate: GameUpdate;
   /** The connected Steam account (the player profile), if there is one. */
   player: Player | null;
   /** The year review (Deadlock Wrapped) is open over the app. */
@@ -603,6 +628,9 @@ interface AppStore {
   /** Asks, then closes the running game. */
   stopGame: () => Promise<void>;
   refreshGameRunning: () => Promise<void>;
+  refreshGameUpdate: () => Promise<void>;
+  /** The player knows that the game was updated: the bar goes away. */
+  dismissGameUpdate: () => Promise<void>;
   /** Switches the selected mods on or off together; switching on asks
    *  first when it leaves a hero with two skins on. */
   setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
@@ -735,6 +763,7 @@ export const useApp = create<AppStore>((set, get) => ({
   storeFilters: rememberedStoreFilters(),
   launching: null,
   gameRunning: false,
+  gameUpdate: { state: "none", percent: null, updated: false },
   favorites: [],
   downloadCounts: {},
   openMod: null,
@@ -820,12 +849,15 @@ export const useApp = create<AppStore>((set, get) => ({
       // Whether Deadlock runs decides between "Launch" and "Stop game".
       if (gameWatch.everyMs > 0) {
         window.setInterval(() => {
-          if (document.visibilityState === "visible") void get().refreshGameRunning();
+          if (document.visibilityState !== "visible") return;
+          void get().refreshGameRunning();
+          void get().refreshGameUpdate();
         }, gameWatch.everyMs);
         document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "visible") void get().refreshGameRunning();
         });
         void get().refreshGameRunning();
+        void get().refreshGameUpdate();
       }
 
       const boot = await api.bootstrap();
@@ -1401,6 +1433,32 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
+  refreshGameUpdate: async () => {
+    try {
+      const next = await api.gameUpdate();
+      const before = get().gameUpdate;
+      if (next.state === before.state && next.percent === before.percent && next.updated === before.updated) return;
+      if (next.state !== before.state || next.updated !== before.updated) {
+        logger.info(`Steam and Deadlock: ${next.state === "none" ? "nothing to update" : `update ${next.state}`}${next.updated ? ", a new version is installed" : ""}`);
+      }
+      set({ gameUpdate: next });
+      // Steam is done: gameinfo.gi may be the original again, and mods may
+      // not fit the new version.
+      const done = (next.updated && !before.updated) || (next.state === "none" && before.state !== "none");
+      if (done && get().phase === "ready") {
+        set({ game: await api.gameStatus() });
+        get().setLibrary(await api.getLibrary());
+      }
+    } catch (error) {
+      logger.debug("could not ask what Steam is doing with Deadlock", error);
+    }
+  },
+
+  dismissGameUpdate: async () => {
+    set({ gameUpdate: { ...get().gameUpdate, updated: false } });
+    await api.gameUpdateSeen().catch((e: unknown) => logger.warn("the game's new version could not be noted", e));
+  },
+
   stopGame: async () => {
     const confirmed = await get().ask({
       title: "Close Deadlock?",
@@ -1524,6 +1582,7 @@ export const useApp = create<AppStore>((set, get) => ({
     if (askingToLaunch) return;
     askingToLaunch = true;
     try {
+      if (modded && !(await askAboutSteamUpdate(get))) return;
       if (!(await askAboutMaps(get, modded))) return;
       if (modded && !(await askAboutOutdatedMods(get))) return;
     } finally {

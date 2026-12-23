@@ -58,6 +58,17 @@ pub fn running_game(game_root: Option<&Path>) -> Option<String> {
     }
 }
 
+/// Whether Steam itself is running. A list that cannot be read counts as
+/// "yes": the question is only asked when Steam's files say it is at work.
+pub fn steam_running() -> bool {
+    let Ok(mut system) = System::new() else { return true };
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
+    system.processes().values().any(|p| {
+        let name = p.name().to_string_lossy();
+        name.eq_ignore_ascii_case("steam.exe") || name == "steam"
+    })
+}
+
 /// Closes Deadlock by ending its process(es), the way the task manager
 /// does. Returns how many were ended; `Ok(0)` means the game was not running.
 pub fn stop_game(game_root: Option<&Path>) -> Result<usize, String> {

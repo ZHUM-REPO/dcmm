@@ -8,7 +8,7 @@ use crate::state::{lock, snapshot, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
-use dcmm_core::steam;
+use dcmm_core::{steam, util};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
@@ -186,6 +186,72 @@ fn report(app: &AppHandle, step: &'static str, state: &'static str, detail: Opti
 #[tauri::command]
 pub async fn game_running(state: State<'_, AppState>) -> CmdResult<bool> {
     Ok(hold::game_process_async(&state.manager).await.is_some())
+}
+
+/// What Steam is doing with the game, for the bar under the title bar.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameUpdate {
+    state: steam::UpdateState,
+    percent: Option<u8>,
+    /// Steam has installed another version since the player last knew.
+    updated: bool,
+}
+
+fn build_file(state: &AppState) -> std::path::PathBuf {
+    state.data_dir.join("store").join("game-build.json")
+}
+
+/// Asked every few seconds: reads one small file, and the process list only
+/// while that file says Steam is at work.
+#[tauri::command]
+pub async fn game_update(state: State<'_, AppState>) -> CmdResult<GameUpdate> {
+    let file = build_file(&state);
+    state
+        .run(move |m| {
+            let nothing = GameUpdate { state: steam::UpdateState::None, percent: None, updated: false };
+            let Some(manifest) = m.game().ok().and_then(|game| steam::read_manifest(&game)) else {
+                return Ok(nothing);
+            };
+            let mut update = manifest.update;
+            if update == steam::UpdateState::Running && !game_process::steam_running() {
+                // Begun, but Steam was closed: it goes on when Steam is back.
+                update = steam::UpdateState::Waiting;
+            }
+            let Some(build) = manifest.build.filter(|_| update == steam::UpdateState::None) else {
+                return Ok(GameUpdate { state: update, percent: manifest.percent, updated: false });
+            };
+            let known = util::read_json::<u64>(&file)?;
+            if known.is_none() {
+                // The first time there is nothing to compare with.
+                util::write_json(&file, &build)?;
+            }
+            Ok(GameUpdate { updated: known.is_some_and(|k| k != build), ..nothing })
+        })
+        .await
+}
+
+/// The player knows about the update: the installed version is the known one.
+#[tauri::command]
+pub async fn game_update_seen(state: State<'_, AppState>) -> CmdResult<()> {
+    let file = build_file(&state);
+    state
+        .run(move |m| {
+            if let Some(build) = steam::read_manifest(&m.game()?).and_then(|manifest| manifest.build) {
+                log::info!("Deadlock's build {build} is the known one now");
+                util::write_json(&file, &build)?;
+            }
+            Ok(())
+        })
+        .await
+}
+
+/// Opens Steam's list of downloads.
+#[tauri::command]
+pub fn open_steam_downloads(app: AppHandle) -> CmdResult<()> {
+    app.opener()
+        .open_url("steam://open/downloads", None::<&str>)
+        .map_err(|e| CmdError::new("open", format!("Steam could not be opened ({e}).")))
 }
 
 /// "Cancel" in the launch dialog. Stops the launch in progress before Steam

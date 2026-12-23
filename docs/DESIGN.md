@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.53.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.54.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 294 tests pass (293 without RAR support) |
+| `cargo test -p dcmm-core` | 295 tests pass (294 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 135 interface checks pass |
+| `npm run test:ui` | 137 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,27 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.54.0: game updates.** DMM warns while Steam updates Deadlock, says when
+an update switched the mods off, and opens the patch notes from there.
+- Steam's own record of the game (`appmanifest_1422450.acf`, next to the
+  library's `common` folder) says what it is doing: bits of `StateFlags` for
+  "update required", "started", "paused" and the kinds of work, the bytes of
+  the download, and the installed build. DCMM reads that file every four
+  seconds while its window is visible. "Started" with Steam closed counts as
+  waiting; the process list is read only for that.
+- The build is remembered in `store/game-build.json`. A different one means
+  the game was updated, also while DCMM was closed; the bar stays until it is
+  dismissed or the mods are switched on from it. The first run remembers the
+  build without saying anything.
+- When Steam is done, the state of `gameinfo.gi` and the check for outdated
+  mods are read again.
+- "Launch modded" asks while an update is waiting, running or paused: Steam
+  installs it between DCMM's preparations and the start of the game, and a
+  new `gameinfo.gi` then loads no mods. "Launch without mods" does not ask.
+Tested: reading the manifest (made-up ones, with the layout of a real one),
+and the bar, the question and the patch notes in the preview. Not tested: a
+real update of the game while DCMM watches.
 
 **0.53.0: maps in the way of a launch.** DMM warns before a launch about a
 map command in `autoexec.cfg` and about map mods that are on.

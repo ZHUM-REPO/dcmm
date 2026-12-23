@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport, WrappedStory } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GameUpdate, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport, WrappedStory } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -133,6 +133,9 @@ export const api = {
   launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
   /** Whether Deadlock's process is running right now. */
   gameRunning: () => call<boolean>("game_running"),
+  gameUpdate: () => call<GameUpdate>("game_update"),
+  gameUpdateSeen: () => call<void>("game_update_seen"),
+  openSteamDownloads: () => call<void>("open_steam_downloads"),
   /** Checks gameinfo.gi and lists the copies DCMM kept. */
   gameinfoReport: () => call<GameInfoReport>("gameinfo_report"),
   /** Keeps a copy of gameinfo.gi now: its name and the new report. */

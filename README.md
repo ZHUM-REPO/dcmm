@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Game updates** (since 0.54.0): a bar under the title bar says when Steam
+  is updating Deadlock (with its progress when Steam writes it down), has an
+  update waiting or paused, and afterwards that the game was updated: with
+  **Switch mods on** when the update put `gameinfo.gi` back, and **Patch
+  notes**. **Launch modded** asks first while an update is not finished,
+  because the game would open without your mods.
 - **Questions before a launch** (since 0.53.0): a `map` command in
   `autoexec.cfg` (Deadlock would open that map at every start) and map mods
   that are switched on are asked about first: switch them off and launch, or
@@ -931,9 +937,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 294 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 295 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 135 interface checks in a real browser
+npm run test:ui             # 137 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -952,7 +958,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.53.0. The test suites above pass, and the real application was run in
+Version 0.54.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

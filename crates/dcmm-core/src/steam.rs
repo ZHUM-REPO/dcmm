@@ -4,6 +4,7 @@ use crate::game::GamePaths;
 use crate::util;
 use crate::vdf;
 use crate::DEADLOCK_APP_ID;
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -259,6 +260,77 @@ pub fn deadlock_in_library(library: &Path) -> Option<GamePaths> {
     None
 }
 
+/// What Steam still has to do with the game's files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateState {
+    /// Nothing: the game is up to date as far as Steam knows.
+    #[default]
+    None,
+    /// There is an update that has not begun.
+    Waiting,
+    Running,
+    Paused,
+}
+
+/// Steam's own record of the installed game (`appmanifest_1422450.acf`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GameManifest {
+    pub update: UpdateState,
+    /// How far the download is, once Steam has written that down.
+    pub percent: Option<u8>,
+    /// Steam's number for the installed version.
+    pub build: Option<u64>,
+}
+
+/// Bits of `StateFlags` that matter here.
+mod app_state {
+    pub const UPDATE_REQUIRED: u64 = 2;
+    pub const UPDATE_PAUSED: u64 = 512;
+    pub const UPDATE_STARTED: u64 = 1024;
+    /// Running, reconfiguring, validating, adding files, preallocating,
+    /// downloading, staging, committing.
+    pub const AT_WORK: u64 = 256 | 65_536 | 131_072 | 262_144 | 524_288 | 1_048_576 | 2_097_152 | 4_194_304;
+}
+
+/// Reads the manifest's text; `None` if it is not one.
+pub fn parse_manifest(text: &str) -> Option<GameManifest> {
+    let root = vdf::parse_root(text).ok()?;
+    let app = root.get("AppState")?;
+    let number = |key: &str| app.get_str(key).and_then(|v| v.trim().parse::<u64>().ok());
+    let flags = number("StateFlags")?;
+    let update = if flags & app_state::UPDATE_PAUSED != 0 {
+        UpdateState::Paused
+    } else if flags & (app_state::AT_WORK | app_state::UPDATE_STARTED) != 0 {
+        UpdateState::Running
+    } else if flags & app_state::UPDATE_REQUIRED != 0 {
+        UpdateState::Waiting
+    } else {
+        UpdateState::None
+    };
+    // Between updates both numbers stay at the size of the last one.
+    let percent = match (update, number("BytesDownloaded"), number("BytesToDownload")) {
+        (UpdateState::Running | UpdateState::Paused, Some(done), Some(all)) if done > 0 && all > 0 => {
+            Some((done.min(all) as f64 / all as f64 * 100.0) as u8)
+        }
+        _ => None,
+    };
+    Some(GameManifest {
+        update,
+        percent,
+        build: number("buildid"),
+    })
+}
+
+/// The manifest of the game in `game`. `None` when its folder is not part of
+/// a Steam library (a copy, for example) or the file cannot be read.
+pub fn read_manifest(game: &GamePaths) -> Option<GameManifest> {
+    // <library>/steamapps/common/Deadlock
+    let steamapps = game.root().parent()?.parent()?;
+    let file = steamapps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf"));
+    parse_manifest(&fs::read_to_string(file).ok()?)
+}
+
 /// Per-user Steam data folders (`<steam>/userdata/<id>`), newest first.
 pub fn userdata_dirs(steam_root: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
@@ -391,6 +463,27 @@ mod tests {
         assert!(found.game.root().ends_with("steamapps/common/Deadlock"));
         // A chosen folder that is gone is simply skipped.
         assert_eq!(detect_deadlock_with(Some(&dir.path().join("gone"))).map(|d| d.steam_root), detect_deadlock().map(|d| d.steam_root));
+    }
+
+    #[test]
+    fn the_manifest_says_what_steam_is_doing() {
+        let with = |flags: &str, done: &str, all: &str| {
+            parse_manifest(&format!(
+                "\"AppState\"\n{{\n\t\"appid\"\t\"1422450\"\n\t\"StateFlags\"\t\"{flags}\"\n\t\"buildid\"\t\"27611886\"\n\t\"BytesToDownload\"\t\"{all}\"\n\t\"BytesDownloaded\"\t\"{done}\"\n}}\n"
+            ))
+            .unwrap()
+        };
+        // Installed: the numbers are left from the last update.
+        assert_eq!(with("4", "940", "940"), GameManifest { update: UpdateState::None, percent: None, build: Some(27_611_886) });
+        assert_eq!(with("6", "0", "0").update, UpdateState::Waiting);
+        assert_eq!((with("1026", "0", "1000").update, with("1026", "0", "1000").percent), (UpdateState::Running, None));
+        assert_eq!(with("1030", "437", "1000").percent, Some(43));
+        assert_eq!(with("1048838", "2000", "1000").percent, Some(100), "never more than everything");
+        assert_eq!((with("1542", "500", "1000").update, with("1542", "500", "1000").percent), (UpdateState::Paused, Some(50)));
+        // The game running (64) is not an update.
+        assert_eq!(with("68", "1", "1").update, UpdateState::None);
+        assert!(parse_manifest("not a manifest").is_none());
+        assert!(parse_manifest("\"AppState\" { \"appid\" \"1\" }").is_none());
     }
 
     #[test]

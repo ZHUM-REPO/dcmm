@@ -22,6 +22,7 @@ import type {
   GameInfoReport,
   GameInfoRestored,
   GameStatus,
+  GameUpdate,
   GbAuthor,
   GbCategory,
   GbCollection,
@@ -181,6 +182,14 @@ let settings: Settings = {
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
 // as if the game were open. The interface checks flip it through this hook.
 let gameRunning = params.has("gamerunning");
+// ?steamupdate=running|paused|waiting|updated: Steam at work on the game, or
+// done with it (then the mods are switched off, as after many updates).
+const steamAt = params.get("steamupdate");
+let gameUpdate: GameUpdate = {
+  state: steamAt === "running" || steamAt === "paused" || steamAt === "waiting" ? steamAt : "none",
+  percent: steamAt === "running" ? 43 : null,
+  updated: steamAt === "updated",
+};
 const HELD_STAYS_NOTE = "Added switched off because Deadlock is running. Switch it on after you close the game.";
 const HELD_RELEASE_NOTE = "Added switched off because Deadlock is running. It is switched on when you close the game.";
 const heldNote = () => (settings.releaseHeldMods ? HELD_RELEASE_NOTE : HELD_STAYS_NOTE);
@@ -213,6 +222,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   collectionQueries,
   countQueries,
   openedLinks,
+  /** Steam gets on with the game's update. */
+  steam: (next: GameUpdate) => (gameUpdate = next),
   /** Unmanaged VPKs shown in the file manager. */
   revealed,
   exports,
@@ -1432,6 +1443,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     return { game, library: library() };
   },
   game_running: () => gameRunning,
+  game_update: () => gameUpdate,
+  game_update_seen: () => {
+    gameUpdate = { state: "none", percent: null, updated: false };
+  },
+  open_steam_downloads: () => {
+    openedLinks.push("steam://open/downloads");
+  },
   cancel_launch: () => {
     launchCancelled = true;
   },

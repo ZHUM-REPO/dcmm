@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.54.0",
+    "date": "2026-12-23",
+    "added": [
+      "A bar at the top says when Steam is updating Deadlock or has an update waiting, with its progress, and Launch modded asks first: the game would open without your mods.",
+      "After an update the bar says that Deadlock was updated, switches your mods on again with one click if the update turned them off, and opens the patch notes."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.53.0",
     "date": "2026-12-23",
     "added": [

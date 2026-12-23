@@ -6,7 +6,6 @@ import {
   Clock,
   Dices,
   Download,
-  ExternalLink,
   Eye,
   FolderOpen,
   Heart,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ModCard } from "../components/ModCard";
+import { PatchList } from "../components/PatchNotes";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { UpdateDialog } from "../components/UpdateDialog";
@@ -27,7 +27,7 @@ import { formatCount, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { GbSummary, GbTopSub, Hero } from "../lib/types";
-import { activeDownloads, updateCount, useApp } from "../store/app";
+import { activeDownloads, activeProfile, updateCount, useApp } from "../store/app";
 
 /** How many categories put their most liked mod into the large banner. */
 const FEATURED = 6;
@@ -253,6 +253,7 @@ export function Dashboard() {
 
   const updates = updateCount(library);
   const queued = activeDownloads(downloads);
+  const gameUpdated = useApp((s) => s.gameUpdate.updated && activeProfile(s.library).entries.some((e) => e.enabled));
   const patched = game.gameinfo?.patched ?? false;
 
   const browseFeatured = useApp((s) => s.browseFeatured);
@@ -260,7 +261,6 @@ export function Dashboard() {
   // The newest mods (a few more than shown: hidden mature ones are left out).
   const latest = useAsync(() => api.gbList({ model: "Mod", page: 1, perPage: 8, sort: "newest", categoryId: null, search: null }), [], "latest mods");
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
-  const patches = useAsync(() => api.getPatches(), [], "patch notes");
   // The most liked mods of the largest categories: the first of each goes
   // into the banner, the first few categories also get a row of their own.
   const rows = useAsync(
@@ -332,7 +332,8 @@ export function Dashboard() {
           once the game folder is set.
         </Notice>
       )}
-      {game.found && game.gameinfo && !patched && (
+      {/* After a game update the bar at the top says this. */}
+      {game.found && game.gameinfo && !patched && !gameUpdated && (
         <Notice
           tone="warning"
           actions={
@@ -500,37 +501,8 @@ export function Dashboard() {
         <section className="card">
           <div className="card-head">
             <h2>Latest patch notes</h2>
-            {patches.error && (
-              <Button size="sm" variant="ghost" onClick={patches.reload}>
-                Retry
-              </Button>
-            )}
           </div>
-          {patches.loading ? (
-            <Spinner />
-          ) : patches.error ? (
-            <p className="muted">Patch notes are unavailable right now ({patches.error})</p>
-          ) : (
-            <ul className="plain-list patches">
-              {(patches.data ?? []).slice(0, 3).map((patch) => (
-                <li key={patch.title + patch.date}>
-                  <div className="row">
-                    <strong className="grow truncate">{patch.title}</strong>
-                    <span className="faint small nowrap">
-                      {Number.isNaN(Date.parse(patch.date)) ? patch.date : timeAgo(Date.parse(patch.date) / 1000)}
-                    </span>
-                  </div>
-                  <p className="muted small clamp-2">{patch.excerpt}</p>
-                  {patch.link && (
-                    <button type="button" className="link small" onClick={() => void api.openExternal(patch.link)}>
-                      Read on the forum <ExternalLink size={11} aria-hidden />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="faint small">Source: deadlock-api.com</p>
+          <PatchList limit={3} />
         </section>
       </div>
     </div>

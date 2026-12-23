@@ -970,6 +970,14 @@ export interface HeroStat {
   avgNetWorth: number;
 }
 
+/** What Steam is doing with the game's files. */
+export interface GameUpdate {
+  state: "none" | "waiting" | "running" | "paused";
+  percent: number | null;
+  /** Another version is installed than the player last knew of. */
+  updated: boolean;
+}
+
 export interface Patch {
   title: string;
   date: string;

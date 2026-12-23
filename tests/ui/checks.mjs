@@ -3091,6 +3091,42 @@ try {
   });
   await page.context().close();
 
+  // ---- Steam updating the game ---------------------------------------------------------
+  page = await openApp(browser, "?steamupdate=running", problems);
+  await check("game update: while Steam is at work a bar says so and a launch with mods asks first", async () => {
+    const bar = page.locator(".game-update-bar");
+    await bar.locator("text=Steam is updating Deadlock (43%).").waitFor();
+    const launchModded = () => page.click('.titlebar button:has-text("Launch modded")');
+    await launchModded();
+    await page.locator('.modal:has(h2:has-text("Steam is updating Deadlock"))').waitFor();
+    await page.click('.modal button:has-text("Open Steam\'s downloads")');
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.includes("steam://open/downloads"));
+    expect((await page.locator(".launch-steps").count()) === 0, "nothing was launched");
+    // Steam is done: the bar says so by itself, on every page.
+    await nav(page, "Mods Library");
+    await page.evaluate(() => window.__dcmmPreview.steam({ state: "none", percent: null, updated: true }));
+    await bar.locator("text=Deadlock was updated.").waitFor({ timeout: 10_000 });
+    await bar.locator('button:has-text("Patch notes")').click();
+    const notes = page.locator('.modal:has(h2:has-text("Deadlock patch notes"))');
+    await notes.locator(".patches li").first().waitFor();
+    await notes.locator('button:has-text("Close")').click();
+    await bar.locator('button[aria-label="Dismiss"]').click();
+    await bar.waitFor({ state: "detached" });
+    await launchModded();
+    await page.waitForSelector(".launch-steps");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?vanilla&steamupdate=updated", problems);
+  await check("game update: when the update switched the mods off, one click switches them on again", async () => {
+    const bar = page.locator(".game-update-bar");
+    await bar.locator("text=/Your \\d+ mods will not load/").waitFor();
+    expect((await page.locator('.notice:has-text("Mods are switched off.")').count()) === 0, "the dashboard does not say it a second time");
+    await bar.locator('button:has-text("Switch mods on")').click();
+    await bar.waitFor({ state: "detached" });
+    expect((await page.locator('.notice:has-text("Mods are switched off.")').count()) === 0, "the mods are on");
+  });
+  await page.context().close();
+
   // ---- maps in the way of a launch ---------------------------------------------------
   page = await openApp(browser, "?automap&mapmod", problems);
   await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {
