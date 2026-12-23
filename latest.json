@@ -1,12 +1,12 @@
 {
-  "version": "0.58.0",
-  "notes": "Settings > Storage shows what DCMM keeps on this PC and how much space it takes, clears previous versions, snapshots, the cache and old logs, and moves your mods to another folder or drive. If that drive is not connected, DCMM says so and leaves the game folder alone. Place again puts every mod into the game folder from scratch.",
+  "version": "0.59.0",
+  "notes": "Settings > Storage > Reinstall your mods downloads every GameBanana mod again and replaces it only when its download has arrived; a snapshot of the game's mod folder is taken first, and order, on/off state and variants stay. A file or page that GameBanana no longer has is named. The Downloads page can now cancel all waiting downloads and retry all failed ones.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.58.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.58.0-setup.exe",
-    "size": 4067450,
-    "sha256": "fc29b003f30b8f6e95e9306c081880eb0832f81029e03e84816a99f895877f25"
+    "name": "DCMM-0.59.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.59.0-setup.exe",
+    "size": 4082294,
+    "sha256": "b121e0cceac9e29c727ad15351445419f568046e94d2ce0215bac65250c4b351"
   },
-  "signature": "pP/oGQIVdApnD4LM0CnRP5Ky6FqwUjy3udH2fsfY1Or/l5sgzKwJ/X7myzwon8hRpTliSVDdABHz6euKdCDiBA=="
+  "signature": "sFCE0UP2t2IwS9IFtg780qcNI36P+BtuByxqDH0DcRGkN/WOKiJZc/+zs+n15rT2xYkzznuUoKDdH3RkRh7DAA=="
 }
