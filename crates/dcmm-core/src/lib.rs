@@ -43,6 +43,7 @@ pub mod resume;
 pub mod kv3;
 pub mod langfile;
 pub mod selfupdate;
+pub mod sessions;
 pub mod steam;
 pub mod updates;
 pub mod util;

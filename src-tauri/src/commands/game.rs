@@ -3,11 +3,12 @@
 use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
-use crate::services::hold;
+use crate::services::{hold, sessions};
 use crate::state::{lock, snapshot, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
+use dcmm_core::sessions::Report;
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -184,8 +185,49 @@ fn report(app: &AppHandle, step: &'static str, state: &'static str, detail: Opti
 /// Whether Deadlock is running right now. The launch dialog asks this while
 /// it waits for the game to open.
 #[tauri::command]
-pub async fn game_running(state: State<'_, AppState>) -> CmdResult<bool> {
-    Ok(hold::game_process_async(&state.manager).await.is_some())
+pub async fn game_running(app: AppHandle, state: State<'_, AppState>) -> CmdResult<bool> {
+    let manager = state.manager.clone();
+    let game = tauri::async_runtime::spawn_blocking(move || {
+        let root = lock(&manager).game().ok().map(|game| game.root().to_path_buf());
+        game_process::running(root.as_deref())
+    })
+    .await
+    .map_err(CmdError::internal)?;
+    if let Some(game) = &game {
+        sessions::saw(&app, game);
+    }
+    Ok(game.is_some())
+}
+
+/// The crash the player has not answered yet.
+#[tauri::command]
+pub fn crash_report(state: State<'_, AppState>) -> Option<Report> {
+    sessions::read(&sessions::file(&state)).report
+}
+
+/// Shows the crash report the game wrote in its folder.
+#[tauri::command]
+pub fn crash_show(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let dump = sessions::read(&sessions::file(&state))
+        .report
+        .and_then(|r| r.dump)
+        .filter(|d| Path::new(d).is_file())
+        .ok_or_else(|| CmdError::invalid("The crash report is no longer there."))?;
+    app.opener()
+        .reveal_item_in_dir(&dump)
+        .map_err(|e| CmdError::new("open", format!("The folder could not be opened ({e}).")))
+}
+
+/// The player has seen the crash. `closed_it`: it was no crash, the game was
+/// closed by hand; its setup counts as one that ran well.
+#[tauri::command]
+pub fn crash_answer(state: State<'_, AppState>, closed_it: bool) {
+    log::info!("crash check: {}", if closed_it { "the player closed the game" } else { "seen" });
+    sessions::change(&sessions::file(&state), |s| {
+        if let Some(report) = s.report.take().filter(|_| closed_it) {
+            s.ended_well(report.setup);
+        }
+    });
 }
 
 /// What Steam is doing with the game, for the bar under the title bar.
@@ -268,6 +310,7 @@ pub fn cancel_launch(state: State<'_, AppState>) {
 #[tauri::command]
 pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
     let manager = state.manager.clone();
+    state.sessions.stopped_by_dcmm();
     let ended = tauri::async_runtime::spawn_blocking(move || {
         let root = {
             let mut m = lock(&manager);
@@ -421,6 +464,7 @@ pub async fn launch_game(
     report(&app, "steam", "active", None);
     start_through_steam(&app, launched.game.steam_path.as_deref(), &options)
         .map_err(|e| fail("steam", e))?;
+    state.sessions.launched(options);
     report(&app, "steam", "done", None);
     Ok(launched)
 }

@@ -49,6 +49,21 @@ pub fn local_offset_seconds(unix: i64) -> i64 {
 
 /// `2026-12-14_21-30-05` in the user's local time. Used for the names of
 /// backups and snapshots, so they match the clock the user was looking at.
+/// `YYYY-MM-DD HH:MM:SS` on this computer's clock, the way Steam writes its
+/// logs.
+pub fn local_stamp(unix: i64) -> String {
+    let (y, mo, d, h, mi, s) = civil_from_unix(unix + local_offset_seconds(unix));
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
+}
+
+/// The moment such a stamp stands for.
+pub fn from_local_stamp(stamp: &str) -> Option<i64> {
+    use chrono::TimeZone;
+    let naive = chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%d %H:%M:%S").ok()?;
+    // An hour that happens twice when the clocks change: the first one.
+    chrono::Local.from_local_datetime(&naive).earliest().map(|t| t.timestamp())
+}
+
 pub fn timestamp_for_filename(unix: i64) -> String {
     filename_stamp(unix + local_offset_seconds(unix))
 }

@@ -12,6 +12,7 @@ import type {
   Bootstrap,
   CompareReport,
   Conflict,
+  CrashReport,
   Crosshair,
   DownloadItem,
   DownloadRequest,
@@ -54,6 +55,7 @@ import type {
   ModFile,
   ModHealth,
   ModKind,
+  ModMark,
   OwnLaunchOption,
   Patch,
   Player,
@@ -171,6 +173,7 @@ let settings: Settings = {
   enableNewMods: true,
   heroConflictWarning: true,
   mapModWarning: true,
+  crashCheck: true,
   storeMapsTab: params.has("mapstab"),
   outdatedBefore: "2026-10-16",
   storeScrolling: params.has("scrolling"),
@@ -206,6 +209,7 @@ Object.assign(gameWatch, { everyMs: params.has("nowatch") ? 0 : 700 });
 const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
+const crashAnswers: boolean[] = [];
 const revealed: string[] = [];
 /** What the interface asked to export. */
 const exports: { destination: string; profiles: boolean; crosshairs: boolean }[] = [];
@@ -222,6 +226,7 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   collectionQueries,
   countQueries,
   openedLinks,
+  crashAnswers,
   /** Steam gets on with the game's update. */
   steam: (next: GameUpdate) => (gameUpdate = next),
   /** Unmanaged VPKs shown in the file manager. */
@@ -446,6 +451,29 @@ let profiles: { active: string; profiles: Profile[] } = {
     { id: "ranked", name: "Ranked", createdAt: now() - 9 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i === 4 })) },
   ],
 };
+
+// ?crash: Deadlock crashed after two mods, autoexec.cfg and the launch options
+// changed, and its crash report names one of the mods; ?crash=plain: without
+// mods, and with nothing to compare with.
+const marked = (n: number): ModMark => ({ id: mods[n].id, name: mods[n].name, files: "" });
+let crash: CrashReport | null = !params.has("crash")
+  ? null
+  : params.get("crash") === "plain"
+    ? { seconds: 41, dump: null, modded: false, compared: false, changes: [], suspects: [] }
+    : {
+        seconds: 172,
+        dump: "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\bin\\win64\\deadlock_2026_1223_041211_0_accessviolation.mdmp",
+        modded: true,
+        compared: true,
+        changes: [
+          { type: "modsAdded", mods: [marked(2), marked(8)] },
+          { type: "modsUpdated", mods: [marked(0)] },
+          { type: "autoexec" },
+          { type: "launchOptions", added: ["-dx11"], removed: ["-vulkan"] },
+          { type: "gameUpdated" },
+        ],
+        suspects: [marked(2)],
+      };
 
 const activeProfile = () => profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
 
@@ -1446,6 +1474,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   game_update: () => gameUpdate,
   game_update_seen: () => {
     gameUpdate = { state: "none", percent: null, updated: false };
+  },
+  crash_report: () => crash,
+  crash_answer: (a: { closedIt: boolean }) => {
+    crash = null;
+    crashAnswers.push(a.closedIt);
+  },
+  crash_show: () => {
+    revealed.push("crash report");
   },
   open_steam_downloads: () => {
     openedLinks.push("steam://open/downloads");

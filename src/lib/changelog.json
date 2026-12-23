@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.55.0",
+    "date": "2026-12-23",
+    "added": [
+      "Crash check: when Deadlock crashes within ten minutes of its start, DCMM shows what is different from when it last ran well, and you can take each change back from there.",
+      "If the game's crash report names a file of one of your mods, that mod is pointed out as the possible cause.",
+      "The check can be switched off in Settings > Mods. Nothing about it leaves your PC."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.54.0",
     "date": "2026-12-23",
     "added": [

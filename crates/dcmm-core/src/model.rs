@@ -510,6 +510,9 @@ pub struct Settings {
     pub hero_conflict_warning: bool,
     /// Launching with a map mod switched on asks first.
     pub map_mod_warning: bool,
+    /// Notice when Deadlock crashes soon after its start, and say what
+    /// changed since it last ran well.
+    pub crash_check: bool,
     /// The Mods Store shows a tab of its own for custom maps.
     pub store_maps_tab: bool,
     /// "Hide outdated mods" in the store leaves out what was not updated
@@ -554,6 +557,7 @@ impl Default for Settings {
             enable_new_mods: true,
             hero_conflict_warning: true,
             map_mod_warning: true,
+            crash_check: true,
             store_maps_tab: false,
             // The "Paint the Town" update of 16 October 2026.
             outdated_before: "2026-10-16".into(),

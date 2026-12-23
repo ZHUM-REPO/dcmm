@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.54.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.55.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 295 tests pass (294 without RAR support) |
+| `cargo test -p dcmm-core` | 304 tests pass (303 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 137 interface checks pass |
+| `npm run test:ui` | 139 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,35 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.55.0: the crash check.** DMM notices when Deadlock closes abnormally soon
+after a launch and lists what changed since the last normal session.
+- **Signs of a crash** (`sessions.rs`): a crash report the game wrote since
+  its start (`game/bin/win64/deadlock_*.mdmp`), or the exit code in Steam's
+  own log (`logs/gameprocess_log.txt`, "no longer tracking PID ..., exit code
+  ..."): from 0xC0000000 on, or 3 (`abort`). Without a sign nothing is
+  claimed. "Stop game" and the Task Manager (exit code 1) are no crash. Only
+  the first ten minutes are told about.
+- **What is compared:** while the game runs DCMM keeps a note of the setup in
+  `store/sessions.json`: the installed build, whether mods load, the mods
+  that are on with a fingerprint of their files and their order, a
+  fingerprint of `autoexec.cfg`, the launch options when DCMM started the
+  game, and VPKs in the addons folder that are not its own. A session of a
+  minute or more that ends normally becomes the setup to compare with, kept
+  apart for sessions with and without mods. "I closed it myself" makes the
+  crashed setup a good one.
+- **Naming a mod:** the crash report is searched for paths of models,
+  textures, sounds and so on, in plain and in Windows' wide text; a mod that
+  is on and holds such a file is named, three at most, the one with the most
+  hits first. It says "may be the cause": a file that was being loaded is not
+  proof.
+- **The watch** starts wherever DCMM sees the game running (its launch
+  window, and every four seconds while DCMM's window is visible) and only
+  looks whether that one process is still there. A session that ends while
+  DCMM is closed is looked at on the next start. A game started and ended
+  while DCMM was closed is not noticed.
+Tested: every rule above on made-up logs, reports and libraries, and the
+window in the preview. Not tested: a real crash of the game.
 
 **0.54.0: game updates.** DMM warns while Steam updates Deadlock, says when
 an update switched the mods off, and opens the patch notes from there.

@@ -7,6 +7,7 @@ import { LinkModal } from "./components/LinkModal";
 import { Logo } from "./components/Logo";
 import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
 import { WhatsNew } from "./components/WhatsNew";
+import { CrashDialog } from "./components/CrashDialog";
 import { FilePick } from "./components/FilePick";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { Sidebar } from "./components/Sidebar";
@@ -129,6 +130,7 @@ export default function App() {
       <FilePick />
       <Welcome />
       <WhatsNew />
+      <CrashDialog />
       <ConfirmDialog />
       <Toasts />
       {dragging && (

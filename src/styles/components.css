@@ -657,6 +657,51 @@ input[type="color"] {
   min-height: 0;
 }
 
+/* The crash check. */
+.crash-changes,
+.crash-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crash-changes {
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+.crash-mods {
+  margin: 2px 0 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+
+.crash-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.crash-row .link {
+  text-align: left;
+}
+
+.crash-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.crash-foot .confirm-tick {
+  margin-top: 0;
+}
+
 .confirm-tick {
   display: flex;
   align-items: center;

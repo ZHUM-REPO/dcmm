@@ -332,6 +332,13 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.mapModWarning} label="Ask before launching with map mods on" onChange={(mapModWarning) => void saveSettings({ mapModWarning })} />
         </Field>
+        <Field
+          inline
+          label="Check for crashes after a launch"
+          hint="When Deadlock crashes within ten minutes of its start, DCMM says what is different from when it last ran well, and names a mod if the game's crash report does. Everything stays on this PC."
+        >
+          <Toggle checked={settings.crashCheck} label="Check for crashes after a launch" onChange={(crashCheck) => void saveSettings({ crashCheck })} />
+        </Field>
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>

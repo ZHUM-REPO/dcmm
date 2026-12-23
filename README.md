@@ -199,6 +199,13 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Crash check** (since 0.55.0): when Deadlock crashes within ten minutes of
+  its start, DCMM says what is different from when it last ran well (mods that
+  were switched on or have other files, their order, `autoexec.cfg`, launch
+  options, other files in the addons folder, a game update), with a button to
+  take each change back, and names a mod when the game's own crash report
+  mentions one of its files. Settings > Mods switches it off. Nothing leaves
+  the PC.
 - **Game updates** (since 0.54.0): a bar under the title bar says when Steam
   is updating Deadlock (with its progress when Steam writes it down), has an
   update waiting or paused, and afterwards that the game was updated: with
@@ -937,9 +944,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 295 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 304 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 137 interface checks in a real browser
+npm run test:ui             # 139 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -958,7 +965,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.54.0. The test suites above pass, and the real application was run in
+Version 0.55.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -225,6 +225,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         steam_login: Default::default(),
         comparisons: Default::default(),
         release_watch: Default::default(),
+        sessions: Default::default(),
         launch_cancel: Default::default(),
         data_dir: data_dir.clone(),
         log_dir,
@@ -282,6 +283,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Ok(None) => {}
         Err(e) => log::warn!("could not read the launch link: {e}"),
     }
+
+    // The game was running when DCMM was last closed: watch it on, or look at
+    // how it ended.
+    services::sessions::resume(&handle);
 
     // Refresh the hero list in the background; failures are not fatal.
     let refresh_handle = handle.clone();
@@ -412,6 +417,9 @@ fn main() {
             commands::game::game_update,
             commands::game::game_update_seen,
             commands::game::open_steam_downloads,
+            commands::game::crash_report,
+            commands::game::crash_answer,
+            commands::game::crash_show,
             commands::game::cancel_launch,
             commands::game::stop_game,
             commands::library::set_mods_enabled_many,

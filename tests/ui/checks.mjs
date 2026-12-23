@@ -3091,6 +3091,45 @@ try {
   });
   await page.context().close();
 
+  // ---- the crash check -----------------------------------------------------------------
+  page = await openApp(browser, "?crash", problems);
+  await check("crash check: a crash is shown with what is different, and each change can be taken back", async () => {
+    const dialog = page.locator('.modal:has(h2:has-text("Deadlock closed unexpectedly"))');
+    await dialog.locator("text=3 minutes after it started and left a crash report").waitFor();
+    await dialog.locator('.notice:has-text("names a file of this mod"):has-text("Brass Automaton Abrams")').waitFor();
+    for (const text of ["2 mods were switched on", "Clean Minimap", "Neon Infernus", "autoexec.cfg is different", "-dx11", "Deadlock itself was updated"]) {
+      expect((await dialog.innerText()).includes(text), `the window does not say "${text}"`);
+    }
+    // One mod off, then the other through "all".
+    await dialog.locator('.notice .crash-row:has-text("Brass Automaton Abrams") button:has-text("Switch off")').click();
+    await dialog.locator('.notice .crash-row:has-text("Brass Automaton Abrams"):has-text("off")').waitFor();
+    await dialog.locator('button:has-text("Show crash report")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.includes("crash report"));
+    await dialog.locator('.crash-row:has-text("Launch options") button:has-text("Open")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.locator(".launch-line").waitFor();
+    // Seen, not called a mistake.
+    await page.waitForFunction(() => window.__dcmmPreview.crashAnswers.join() === "false");
+    await nav(page, "Mods Library");
+    const row = page.locator(".mod-row, .mod-card").filter({ hasText: "Brass Automaton Abrams" }).first();
+    expect((await row.locator(".toggle").getAttribute("aria-checked")) === "false", "the mod is off");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?crash=plain", problems);
+  await check("crash check: without mods and without an earlier session it says so; it can be switched off", async () => {
+    const dialog = page.locator('.modal:has(h2:has-text("Deadlock closed unexpectedly"))');
+    await dialog.locator("text=41 seconds after it started.").waitFor();
+    await dialog.locator("text=No mods were loaded this time").waitFor();
+    await dialog.locator("text=nothing to compare with").waitFor();
+    await dialog.locator(".confirm-tick input").click();
+    await dialog.locator('button:has-text("I closed it myself")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction(() => window.__dcmmPreview.crashAnswers.join() === "true");
+    await settingsSection(page, "Mods");
+    expect((await page.locator('.toggle[aria-label="Check for crashes after a launch"]').getAttribute("aria-checked")) === "false", "the check is off");
+  });
+  await page.context().close();
+
   // ---- Steam updating the game ---------------------------------------------------------
   page = await openApp(browser, "?steamupdate=running", problems);
   await check("game update: while Steam is at work a bar says so and a launch with mods asks first", async () => {

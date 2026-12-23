@@ -13,6 +13,7 @@ import { readPref, writePref } from "../lib/prefs";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
   AppUpdateStatus,
+  CrashReport,
   DownloadItem,
   DownloadRequest,
   FixChoice,
@@ -499,6 +500,7 @@ const DEFAULT_SETTINGS: Settings = {
   enableNewMods: true,
   heroConflictWarning: true,
   mapModWarning: true,
+  crashCheck: true,
   storeMapsTab: false,
   outdatedBefore: "2026-10-16",
   storeScrolling: false,
@@ -563,6 +565,8 @@ interface AppStore {
   welcomeOpen: boolean;
   /** The "What's new" window, when open. */
   whatsNew: WhatsNewView | null;
+  /** Deadlock crashed and the player has not answered yet. */
+  crash: CrashReport | null;
   /** Opens "What's new" with every version (Settings > Application). */
   openWhatsNew: () => void;
   /** Closes it and remembers that this version's notes were seen. */
@@ -631,6 +635,9 @@ interface AppStore {
   refreshGameUpdate: () => Promise<void>;
   /** The player knows that the game was updated: the bar goes away. */
   dismissGameUpdate: () => Promise<void>;
+  loadCrash: () => Promise<void>;
+  /** Closes the crash window. `closedIt`: it was no crash after all. */
+  answerCrash: (closedIt: boolean) => Promise<void>;
   /** Switches the selected mods on or off together; switching on asks
    *  first when it leaves a hero with two skins on. */
   setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
@@ -771,6 +778,7 @@ export const useApp = create<AppStore>((set, get) => ({
   openLink: null,
   welcomeOpen: false,
   whatsNew: null,
+  crash: null,
   filePicks: [],
   player: null,
   steamSigningIn: false,
@@ -844,6 +852,7 @@ export const useApp = create<AppStore>((set, get) => ({
           });
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
+        on<null>(EVENTS.crash, () => void get().loadCrash()),
       ]);
 
       // Whether Deadlock runs decides between "Launch" and "Stop game".
@@ -894,6 +903,8 @@ export const useApp = create<AppStore>((set, get) => ({
         customThemes,
         welcomeOpen: !boot.settings.onboarded,
       });
+      // A crash while DCMM was closed, or one that was not answered.
+      void get().loadCrash();
       // Downloads that finished before this window opened are old news.
       const downloads = await api.listDownloads().catch(() => [] as DownloadItem[]);
       for (const item of downloads) {
@@ -1452,6 +1463,21 @@ export const useApp = create<AppStore>((set, get) => ({
     } catch (error) {
       logger.debug("could not ask what Steam is doing with Deadlock", error);
     }
+  },
+
+  loadCrash: async () => {
+    try {
+      const crash = await api.crashReport();
+      if (crash) logger.info(`crash check: shown (${crash.changes.length} change(s), ${crash.suspects.length} mod(s) named)`);
+      set({ crash });
+    } catch (error) {
+      logger.warn("the crash check's report could not be read", error);
+    }
+  },
+
+  answerCrash: async (closedIt) => {
+    set({ crash: null });
+    await api.crashAnswer(closedIt).catch((e: unknown) => logger.warn("the answer to the crash check could not be saved", e));
   },
 
   dismissGameUpdate: async () => {

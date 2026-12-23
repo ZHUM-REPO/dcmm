@@ -426,6 +426,8 @@ export interface Settings {
   heroConflictWarning: boolean;
   /** Launching with a map mod switched on asks first. */
   mapModWarning: boolean;
+  /** Notice when the game crashes soon after its start. */
+  crashCheck: boolean;
   /** The Mods Store has a tab for custom maps. */
   storeMapsTab: boolean;
   /** "Hide outdated mods" leaves out what was not updated since this day (YYYY-MM-DD). */
@@ -968,6 +970,35 @@ export interface HeroStat {
   avgDeaths: number;
   avgAssists: number;
   avgNetWorth: number;
+}
+
+/** A mod that was on when the game started, and which files of it. */
+export interface ModMark {
+  id: string;
+  name: string;
+  files: string;
+}
+
+/** One difference to the last time the game ran well. */
+export type CrashChange =
+  | { type: "modsAdded"; mods: ModMark[] }
+  | { type: "modsUpdated"; mods: ModMark[] }
+  | { type: "modOrder" }
+  | { type: "autoexec" }
+  | { type: "launchOptions"; added: string[]; removed: string[] }
+  | { type: "otherFiles"; names: string[] }
+  | { type: "gameUpdated" };
+
+export interface CrashReport {
+  seconds: number;
+  /** The file the game wrote about the crash. */
+  dump: string | null;
+  modded: boolean;
+  /** There is an earlier session it could be compared with. */
+  compared: boolean;
+  changes: CrashChange[];
+  /** Mods whose files the crash report names. */
+  suspects: ModMark[];
 }
 
 /** What Steam is doing with the game's files. */

@@ -18,6 +18,7 @@ use crate::model::{
 };
 use crate::paths::AppPaths;
 use crate::profiles::{ProfileEntry, ProfilesState};
+use crate::sessions;
 use crate::steam::{self, DetectedGame};
 use crate::util;
 use crate::vpk;
@@ -2252,6 +2253,71 @@ impl Manager {
             })
             .collect();
         Ok(conflicts::find_conflicts(&lists))
+    }
+
+    /// How the game is set up right now. Kept for each time it runs, to tell
+    /// after a crash what is different.
+    pub fn setup(&mut self) -> Result<sessions::Setup> {
+        let game = self.game()?;
+        let addons = game.addons();
+        let modded = self.game_status().gameinfo.is_some_and(|g| g.patched);
+        let mods = self
+            .profiles
+            .active()
+            .entries
+            .iter()
+            .filter(|e| e.enabled)
+            .filter_map(|e| self.mods.iter().find(|m| m.id == e.mod_id))
+            .filter(|m| !self.files_missing(m))
+            .map(|m| {
+                let files: Vec<String> = m
+                    .enabled_units()
+                    .map(|(_, u)| format!("{}/{}:{}", u.part.as_deref().unwrap_or_default(), u.file, u.size))
+                    .collect();
+                sessions::ModMark { id: m.id.clone(), name: m.name.clone(), files: files.join(",") }
+            })
+            .collect();
+        let manifest = deploy::load_manifest(&addons);
+        let others = deploy::unmanaged_files(&addons, &manifest)
+            .into_iter()
+            .map(|name| {
+                let size = fs::metadata(addons.join(&name)).map_or(0, |m| m.len());
+                format!("{name} ({})", util::human_size(size))
+            })
+            .collect();
+        let autoexec = fs::read(game.autoexec()).map_or_else(|_| String::new(), |b| format!("{:08x}-{}", crc32fast::hash(&b), b.len()));
+        Ok(sessions::Setup {
+            build: steam::read_manifest(&game).and_then(|m| m.build),
+            modded,
+            mods,
+            autoexec,
+            launch: None,
+            others,
+        })
+    }
+
+    /// The mods of a session whose files its crash report names.
+    pub fn crash_suspects(&mut self, setup: &sessions::Setup, dump: &Path) -> Vec<sessions::ModMark> {
+        let named = sessions::read_dump(dump);
+        if named.is_empty() {
+            return Vec::new();
+        }
+        for mark in &setup.mods {
+            // A mod removed since then cannot be looked into.
+            let _ = self.index(&mark.id);
+        }
+        let files = setup.mods.iter().filter_map(|mark| {
+            let index = self.index_cache.get(&mark.id)?;
+            let m = self.mods.iter().find(|m| m.id == mark.id)?;
+            let paths = m
+                .enabled_units()
+                .filter_map(|(i, _)| index.units.get(i))
+                .flatten()
+                .map(|e| e.0.as_str())
+                .collect();
+            Some((mark.clone(), paths))
+        });
+        sessions::suspects(&named, files)
     }
 
     /// Takes over VPKs that were placed in the addons folder by hand: they

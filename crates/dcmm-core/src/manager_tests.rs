@@ -2448,3 +2448,45 @@ fn a_skin_from_before_the_update_gets_its_footsteps_back() {
     let original = crate::vpk::read_files(&addons.join("pak02_dir.vpk"), &[], |p| p == path, 1 << 20).unwrap();
     assert!(crate::modelfix::check(&original[0].1).unwrap().legacy_footsteps);
 }
+
+#[test]
+fn the_setup_of_a_session_names_the_mods_and_what_a_crash_report_points_at() {
+    let mut w = World::new();
+    let haze = w.install("haze", &[("models/heroes_staging/haze/haze.vmdl_c", b"h")]);
+    let sky = w.install("sky", &[("materials/sky.vmat_c", b"s")]);
+    let off = w.install("off", &[("models/heroes_staging/haze/haze.vmdl_c", b"o")]);
+    w.manager.set_enabled(&off.id, false).unwrap();
+    w.manager.enable_mods().unwrap();
+    w.manager.deploy().unwrap();
+    fs::write(w.game.addons().join("pak77_dir.vpk"), b"not ours").unwrap();
+    fs::create_dir_all(w.game.cfg_dir()).unwrap();
+    fs::write(w.game.autoexec(), "fps_max 240").unwrap();
+
+    let before = w.manager.setup().unwrap();
+    assert!(before.modded);
+    let mut names: Vec<&str> = before.mods.iter().map(|m| m.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["haze", "sky"], "a mod that is off is not part of it");
+    assert_eq!(before.others.len(), 1);
+    assert!(before.others[0].starts_with("pak77_dir.vpk ("));
+    assert_eq!(w.manager.setup().unwrap(), before, "nothing changed");
+
+    // The crash report names a file of one of the mods that were on.
+    let dump = w.dir.path().join("deadlock_2026_1223_041211_0_crash.mdmp");
+    fs::write(&dump, b"MDMP\x01\x02\0\0error loading models/heroes_staging/haze/haze.vmdl_c\0\xff").unwrap();
+    let suspects = w.manager.crash_suspects(&before, &dump);
+    assert_eq!(suspects.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), [haze.id.as_str()]);
+    assert!(w.manager.crash_suspects(&before, &w.dir.path().join("none.mdmp")).is_empty());
+
+    // Another mod, another autoexec.cfg.
+    fs::write(w.game.autoexec(), "fps_max 60").unwrap();
+    w.manager.set_enabled(&off.id, true).unwrap();
+    w.manager.set_enabled(&sky.id, false).unwrap();
+    let after = w.manager.setup().unwrap();
+    let changes = crate::sessions::changes(&before, &after);
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert!(matches!(&changes[0], crate::sessions::Change::ModsAdded { mods } if mods[0].id == off.id));
+    assert_eq!(changes[1], crate::sessions::Change::Autoexec);
+    w.manager.disable_mods().unwrap();
+    assert!(!w.manager.setup().unwrap().modded);
+}

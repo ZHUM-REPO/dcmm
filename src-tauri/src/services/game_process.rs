@@ -44,13 +44,46 @@ fn scan(game_root: Option<&Path>) -> Result<(System, Vec<(sysinfo::Pid, String)>
     Ok((system, found))
 }
 
-/// The running Deadlock process as `name (pid)`, if there is one.
+/// The running game. Shown and logged as `name (pid)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Running {
+    pub pid: u32,
+    /// When the process started (seconds since 1970).
+    pub started: i64,
+    name: String,
+}
+
+impl std::fmt::Display for Running {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.name, self.pid)
+    }
+}
+
+/// [`running`] as `name (pid)`.
+pub fn running_game(game_root: Option<&Path>) -> Option<String> {
+    running(game_root).map(|game| game.to_string())
+}
+
+/// Whether the process seen as `game` is still there.
+pub fn is_alive(pid: u32, started: i64) -> bool {
+    let Ok(mut system) = System::new() else { return false };
+    let pid = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing().without_tasks());
+    // Another program can get the number of one that has ended.
+    system.process(pid).is_some_and(|p| (p.start_time() as i64 - started).abs() <= 2)
+}
+
+/// The running Deadlock process, if there is one.
 ///
 /// A process list that cannot be read counts as "not running": DCMM then
 /// behaves the way it does with the setting switched off.
-pub fn running_game(game_root: Option<&Path>) -> Option<String> {
+pub fn running(game_root: Option<&Path>) -> Option<Running> {
     match scan(game_root) {
-        Ok((_, found)) => found.first().map(|(pid, name)| format!("{name} ({pid})")),
+        Ok((system, found)) => found.first().map(|(pid, name)| Running {
+            pid: pid.as_u32(),
+            started: system.process(*pid).map_or(0, |p| p.start_time() as i64),
+            name: name.clone(),
+        }),
         Err(e) => {
             log::warn!("could not read the list of running programs ({e}); assuming Deadlock is closed");
             None

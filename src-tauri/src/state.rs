@@ -4,6 +4,7 @@ use crate::commands::linking::Comparisons;
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
+use crate::services::sessions::SessionWatch;
 use crate::services::steam_login::SteamLogin;
 use crate::services::updater::Updater;
 use dcmm_core::conflicts::Conflict;
@@ -60,6 +61,8 @@ pub struct AppState {
     pub comparisons: Comparisons,
     /// The watch that switches held mods on when Deadlock closes is running.
     pub release_watch: std::sync::atomic::AtomicBool,
+    /// The watch over the running game, for the crash check.
+    pub sessions: SessionWatch,
     /// "Cancel" was pressed for the launch in progress.
     pub launch_cancel: std::sync::atomic::AtomicBool,
     pub data_dir: PathBuf,
