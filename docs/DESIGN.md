@@ -77,7 +77,7 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 320 tests pass (319 without RAR support) |
-| `cargo test -p dcmm` | 63 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 64 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
 | `npm run test:ui` | 148 interface checks pass |
@@ -1271,6 +1271,12 @@ and saved per-item choices.
   uses, with a sample next to the slider.
 Tested: the word rule with names that must and must not match, and the card,
 the page, the saved choices, clearing them and the settings in the preview.
+The first Windows build logged "unknown store: nsfw-choices": the shell keeps
+a list of the small stores the interface may use, and the new one was not on
+it, so choices were not kept over a restart. The preview backend takes any
+name, which is why no check failed. Fixed before 0.61.0 was published; a
+shell test now reads the interface's sources and fails when a store it uses
+is missing from the list.
 
 **0.60.0: network.** DMM has a proxy form, a choice of file servers with a
 latency test, and a diagnosis of every service it uses.

@@ -228,7 +228,10 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
     .map_err(CmdError::internal)?
 }
 
-const STORES: [&str; 6] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts"];
+/// The small documents the interface may keep. A name that is not here is
+/// refused, so a new store has to be added (a test compares this list with
+/// what the interface asks for).
+const STORES: [&str; 7] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices"];
 const MAX_STORE_BYTES: usize = 1024 * 1024;
 
 fn store_path(state: &AppState, name: &str) -> CmdResult<PathBuf> {
@@ -412,4 +415,48 @@ pub fn app_update_install_now(app: AppHandle, state: State<'_, AppState>) -> Cmd
         .updater
         .install_now(&app)
         .map_err(|message| CmdError::new("update", message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::STORES;
+
+    /// The names the interface passes to `storeGet` and `storeSet`.
+    fn stores_in(text: &str, names: &mut std::collections::BTreeSet<String>) {
+        for call in ["storeGet", "storeSet"] {
+            for part in text.split(call).skip(1) {
+                // storeGet<Type>("name") or storeSet("name", value)
+                let after = if part.starts_with('<') { part.split_once(">(").map_or("", |(_, rest)| rest) } else { part.strip_prefix('(').unwrap_or("") };
+                if let Some(name) = after.trim_start().strip_prefix('"').and_then(|rest| rest.split('"').next()) {
+                    names.insert(name.to_string());
+                }
+            }
+        }
+    }
+
+    /// The preview backend takes any name, so a store that is missing from
+    /// the list only fails in the real app: this test fails first.
+    #[test]
+    fn every_store_the_interface_uses_is_allowed() {
+        let mut found = std::collections::BTreeSet::new();
+        stores_in(r#"api.storeGet<unknown[]>("themes"); void api.storeSet("ui", x); storeGet: <T>(name: string) => call("store_get")"#, &mut found);
+        assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), ["themes", "ui"], "the test reads the calls");
+
+        let mut names = std::collections::BTreeSet::new();
+        let mut folders = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src")];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if matches!(path.extension().and_then(|e| e.to_str()), Some("ts" | "tsx")) {
+                    stores_in(&std::fs::read_to_string(&path).unwrap(), &mut names);
+                }
+            }
+        }
+        assert!(names.len() >= 5, "the interface's store calls were not found: {names:?}");
+        for name in &names {
+            assert!(STORES.contains(&name.as_str()), "the interface uses the store \"{name}\", which store_get and store_set refuse");
+        }
+    }
 }

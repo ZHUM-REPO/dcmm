@@ -975,7 +975,7 @@ The interface never touches files or the network itself. It calls commands in
 
 ```bash
 cargo test -p dcmm-core     # 320 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 64 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+cargo test -p dcmm          # 65 tests of the desktop shell (process scan, downloads, linking, store search, updater)
 npm run test:ui             # 148 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
