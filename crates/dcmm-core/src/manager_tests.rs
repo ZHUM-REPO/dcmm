@@ -2490,3 +2490,71 @@ fn the_setup_of_a_session_names_the_mods_and_what_a_crash_report_points_at() {
     w.manager.disable_mods().unwrap();
     assert!(!w.manager.setup().unwrap().modded);
 }
+
+#[test]
+fn a_broken_mod_is_found_and_everything_else_comes_back() {
+    let mut w = World::new();
+    let ids: Vec<String> = ["a", "b", "c", "d", "e"].iter().map(|n| w.install(n, &[(&format!("materials/{n}.vmat_c"), b"x")]).id).collect();
+    w.manager.set_enabled(&ids[4], false).unwrap();
+    let on = |w: &World| -> Vec<bool> { ids.iter().map(|id| w.manager.profiles().active().is_enabled(id)).collect() };
+    let before = on(&w);
+    let order: Vec<String> = w.manager.profiles().active().entries.iter().map(|e| e.mod_id.clone()).collect();
+
+    // "e" is off and cannot be searched; "d" is left out and stays on.
+    assert!(w.manager.start_search(&[ids[4].clone()]).is_err());
+    w.manager.start_search(&[ids[2].clone(), ids[4].clone(), ids[0].clone(), ids[1].clone()]).unwrap();
+    let view = w.manager.search().unwrap();
+    assert_eq!((view.mods.len(), view.answers, view.on.len(), view.culprits), (3, 0, 0, None));
+    assert_eq!(on(&w), [false, false, false, true, false], "the first round is without all of them");
+    // Nothing that would confuse the search is possible meanwhile.
+    assert!(w.manager.start_search(&ids).is_err());
+    assert!(w.manager.remove_mod(&ids[1]).is_err());
+    let other = w.manager.create_profile("Other", None).unwrap();
+    assert!(w.manager.set_active_profile(&other).is_err());
+
+    // It goes on after a restart. The problem is mod "b".
+    assert!(w.manager.answer_search(false).unwrap());
+    w.reopen();
+    let broken = |w: &World| w.manager.profiles().active().is_enabled(&ids[1]);
+    // Switched by hand: the round is set up again and the answer not counted.
+    let set_up = on(&w);
+    w.manager.set_enabled(&ids[0], !set_up[0]).unwrap();
+    assert!(!w.manager.answer_search(true).unwrap());
+    assert_eq!((on(&w), w.manager.search().unwrap().answers), (set_up, 1));
+    for _ in 0..10 {
+        if w.manager.search().unwrap().culprits.is_some() {
+            break;
+        }
+        let answer = broken(&w);
+        // Taking an answer back sets the same round up again.
+        let round = on(&w);
+        w.manager.answer_search(!answer).unwrap();
+        w.manager.undo_search().unwrap();
+        assert_eq!(on(&w), round);
+        assert!(w.manager.answer_search(answer).unwrap());
+    }
+    let culprits = w.manager.search().unwrap().culprits.unwrap();
+    assert_eq!(culprits.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["b"]);
+    assert!(w.manager.answer_search(true).is_err(), "the search is over");
+
+    // Everything comes back, without the culprit; the order was never touched.
+    w.manager.end_search(true).unwrap();
+    assert_eq!(on(&w), [true, false, true, true, false]);
+    assert!(w.manager.search().is_none() && w.manager.end_search(false).is_err());
+    assert_eq!(w.manager.profiles().active().entries.iter().map(|e| e.mod_id.clone()).collect::<Vec<_>>(), order);
+    w.manager.set_enabled(&ids[1], true).unwrap();
+    assert_eq!(on(&w), before);
+    w.reopen();
+    assert!(w.manager.search().is_none(), "nothing is left of it");
+
+    // Stopped early: as it was.
+    w.manager.start_search(&ids).unwrap();
+    w.manager.end_search(false).unwrap();
+    assert_eq!(on(&w), before);
+    // A problem without the mods.
+    w.manager.start_search(&ids).unwrap();
+    w.manager.answer_search(true).unwrap();
+    assert_eq!(w.manager.search().unwrap().culprits, Some(vec![]));
+    w.manager.end_search(true).unwrap();
+    assert_eq!(on(&w), before);
+}

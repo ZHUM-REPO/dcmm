@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.56.0",
+    "date": "2026-12-23",
+    "added": [
+      "Find a broken mod: when something is wrong in the game and you don't know which mod it is, DCMM switches some of them off, you launch and say whether the problem is still there, and after a few launches it names the mod. It also finds mods that only break together.",
+      "Start it in the Mods Library or from the crash check. Nothing is deleted, answers can be taken back, and at the end your mods are on again as before."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.55.0",
     "date": "2026-12-23",
     "added": [

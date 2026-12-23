@@ -60,6 +60,11 @@ impl AppPaths {
         self.root.join("store")
     }
 
+    /// A search for a broken mod that is going on.
+    pub fn search_file(&self) -> PathBuf {
+        self.store_dir().join("search.json")
+    }
+
     /// The user's choices about fixing outdated mods, and what the fixes VPK
     /// was built from.
     pub fn fixes_file(&self) -> PathBuf {

@@ -2,7 +2,7 @@
 // changed since the game last ran well, with a way to take each change back,
 // and the mod the crash report points at if it names one.
 
-import { FileWarning, FolderOpen, Play } from "lucide-react";
+import { Bug, FileWarning, FolderOpen, Play } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { plural } from "../lib/format";
@@ -118,6 +118,7 @@ export function CrashDialog() {
   const launch = useApp((s) => s.launch);
   const saveSettings = useApp((s) => s.saveSettings);
   const run = useApp((s) => s.run);
+  const openSearchSetup = useApp((s) => s.openSearchSetup);
   const [never, setNever] = useState(false);
   if (!crash || wait) return null;
 
@@ -138,6 +139,11 @@ export function CrashDialog() {
           <Button variant="ghost" onClick={() => void close(true)}>
             I closed it myself
           </Button>
+          {crash.modded && (
+            <Button icon={<Bug size={14} aria-hidden />} title="Launch a few times with fewer mods to find the one" onClick={() => leave(() => openSearchSetup(true))}>
+              Find the mod
+            </Button>
+          )}
           <Button variant="primary" icon={<Play size={14} aria-hidden />} onClick={() => leave(() => void launch(crash.modded))}>
             Launch again
           </Button>

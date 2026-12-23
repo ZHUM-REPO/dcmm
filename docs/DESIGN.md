@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.55.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.56.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 304 tests pass (303 without RAR support) |
+| `cargo test -p dcmm-core` | 310 tests pass (309 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 139 interface checks pass |
+| `npm run test:ui` | 142 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,33 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.56.0: finding a broken mod.** DMM's search turns mods off in rounds and
+narrows the cause down by the player's answers.
+- **The method** (`search.rs`) is binary search over the mods in load order,
+  on the assumption that switching more mods on never makes a problem go
+  away. The first round is without all of them: a problem that stays is not
+  theirs. Then the shortest beginning of the list that shows the problem ends
+  with a mod that is needed for it. If that mod alone is not enough, it stays
+  on and its partner is looked for among the mods before it. One culprit
+  takes `log2` of the number plus two launches at most.
+- What to do next is worked out from the list of answers every time, so
+  taking an answer back only forgets it, and a restart changes nothing. The
+  search is kept in `store/search.json`.
+- A round switches the mods in the active profile and puts them into the game
+  folder at once, whatever "Apply changes automatically" says: an answer
+  about a round that is not in the game would be wrong. While Deadlock runs a
+  step is refused.
+- Meanwhile a mod of the search cannot be removed and the profile cannot be
+  changed. Mods that were switched by hand are noticed at the next answer,
+  which then does not count.
+- "Not sure" counts as working. A crash noticed by the crash check answers
+  "still broken" and opens no window of its own.
+- Order and variants are never touched, so putting the mods back is switching
+  them on again.
+Tested: every single culprit among up to 130 mods, every pair and every
+three among up to 9, a whole search in a library with restarts, answers
+taken back and mods switched by hand, and the windows in the preview.
 
 **0.55.0: the crash check.** DMM notices when Deadlock closes abnormally soon
 after a launch and lists what changed since the last normal session.

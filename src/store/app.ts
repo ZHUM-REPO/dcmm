@@ -25,9 +25,11 @@ import type {
   InstalledMod,
   LaunchProgress,
   LibraryState,
+  ModSearch,
   OneClick,
   Player,
   Profile,
+  SearchChanged,
   Settings,
   ToastMessage,
 } from "../lib/types";
@@ -415,6 +417,17 @@ async function askAboutHeroDoubles(get: () => AppStore, ids: string[]): Promise<
 
 /** Counts launches, so an older one stops waiting when a newer one starts. */
 let launchNo = 0;
+/** One step of the search for a broken mod: runs it and shows the outcome. */
+async function searchStep(get: () => AppStore, set: (state: Partial<AppStore>) => void, step: () => Promise<SearchChanged>): Promise<SearchChanged | null> {
+  const changed = await get().run("search", step);
+  if (!changed) return null;
+  set({ search: changed.search });
+  get().setLibrary(changed.library);
+  const { search } = changed;
+  if (search) logger.info(`search: ${search.answers} answer(s), ${search.culprits ? `over, ${search.culprits.length} found` : `${search.on.length} of ${search.mods.length} on`}`);
+  return changed;
+}
+
 /** The questions before a launch are being asked. */
 let askingToLaunch = false;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -567,6 +580,10 @@ interface AppStore {
   whatsNew: WhatsNewView | null;
   /** Deadlock crashed and the player has not answered yet. */
   crash: CrashReport | null;
+  /** The search for a broken mod that is going on. */
+  search: ModSearch | null;
+  /** The window that starts one is open. */
+  searchSetup: boolean;
   /** Opens "What's new" with every version (Settings > Application). */
   openWhatsNew: () => void;
   /** Closes it and remembers that this version's notes were seen. */
@@ -636,6 +653,13 @@ interface AppStore {
   /** The player knows that the game was updated: the bar goes away. */
   dismissGameUpdate: () => Promise<void>;
   loadCrash: () => Promise<void>;
+  openSearchSetup: (open: boolean) => void;
+  startSearch: (ids: string[]) => Promise<void>;
+  /** Is the problem still there? */
+  answerSearch: (broken: boolean) => Promise<void>;
+  undoSearch: () => Promise<void>;
+  /** Puts the mods back; `keepOff`: without the ones that were found. */
+  endSearch: (keepOff: boolean) => Promise<void>;
   /** Closes the crash window. `closedIt`: it was no crash after all. */
   answerCrash: (closedIt: boolean) => Promise<void>;
   /** Switches the selected mods on or off together; switching on asks
@@ -779,6 +803,8 @@ export const useApp = create<AppStore>((set, get) => ({
   welcomeOpen: false,
   whatsNew: null,
   crash: null,
+  search: null,
+  searchSetup: false,
   filePicks: [],
   player: null,
   steamSigningIn: false,
@@ -903,6 +929,8 @@ export const useApp = create<AppStore>((set, get) => ({
         customThemes,
         welcomeOpen: !boot.settings.onboarded,
       });
+      // A search for a broken mod goes on where it was.
+      set({ search: await api.searchState().catch(() => null) });
       // A crash while DCMM was closed, or one that was not answered.
       void get().loadCrash();
       // Downloads that finished before this window opened are old news.
@@ -1468,10 +1496,36 @@ export const useApp = create<AppStore>((set, get) => ({
   loadCrash: async () => {
     try {
       const crash = await api.crashReport();
+      const search = get().search;
+      if (crash && search && !search.culprits) {
+        // During a search a crash is an answer, not something to look into.
+        logger.info("crash check: counts as an answer of the search");
+        await api.crashAnswer(false);
+        get().toast("info", "Deadlock crashed: counted as still broken");
+        await get().answerSearch(true);
+        return;
+      }
       if (crash) logger.info(`crash check: shown (${crash.changes.length} change(s), ${crash.suspects.length} mod(s) named)`);
       set({ crash });
     } catch (error) {
       logger.warn("the crash check's report could not be read", error);
+    }
+  },
+
+  openSearchSetup: (searchSetup) => set({ searchSetup }),
+  startSearch: async (ids) => {
+    if (await searchStep(get, set, () => api.searchStart(ids))) set({ searchSetup: false });
+  },
+  answerSearch: async (broken) => {
+    const changed = await searchStep(get, set, () => api.searchAnswer(broken));
+    if (changed?.again) get().toast("warning", "Some of the mods were switched by hand, so the round is set up again: launch once more, then answer.");
+  },
+  undoSearch: async () => {
+    await searchStep(get, set, () => api.searchUndo());
+  },
+  endSearch: async (keepOff) => {
+    if (await searchStep(get, set, () => api.searchEnd(keepOff))) {
+      get().toast("success", keepOff ? "The mod that was found is off, the others are back on" : "Your mods are back as they were");
     }
   },
 

@@ -3091,6 +3091,89 @@ try {
   });
   await page.context().close();
 
+  // ---- finding a broken mod -----------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  {
+    const bar = page.locator(".search-bar");
+    const state = () => page.evaluate(() => window.__dcmmPreview.search());
+    const start = async () => {
+      await nav(page, "Mods Library");
+      await page.click('button:has-text("Find a broken mod")');
+      await page.locator('.modal:has(h2:has-text("Find a broken mod")) .search-mods li').first().waitFor();
+    };
+    const begin = async () => {
+      await page.click('.modal button:has-text("Start")');
+      await bar.locator("text=Launch 1").waitFor();
+    };
+    const enabled = () => page.evaluate(() => window.__dcmmPreview.enabledMods());
+
+    await check("broken mod: a search asks its way to the culprit and puts the rest back", async () => {
+      await start();
+      const before = await enabled();
+      const names = await page.locator(".search-mods li").allInnerTexts();
+      expect(names.length === before.length && names.length === 8, `${names.length} mods to choose from`);
+      await page.locator("text=This takes 4 to 5 launches").waitFor();
+      await page.locator('.search-mods li:has-text("Clean Minimap") input').click();
+      await page.locator("text=This takes 3 to 5 launches").waitFor();
+      await begin();
+      await bar.locator("text=All 7 mods in question are off").waitFor();
+      expect((await enabled()).join() === before.filter((n) => n === "Clean Minimap").join(), "only the mod that was left out is on");
+      let launches = 0;
+      for (; launches < 9; launches++) {
+        const now = await state();
+        if (now.culprits) break;
+        const broken = now.on.some((id) => now.mods.find((m) => m.id === id).name === "Brass Automaton Abrams");
+        await bar.locator(`button:has-text("${broken ? "Still broken" : "Works now"}")`).click();
+        await page.waitForFunction((n) => window.__dcmmPreview.search().answers === n, launches + 1);
+      }
+      const result = page.locator('.modal:has(h2:has-text("Found it: Brass Automaton Abrams"))');
+      await result.locator(`text=It took ${launches} launches`).waitFor();
+      expect(launches >= 3 && launches <= 5, `${launches} launches`);
+      await result.locator('button:has-text("Switch it off, put the rest back")').click();
+      await bar.waitFor({ state: "detached" });
+      expect((await enabled()).join() === before.filter((n) => n !== "Brass Automaton Abrams").join(), "everything else is on again");
+    });
+
+    await check("broken mod: a crash answers by itself, an answer can be taken back, and Stop puts everything back", async () => {
+      const before = await enabled();
+      await start();
+      await begin();
+      await bar.locator('button:has-text("Works now")').click();
+      await bar.locator("text=Launch 2").waitFor();
+      const round = (await state()).on.join();
+      await page.evaluate(() => window.__dcmmPreview.crashNow());
+      await page.waitForSelector('.toast:has-text("counted as still broken")');
+      await bar.locator("text=Launch 3").waitFor();
+      expect((await page.locator('.modal:has-text("closed unexpectedly")').count()) === 0, "the crash window stays away during a search");
+      await bar.locator('button[aria-label="Take back the last answer"]').click();
+      await bar.locator("text=Launch 2").waitFor();
+      expect((await state()).on.join() === round, "the same round again");
+      // Switched by hand: the round has to be tried again.
+      const name = (await state()).mods[0].name;
+      await page.locator(".mod-row, .mod-card").filter({ hasText: name }).first().locator(".toggle").click();
+      await bar.locator('button:has-text("Works now")').click();
+      await page.waitForSelector('.toast:has-text("switched by hand")');
+      expect((await state()).answers === 1, "the answer was not counted");
+      await bar.locator('button:has-text("Stop")').click();
+      await page.click('.modal button:has-text("Stop")');
+      await bar.waitFor({ state: "detached" });
+      expect((await enabled()).join() === before.join(), "the mods are as they were");
+    });
+
+    await check("broken mod: a problem that is there without mods is not theirs", async () => {
+      await start();
+      await begin();
+      await bar.locator('button:has-text("Still broken")').click();
+      const result = page.locator('.modal:has(h2:has-text("Your mods are not the cause"))');
+      await result.waitFor();
+      await page.keyboard.press("Escape");
+      await bar.locator('button:has-text("See the result")').click();
+      await result.locator('button:has-text("Put everything back")').click();
+      await bar.waitFor({ state: "detached" });
+    });
+  }
+  await page.context().close();
+
   // ---- the crash check -----------------------------------------------------------------
   page = await openApp(browser, "?crash", problems);
   await check("crash check: a crash is shown with what is different, and each change can be taken back", async () => {

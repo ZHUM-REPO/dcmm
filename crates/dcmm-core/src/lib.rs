@@ -42,6 +42,7 @@ pub mod resource;
 pub mod resume;
 pub mod kv3;
 pub mod langfile;
+pub mod search;
 pub mod selfupdate;
 pub mod sessions;
 pub mod steam;

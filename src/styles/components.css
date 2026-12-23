@@ -657,6 +657,41 @@ input[type="color"] {
   min-height: 0;
 }
 
+/* Choosing the mods for a search. */
+.search-head {
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.search-head h3 {
+  margin: 0;
+}
+
+.search-mods {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 6px 0 12px;
+  padding: 4px 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.search-mods label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.search-mods label:hover {
+  background: var(--surface-2, var(--surface));
+}
+
 /* The crash check. */
 .crash-changes,
 .crash-mods {

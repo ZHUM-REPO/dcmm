@@ -10,6 +10,7 @@ import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
 import { FilePick } from "./components/FilePick";
 import { GameUpdateBar } from "./components/GameUpdateBar";
+import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
@@ -112,6 +113,7 @@ export default function App() {
       <div>
         <TitleBar />
         <GameUpdateBar />
+        <SearchBar />
       </div>
       <div className="app-body">
         <Sidebar />

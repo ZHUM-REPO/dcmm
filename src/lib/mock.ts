@@ -56,6 +56,7 @@ import type {
   ModHealth,
   ModKind,
   ModMark,
+  ModSearch,
   OwnLaunchOption,
   Patch,
   Player,
@@ -227,6 +228,15 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   countQueries,
   openedLinks,
   crashAnswers,
+  /** Names of the mods that are on, in load order. */
+  enabledMods: () => activeProfile().entries.filter((e) => e.enabled).map((e) => mods.find((m) => m.id === e.modId)?.name),
+  /** The search for a broken mod as it stands. */
+  search: () => searchView(),
+  /** The game crashes now. */
+  crashNow: () => {
+    crash = { seconds: 30, dump: null, modded: true, compared: false, changes: [], suspects: [] };
+    emit("game://crashed", null);
+  },
   /** Steam gets on with the game's update. */
   steam: (next: GameUpdate) => (gameUpdate = next),
   /** Unmanaged VPKs shown in the file manager. */
@@ -451,6 +461,52 @@ let profiles: { active: string; profiles: Profile[] } = {
     { id: "ranked", name: "Ranked", createdAt: now() - 9 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i === 4 })) },
   ],
 };
+
+// The search for a broken mod, worked out like search.rs does it.
+let search: { mods: ModMark[]; answers: boolean[] } | null = null;
+function switchMod(id: string, on: boolean) {
+  const entry = activeProfile().entries.find((e) => e.modId === id);
+  if (entry) entry.enabled = on;
+}
+function searchView(): ModSearch | null {
+  if (!search) return null;
+  const count = search.mods.length;
+  const view = (on: number[], culprits: number[] | null): ModSearch => ({
+    mods: search?.mods ?? [],
+    on: on.map((i) => search?.mods[i].id ?? ""),
+    answers: search?.answers.length ?? 0,
+    least: count < 2 ? count : Math.floor(Math.log2(count)) + 1,
+    most: count < 2 ? count : Math.ceil(Math.log2(count)) + 2,
+    culprits: culprits && culprits.map((i) => (search?.mods ?? [])[i]),
+  });
+  const answers = [...search.answers];
+  if (answers.length === 0) return view([], null);
+  if (answers.shift()) return view([], []);
+  const known: number[] = [];
+  let open = search.mods.map((_, i) => i);
+  while (open.length > 0) {
+    let [works, breaks] = [0, open.length];
+    while (breaks - works > 1) {
+      const middle = works + Math.floor((breaks - works) / 2);
+      const answer = answers.shift();
+      if (answer === undefined) return view([...known, ...open.slice(0, middle)], null);
+      if (answer) breaks = middle;
+      else works = middle;
+    }
+    known.push(open[breaks - 1]);
+    open = open.slice(0, breaks - 1);
+    if (open.length === 0) break;
+    const answer = answers.shift();
+    if (answer === undefined) return view(known, null);
+    if (answer) break;
+  }
+  return view([], known);
+}
+function searchRound() {
+  const now = searchView();
+  if (now && !now.culprits) for (const m of now.mods) switchMod(m.id, now.on.includes(m.id));
+  return { search: now, library: library(), again: false };
+}
 
 // ?crash: Deadlock crashed after two mods, autoexec.cfg and the launch options
 // changed, and its crash report names one of the mods; ?crash=plain: without
@@ -1474,6 +1530,29 @@ const commands: Record<string, (args: Args) => unknown> = {
   game_update: () => gameUpdate,
   game_update_seen: () => {
     gameUpdate = { state: "none", percent: null, updated: false };
+  },
+  search_state: () => searchView(),
+  search_start: (a: { ids: string[] }) => {
+    const on = activeProfile().entries.filter((e) => e.enabled && a.ids.includes(e.modId));
+    search = { mods: on.map((e) => ({ id: e.modId, name: mods.find((m) => m.id === e.modId)?.name ?? "", files: "" })), answers: [] };
+    return searchRound();
+  },
+  search_answer: (a: { broken: boolean }) => {
+    if (!search) throw { code: "invalid", message: "No search is going on." };
+    const round = searchView();
+    const asSetUp = search.mods.every((m) => activeProfile().entries.find((e) => e.modId === m.id)?.enabled === round?.on.includes(m.id));
+    if (asSetUp) search.answers.push(a.broken);
+    return { ...searchRound(), again: !asSetUp };
+  },
+  search_undo: () => {
+    search?.answers.pop();
+    return searchRound();
+  },
+  search_end: (a: { keepOff: boolean }) => {
+    const off = a.keepOff ? (searchView()?.culprits ?? []).map((m) => m.id) : [];
+    for (const m of search?.mods ?? []) switchMod(m.id, !off.includes(m.id));
+    search = null;
+    return { search: null, library: library(), again: false };
   },
   crash_report: () => crash,
   crash_answer: (a: { closedIt: boolean }) => {

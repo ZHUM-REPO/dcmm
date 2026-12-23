@@ -1001,6 +1001,26 @@ export interface CrashReport {
   suspects: ModMark[];
 }
 
+/** "Find a broken mod" at work. */
+export interface ModSearch {
+  mods: ModMark[];
+  /** The mods that are on in this round. */
+  on: string[];
+  answers: number;
+  /** Launches it takes in all if one mod is to blame. */
+  least: number;
+  most: number;
+  /** Set when the search is over; empty: the problem is not the mods'. */
+  culprits: ModMark[] | null;
+}
+
+export interface SearchChanged {
+  search: ModSearch | null;
+  library: LibraryState;
+  /** The answer did not count: mods had been switched by hand. */
+  again: boolean;
+}
+
 /** What Steam is doing with the game's files. */
 export interface GameUpdate {
   state: "none" | "waiting" | "running" | "paused";

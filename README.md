@@ -199,6 +199,14 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Find a broken mod** (since 0.56.0): something is wrong in the game and you
+  don't know which mod it is? DCMM switches some of the mods in question off,
+  you launch and say whether the problem is still there, and each answer rules
+  out about half of them: 12 mods take 4 to 6 launches, 100 mods 7 to 9. It
+  also finds mods that only break together, says when the mods are not the
+  cause, takes answers back, counts a crash as an answer, survives a restart,
+  and puts every mod back at the end. Mods Library > Find a broken mod, or
+  from the crash check.
 - **Crash check** (since 0.55.0): when Deadlock crashes within ten minutes of
   its start, DCMM says what is different from when it last ran well (mods that
   were switched on or have other files, their order, `autoexec.cfg`, launch
@@ -944,9 +952,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 304 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 310 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 139 interface checks in a real browser
+npm run test:ui             # 142 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -965,7 +973,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.55.0. The test suites above pass, and the real application was run in
+Version 0.56.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

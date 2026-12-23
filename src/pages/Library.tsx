@@ -19,6 +19,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpCircle,
+  Bug,
   CheckSquare,
   ClipboardList,
   FileSearch,
@@ -427,6 +428,8 @@ function VpkInspector({ report, onClose }: { report: VpkReport; onClose: () => v
 
 export function Library() {
   const library = useApp((s) => s.library);
+  const searching = useApp((s) => s.search !== null);
+  const openSearchSetup = useApp((s) => s.openSearchSetup);
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
   const navigate = useApp((s) => s.navigate);
@@ -640,6 +643,11 @@ export function Library() {
         }
         actions={
           <>
+            {!searching && (
+              <Button variant="ghost" icon={<Bug size={15} aria-hidden />} title="Something is wrong in the game: find out which mod it is" onClick={() => openSearchSetup(true)}>
+                Find a broken mod
+              </Button>
+            )}
             <Button variant="ghost" icon={<FileSearch size={15} aria-hidden />} busy={busy.inspect} onClick={() => void inspect()}>
               Inspect a VPK
             </Button>
