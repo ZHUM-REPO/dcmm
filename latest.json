@@ -1,12 +1,12 @@
 {
-  "version": "0.59.0",
-  "notes": "Settings > Storage > Reinstall your mods downloads every GameBanana mod again and replaces it only when its download has arrived; a snapshot of the game's mod folder is taken first, and order, on/off state and variants stay. A file or page that GameBanana no longer has is named. The Downloads page can now cancel all waiting downloads and retry all failed ones.",
+  "version": "0.60.0",
+  "notes": "Settings > Network checks every service DCMM uses and says what may be in the way and what to do. GameBanana's file servers can be compared and one chosen to be tried first. DCMM can use a proxy of your own (HTTP, HTTPS or SOCKS5) or none at all; it is tested before it is saved and used without a restart.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.59.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.59.0-setup.exe",
-    "size": 4082294,
-    "sha256": "b121e0cceac9e29c727ad15351445419f568046e94d2ce0215bac65250c4b351"
+    "name": "DCMM-0.60.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.60.0-setup.exe",
+    "size": 4129120,
+    "sha256": "99e99b9604aed0a4c4699502665554a973a372941413c83cf19cc21e03eb98ca"
   },
-  "signature": "sFCE0UP2t2IwS9IFtg780qcNI36P+BtuByxqDH0DcRGkN/WOKiJZc/+zs+n15rT2xYkzznuUoKDdH3RkRh7DAA=="
+  "signature": "ZzI05KSXAG1BNeIIorGdZcDWb+T06WLPibGQ2gDM/+RwUDHaMa79gaG8XE68wP6i/b5VSNVT8a9KguZiyTCKCA=="
 }
