@@ -1,12 +1,12 @@
 {
-  "version": "0.51.0",
-  "notes": "Deadlock Wrapped: your year in Deadlock as a story, with a picture to save. Open it from your player profile.",
+  "version": "0.52.0",
+  "notes": "Launch options are switches now (Settings > Launch options), with options of your own. What you had typed is taken over.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.51.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.51.0-setup.exe",
-    "size": 3909576,
-    "sha256": "497acf3fbcadea3a7bf7603daf1b97f11dd1abc7562cd91358d04b071525c3f7"
+    "name": "DCMM-0.52.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.52.0-setup.exe",
+    "size": 3924443,
+    "sha256": "8fcedd7100845e36c62617928ea54fe2444246b781dc10f4b94b88380dc720cf"
   },
-  "signature": "HcZNswQDzuxO5ZDv/02qOLLYeV8mcIstG9umP8zL8xsdKyNDB5jpzayRrOo3g7r1UrlLq6lYZDGiKcBs4auOAw=="
+  "signature": "xrYLlCZbJf4s++TLyggxSK1Sh6UPKSwm1o2t2oVk8rVyU1CTsZNYvLlfunlWmekCbq1WtMmf99/dV4zIn5PNCA=="
 }
