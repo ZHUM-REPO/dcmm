@@ -482,6 +482,8 @@ pub struct ModSummary {
     pub date_modified: i64,
     pub date_updated: i64,
     pub nsfw: bool,
+    /// Not marked on GameBanana, but its name says so (see [`looks_mature`]).
+    pub nsfw_likely: bool,
     /// The author marked it as obsolete (replaced, or no longer working).
     pub obsolete: bool,
     pub has_files: bool,
@@ -739,6 +741,27 @@ fn int(v: &Value, key: &str) -> i64 {
     uint(v, key) as i64
 }
 
+/// Words authors put into the name of a mod with mature content. A mod
+/// that is not marked on GameBanana but carries one is treated as likely
+/// NSFW. Whole words only: "nude" does not match "denuded".
+const MATURE_WORDS: [&str; 16] = [
+    "nsfw", "nude", "nudes", "nudity", "naked", "topless", "lewd", "r18", "r-18", "18+", "hentai", "ecchi", "futa", "futanari", "xxx", "porn",
+];
+
+/// Whether a name says that the mod has mature content.
+pub fn looks_mature(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    MATURE_WORDS.iter().any(|word| {
+        lower.match_indices(word).any(|(at, _)| {
+            let before = lower[..at].chars().next_back();
+            let after = lower[at + word.len()..].chars().next();
+            // "sfw" names the opposite: "SFW version", "non-nsfw".
+            let negated = lower[..at].ends_with("non-") || lower[..at].ends_with("non ") || lower[..at].ends_with("not ");
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric) && !negated
+        })
+    })
+}
+
 fn flag(v: &Value, key: &str) -> bool {
     match v.get(key) {
         Some(Value::Bool(b)) => *b,
@@ -804,10 +827,13 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
         _ => None,
     };
     let visibility = text(v, "_sInitialVisibility").unwrap_or_default();
+    let name = text(v, "_sName").unwrap_or_else(|| format!("{model} #{id}"));
+    let nsfw = flag(v, "_bIsNsfw") || flag(v, "_bHasContentRatings") || matches!(visibility.as_str(), "hide" | "warn");
 
     Some(ModSummary {
         id,
-        name: text(v, "_sName").unwrap_or_else(|| format!("{model} #{id}")),
+        nsfw_likely: !nsfw && looks_mature(&name),
+        name,
         profile_url: text(v, "_sProfileUrl")
             .filter(|u| is_gamebanana_url(u))
             .unwrap_or_else(|| profile_url(&model, id)),
@@ -827,9 +853,7 @@ fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary> {
         date_added: int(v, "_tsDateAdded"),
         date_modified: int(v, "_tsDateModified"),
         date_updated: int(v, "_tsDateUpdated"),
-        nsfw: flag(v, "_bIsNsfw")
-            || flag(v, "_bHasContentRatings")
-            || matches!(visibility.as_str(), "hide" | "warn"),
+        nsfw,
         obsolete: flag(v, "_bIsObsolete"),
         has_files: v.get("_bHasFiles").is_none() || flag(v, "_bHasFiles"),
         root_category,
@@ -2137,5 +2161,19 @@ mod tests {
         assert_eq!(serde_json::from_str::<Sort>("\"latestComment\"").unwrap(), Sort::LatestComment);
         let page = parse_page(&serde_json::json!({ "_aRecords": [{ "_idRow": 5, "_sName": "Mod", "_nPostCount": 12 }] }), "Mod", 1);
         assert_eq!(page.records[0].comments, 12);
+    }
+
+    #[test]
+    fn a_name_can_say_that_a_mod_is_mature() {
+        for name in ["Ivy NSFW", "Nude Haze (18+)", "haze r-18 skin", "Lewd Lash", "[R18] Vindicta", "Topless Abrams!", "x 18+"] {
+            assert!(looks_mature(name), "{name}");
+        }
+        for name in ["Denuded Forest Map", "Haze Noir", "Non-NSFW Ivy", "Not nsfw version", "R1800 crosshair", "Skin 18", "218+ FPS config", "Sexy Seven", "Futaba Lash"] {
+            assert!(!looks_mature(name), "{name}");
+        }
+        let marked = parse_summary(&json!({ "_idRow": 5, "_sName": "Nude Ivy", "_sModelName": "Mod", "_bIsNsfw": true }), "Mod").unwrap();
+        assert!(marked.nsfw && !marked.nsfw_likely, "marked is not merely likely");
+        let unmarked = parse_summary(&json!({ "_idRow": 6, "_sName": "Nude Ivy", "_sModelName": "Mod" }), "Mod").unwrap();
+        assert!(!unmarked.nsfw && unmarked.nsfw_likely);
     }
 }

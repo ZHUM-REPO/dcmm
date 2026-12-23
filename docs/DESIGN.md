@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.60.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.61.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 319 tests pass (318 without RAR support) |
+| `cargo test -p dcmm-core` | 320 tests pass (319 without RAR support) |
 | `cargo test -p dcmm` | 63 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 147 interface checks pass |
+| `npm run test:ui` | 148 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,26 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.61.0: more NSFW options.** DMM has a likely-NSFW rule, a blur strength
+and saved per-item choices.
+- **Likely NSFW** (`gamebanana::looks_mature`): a mod GameBanana has not
+  marked whose name carries one of a few words authors use for mature content,
+  as a whole word and not negated ("non-NSFW"). It is treated as the setting
+  treats marked mods and labelled "NSFW?" with the reason; one switch turns
+  the rule off. The list is short on purpose: a wrong guess only blurs a
+  picture, which "Show" undoes.
+- **Choices for single mods** (`lib/mature.ts`): "Show" on a veiled picture
+  and "Hide" on a shown one are stored by `model:id`, but only where they
+  differ from what the setting does, so changing the setting later still
+  means something. They apply to the mod's card, its page, the dashboard and
+  its picture in the library, and a mod with "show" stays listed when NSFW is
+  hidden. Saved in `store/nsfw-choices.json` unless remembering is off; then
+  they last until DCMM closes.
+- **Blur strength**: a CSS variable (4 to 32 pixels) that every veiled picture
+  uses, with a sample next to the slider.
+Tested: the word rule with names that must and must not match, and the card,
+the page, the saved choices, clearing them and the settings in the preview.
 
 **0.60.0: network.** DMM has a proxy form, a choice of file servers with a
 latency test, and a diagnosis of every service it uses.

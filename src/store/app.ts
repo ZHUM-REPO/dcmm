@@ -10,6 +10,7 @@ import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { newerOf, planWhatsNew, releasesUpTo, type Release } from "../lib/changelog";
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
+import { applyNsfwBlur, isMature, itemKey, veilOf, type NsfwChoice } from "../lib/mature";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
   AppUpdateStatus,
@@ -164,6 +165,20 @@ export interface Favorite extends GbSummary {
   savedAt: number;
 }
 
+/** Reads the saved NSFW choices, dropping anything that is not one. */
+function parseNsfwChoices(raw: unknown): Record<string, NsfwChoice> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, NsfwChoice> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>).slice(0, 2000)) {
+    if (/^[A-Za-z]+:\d+$/.test(key) && (value === "show" || value === "hide")) out[key] = value;
+  }
+  return out;
+}
+
+function saveNsfwChoices(choices: Record<string, NsfwChoice>): void {
+  api.storeSet("nsfw-choices", choices).catch((error: unknown) => logger.error("the NSFW choices could not be saved", error));
+}
+
 /** More than this many favorites are refused (the saved list has a size limit). */
 export const MAX_FAVORITES = 1000;
 const sameItem = (a: { model: string; id: number }, b: { model: string; id: number }) => a.model === b.model && a.id === b.id;
@@ -192,6 +207,7 @@ function parseFavorites(stored: unknown): Favorite[] {
       dateModified: Number(f.dateModified) || 0,
       dateUpdated: Number(f.dateUpdated) || 0,
       nsfw: !!f.nsfw,
+      nsfwLikely: !!f.nsfwLikely,
       hasFiles: f.hasFiles !== false,
       rootCategory: typeof f.rootCategory === "string" ? f.rootCategory : null,
       category: typeof f.category === "string" ? f.category : null,
@@ -223,6 +239,7 @@ function asFavorite(mod: GbSummary, savedAt: number): Favorite {
     dateModified: mod.dateModified,
     dateUpdated: mod.dateUpdated,
     nsfw: mod.nsfw,
+    nsfwLikely: mod.nsfwLikely,
     hasFiles: mod.hasFiles,
     rootCategory: mod.rootCategory,
     category: mod.category,
@@ -507,6 +524,9 @@ const DEFAULT_SETTINGS: Settings = {
   keptVersions: 2,
   deployMethod: "auto",
   nsfwMode: "blur",
+  nsfwLikely: true,
+  nsfwBlur: 18,
+  nsfwRemember: true,
   theme: DEFAULT_THEME.id,
   logLevel: "info",
   concurrentDownloads: 2,
@@ -575,6 +595,11 @@ interface AppStore {
   steamSigningIn: boolean;
   /** Mods and sounds saved with the heart, newest first. */
   favorites: Favorite[];
+  /** "Show" or "Hide" chosen for single NSFW mods, by `model:id`. */
+  nsfwChoices: Record<string, NsfwChoice>;
+  /** `null`: back to what the setting does. */
+  setNsfwChoice: (key: string, choice: NsfwChoice | null) => void;
+  clearNsfwChoices: () => void;
   /** GameBanana mod shown in the details dialog. */
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
@@ -802,6 +827,19 @@ export const useApp = create<AppStore>((set, get) => ({
   gameRunning: false,
   gameUpdate: { state: "none", percent: null, updated: false },
   favorites: [],
+  nsfwChoices: {},
+  setNsfwChoice: (key, choice) => {
+    const { [key]: _before, ...rest } = get().nsfwChoices;
+    const nsfwChoices = choice ? { ...rest, [key]: choice } : rest;
+    logger.info(`NSFW: ${key} ${choice ? `is always ${choice === "show" ? "shown" : "hidden"}` : "follows the setting again"}`);
+    set({ nsfwChoices });
+    if (get().settings.nsfwRemember) saveNsfwChoices(nsfwChoices);
+  },
+  clearNsfwChoices: () => {
+    logger.info(`NSFW: ${Object.keys(get().nsfwChoices).length} choice(s) cleared`);
+    set({ nsfwChoices: {} });
+    saveNsfwChoices({});
+  },
   downloadCounts: {},
   openMod: null,
   openInstalled: null,
@@ -914,6 +952,8 @@ export const useApp = create<AppStore>((set, get) => ({
       });
       if (player) logger.info(`a Steam account is connected (${player.connectedBy})`);
       set({ player, favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
+      if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await api.storeGet<unknown>("nsfw-choices").catch(() => null)) });
+      applyNsfwBlur(boot.settings.nsfwBlur);
       applyTheme(findTheme(boot.settings.theme, customThemes));
       setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
 
@@ -1133,14 +1173,14 @@ export const useApp = create<AppStore>((set, get) => ({
   downloadCollection: async (mods, progress) => {
     const result: CollectionDownload = { queued: 0, needChoice: [], failed: [] };
     const rarSupported = get().boot?.rarSupported ?? true;
-    const mature = get().settings.nsfwMode !== "show";
+    const veiled = (mod: GbSummary) => isMature(mod, get().settings.nsfwLikely) && veilOf(get().settings.nsfwMode, get().nsfwChoices[itemKey(mod.model, mod.id)]) !== "shown";
     let done = 0;
     for (const mod of mods) {
       try {
         const details = await api.gbDetails(mod.model, mod.id);
         const files = details.files.filter((f) => !f.archived);
         const only = files.length === 1 ? files[0] : null;
-        if (!only || details.removed || (mod.nsfw && mature) || (/\.rar$/i.test(only.name) && !rarSupported)) {
+        if (!only || details.removed || veiled(mod) || (/\.rar$/i.test(only.name) && !rarSupported)) {
           logger.info(`collection download: "${mod.name}" is left for its own page (${files.length} file(s))`);
           result.needChoice.push(mod);
         } else {
@@ -1357,6 +1397,10 @@ export const useApp = create<AppStore>((set, get) => ({
       if (patch.theme !== undefined) {
         applyTheme(findTheme(saved.settings.theme, get().customThemes));
       }
+      if (patch.nsfwBlur !== undefined) applyNsfwBlur(saved.settings.nsfwBlur);
+      // Not remembered: nothing stays on disk. Remembered: what was chosen
+      // since the start is kept from now on.
+      if (patch.nsfwRemember !== undefined) saveNsfwChoices(saved.settings.nsfwRemember ? get().nsfwChoices : {});
       return true;
     });
     settingsQueue = job.catch(() => false);
@@ -1831,7 +1875,7 @@ export const useApp = create<AppStore>((set, get) => ({
     const key = `${mod.model}:${mod.id}`;
     const open = () => get().showMod({ model: mod.model, id: mod.id });
     // Mature mods are confirmed in the details dialog, as before.
-    if (mod.nsfw && get().settings.nsfwMode !== "show") return open();
+    if (isMature(mod, get().settings.nsfwLikely) && veilOf(get().settings.nsfwMode, get().nsfwChoices[key]) !== "shown") return open();
     const details = await get().run(`quick:${key}`, () => api.gbDetails(mod.model, mod.id));
     if (!details) return;
     const files = details.files.filter((f) => !f.archived);

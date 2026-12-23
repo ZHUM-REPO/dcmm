@@ -174,6 +174,9 @@ let settings: Settings = {
   keptVersions: 2,
   deployMethod: "auto",
   nsfwMode: "blur",
+  nsfwLikely: true,
+  nsfwBlur: 18,
+  nsfwRemember: true,
   theme: params.get("theme") ?? "nocturne",
   logLevel: "info",
   concurrentDownloads: 2,
@@ -251,6 +254,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   },
   /** Steam gets on with the game's update. */
   steam: (next: GameUpdate) => (gameUpdate = next),
+  /** The settings as they are saved. */
+  settings: () => settings,
   /** Unmanaged VPKs shown in the file manager. */
   revealed,
   exports,
@@ -718,6 +723,8 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
     dateModified: now() - i * DAY * 0.9,
     dateUpdated: now() - i * DAY * 0.9,
     nsfw: i % 23 === 11,
+    // ?likely: one mod is not marked, but its name would say so.
+    nsfwLikely: params.has("likely") && i === 2,
     obsolete: i % 19 === 6,
     hasFiles: true,
     rootCategory: root,

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.61.0",
+    "date": "2026-12-23",
+    "added": [
+      "A mod that is not marked NSFW on GameBanana, but whose name says so (\"nude\", \"18+\" and the like), is treated like a marked one and labelled \"NSFW?\". Settings > Privacy & Content switches that off.",
+      "\"Show\" on a blurred picture and \"Hide\" on a shown one are remembered for that mod, on its card, its page and in your library. Settings > Privacy & Content counts and clears these choices.",
+      "The blur strength of hidden pictures is a setting."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.60.0",
     "date": "2026-12-23",
     "added": [

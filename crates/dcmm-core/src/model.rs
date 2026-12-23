@@ -480,6 +480,12 @@ pub struct Settings {
     /// The folder mods, backups and unfinished downloads were moved to.
     /// `None`: DCMM's data folder. Set by moving the files, not by the UI.
     pub files_folder: Option<String>,
+    /// Mods whose name says they are NSFW are treated like marked ones.
+    pub nsfw_likely: bool,
+    /// How strongly hidden pictures are blurred, in pixels.
+    pub nsfw_blur: u32,
+    /// "Show" and "Hide" on single mods are kept across restarts.
+    pub nsfw_remember: bool,
     /// How DCMM reaches the internet.
     pub proxy: Proxy,
     /// The name of the GameBanana file server downloads are tried from first
@@ -563,6 +569,9 @@ impl Default for Settings {
             game_path: None,
             steam_path: None,
             files_folder: None,
+            nsfw_likely: true,
+            nsfw_blur: 18,
+            nsfw_remember: true,
             proxy: Proxy::default(),
             file_server: String::new(),
             launch: crate::launch::LaunchOptions::default(),
@@ -604,6 +613,7 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         self.concurrent_downloads = self.concurrent_downloads.clamp(1, 4);
         self.proxy = self.proxy.sanitized();
+        self.nsfw_blur = self.nsfw_blur.clamp(4, 32);
         self.file_server = self.file_server.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(63).collect();
         self.max_snapshots = self.max_snapshots.clamp(1, 50);
         self.kept_versions = self.kept_versions.clamp(1, 20);

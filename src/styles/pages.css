@@ -1959,7 +1959,7 @@ button.mod-name:hover {
 }
 
 .featured-art.veiled {
-  filter: blur(28px) brightness(0.6);
+  filter: blur(calc(var(--nsfw-blur, 18px) * 1.5)) brightness(0.6);
   transform: scale(1.2);
 }
 
@@ -3227,7 +3227,7 @@ button.mod-name:hover {
 }
 
 .latest-thumb.veiled img {
-  filter: blur(10px);
+  filter: blur(calc(var(--nsfw-blur, 18px) * 0.55));
 }
 
 .latest-text {
@@ -3627,4 +3627,26 @@ button.mod-name:hover {
 
 .net-bypass {
   grid-column: 1 / -1;
+}
+
+/* Privacy & Content: the blur strength with a sample next to it. */
+.blur-strength {
+  gap: 12px;
+}
+
+.blur-strength input[type="range"] {
+  width: 150px;
+}
+
+.blur-value {
+  min-width: 40px;
+}
+
+.blur-sample {
+  width: 96px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
 }

@@ -557,8 +557,9 @@ input[type="color"] {
 }
 
 .thumb-blur img {
-  filter: blur(18px) saturate(0.6);
-  transform: scale(1.15);
+  filter: blur(var(--nsfw-blur, 18px)) saturate(0.6);
+  /* Enough to keep the blurred edge outside the frame at any strength. */
+  transform: scale(1.25);
 }
 
 .thumb-empty {

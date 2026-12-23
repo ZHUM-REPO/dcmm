@@ -1,6 +1,7 @@
 import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { formatCount, formatDate } from "../lib/format";
+import { flipped, isMature, veilOf } from "../lib/mature";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
 import type { GbSummary, NsfwMode } from "../lib/types";
@@ -48,11 +49,17 @@ export function ModCard({
     const fileId = s.quickQueued[key];
     return fileId !== undefined && s.downloads.some((d) => d.fileId === fileId && ACTIVE.includes(d.status));
   });
-  const [revealed, setRevealed] = useState(false);
+  const likelyOn = useApp((s) => s.settings.nsfwLikely);
+  const choice = useApp((s) => s.nsfwChoices[key]);
+  const setNsfwChoice = useApp((s) => s.setNsfwChoice);
   const favorite = useApp((s) => s.favorites.some((f) => f.model === mod.model && f.id === mod.id));
   const toggleFavorite = useApp((s) => s.toggleFavorite);
 
-  const hidden = mod.nsfw && nsfwMode !== "show" && !revealed;
+  // Marked on GameBanana, or only NSFW by its name.
+  const mature = isMature(mod, likelyOn);
+  const hidden = mature && veilOf(nsfwMode, choice) !== "shown";
+  const label = mod.nsfw ? "NSFW" : "NSFW?";
+  const why = mod.nsfw ? undefined : "Not marked on GameBanana, but its name says so";
   const open = () => showMod({ model: mod.model, id: mod.id });
   const working = fetching || downloading;
   const tag = mod.hero ?? mod.category ?? mod.rootCategory;
@@ -69,7 +76,11 @@ export function ModCard({
         </button>
         <div className="mod-card-flags">
           {installed && <span className="flag">Installed</span>}
-          {mod.nsfw && !hidden && <span className="flag flag-danger">NSFW</span>}
+          {mature && !hidden && (
+            <span className="flag flag-danger" title={why}>
+              {label}
+            </span>
+          )}
           {mod.model === "Wip" && mod.devState && (
             <span className="flag" title="How far along the author says this work in progress is">
               {mod.devState}
@@ -89,14 +100,16 @@ export function ModCard({
         </div>
         {hidden && (
           <div className="mod-card-veil">
-            <span className="flag flag-danger">NSFW</span>
-            <button type="button" className="veil-show" onClick={() => setRevealed(true)}>
+            <span className="flag flag-danger" title={why}>
+              {label}
+            </span>
+            <button type="button" className="veil-show" onClick={() => setNsfwChoice(key, flipped(nsfwMode, true))}>
               <Eye size={13} aria-hidden /> Show
             </button>
           </div>
         )}
-        {mod.nsfw && revealed && (
-          <button type="button" className="veil-hide" aria-label="Hide the picture again" title="Hide" onClick={() => setRevealed(false)}>
+        {mature && !hidden && (
+          <button type="button" className="veil-hide" aria-label={`Hide the picture of ${mod.name}`} title="Hide this picture" onClick={() => setNsfwChoice(key, flipped(nsfwMode, false))}>
             <EyeOff size={13} aria-hidden />
           </button>
         )}

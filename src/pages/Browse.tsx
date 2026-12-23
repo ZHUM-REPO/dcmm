@@ -10,6 +10,7 @@ import { useAsync, useDebounced } from "../lib/hooks";
 import { SORTS } from "../lib/storeSorts";
 import { DATE_PERIODS, NO_NARROWING, dateActive, dateRange, dayStart, effectiveNarrowing, includedCategory, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
 import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
+import { useVeil } from "../lib/useMature";
 import { useApp, type Favorite } from "../store/app";
 
 const PER_PAGE = 24;
@@ -313,7 +314,8 @@ export function Browse() {
     setFilters({ nsfw: sameAsSetting ? null : next });
   };
 
-  const records = (results.data?.records ?? []).filter((m) => !(m.nsfw && nsfwMode === "hide"));
+  const veil = useVeil(nsfwMode);
+  const records = (results.data?.records ?? []).filter((m) => veil(m) !== "leftOut");
   const total = results.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / (results.data?.perPage || PER_PAGE)));
   const hiddenCount = (results.data?.records.length ?? 0) - records.length;

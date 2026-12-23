@@ -45,6 +45,7 @@ import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
 import { StorageNotice } from "../components/Storage";
+import { useInstalledBlur } from "../lib/useMature";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { ModMenu, type ModMenuAt } from "../components/ModMenu";
 import { ExportDialog } from "../components/ExportDialog";
@@ -165,7 +166,7 @@ interface CardProps {
  *  The load order is changed in the list view. */
 function Card({ mod, enabled, priority, conflict, recent, health, selecting, onMenu, filesMissing }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const blurred = useInstalledBlur(mod);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const showInstalled = useApp((s) => s.showInstalled);
@@ -181,7 +182,7 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting, onM
           aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : `Open ${mod.name}`}
           onClick={open}
         >
-          <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
+          <Thumb src={mod.thumbnail} alt="" blur={blurred} />
         </button>
         <div className="mod-card-flags">
           {filesMissing && (
@@ -280,7 +281,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
     disabled: !sortable,
   });
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const blurred = useInstalledBlur(mod);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const updateMods = useApp((s) => s.updateMods);
@@ -319,7 +320,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
         aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : undefined}
         onClick={(e) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id))}
       >
-        <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="row-thumb" />
+        <Thumb src={mod.thumbnail} alt="" blur={blurred} className="row-thumb" />
         <span className="row-main">
           <span className="row-name truncate">{mod.name}</span>
           <span className="row-meta truncate">

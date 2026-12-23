@@ -5,6 +5,7 @@ import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "..
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle, pendingFiles, unitsOfFile } from "../lib/modFiles";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
+import { itemKey, veilOf } from "../lib/mature";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
@@ -159,6 +160,7 @@ export function InstalledModal() {
   const library = useApp((s) => s.library);
   const heroNames = useApp((s) => s.boot?.heroNames ?? []);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const nsfwChoices = useApp((s) => s.nsfwChoices);
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
   const setLibrary = useApp((s) => s.setLibrary);
@@ -355,7 +357,7 @@ export function InstalledModal() {
       }
     >
       <div className="installed-head">
-        <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="installed-thumb" />
+        <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && veilOf(nsfwMode, mod.source.type === "gameBanana" ? nsfwChoices[itemKey(mod.source.model, mod.source.itemId)] : undefined) !== "shown"} className="installed-thumb" />
         <div className="col grow">
           <div className="row wrap">
             <Badge tone="accent">{kindLabel(mod.kind)}</Badge>

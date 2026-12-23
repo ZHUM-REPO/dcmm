@@ -2482,6 +2482,48 @@ try {
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));
 
+  // ---- NSFW options ---------------------------------------------------------------------
+  page = await openApp(browser, "?likely", problems);
+  await check("NSFW options: a mod that is NSFW by its name is veiled too; Show and Hide on one mod are remembered and can be cleared; the blur strength is a setting", async () => {
+    await nav(page, "Mods Store");
+    const likely = page.locator(".mod-card").filter({ has: page.locator('.flag:text-is("NSFW?")') });
+    await likely.locator(".mod-card-veil").waitFor();
+    const before = await page.locator(".mod-card-veil").count();
+    await likely.locator(".veil-show").click();
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n - 1, before);
+    await page.waitForFunction(() => JSON.stringify(window.__dcmmPreview.stored("nsfw-choices")) === '{"Mod:5002":"show"}');
+    // Its page is not veiled either, and says why it is marked.
+    await likely.locator(".mod-card-open").click();
+    const modal = page.locator(".modal");
+    await modal.locator('.badge:text-is("NSFW?")').waitFor();
+    expect((await modal.locator(".reveal").count()) === 0, "shown on its page, too");
+    await page.keyboard.press("Escape");
+    // Hidden again from the card: nothing is left to remember.
+    await likely.locator(".veil-hide").click();
+    await likely.locator(".mod-card-veil").waitFor();
+    await page.waitForFunction(() => JSON.stringify(window.__dcmmPreview.stored("nsfw-choices")) === "{}");
+    await likely.locator(".veil-show").click();
+
+    await settingsSection(page, "Privacy & Content");
+    const part = page.locator(".settings-section");
+    await part.locator('span:has-text("1 mod with a choice of its own")').waitFor();
+    await part.locator('input[aria-label="Blur strength"]').fill("30");
+    await part.locator('input[aria-label="Blur strength"]').dispatchEvent("pointerup");
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--nsfw-blur").trim() === "30px");
+    await page.waitForFunction(() => window.__dcmmPreview.settings().nsfwBlur === 30);
+    await part.getByRole("button", { name: "Clear", exact: true }).click();
+    await part.locator('span:has-text("No choices for single mods")').waitFor();
+    await nav(page, "Mods Store");
+    await likely.locator(".mod-card-veil").waitFor();
+    // With the switch off the name alone does nothing.
+    await settingsSection(page, "Privacy & Content");
+    await part.locator('.toggle[aria-label="Treat mods that are NSFW by their name the same way"]').click();
+    await nav(page, "Mods Store");
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n - 1, before);
+    expect((await page.locator('.flag:text-is("NSFW?")').count()) === 0, "no label without the switch");
+  });
+  await page.context().close();
+
   // ---- network --------------------------------------------------------------------------
   page = await openApp(browser, "?blocked", problems);
   await check("network: the connection check names what cannot be reached and says what to do; servers are compared; a proxy is tested, saved and undone", async () => {

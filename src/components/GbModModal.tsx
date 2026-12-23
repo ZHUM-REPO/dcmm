@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
+import { flipped, isMature, itemKey, veilOf } from "../lib/mature";
 import { entryOfPage, fileInUse, holderOf, updatedBy } from "../lib/modFiles";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
@@ -40,7 +41,9 @@ export function GbModModal() {
   // Bumped by "Try again" to run the request once more.
   const [attempt, setAttempt] = useState(0);
   const [image, setImage] = useState(0);
-  const [revealed, setRevealed] = useState(false);
+  const likelyOn = useApp((s) => s.settings.nsfwLikely);
+  const nsfwChoices = useApp((s) => s.nsfwChoices);
+  const setNsfwChoice = useApp((s) => s.setNsfwChoice);
   const [showArchived, setShowArchived] = useState(false);
   // Files ticked for "Download selected" (ids).
   const [picked, setPicked] = useState<number[]>([]);
@@ -51,7 +54,6 @@ export function GbModModal() {
     setDetails(null);
     setError(null);
     setImage(0);
-    setRevealed(false);
     setShowArchived(false);
     setPicked([]);
     api
@@ -115,7 +117,8 @@ export function GbModModal() {
 
   const live = details?.files.filter((f) => !f.archived) ?? [];
   const archived = details?.files.filter((f) => f.archived) ?? [];
-  const hidden = !!details?.nsfw && nsfwMode !== "show" && !revealed;
+  const matureKey = details ? itemKey(details.model, details.id) : "";
+  const hidden = !!details && isMature(details, likelyOn) && veilOf(nsfwMode, nsfwChoices[matureKey]) !== "shown";
   // Tick boxes appear when at least two files could be downloaded together.
   const choices = [...live, ...(showArchived ? archived : [])].filter(pickable);
   const choosing = choices.length >= 2;
@@ -251,7 +254,7 @@ export function GbModModal() {
                       <>
                         <Thumb src={current?.kind === "image" ? current.src : current?.kind === "video" ? (videoStill(current.video) ?? details.thumbnail) : details.thumbnail} alt={details.name} blur={hidden} />
                         {hidden && (
-                          <button type="button" className="reveal" onClick={() => setRevealed(true)}>
+                          <button type="button" className="reveal" onClick={() => setNsfwChoice(matureKey, flipped(nsfwMode, true))}>
                             Mature content · click to show
                           </button>
                         )}
@@ -298,6 +301,11 @@ export function GbModModal() {
               {details.hero ? <Badge tone="accent">{details.hero}</Badge> : details.category && <Badge>{details.category}</Badge>}
               {details.version && <Badge>{versionLabel(details.version)}</Badge>}
               {details.nsfw && <Badge tone="danger">NSFW</Badge>}
+              {!details.nsfw && likelyOn && details.nsfwLikely && (
+                <Badge tone="warning" title="Not marked on GameBanana, but its name says so">
+                  NSFW?
+                </Badge>
+              )}
               {details.model === "Wip" && details.devState && (
                 <Badge tone="info">
                   {details.devState}

@@ -9,6 +9,7 @@ import { logger } from "../lib/log";
 import { sanitizeHtml } from "../lib/sanitize";
 import { dayStart, updatedAt } from "../lib/storeFilter";
 import type { GbCollection, GbCollectionPage, GbSort, GbSummary, NsfwMode } from "../lib/types";
+import { useVeil } from "../lib/useMature";
 import { useApp, type CollectionDownload } from "../store/app";
 
 const PER_PAGE = 24;
@@ -201,6 +202,7 @@ function openLinksOutside(event: MouseEvent<HTMLDivElement>) {
 }
 
 function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
+  const veil = useVeil(nsfwMode);
   const setView = useApp((s) => s.setCollectionsView);
   const library = useApp((s) => s.library);
   const ask = useApp((s) => s.ask);
@@ -260,7 +262,7 @@ function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
 
   const keyOf = (m: GbSummary) => `${m.model}:${m.id}`;
   const inLibrary = (m: GbSummary) => library.mods.some((x) => x.source.type === "gameBanana" && x.source.itemId === m.id);
-  const usable = nsfwMode === "hide" ? items.filter((m) => !m.nsfw) : items;
+  const usable = items.filter((m) => veil(m) !== "leftOut");
   const needle = text.trim().toLowerCase();
   const shown = needle ? usable.filter((m) => `${m.name} ${m.author ?? ""} ${m.hero ?? ""}`.toLowerCase().includes(needle)) : usable;
   const chosen = usable.filter((m) => picked.has(keyOf(m)));

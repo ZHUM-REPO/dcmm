@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ModCard } from "../components/ModCard";
 import { StorageNotice } from "../components/Storage";
+import { useVeil } from "../lib/useMature";
 import { PatchList } from "../components/PatchNotes";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
@@ -47,7 +48,7 @@ type Pick = { mod: GbSummary; kicker: string; description?: string | null };
 function Featured({ picks }: { picks: Pick[] }) {
   const mods = picks.map((p) => p.mod);
   const showMod = useApp((s) => s.showMod);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const veil = useVeil();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = mods.length;
@@ -61,7 +62,7 @@ function Featured({ picks }: { picks: Pick[] }) {
   }, [paused, count]);
 
   if (!current) return null;
-  const veiled = current.nsfw && nsfwMode !== "show";
+  const veiled = veil(current) !== "shown";
   const image = current.images[0] ?? current.thumbnail;
   const open = () => showMod({ model: current.model, id: current.id });
   const step = (by: number) => setIndex((i) => (i + by + count) % count);
@@ -193,7 +194,7 @@ function RandomHeroChip({ heroes }: { heroes: Hero[] }) {
 /** The newest mods on GameBanana, as a short list. */
 function LatestMods({ mods, loading, onSeeAll }: { mods: GbSummary[]; loading: boolean; onSeeAll: () => void }) {
   const showMod = useApp((s) => s.showMod);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const veil = useVeil();
   return (
     <section className="card latest-mods" aria-label="Latest mods">
       <div className="card-head">
@@ -213,7 +214,7 @@ function LatestMods({ mods, loading, onSeeAll }: { mods: GbSummary[]; loading: b
           {mods.map((mod) => (
             <li key={`${mod.model}-${mod.id}`}>
               <button type="button" className="latest-item" onClick={() => showMod({ model: mod.model, id: mod.id })}>
-                <span className={`latest-thumb${mod.nsfw && nsfwMode !== "show" ? " veiled" : ""}`}>{mod.thumbnail && <img src={mod.thumbnail} alt="" loading="lazy" />}</span>
+                <span className={`latest-thumb${veil(mod) !== "shown" ? " veiled" : ""}`}>{mod.thumbnail && <img src={mod.thumbnail} alt="" loading="lazy" />}</span>
                 <span className="latest-text">
                   <span className="latest-name truncate">{mod.name}</span>
                   <span className="faint small truncate">
@@ -250,7 +251,7 @@ export function Dashboard() {
   const checkUpdates = useApp((s) => s.checkUpdates);
   const [updating, setUpdating] = useState(false);
   const importPaths = useApp((s) => s.importPaths);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const veil = useVeil();
 
   const updates = updateCount(library);
   const queued = activeDownloads(downloads);
@@ -291,7 +292,7 @@ export function Dashboard() {
   const top = useAsync<GbTopSub[]>(() => api.gbTop(), [], "top lists");
   const staffPicks = useAsync(() => api.gbList({ model: "Mod", page: 1, perPage: ROW, sort: "newest", categoryId: null, search: null, featured: true }), [], "featured mods");
 
-  const allowed = (mod: GbSummary) => !(mod.nsfw && nsfwMode === "hide");
+  const allowed = (mod: GbSummary) => veil(mod) !== "leftOut";
   // Trending: today's, this week's and this month's top mods, each once.
   const trending: GbSummary[] = [];
   for (const period of ["today", "week", "month"] as const) {

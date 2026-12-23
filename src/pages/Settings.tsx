@@ -8,6 +8,7 @@ import { StoragePart } from "../components/Storage";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
+import { applyNsfwBlur } from "../lib/mature";
 import { SORTS } from "../lib/storeSorts";
 import type { DeployMethod, GbSort, LogLevel, NsfwMode } from "../lib/types";
 import { readPref, writePref } from "../lib/prefs";
@@ -134,6 +135,11 @@ function KeepSelect({ label, value, options, onChange }: { label: string; value:
   );
 }
 
+/** A harmless picture to show the blur strength on: coloured shapes. */
+const BLUR_SAMPLE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 60"><rect width="96" height="60" fill="#1d2440"/><circle cx="26" cy="24" r="14" fill="#f4b860"/><rect x="48" y="12" width="34" height="22" rx="3" fill="#7aa2f7"/><path d="M8 54 30 34 46 46 62 30 90 54Z" fill="#9ece6a"/><rect x="14" y="44" width="40" height="5" fill="#fff"/></svg>',
+)}`;
+
 export function SettingsPage() {
   const boot = useApp((s) => s.boot);
   const settings = useApp((s) => s.settings);
@@ -149,6 +155,9 @@ export function SettingsPage() {
   const setLibrary = useApp((s) => s.setLibrary);
 
   const [snapshotLabel, setSnapshotLabel] = useState("");
+  const choiceCount = useApp((s) => Object.keys(s.nsfwChoices).length);
+  const clearNsfwChoices = useApp((s) => s.clearNsfwChoices);
+  const [blur, setBlur] = useState(settings.nsfwBlur);
   const [log, setLog] = useState<string | null>(null);
 
   const backups = useAsync(() => api.listBackups(), [], "backups");
@@ -463,6 +472,43 @@ export function SettingsPage() {
           {settings.nsfwMode === "show" && <>Shown: NSFW mods are listed like any other, with an NSFW label.</>} The NSFW button in the Mods
           Store hides or brings them back there until you close DCMM.
         </p>
+        <Field inline label="Also when only the name says so" hint='A mod that GameBanana has not marked, but whose name says "NSFW", "nude", "18+" or the like, is treated the same way and labelled "NSFW?".'>
+          <Toggle checked={settings.nsfwLikely} label="Treat mods that are NSFW by their name the same way" onChange={(nsfwLikely) => void saveSettings({ nsfwLikely })} />
+        </Field>
+        <Field inline label="Blur strength" hint="How much of a hidden picture can still be made out.">
+          <span className="row blur-strength">
+            <input
+              type="range"
+              min={4}
+              max={32}
+              step={2}
+              aria-label="Blur strength"
+              value={blur}
+              onChange={(e) => {
+                const px = Number(e.target.value);
+                setBlur(px);
+                applyNsfwBlur(px);
+              }}
+              onPointerUp={() => void saveSettings({ nsfwBlur: blur })}
+              onKeyUp={() => void saveSettings({ nsfwBlur: blur })}
+            />
+            <span className="faint small blur-value">{blur} px</span>
+            <span className="blur-sample thumb thumb-blur" aria-hidden>
+              <img src={BLUR_SAMPLE} alt="" />
+            </span>
+          </span>
+        </Field>
+        <Field inline label="Remember what I show or hide" hint={'"Show" on a blurred picture and "Hide" on a shown one are kept for that mod, here and on its page. Off: they last until you close DCMM.'}>
+          <Toggle checked={settings.nsfwRemember} label="Remember what I show or hide" onChange={(nsfwRemember) => void saveSettings({ nsfwRemember })} />
+        </Field>
+        <div className="row wrap">
+          <span className="muted small" role="status">
+            {choiceCount === 0 ? "No choices for single mods." : `${plural(choiceCount, "mod")} with a choice of ${choiceCount === 1 ? "its" : "their"} own.`}
+          </span>
+          <Button size="sm" disabled={choiceCount === 0} onClick={clearNsfwChoices}>
+            Clear
+          </Button>
+        </div>
         <h3>Privacy</h3>
         <p className="muted small">
           DCMM has no account and collects no usage data. It talks to GameBanana (mods, pictures and downloads), the community Deadlock

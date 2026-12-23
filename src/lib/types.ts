@@ -507,6 +507,12 @@ export interface Settings {
   keptVersions: number;
   deployMethod: DeployMethod;
   nsfwMode: NsfwMode;
+  /** Mods whose name says they are NSFW are treated like marked ones. */
+  nsfwLikely: boolean;
+  /** Blur of hidden pictures, in pixels (4 to 32). */
+  nsfwBlur: number;
+  /** "Show" and "Hide" on single mods are kept across restarts. */
+  nsfwRemember: boolean;
   theme: string;
   logLevel: LogLevel;
   concurrentDownloads: number;
@@ -677,6 +683,8 @@ export interface GbSummary {
   dateModified: number;
   dateUpdated: number;
   nsfw: boolean;
+  /** Not marked on GameBanana, but its name says so. */
+  nsfwLikely?: boolean;
   /** The author marked it as obsolete. Absent in favorites saved before 0.12.0. */
   obsolete?: boolean;
   hasFiles: boolean;
