@@ -1,7 +1,7 @@
 // Toasts, the confirm dialog, the first-run welcome and the crash screen.
 
 import { CircleAlert, CircleCheck, FolderOpen, Info, Search, TriangleAlert, Wand2, X } from "lucide-react";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { api, pickFolder } from "../lib/api";
 import { logger } from "../lib/log";
 import { useApp } from "../store/app";
@@ -35,8 +35,15 @@ export function Toasts() {
 
 export function ConfirmDialog() {
   const request = useApp((s) => s.confirm);
-  const answer = useApp((s) => s.answer);
+  const send = useApp((s) => s.answer);
+  const [ticked, setTicked] = useState(false);
+  // Every question starts without the tick.
+  useEffect(() => setTicked(false), [request]);
   if (!request) return null;
+  const answer = (choice: Parameters<typeof send>[0]) => {
+    if (ticked && choice !== false && choice !== "cancel") request.onTick?.();
+    send(choice);
+  };
   return (
     <Modal
       size="sm"
@@ -55,6 +62,12 @@ export function ConfirmDialog() {
       }
     >
       <p>{request.message}</p>
+      {request.tickLabel && (
+        <label className="confirm-tick">
+          <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          {request.tickLabel}
+        </label>
+      )}
     </Modal>
   );
 }

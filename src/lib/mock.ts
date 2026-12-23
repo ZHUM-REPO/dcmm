@@ -169,6 +169,7 @@ let settings: Settings = {
   releaseHeldMods: true,
   enableNewMods: true,
   heroConflictWarning: true,
+  mapModWarning: true,
   storeMapsTab: params.has("mapstab"),
   outdatedBefore: "2026-10-16",
   storeScrolling: params.has("scrolling"),
@@ -406,6 +407,8 @@ let mods: InstalledMod[] = [
   installed(8, "hit_sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, units: [{ label: "hit_sounds.vpk", file: "u00_hit_sounds.vpk", chunks: [], enabled: true, size: 3_400_000, entryCount: 53, folders: { sounds: 53 } }] }),
   installed(9, "Clean Minimap", "hud", null),
 ];
+// ?mapmod: a map mod that is switched on.
+if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));
 // ?files: "Midnight Haze" holds three files of its page: two colour schemes
 // (one with an update) and optional voice lines.
 if (params.has("files")) {
@@ -1174,7 +1177,8 @@ const patches: Patch[] = [
 let autoexec: Autoexec = {
   path: "D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\cfg\\autoexec.cfg",
   exists: true,
-  userContent: '// my settings\nfps_max 240\nbind "F5" "toggleconsole"',
+  // ?automap: a command that loads a map at every start.
+  userContent: `// my settings\nfps_max 240\nbind "F5" "toggleconsole"${params.has("automap") ? "\nmap dl_practice" : ""}`,
   blocks: [],
 };
 
@@ -2094,6 +2098,11 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   read_autoexec: () => autoexec,
+  autoexec_maps: () => [...autoexec.userContent.matchAll(/^map (\S+)/gm)].map((m) => m[1]),
+  autoexec_maps_off: () => {
+    autoexec = { ...autoexec, userContent: autoexec.userContent.replace(/^(map \S+)/gm, "// $1 (switched off by DCMM)") };
+    return autoexec;
+  },
   save_autoexec: (a: { content: string }) => {
     autoexec = { ...autoexec, exists: true, userContent: a.content.trim() };
     return autoexec;

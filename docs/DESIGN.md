@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.52.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.53.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 293 tests pass (292 without RAR support) |
+| `cargo test -p dcmm-core` | 294 tests pass (293 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 133 interface checks pass |
+| `npm run test:ui` | 135 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,25 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.53.0: maps in the way of a launch.** DMM warns before a launch about a
+map command in `autoexec.cfg` and about map mods that are on.
+- `autoexec::maps` reads the user's part of the file command by command:
+  `;` separates commands and `//` starts a comment except inside quotes, and
+  a key bound to a map command does not count, because it does nothing by
+  itself. `map` and `changelevel` are looked for.
+- "Switch off" turns the command into a comment with a note, instead of
+  deleting it as DMM does; other commands on the same line stay, and the
+  file is backed up like after every change.
+- The file is asked about for both launch buttons (it runs either way), map
+  mods only for "Launch modded". If the file cannot be read the launch goes
+  on: a question must not become an obstacle.
+- "Don't ask again" is a tick box in the question and the same switch as
+  Settings > Mods > Ask before launching with map mods on. DMM offers no way
+  to turn the question about the file off, and neither does DCMM: once
+  switched off, it does not come back.
+Tested: reading and commenting out (quotes, comments, several commands on a
+line, Windows line ends), and both questions in the preview.
 
 **0.52.0: launch options as switches.** DMM has a list of launch options with
 switches, own entries, and a "vanilla" switch that leaves them out; DCMM had

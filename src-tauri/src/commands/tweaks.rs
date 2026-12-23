@@ -28,6 +28,32 @@ pub async fn save_autoexec(state: State<'_, AppState>, content: String) -> CmdRe
         .await
 }
 
+/// The maps autoexec.cfg loads at every start of the game; asked before a
+/// launch. None without the game or the file.
+#[tauri::command]
+pub async fn autoexec_maps(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    state
+        .run(|m| {
+            let Ok(game) = m.game() else { return Ok(Vec::new()) };
+            Ok(autoexec::maps(&autoexec::read(&game)?.user_content))
+        })
+        .await
+}
+
+/// Turns the commands that load a map at the start into comments.
+#[tauri::command]
+pub async fn autoexec_maps_off(state: State<'_, AppState>) -> CmdResult<Autoexec> {
+    state
+        .run(|m| {
+            let game = m.game()?;
+            let current = autoexec::read(&game)?;
+            let maps = autoexec::maps(&current.user_content);
+            log::info!("autoexec.cfg: switching off the start of {}", maps.join(", "));
+            autoexec::save_user_content(&game, &backup_dir(m), &autoexec::without_maps(&current.user_content))
+        })
+        .await
+}
+
 /// Writes the crosshair commands into DCMM's block of autoexec.cfg so the
 /// game applies them on every launch.
 #[tauri::command]

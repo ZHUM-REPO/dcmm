@@ -199,6 +199,10 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Questions before a launch** (since 0.53.0): a `map` command in
+  `autoexec.cfg` (Deadlock would open that map at every start) and map mods
+  that are switched on are asked about first: switch them off and launch, or
+  launch anyway. The question about map mods can be turned off.
 - **Launch options** (switches since 0.52.0): Settings > Launch options has a
   switch for skipping the intro, the developer console, the console log, high
   priority, controllers, VSync and `autoexec.cfg`, a choice of graphics API
@@ -927,9 +931,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 293 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 294 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 133 interface checks in a real browser
+npm run test:ui             # 135 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -948,7 +952,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.52.0. The test suites above pass, and the real application was run in
+Version 0.53.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

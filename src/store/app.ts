@@ -282,6 +282,59 @@ async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
   );
 }
 
+/** Two things keep Deadlock from starting where the player expects: a command
+ *  in autoexec.cfg that loads a map, and mods that change maps. Both are asked
+ *  about before a launch; `false`: do not launch. */
+async function askAboutMaps(get: () => AppStore, modded: boolean): Promise<boolean> {
+  // The question is a service: if the file cannot be read, the launch goes on.
+  const maps = await api.autoexecMaps().catch((e: unknown) => {
+    logger.warn("launch: autoexec.cfg could not be checked for maps", e);
+    return [] as string[];
+  });
+  if (maps.length > 0) {
+    const answer = await get().choose({
+      title: "autoexec.cfg loads a map",
+      message: `Your autoexec.cfg has the command "map ${maps[0]}"${maps.length > 1 ? ` and ${plural(maps.length - 1, "other map command")}` : ""}, so Deadlock opens that map at every start instead of its menu. Switching it off turns the line into a comment; the rest of the file stays as it is.`,
+      confirmLabel: "Switch off and launch",
+      altLabel: "Launch anyway",
+    });
+    if (answer === "cancel") {
+      logger.info(`launch: cancelled at the question about ${maps.join(", ")} in autoexec.cfg`);
+      return false;
+    }
+    if (answer === "confirm" && !(await get().run("autoexec", () => api.autoexecMapsOff(), "The map command in autoexec.cfg is off"))) return false;
+    if (answer === "alt") logger.info(`launch: autoexec.cfg still loads ${maps.join(", ")}`);
+  }
+  if (!modded || !get().settings.mapModWarning) return true;
+  const { library } = get();
+  const on = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
+  const mods = library.mods.filter((m) => m.kind === "map" && on.has(m.id));
+  if (mods.length === 0) return true;
+  const one = mods.length === 1;
+  const names = mods.map((m) => `"${m.name}"`);
+  const listed = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  const answer = await get().choose({
+    title: one ? "A map mod is switched on" : `${mods.length} map mods are switched on`,
+    message: `${listed} ${one ? "is a mod that changes or adds a map" : "are mods that change or add maps"}. ${one ? "It" : "They"} can cause trouble when you join a normal match.`,
+    confirmLabel: one ? "Switch it off and launch" : "Switch them off and launch",
+    altLabel: "Launch anyway",
+    tickLabel: "Don't ask again",
+    onTick: () => void get().saveSettings({ mapModWarning: false }),
+  });
+  if (answer === "cancel") {
+    logger.info(`launch with mods: cancelled at the question about ${plural(mods.length, "map mod")}`);
+    return false;
+  }
+  if (answer === "alt") {
+    logger.info(`launch with mods: ${plural(mods.length, "map mod")} left on`);
+    return true;
+  }
+  return get().setManyEnabled(
+    mods.map((m) => m.id),
+    false,
+  );
+}
+
 /** Switching on a skin while another skin for the same hero is on: swap
  *  them, keep both, or neither ("cancel"). "none" when nothing is in the way. */
 async function askAboutHeroConflict(get: () => AppStore, id: string): Promise<"none" | "swap" | "keep" | "cancel"> {
@@ -338,6 +391,8 @@ async function askAboutHeroDoubles(get: () => AppStore, ids: string[]): Promise<
 
 /** Counts launches, so an older one stops waiting when a newer one starts. */
 let launchNo = 0;
+/** The questions before a launch are being asked. */
+let askingToLaunch = false;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 function launchSteps(modded: boolean): LaunchStep[] {
@@ -362,6 +417,10 @@ export interface ConfirmOptions {
   danger?: boolean;
   /** A second way to go on, shown between Cancel and the main button. */
   altLabel?: string;
+  /** A tick box below the question ("Don't ask again"), and what it does
+   *  when the question is answered with it ticked. Cancel does nothing. */
+  tickLabel?: string;
+  onTick?: () => void;
 }
 
 /** How a question was answered: the main button, the second one, or neither. */
@@ -416,6 +475,7 @@ const DEFAULT_SETTINGS: Settings = {
   waitWhileGameRuns: true,
   enableNewMods: true,
   heroConflictWarning: true,
+  mapModWarning: true,
   storeMapsTab: false,
   outdatedBefore: "2026-10-16",
   storeScrolling: false,
@@ -1460,7 +1520,15 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ launching: { ...current, open: true } });
       return;
     }
-    if (modded && !(await askAboutOutdatedMods(get))) return;
+    // The questions take a moment: a second click must not ask them again.
+    if (askingToLaunch) return;
+    askingToLaunch = true;
+    try {
+      if (!(await askAboutMaps(get, modded))) return;
+      if (modded && !(await askAboutOutdatedMods(get))) return;
+    } finally {
+      askingToLaunch = false;
+    }
     const mine = ++launchNo;
     const kind = modded ? "with mods" : "without mods";
     logger.info(`launch ${kind}: started`);

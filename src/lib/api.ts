@@ -262,6 +262,9 @@ export const api = {
   // crosshair and autoexec
   readAutoexec: () => call<Autoexec>("read_autoexec"),
   saveAutoexec: (content: string) => call<Autoexec>("save_autoexec", { content }),
+  /** Maps autoexec.cfg loads at every start of the game. */
+  autoexecMaps: () => call<string[]>("autoexec_maps"),
+  autoexecMapsOff: () => call<Autoexec>("autoexec_maps_off"),
   applyCrosshair: (crosshair: Crosshair) => call<Autoexec>("apply_crosshair", { crosshair }),
   removeCrosshair: () => call<Autoexec>("remove_crosshair"),
   crosshairCode: (crosshair: Crosshair) => call<string>("crosshair_code", { crosshair }),

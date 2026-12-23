@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.53.0",
+    "date": "2026-12-23",
+    "added": [
+      "Before a launch, DCMM asks when your autoexec.cfg loads a map (Deadlock would open it at every start) and when map mods are switched on. You can switch them off and launch, or launch anyway.",
+      "The question about map mods has a \"Don't ask again\", and a switch in Settings > Mods."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.52.0",
     "date": "2026-12-23",
     "added": [

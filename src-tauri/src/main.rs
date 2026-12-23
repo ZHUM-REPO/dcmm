@@ -486,6 +486,8 @@ fn main() {
             commands::backups::delete_mod_backup,
             commands::tweaks::read_autoexec,
             commands::tweaks::save_autoexec,
+            commands::tweaks::autoexec_maps,
+            commands::tweaks::autoexec_maps_off,
             commands::tweaks::apply_crosshair,
             commands::tweaks::remove_crosshair,
             commands::tweaks::crosshair_code,

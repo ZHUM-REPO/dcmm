@@ -128,6 +128,83 @@ pub fn join(user_content: &str, blocks: &[Block]) -> String {
     out
 }
 
+/// A line of a config file taken apart: its commands (split at `;`, except
+/// inside quotes) and the comment that follows them.
+fn parts(line: &str) -> (Vec<&str>, &str) {
+    let mut commands = Vec::new();
+    let (mut quoted, mut from) = (false, 0);
+    let bytes = line.as_bytes();
+    for i in 0..bytes.len() {
+        match bytes[i] {
+            b'"' => quoted = !quoted,
+            b';' if !quoted => {
+                commands.push(&line[from..i]);
+                from = i + 1;
+            }
+            b'/' if !quoted && bytes.get(i + 1) == Some(&b'/') => {
+                commands.push(&line[from..i]);
+                return (commands, &line[i..]);
+            }
+            _ => {}
+        }
+    }
+    commands.push(&line[from..]);
+    (commands, "")
+}
+
+/// The map a single command loads: `map dl_midtown` or `changelevel …`.
+fn loads_map(command: &str) -> Option<&str> {
+    let mut words = command.split_whitespace();
+    let first = words.next()?.trim_matches('"');
+    if !first.eq_ignore_ascii_case("map") && !first.eq_ignore_ascii_case("changelevel") {
+        return None;
+    }
+    words.next().map(|w| w.trim_matches('"')).filter(|w| !w.is_empty())
+}
+
+/// The maps the user's part of autoexec.cfg loads. With one of these in the
+/// file Deadlock opens that map at every start instead of its menu. A key
+/// bound to such a command is not one: it does nothing by itself.
+pub fn maps(user_content: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in user_content.lines() {
+        for map in parts(line).0.into_iter().filter_map(loads_map) {
+            if !found.iter().any(|f| f == map) {
+                found.push(map.to_string());
+            }
+        }
+    }
+    found
+}
+
+/// The same text with the commands of [`maps`] turned into comments.
+/// Everything else, other commands on the same line included, stays.
+pub fn without_maps(user_content: &str) -> String {
+    let mut out = String::with_capacity(user_content.len() + 40);
+    for whole in user_content.split_inclusive('\n') {
+        let line = whole.trim_end_matches(['\n', '\r']);
+        let (commands, comment) = parts(line);
+        let (off, kept): (Vec<&str>, Vec<&str>) = commands.into_iter().partition(|c| loads_map(c).is_some());
+        if off.is_empty() {
+            out.push_str(whole);
+            continue;
+        }
+        let kept = kept.join(";");
+        if !kept.trim().is_empty() {
+            out.push_str(kept.trim_end());
+            out.push(' ');
+        }
+        let off: Vec<&str> = off.into_iter().map(str::trim).collect();
+        out.push_str(&format!("// {} (switched off by DCMM)", off.join("; ")));
+        if !comment.is_empty() {
+            out.push(' ');
+            out.push_str(comment);
+        }
+        out.push_str(&whole[line.len()..]);
+    }
+    out
+}
+
 /// Commands must be single lines and may not close the block themselves.
 fn clean_lines(lines: &[String]) -> Vec<String> {
     lines
@@ -282,6 +359,24 @@ mod tests {
         assert_eq!(blocks2, blocks);
         // Stable: joining what we split gives the same text.
         assert_eq!(join(&user2, &blocks2), text);
+    }
+
+    #[test]
+    fn a_map_loaded_at_the_start_is_found_and_can_be_switched_off() {
+        let text = "fps_max 240\r\nmap dl_midtown // testing\r\n// map dl_old\r\nbind f5 \"map dl_hideout\"\r\n  volume 0.4; MAP \"my_map\" ;say hi\r\nmapcycle x\r\nmap\r\n";
+        assert_eq!(maps(text), ["dl_midtown", "my_map"]);
+        let off = without_maps(text);
+        assert_eq!(
+            off,
+            "fps_max 240\r\n// map dl_midtown (switched off by DCMM) // testing\r\n// map dl_old\r\nbind f5 \"map dl_hideout\"\r\n  volume 0.4;say hi // MAP \"my_map\" (switched off by DCMM)\r\nmapcycle x\r\nmap\r\n"
+        );
+        assert!(maps(&off).is_empty());
+        assert_eq!(without_maps(&off), off, "nothing is left to switch off");
+        assert_eq!(maps("changelevel dl_streets"), ["dl_streets"]);
+        // A web address in quotes is not a comment, and odd text does no harm.
+        assert_eq!(maps("say \"see https://example.org; map x\"; map dl_y"), ["dl_y"]);
+        assert!(maps("\"\" ;; // ;map z\n;\"").is_empty());
+        assert_eq!(without_maps(""), "");
     }
 
     #[test]

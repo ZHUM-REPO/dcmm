@@ -325,6 +325,13 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.heroConflictWarning} label="Ask when a second skin for a hero is switched on" onChange={(heroConflictWarning) => void saveSettings({ heroConflictWarning })} />
         </Field>
+        <Field
+          inline
+          label="Ask before launching with map mods on"
+          hint="Launch modded asks first when a mod that changes or adds a map is switched on: such mods can cause trouble in normal matches."
+        >
+          <Toggle checked={settings.mapModWarning} label="Ask before launching with map mods on" onChange={(mapModWarning) => void saveSettings({ mapModWarning })} />
+        </Field>
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>

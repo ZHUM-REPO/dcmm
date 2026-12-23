@@ -3091,6 +3091,47 @@ try {
   });
   await page.context().close();
 
+  // ---- maps in the way of a launch ---------------------------------------------------
+  page = await openApp(browser, "?automap&mapmod", problems);
+  await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {
+    const launchModded = () => page.click('.titlebar button:has-text("Launch modded")');
+    const question = (title) => page.locator(`.modal:has(h2:has-text("${title}"))`);
+    const nothingLaunched = async () => expect((await page.locator(".launch-steps").count()) === 0, "nothing was launched");
+    await launchModded();
+    await question("autoexec.cfg loads a map").locator("text=map dl_practice").waitFor();
+    await page.click('.modal button:has-text("Cancel")');
+    await nothingLaunched();
+    await launchModded();
+    await page.click('.modal button:has-text("Switch off and launch")');
+    await question("A map mod is switched on").locator("text=Rooftop Arena").waitFor();
+    await page.click('.modal button:has-text("Cancel")');
+    await nothingLaunched();
+    // The line is a comment now, and the rest of the file is as it was.
+    await settingsSection(page, "Autoexec.cfg");
+    const text = await page.locator("textarea").first().inputValue();
+    expect(text.includes("// map dl_practice (switched off by DCMM)") && text.includes("fps_max 240"), `the file reads: ${text}`);
+    // Only the second question is left. "Don't ask again" is its setting.
+    await launchModded();
+    await question("A map mod is switched on").waitFor();
+    await page.click(".confirm-tick input");
+    await page.click('.modal button:has-text("Switch it off and launch")');
+    await page.waitForSelector(".launch-steps");
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 15_000 });
+    await settingsSection(page, "Mods");
+    expect((await page.locator('.toggle[aria-label="Ask before launching with map mods on"]').getAttribute("aria-checked")) === "false", "the setting is off");
+    await nav(page, "Mods Library");
+    await page.locator('.mod-row:has-text("Rooftop Arena"), .mod-card:has-text("Rooftop Arena")').first().waitFor();
+    const mod = page.locator('.mod-row:has-text("Rooftop Arena"), .mod-card:has-text("Rooftop Arena")').first();
+    expect((await mod.locator(".toggle").getAttribute("aria-checked")) === "false", "the map mod is off");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?mapmod", problems);
+  await check("launch: without mods, a map mod is not in the way and not asked about", async () => {
+    await page.click('.titlebar button:has-text("Launch without mods")');
+    await page.waitForSelector(".launch-steps");
+  });
+  await page.context().close();
+
   // ---- the launch dialog -----------------------------------------------------------
   page = await openApp(browser, "", problems);
   const stepState = (id) => page.locator(`.launch-step[data-step="${id}"]`).getAttribute("data-state");
