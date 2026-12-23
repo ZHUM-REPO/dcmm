@@ -1,12 +1,12 @@
 {
-  "version": "0.55.0",
-  "notes": "When Deadlock crashes within ten minutes of its start, DCMM says what is different from when it last ran well, names a mod if the game's crash report points at one, and takes each change back with a click. Everything stays on this PC; Settings > Mods switches the check off.",
+  "version": "0.56.0",
+  "notes": "Find a broken mod: when something is wrong in the game and you don't know which mod it is, DCMM switches some of them off, you launch and say whether the problem is still there, and after a few launches it names the mod, also when two only break together. Start it in the Mods Library or from the crash check; at the end your mods are on again as before.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.55.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.55.0-setup.exe",
-    "size": 3992891,
-    "sha256": "c457df5a1ec43768fdce1447d8607e168f3f528d7e02eb2ae1245f006c66b255"
+    "name": "DCMM-0.56.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.56.0-setup.exe",
+    "size": 4011312,
+    "sha256": "6f7d790c672da68b8bb250e77fda14fe87e65852cb4c526c9281edd4911bd309"
   },
-  "signature": "KYXKDRQx4RKJK+dfy1Arjauda/GE5KI5CUG7OwQRVdv213jPY70ClZrPcZ+XIn+AybWuiteM7LTHJqGybIydDg=="
+  "signature": "xQu0BL8g9hvm68vkZvPCG3QmpGL3nxCGCyyPvkhg72WB9DJ+0TyCnQ6AUZd3GCFimBq8dM9huip1bLc+6Fh4Cg=="
 }
