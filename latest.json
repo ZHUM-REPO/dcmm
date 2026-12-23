@@ -1,12 +1,12 @@
 {
-  "version": "0.53.0",
-  "notes": "Before a launch DCMM asks when your autoexec.cfg loads a map, and when map mods are switched on.",
+  "version": "0.54.0",
+  "notes": "While Steam updates Deadlock a bar under the title bar says so, and afterwards DCMM switches your mods on again if the update reset gameinfo.gi and shows the patch notes. Launch modded asks first while an update is not finished.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.53.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.53.0-setup.exe",
-    "size": 3929303,
-    "sha256": "9e234fb425f4380bf1d76d8270293856d654951c3590ffbf3f44b0e314b25493"
+    "name": "DCMM-0.54.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.54.0-setup.exe",
+    "size": 3937181,
+    "sha256": "a900a839bcfc135d4639661c029369af5ddd004713dc07bcf7a7726cab2c57fe"
   },
-  "signature": "8GEN+Rj/JAxKrsTWwP562LMlLKWtZUBD25KgWMNluh8V1ZEBcu9gKb/auWauwyJgAELymSvCDA8B+bZHL320Cg=="
+  "signature": "qAg5xaHfSk1ZwiB3Hn4qiaFlf9LEM23XCA2LcddI5qx4jJxRpsVrYfFCXbH9uKe3erRZDjqck99Y9gI7kKc+Bw=="
 }
