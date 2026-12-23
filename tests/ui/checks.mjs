@@ -2482,6 +2482,56 @@ try {
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));
 
+  // ---- network --------------------------------------------------------------------------
+  page = await openApp(browser, "?blocked", problems);
+  await check("network: the connection check names what cannot be reached and says what to do; servers are compared; a proxy is tested, saved and undone", async () => {
+    await settingsSection(page, "Network");
+    const part = page.locator(".settings-section");
+    await part.locator('button:has-text("Check the connection")').click();
+    await part.locator('.net-list li:has-text("GameBanana"):has-text("Access was refused (HTTP 403)")').waitFor();
+    await part.locator('.net-list li:has-text("Files from GameBanana"):has-text("did not answer in time")').waitFor();
+    await part.locator('.net-list li:has-text("Deadlock statistics"):has-text("3.4 s")').waitFor();
+    await part.locator('.net-list li:has-text("Windows network settings"):has-text("autotuninglevel=normal")').waitFor();
+    await part.locator('p:has-text("4 checks need attention")').waitFor();
+    expect((await part.locator(".net-list li.net-ok").count()) === 3, "three are fine");
+
+    await part.locator('button:has-text("Compare the servers")').click();
+    await part.locator('span:has-text("filecache41 answers first (48 ms)")').waitFor();
+    await part.locator('button:has-text("Use it")').click();
+    const server = part.locator('select[aria-label="Download server"]');
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Download server"]')?.value === "filecache41");
+    expect((await server.locator('option[value="filecache20"]').innerText()).includes("no answer"), "a server that is down says so");
+
+    await part.locator('[role="radiogroup"][aria-label="Proxy"] button:has-text("My own")').click();
+    const save = part.getByRole("button", { name: "Save", exact: true });
+    const test = part.getByRole("button", { name: "Test", exact: true });
+    expect(await test.isDisabled(), "nothing to test without a host");
+    await part.locator('input[aria-label="Proxy host"]').fill("proxy.example.com");
+    await part.locator('input[aria-label="Proxy port"]').fill("9");
+    expect(await part.locator('input[aria-label="Proxy password"]').isDisabled(), "no password without a name");
+    await test.click();
+    await part.locator('.notice-danger:has-text("Could not connect")').waitFor();
+    await part.locator('input[aria-label="Proxy port"]').fill("3128");
+    await part.locator('select[aria-label="Proxy kind"]').selectOption("socks5");
+    await part.locator('input[aria-label="Proxy user name"]').fill("zz");
+    await part.locator('input[aria-label="Proxy password"]').fill("hunter2");
+    await test.click();
+    await part.locator('.notice-success:has-text("in 143 ms")').waitFor();
+    await save.click();
+    await page.waitForSelector('.toast:has-text("Network settings saved")');
+    await page.waitForFunction(() => document.querySelector('input[aria-label="Proxy password"]')?.getAttribute("placeholder") === "saved");
+    expect((await part.locator('input[aria-label="Proxy password"]').inputValue()) === "", "the password is not shown again");
+    expect(await save.isDisabled(), "nothing to save");
+    await part.locator('input[aria-label="Proxy host"]').fill("other");
+    await part.getByRole("button", { name: "Undo", exact: true }).click();
+    expect((await part.locator('input[aria-label="Proxy host"]').inputValue()) === "proxy.example.com", "undone");
+    // The names are looked up by the proxy now.
+    await part.locator('button:has-text("Check again")').click();
+    await part.locator('p:has-text("checks need attention")').waitFor();
+    expect((await part.locator('.net-list li:has-text("Looking up names")').count()) === 0, "no check of names with a proxy");
+  });
+  await page.context().close();
+
   // ---- the player profile --------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("player profile: signing in through Steam can be cancelled, connects the account and shows its matches", async () => {

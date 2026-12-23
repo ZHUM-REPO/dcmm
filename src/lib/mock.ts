@@ -17,6 +17,7 @@ import type {
   DownloadItem,
   DownloadRequest,
   ExportSummary,
+  Finding,
   FixChoice,
   FoundPlayer,
   GameInfoBackup,
@@ -64,10 +65,12 @@ import type {
   PlayerOverview,
   PlayerRecord,
   Profile,
+  Proxy,
   ReinstallRow,
   RemoteFile,
   ReplaceRequest,
   ServerStatus,
+  ServerTime,
   Settings,
   StoragePlace,
   StorageState,
@@ -163,6 +166,9 @@ let settings: Settings = {
   autoApply: true,
   checkUpdatesOnStart: false,
   backupBeforeUpdate: true,
+  filesFolder: null,
+  proxy: { mode: "system", kind: "http", host: "", port: 0, user: "", bypass: "" },
+  fileServer: "",
   maxSnapshots: 5,
   autoSnapshot: "several",
   keptVersions: 2,
@@ -634,6 +640,7 @@ const missingNames = new Set(params.has("missing") ? ["Neon Infernus", "hit_soun
 const DATA_FOLDER = "C:\\Users\\preview\\AppData\\Roaming\\gg.zhum.dcmm";
 let place: StoragePlace = params.has("unplugged") ? { folder: "E:\\Mods\\DCMM files", standard: false, ready: false } : { folder: DATA_FOLDER, standard: true, ready: true };
 let cacheWaits = false;
+let proxyPassword: string | null = null;
 let moveStopped = false;
 let usage: StorageUsage[] = [
   { kind: "mods", bytes: 2_480_000_000, files: 61 },
@@ -2249,6 +2256,45 @@ const commands: Record<string, (args: Args) => unknown> = {
     return downloads;
   },
 
+  network_state: () => ({ hasPassword: proxyPassword !== null, servers: ["filecache20", "filecache39", "filecache41"] }),
+  network_save: (a: { proxy: Proxy; password: string | null }) => {
+    if (a.proxy.mode === "own" && !/^[a-z0-9.-]+$/i.test(a.proxy.host)) throw { code: "invalid", message: `"${a.proxy.host}" is not a host name or address` };
+    settings = { ...settings, proxy: a.proxy };
+    if (a.password !== null) proxyPassword = a.password || null;
+    if (!a.proxy.user) proxyPassword = null;
+    return settings;
+  },
+  network_test: async (a: { proxy: Proxy; password: string | null }) => {
+    await new Promise((r) => window.setTimeout(r, 200));
+    if (a.proxy.mode === "own" && a.proxy.port === 9) throw { code: "network", message: "Could not connect to gamebanana.com. Check your internet connection." };
+    return 143;
+  },
+  // ?blocked: GameBanana refuses this connection and Windows limits downloads.
+  network_check: async () => {
+    const bad = params.has("blocked");
+    const all: Finding[] = [
+      { id: "names", result: "ok", ms: 12, about: "gamebanana.com", status: null, detail: null },
+      { id: "gamebanana", result: bad ? "blocked" : "ok", ms: 210, about: "gamebanana.com", status: bad ? 403 : null, detail: null },
+      { id: "pictures", result: "ok", ms: 95, about: "images.gamebanana.com", status: null, detail: null },
+      { id: "files", result: bad ? "timeout" : "ok", ms: bad ? null : 180, about: "files.gamebanana.com", status: null, detail: bad ? "operation timed out" : null },
+      { id: "stats", result: "slow", ms: 3400, about: "api.deadlock-api.com", status: null, detail: null },
+      { id: "updates", result: "ok", ms: 60, about: "raw.githubusercontent.com", status: null, detail: null },
+      { id: "windows", result: bad ? "restricted" : "ok", ms: null, about: bad ? "disabled" : "normal", status: null, detail: null },
+    ];
+    for (const finding of settings.proxy.mode === "own" ? all.slice(1) : all) {
+      await new Promise((r) => window.setTimeout(r, 60));
+      emit("network://check", finding);
+    }
+    return settings.proxy.mode === "own" ? all.slice(1) : all;
+  },
+  network_servers: async (): Promise<ServerTime[]> => {
+    await new Promise((r) => window.setTimeout(r, 200));
+    return [
+      { name: "filecache41", ms: 48 },
+      { name: "filecache39", ms: 131 },
+      { name: "filecache20", ms: null },
+    ];
+  },
   storage_state: () => storageState(),
   storage_check: (a: { folder: string }) => {
     if (/deadlock/i.test(a.folder)) throw { code: "invalid", message: "choose a folder outside Deadlock's own: Steam can clean that one up, for example when the game is removed" };

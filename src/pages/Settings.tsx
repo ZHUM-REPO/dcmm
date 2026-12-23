@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
+import { NetworkPart } from "../components/Network";
 import { StoragePart } from "../components/Storage";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
@@ -573,6 +574,10 @@ export function SettingsPage() {
             What's new
           </Button>
         </div>
+      </Section>
+
+      <Section id="network" title="Network" sub="How DCMM reaches GameBanana and the other services it uses.">
+        <NetworkPart />
       </Section>
 
       <Section id="storage" title="Storage" sub="What DCMM keeps on this PC, and where.">

@@ -1,12 +1,14 @@
 //! HTTP access: one shared client, friendly errors, a small response cache.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::net::with_proxy;
 use dcmm_core::gamebanana::https_host;
+use dcmm_core::proxy::Proxy;
 use futures_util::StreamExt;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 
@@ -33,12 +35,27 @@ type Cache = HashMap<String, (Instant, Arc<Value>)>;
 
 #[derive(Clone)]
 pub struct Http {
-    client: reqwest::Client,
+    /// Replaced when the proxy settings change.
+    client: Arc<RwLock<reqwest::Client>>,
     cache: Arc<Mutex<Cache>>,
 }
 
 impl Http {
-    pub fn new() -> Result<Self, reqwest::Error> {
+    pub fn new(proxy: &Proxy, password: Option<&str>) -> Result<Self, reqwest::Error> {
+        Ok(Http {
+            client: Arc::new(RwLock::new(Self::build(proxy, password)?)),
+            cache: Arc::new(Mutex::new(HashMap::new())),
+        })
+    }
+
+    /// Requests from now on use this proxy.
+    pub fn set_proxy(&self, proxy: &Proxy, password: Option<&str>) -> Result<(), reqwest::Error> {
+        let client = Self::build(proxy, password)?;
+        *self.client.write().unwrap_or_else(|e| e.into_inner()) = client;
+        Ok(())
+    }
+
+    fn build(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
         let redirects = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 8 {
                 attempt.error("too many redirects")
@@ -49,20 +66,17 @@ impl Http {
                 attempt.error(format!("refusing redirect to {target}"))
             }
         });
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(12))
             .read_timeout(Duration::from_secs(45))
-            .redirect(redirects)
-            .build()?;
-        Ok(Http {
-            client,
-            cache: Arc::new(Mutex::new(HashMap::new())),
-        })
+            .redirect(redirects);
+        with_proxy(builder, proxy, password)?.build()
     }
 
-    pub fn client(&self) -> &reqwest::Client {
-        &self.client
+    /// The client as it is set up now. Cheap: clones share one pool.
+    pub fn client(&self) -> reqwest::Client {
+        self.client.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn cached(&self, url: &str, ttl: Duration) -> Option<Arc<Value>> {
@@ -124,7 +138,7 @@ impl Http {
     /// Returns `(retryable, error)` on failure.
     async fn fetch_json(&self, url: &str) -> Result<Value, (bool, CmdError)> {
         let response = self
-            .client
+            .client()
             .get(url)
             .header("Accept", "application/json")
             .timeout(Duration::from_secs(30))
@@ -171,7 +185,7 @@ impl Http {
     pub async fn steam_confirms(&self, form: String) -> CmdResult<bool> {
         let url = dcmm_core::player::openid::ENDPOINT;
         let response = self
-            .client
+            .client()
             .post(url)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .timeout(Duration::from_secs(20))
@@ -216,7 +230,7 @@ impl Http {
             return Err(CmdError::new(CANCELLED, "Cancelled."));
         }
         let started = Instant::now();
-        let response = self.client.get(url).send().await.map_err(|e| describe(&e, url))?;
+        let response = self.client().get(url).send().await.map_err(|e| describe(&e, url))?;
         if !is_allowed_host(response.url().as_str()) {
             return Err(CmdError::new(
                 "network",
@@ -444,7 +458,7 @@ mod tests {
 
     #[tokio::test]
     async fn other_hosts_are_never_contacted() {
-        let http = Http::new().unwrap();
+        let http = Http::new(&Proxy::default(), None).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.zip");
         for url in ["http://127.0.0.1:9/a.zip", "https://example.com/a.zip", "https://gamebanana.com.evil.test/dl/1"] {

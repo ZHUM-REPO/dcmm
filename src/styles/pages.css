@@ -3587,3 +3587,44 @@ button.mod-name:hover {
 .reinstall-pick {
   margin-top: 8px;
 }
+
+/* Settings > Network: the results of the check, and the proxy's fields. */
+.net-list li {
+  align-items: flex-start;
+}
+
+.net-list li > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.net-ok > svg {
+  color: var(--success);
+}
+
+.net-warning > svg {
+  color: var(--warning);
+}
+
+.net-error > svg {
+  color: var(--danger);
+}
+
+.net-wait > svg {
+  color: var(--text-faint);
+}
+
+.net-proxy {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+
+.net-proxy .field {
+  padding: 0;
+  border: 0;
+}
+
+.net-bypass {
+  grid-column: 1 / -1;
+}

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.60.0",
+    "date": "2026-12-23",
+    "added": [
+      "Settings > Network checks whether every service DCMM uses can be reached, and says what may be in the way and what to do. It also notices a Windows setting that slows down downloads from distant servers.",
+      "GameBanana's file servers can be compared, and one of them chosen to download from first. If it fails, DCMM goes on with another one.",
+      "DCMM can connect through a proxy of your own (HTTP, HTTPS or SOCKS5), or without the one set in Windows."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.59.0",
     "date": "2026-12-23",
     "added": [

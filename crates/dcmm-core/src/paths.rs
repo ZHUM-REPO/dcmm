@@ -81,6 +81,12 @@ impl AppPaths {
         self.files.join("backups")
     }
 
+    /// The password of the player's proxy. Never exported or put into a
+    /// bundle.
+    pub fn secrets_file(&self) -> PathBuf {
+        self.root.join("secrets.json")
+    }
+
     /// Folders that still have to be deleted after the files were moved.
     pub fn cleanup_file(&self) -> PathBuf {
         self.store_dir().join("moved-files.json")

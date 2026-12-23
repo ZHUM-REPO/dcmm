@@ -594,6 +594,7 @@ impl Manager {
         let mut settings = settings.sanitized();
         // Changes only together with the files (see `move_files`).
         settings.files_folder = self.settings.files_folder.clone();
+        settings.proxy.check()?;
         if let Some(path) = &settings.steam_path {
             let path = PathBuf::from(path);
             if !steam::is_steam_root(&path) {
@@ -627,6 +628,24 @@ impl Manager {
         util::write_json(&self.paths.settings_file(), &self.settings)?;
         log::info!("settings saved");
         Ok(())
+    }
+
+    /// The password for the player's proxy, if one is saved.
+    pub fn proxy_password(&self) -> Option<String> {
+        util::read_json::<Secrets>(&self.paths.secrets_file())
+            .unwrap_or_else(|e| {
+                log::warn!("the saved proxy password could not be read: {e}");
+                None
+            })
+            .and_then(|s| s.proxy_password)
+    }
+
+    pub fn set_proxy_password(&mut self, password: Option<String>) -> Result<()> {
+        let path = self.paths.secrets_file();
+        match password.filter(|p| !p.is_empty()) {
+            Some(password) => util::write_json(&path, &Secrets { proxy_password: Some(password) }),
+            None => util::remove_file_if_exists(&path),
+        }
     }
 
     // -- game ----------------------------------------------------------------
@@ -2781,6 +2800,13 @@ impl Manager {
     pub fn storage_size(&self) -> u64 {
         util::dir_size(&self.paths.mods_dir())
     }
+}
+
+/// What `secrets.json` holds.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct Secrets {
+    proxy_password: Option<String>,
 }
 
 /// Where the VPKs of an install come from.

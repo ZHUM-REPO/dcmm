@@ -14,6 +14,7 @@ import type {
   DownloadItem,
   DownloadRequest,
   ExportSummary,
+  Finding,
   FixChoice,
   FoundPlayer,
   GameInfoReport,
@@ -49,14 +50,17 @@ import type {
   ModSearch,
   MoveCheck,
   MoveResult,
+  NetworkState,
   OneClick,
   Patch,
   Player,
   PlayerOverview,
+  Proxy,
   ReinstallRow,
   ReplaceRequest,
   SearchChanged,
   ServerStatus,
+  ServerTime,
   Settings,
   SettingsSaved,
   StorageState,
@@ -157,6 +161,7 @@ export const EVENTS = {
   launch: "launch://progress",
   crash: "game://crashed",
   storage: "storage://progress",
+  networkCheck: "network://check",
 } as const;
 
 export const api = {
@@ -327,6 +332,14 @@ export const api = {
   skipUpdate: (id: string) => call<LibraryState>("skip_update", { id }),
   /** The newer files of the selected mods. */
   updateSelected: (ids: string[]) => call<DownloadItem[]>("update_mods", { id: null, ids }),
+
+  // network
+  networkState: () => call<NetworkState>("network_state"),
+  /** password: null keeps the saved one, "" removes it. */
+  networkSave: (proxy: Proxy, password: string | null) => call<Settings>("network_save", { proxy, password }),
+  networkTest: (proxy: Proxy, password: string | null) => call<number>("network_test", { proxy, password }),
+  networkCheck: () => call<Finding[]>("network_check"),
+  networkServers: () => call<ServerTime[]>("network_servers"),
 
   // storage
   storageState: () => call<StorageState>("storage_state"),

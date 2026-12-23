@@ -38,6 +38,7 @@ pub mod modelfix;
 pub mod paths;
 pub mod player;
 pub mod profiles;
+pub mod proxy;
 pub mod resource;
 pub mod resume;
 pub mod kv3;

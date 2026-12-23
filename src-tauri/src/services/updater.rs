@@ -11,13 +11,15 @@
 //! the setup program on Windows installs updates; every other copy just says
 //! that a newer version exists.
 
+use crate::services::net::with_proxy;
+use dcmm_core::proxy::Proxy;
 use dcmm_core::selfupdate::{self, Manifest, Pending, StartAction, Version};
 use dcmm_core::util;
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager as _};
 use tokio::io::AsyncWriteExt;
@@ -71,7 +73,8 @@ pub struct UpdateStatus {
 
 pub struct Updater {
     status: Mutex<UpdateStatus>,
-    client: reqwest::Client,
+    /// Replaced when the proxy settings change.
+    client: RwLock<reqwest::Client>,
     dir: PathBuf,
     busy: AtomicBool,
 }
@@ -240,15 +243,26 @@ pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool) -> StartOutc
 }
 
 impl Updater {
-    pub fn new(data_dir: &Path, kind: &InstallKind, start: &StartOutcome) -> Result<Updater, reqwest::Error> {
+    fn build(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
         // No redirects at all: the version file and the installer are served
         // directly, and nothing may send the updater to another host.
-        let client = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(12))
             .read_timeout(Duration::from_secs(45))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+            .redirect(reqwest::redirect::Policy::none());
+        with_proxy(builder, proxy, password)?.build()
+    }
+
+    /// Requests from now on use this proxy.
+    pub fn set_proxy(&self, proxy: &Proxy, password: Option<&str>) -> Result<(), reqwest::Error> {
+        let client = Self::build(proxy, password)?;
+        *self.client.write().unwrap_or_else(|e| e.into_inner()) = client;
+        Ok(())
+    }
+
+    pub fn new(data_dir: &Path, kind: &InstallKind, start: &StartOutcome, proxy: &Proxy, password: Option<&str>) -> Result<Updater, reqwest::Error> {
+        let client = Self::build(proxy, password)?;
         let (can_install, reason) = match kind {
             InstallKind::Installed => (true, None),
             InstallKind::Other(reason) => (false, Some(reason.clone())),
@@ -266,7 +280,7 @@ impl Updater {
                 updated_from: start.updated_from.clone(),
                 start_problem: start.problem.clone(),
             }),
-            client,
+            client: RwLock::new(client),
             dir: data_dir.join(UPDATES_DIR),
             busy: AtomicBool::new(false),
         })
@@ -300,7 +314,8 @@ impl Updater {
         if dcmm_core::gamebanana::https_host(url).as_deref() != Some(selfupdate::UPDATE_HOST) {
             return Err(format!("blocked request to {url}"));
         }
-        let response = self.client.get(url).send().await.map_err(|e| {
+        let client = self.client.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let response = client.get(url).send().await.map_err(|e| {
             if e.is_timeout() {
                 "the update server took too long to answer".to_string()
             } else if e.is_connect() {
@@ -550,7 +565,7 @@ mod tests {
     async fn live_update_round_against_the_published_release() {
         let tmp = tempfile::tempdir().unwrap();
         let kind = InstallKind::Other("test".into());
-        let updater = Updater::new(tmp.path(), &kind, &StartOutcome::default()).unwrap();
+        let updater = Updater::new(tmp.path(), &kind, &StartOutcome::default(), &Proxy::default(), None).unwrap();
         let (manifest, version) = updater.fetch_manifest().await.expect("the version file is fetched and verified");
         println!("published: {version} ({} bytes)", manifest.installer.size);
         updater.download(&manifest, &version).await.expect("the installer is downloaded and verified");

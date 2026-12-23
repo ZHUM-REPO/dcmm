@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.59.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.60.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 317 tests pass (316 without RAR support) |
-| `cargo test -p dcmm` | 59 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 319 tests pass (318 without RAR support) |
+| `cargo test -p dcmm` | 63 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 146 interface checks pass |
+| `npm run test:ui` | 147 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,33 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.60.0: network.** DMM has a proxy form, a choice of file servers with a
+latency test, and a diagnosis of every service it uses.
+- **Proxy** (`proxy.rs`): as set in Windows (the default, as before), none, or
+  one of the player's own, with a list of hosts that skip it. What is typed is
+  tidied (a pasted `http://`, a port behind the host) and checked. A SOCKS
+  proxy also looks up the names. "Test" reaches GameBanana with what is in the
+  form, before anything is saved. Saving replaces the clients of the API, the
+  downloads and DCMM's own updates at once; the web view, which loads the
+  pictures, gets the proxy when its window is made (HTTP and SOCKS only).
+- The password is not part of `settings.json`: it is in `secrets.json` in the
+  data folder, not encrypted, and is never sent to the interface, logged or
+  exported.
+- **Connection check** (`net.rs`): name lookup, GameBanana's API, its
+  pictures, its files, the Deadlock API and DCMM's updates, one after another,
+  each reported as soon as it is known. An address of files or pictures only
+  has to answer, whatever it says. The interface turns each result into what
+  it means and what to do. On Windows `netsh` is asked for the receive window
+  auto-tuning level: switched off, it caps downloads from distant servers.
+- **Download server**: a chosen server is tried first, under the address every
+  file server keeps the file at (see 0.28.0); if it fails, GameBanana's own
+  link follows, then the others. The comparison times a second request on an
+  open connection.
+Tested: tidying and refusing proxies, requests through a pretend proxy with
+name and password, a proxy that is not there, how answers are judged, `netsh`
+output in two languages, and the page in the preview. Not tested: a real proxy
+on Windows.
 
 **0.59.0: reinstalling every mod.** DMM's "Nuke & Reinstall" backs up the
 addons folder, deletes mod files, cache and state, and then downloads and

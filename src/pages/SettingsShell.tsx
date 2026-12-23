@@ -5,6 +5,7 @@ import {
   Gamepad2,
   HardDrive,
   Info,
+  Network,
   Package,
   Palette,
   Rocket,
@@ -46,6 +47,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { label: "Application", keywords: "dcmm update version welcome what's new whats new changelog release notes changes", icon: <AppWindow size={15} />, section: "application" },
       { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
+      { label: "Network", keywords: "proxy socks http connection check diagnose internet slow download server fileserver dns blocked firewall vpn", icon: <Network size={15} />, section: "network" },
       { label: "Themes", keywords: "colours colors appearance look dark", icon: <Palette size={15} />, page: "themes" },
     ],
   },

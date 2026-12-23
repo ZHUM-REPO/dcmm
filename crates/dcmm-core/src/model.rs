@@ -1,5 +1,6 @@
 //! Data that is persisted to disk and sent to the UI (camelCase JSON).
 
+use crate::proxy::Proxy;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -479,6 +480,11 @@ pub struct Settings {
     /// The folder mods, backups and unfinished downloads were moved to.
     /// `None`: DCMM's data folder. Set by moving the files, not by the UI.
     pub files_folder: Option<String>,
+    /// How DCMM reaches the internet.
+    pub proxy: Proxy,
+    /// The name of the GameBanana file server downloads are tried from first
+    /// (`filecache39`). Empty: the one GameBanana picks.
+    pub file_server: String,
     /// What Deadlock is started with.
     pub launch: crate::launch::LaunchOptions,
     /// The one line of text versions before 0.52.0 kept instead; taken over
@@ -557,6 +563,8 @@ impl Default for Settings {
             game_path: None,
             steam_path: None,
             files_folder: None,
+            proxy: Proxy::default(),
+            file_server: String::new(),
             launch: crate::launch::LaunchOptions::default(),
             launch_options: String::new(),
             auto_apply: true,
@@ -595,6 +603,8 @@ impl Settings {
     /// Clamps values that came from a hand-edited file or the UI.
     pub fn sanitized(mut self) -> Self {
         self.concurrent_downloads = self.concurrent_downloads.clamp(1, 4);
+        self.proxy = self.proxy.sanitized();
+        self.file_server = self.file_server.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(63).collect();
         self.max_snapshots = self.max_snapshots.clamp(1, 50);
         self.kept_versions = self.kept_versions.clamp(1, 20);
         if !matches!(

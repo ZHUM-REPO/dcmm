@@ -124,7 +124,11 @@ fn window_fits(width: f64, height: f64, scale: f64, area: (u32, u32)) -> bool {
 ///
 /// It is also created only after the app state exists, so the UI's first
 /// command can never arrive too early.
-fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+///
+/// A proxy of the player's own is given to the web view, too: it loads the
+/// pictures. That is only possible when the window is made, and only for
+/// plain HTTP and SOCKS proxies.
+fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
         .app
@@ -139,6 +143,17 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
         let webview_dir = dir.join("webview");
         log::info!("portable mode: webview data goes to {}", webview_dir.display());
         builder = builder.data_directory(webview_dir);
+    }
+    match proxy.url().map(|url| url.replacen("socks5h://", "socks5://", 1)) {
+        Some(url) if url.starts_with("http://") || url.starts_with("socks5://") => match url.parse() {
+            Ok(address) => {
+                log::info!("the web view uses the proxy {url}");
+                builder = builder.proxy_url(address);
+            }
+            Err(e) => log::warn!("the web view cannot use the proxy {url}: {e}"),
+        },
+        Some(url) => log::info!("the web view cannot use the proxy {url}; pictures are loaded as set in Windows"),
+        None => {}
     }
 
     match app.primary_monitor() {
@@ -216,14 +231,21 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     downloads.restore();
     downloads.set_limit(manager.settings().concurrent_downloads);
 
+    let (mut proxy, password) = (manager.settings().proxy.clone(), manager.proxy_password());
+    log::info!("connecting {}", proxy.describe());
+    let http = Http::new(&proxy, password.as_deref()).or_else(|e| {
+        log::error!("the saved proxy cannot be used, connecting as set in Windows: {e}");
+        proxy = Default::default();
+        Http::new(&proxy, None)
+    })?;
     let state = AppState {
         manager: Arc::new(Mutex::new(manager)),
-        http: Http::new()?,
+        http,
         downloads,
         pending_links: Mutex::new(Vec::new()),
         startup_files: Mutex::new(Vec::new()),
         heroes: Mutex::new(Vec::new()),
-        updater: Updater::new(&data_dir, &install_kind, &update_start)?,
+        updater: Updater::new(&data_dir, &install_kind, &update_start, &proxy, password.as_deref())?,
         steam_login: Default::default(),
         comparisons: Default::default(),
         release_watch: Default::default(),
@@ -259,7 +281,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     commands::storage::clear_web_cache_if_asked(app.handle(), &state);
     app.manage(state);
-    create_main_window(app)?;
+    create_main_window(app, &proxy)?;
     let handle = app.handle().clone();
 
     // dcmm: install links. Installed builds register the scheme through
@@ -423,6 +445,11 @@ fn main() {
             commands::game::crash_report,
             commands::game::crash_answer,
             commands::game::crash_show,
+            commands::network::network_state,
+            commands::network::network_save,
+            commands::network::network_test,
+            commands::network::network_check,
+            commands::network::network_servers,
             commands::reinstall::reinstall_plan,
             commands::reinstall::reinstall_mods,
             commands::search::search_state,

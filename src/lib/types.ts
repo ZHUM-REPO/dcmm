@@ -351,6 +351,38 @@ export interface MoveCheck {
   picked: string;
 }
 
+/** How DCMM reaches the internet. */
+export interface Proxy {
+  mode: "system" | "direct" | "own";
+  kind: "http" | "https" | "socks5";
+  host: string;
+  port: number;
+  user: string;
+  /** Hosts reached without the proxy, separated by commas. */
+  bypass: string;
+}
+
+export interface NetworkState {
+  /** A password for the proxy is saved (it is never sent here). */
+  hasPassword: boolean;
+  servers: string[];
+}
+
+/** One result of the connection check. */
+export interface Finding {
+  id: string;
+  result: "ok" | "slow" | "timeout" | "names" | "connect" | "tls" | "blocked" | "limited" | "server" | "http" | "restricted";
+  ms: number | null;
+  about: string;
+  status: number | null;
+  detail: string | null;
+}
+
+export interface ServerTime {
+  name: string;
+  ms: number | null;
+}
+
 /** What can be downloaded again for a mod. */
 export interface ReinstallRow {
   modId: string;
@@ -462,6 +494,11 @@ export interface Settings {
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
   backupBeforeUpdate: boolean;
+  /** Where the mod files were moved to; set by moving them, not by the UI. */
+  filesFolder: string | null;
+  proxy: Proxy;
+  /** File server downloads are tried from first; empty: GameBanana's pick. */
+  fileServer: string;
   /** Snapshots kept: of the player's own, and of the automatic ones. */
   maxSnapshots: number;
   /** When a snapshot is taken before an update. */

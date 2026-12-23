@@ -18,7 +18,7 @@ use crate::services::hold::{self, WAITING_NOTE};
 use crate::services::http::{is_allowed_host, Http};
 use crate::services::transfer::{failed, transfer, Mirrors, Stop, Transfer};
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
-use dcmm_core::fileservers;
+use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana;
 use dcmm_core::manager::InstallPlan;
 use dcmm_core::model::{ModMeta, ModSource};
@@ -930,15 +930,19 @@ struct GameBananaMirrors<'a> {
     http: &'a Http,
     model: &'a str,
     file_name: &'a str,
+    /// GameBanana's own link, when another server was tried first.
+    usual: Option<String>,
 }
 
 impl Mirrors for GameBananaMirrors<'_> {
     fn find<'a>(&'a self, skip: &'a [String]) -> BoxFuture<'a, Vec<String>> {
         Box::pin(async move {
+            let most = crate::services::transfer::MAX_SOURCES - 1;
             match self.http.json(fileservers::LIST_URL, SERVER_LIST_TTL).await {
                 Ok(list) => {
                     let servers = fileservers::parse(&list);
-                    let urls = fileservers::mirrors(&servers, self.model, self.file_name, skip, crate::services::transfer::MAX_SOURCES - 1);
+                    let mut urls: Vec<String> = self.usual.iter().cloned().collect();
+                    urls.extend(fileservers::mirrors(&servers, self.model, self.file_name, skip, most - urls.len()));
                     log::info!(
                         "GameBanana lists {} file server(s) that are up; {} to try for {}",
                         servers.len(),
@@ -949,7 +953,7 @@ impl Mirrors for GameBananaMirrors<'_> {
                 }
                 Err(e) => {
                     log::warn!("GameBanana's list of file servers could not be read ({}); no other server to try", e.message);
-                    Vec::new()
+                    self.usual.iter().cloned().collect()
                 }
             }
         })
@@ -969,16 +973,27 @@ async fn fetch(
     let state = app.state::<AppState>();
     // The URL is always rebuilt from the file id; nothing from the UI or the
     // API response is trusted as a download location.
-    let url = gamebanana::download_url(request.file_id);
+    let usual = gamebanana::download_url(request.file_id);
     let parts = state.downloads.parts_dir();
-    let faster = lock(&state.manager).settings().faster_downloads;
+    let (faster, chosen) = {
+        let manager = lock(&state.manager);
+        (manager.settings().faster_downloads, manager.settings().file_server.clone())
+    };
+    // The server chosen in Settings first; GameBanana's own pick if it fails.
+    let first = fileservers::file_url(&FileServer { name: chosen, rate: 0.0 }, &request.model, &request.file_name);
+    if let Some(first) = &first {
+        log::info!("trying the chosen file server first: {first}");
+    }
+    let url = first.clone().unwrap_or_else(|| usual.clone());
     let mirrors = GameBananaMirrors {
         http: &state.http,
         model: &request.model,
         file_name: &request.file_name,
+        usual: first.is_some().then_some(usual),
     };
+    let client = state.http.client();
     let job = Transfer {
-        client: state.http.client(),
+        client: &client,
         url: &url,
         mirrors: &mirrors,
         file_id: request.file_id,
