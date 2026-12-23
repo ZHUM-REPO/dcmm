@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.52.0",
+    "date": "2026-12-23",
+    "added": [
+      "Launch options are switches now, on a page of their own: Settings > Launch options. Skip the intro, developer console, console log, high priority, controllers, VSync, DirectX 11 or Vulkan, full screen, borderless or window.",
+      "Options of your own get a name and a switch each, and Launch without mods can leave all options out."
+    ],
+    "changed": [
+      "What you had typed as launch options is taken over. With options, Steam is started directly, so it no longer asks for confirmation at every launch."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.51.0",
     "date": "2026-12-23",
     "added": [

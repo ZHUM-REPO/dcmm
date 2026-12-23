@@ -1,7 +1,8 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { GameInfoTools } from "../components/GameInfoTools";
+import { LaunchOptions } from "../components/LaunchOptions";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -132,11 +133,8 @@ export function SettingsPage() {
   const toast = useApp((s) => s.toast);
   const setLibrary = useApp((s) => s.setLibrary);
 
-  const [launchOptions, setLaunchOptions] = useState(settings.launchOptions);
   const [snapshotLabel, setSnapshotLabel] = useState("");
   const [log, setLog] = useState<string | null>(null);
-
-  useEffect(() => setLaunchOptions(settings.launchOptions), [settings.launchOptions]);
 
   const backups = useAsync(() => api.listBackups(), [], "backups");
   const patched = game.gameinfo?.patched ?? false;
@@ -277,16 +275,10 @@ export function SettingsPage() {
           </details>
         )}
         <GameInfoTools game={game} />
+      </Section>
 
-        <Field label="Launch options" hint="Extra arguments passed to Deadlock, for example -novid -fullscreen.">
-          <input
-            className="input mono"
-            value={launchOptions}
-            placeholder="none"
-            onChange={(e) => setLaunchOptions(e.target.value)}
-            onBlur={() => launchOptions.trim() !== settings.launchOptions && void saveSettings({ launchOptions })}
-          />
-        </Field>
+      <Section id="launch" title="Launch options" sub="What Deadlock is started with when you launch it from DCMM.">
+        <LaunchOptions />
       </Section>
 
       <Section id="mods" title="Mods" sub="How mods are applied, updated and shown.">

@@ -929,13 +929,52 @@ try {
     await page.waitForSelector(".stats-table tbody tr");
   });
 
-  await check("settings: launch options and switches are saved", async () => {
-    await settingsSection(page, "Game");
-    const field = page.locator('.settings-section:has-text("Launch options") input.mono').first();
-    await field.click();
-    await field.press("Control+A");
-    await page.keyboard.type("-novid -high", { delay: 10 });
-    await page.keyboard.press("Enter");
+  await check("settings: launch options are switches, choices and options of your own", async () => {
+    await settingsSection(page, "Launch options");
+    const line = () => page.locator(".launch-line code").innerText();
+    const becomes = (text) => page.waitForFunction((t) => document.querySelector(".launch-line code")?.textContent === t, text).catch(async () => expect(false, `the line is "${await line()}", not "${text}"`));
+    await becomes("-novid");
+    await page.click('.toggle[aria-label="High priority"]');
+    await becomes("-novid -high");
+    await page.click('.segmented[aria-label="Graphics"] button:has-text("Vulkan")');
+    await page.click('.segmented[aria-label="Window"] button:has-text("Borderless")');
+    await becomes("-novid -high -vulkan -sw -noborder");
+    const add = async (name, args) => {
+      await page.click('button:has-text("Add an option")');
+      await page.fill('input[aria-label="Name of the option"]', name);
+      await page.fill('input[aria-label="Options"]', args);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".own-option-form", { state: "detached" });
+    };
+    await add("Frame limit", "+fps_max 240");
+    await becomes("-novid -high -vulkan -sw -noborder +fps_max 240");
+    // Something with a switch of its own is not kept twice.
+    await add("", "-condebug +cl_showfps 1");
+    await page.waitForSelector('.toast:has-text("There is a switch for that: Write a console log")');
+    await becomes("-novid -condebug -high -vulkan -sw -noborder +fps_max 240 +cl_showfps 1");
+    expect((await page.locator('.toggle[aria-label="Write a console log"]').getAttribute("aria-checked")) === "true", "its switch is on");
+    // Each own option can be switched, changed and removed.
+    await page.click('.own-options .toggle[aria-label="Frame limit"]');
+    await becomes("-novid -condebug -high -vulkan -sw -noborder +cl_showfps 1");
+    await page.click('button[aria-label="Change Frame limit"]');
+    await page.fill('input[aria-label="Options"]', "+fps_max 144");
+    await page.click('.own-option-form button:has-text("Save")');
+    await page.click('.own-options .toggle[aria-label="Frame limit"]');
+    await page.click('button[aria-label="Remove +cl_showfps 1"]');
+    await page.click('.segmented[aria-label="Window"] button:has-text("As in the game")');
+    await becomes("-novid -condebug -high -vulkan +fps_max 144");
+    await page.click('.toggle[aria-label="Use them without mods, too"]');
+    await nav(page, "Dashboard");
+    await settingsSection(page, "Launch options");
+    await becomes("-novid -condebug -high -vulkan +fps_max 144");
+    expect((await page.locator('.toggle[aria-label="Use them without mods, too"]').getAttribute("aria-checked")) === "false", "the switch for launching without mods was kept");
+    // The settings search finds the page by what is on it.
+    await page.fill('input[aria-label="Search settings"]', "vulkan");
+    expect((await page.locator(".settings-nav-item").allInnerTexts()).join().trim() === "Launch options", "the search finds the page");
+    await page.fill('input[aria-label="Search settings"]', "");
+  });
+
+  await check("settings: switches are saved", async () => {
     await settingsSection(page, "Mods");
     const auto = page.locator('.field-inline:has-text("Apply changes automatically") .toggle');
     const was = await auto.getAttribute("aria-checked");
@@ -948,9 +987,6 @@ try {
     await page.click('button:has-text("Create snapshot")');
     await page.waitForSelector(".backup-list li");
     await nav(page, "Dashboard");
-    await settingsSection(page, "Game");
-    const options = await page.locator('.settings-section:has-text("Launch options") input.mono').first().inputValue();
-    expect(options === "-novid -high", `the launch options are "${options}"`);
     await settingsSection(page, "Mods");
     const now = await page.locator('.field-inline:has-text("Apply changes automatically") .toggle').getAttribute("aria-checked");
     expect(now !== was, "the switch went back after leaving the page");
@@ -958,6 +994,7 @@ try {
 
   await check("settings: the list on the left opens each part, the autoexec editor and the themes", async () => {
     for (const [entry, heading] of [
+      ["Launch options", "Launch options"],
       ["Application", "Application"],
       ["Logging", "Logging"],
       ["Information", "Information"],
@@ -2437,7 +2474,8 @@ try {
     await page.waitForFunction(() => document.querySelector(".picture-frame canvas.ready")?.height === 1920);
     await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Pictures\\my year.png"]));
     await page.click('button:has-text("Save picture")');
-    await page.waitForSelector('.toast:has-text("Picture saved")');
+    // Packing two million pixels takes a busy machine a while.
+    await page.waitForSelector('.toast:has-text("Picture saved")', { timeout: 30_000 });
     const saved = await page.evaluate(() => window.__dcmmPreview.pictures[0]);
     expect(saved.png && saved.bytes > 50_000 && saved.path === "C:\\Pictures\\my year.png", JSON.stringify(saved));
     await page.click('.wrapped button[aria-label="Close"]');

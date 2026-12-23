@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Launch options** (switches since 0.52.0): Settings > Launch options has a
+  switch for skipping the intro, the developer console, the console log, high
+  priority, controllers, VSync and `autoexec.cfg`, a choice of graphics API
+  and window, and options of your own with a name and a switch each. They can
+  be left out of **Launch without mods**. What was typed into the old text
+  field is taken over.
 - **Deadlock Wrapped** (since 0.51.0): the connected player's year as a story
   that plays by itself: matches and hours per month, the hour and day played
   most, top hero and top five, match of the year, streaks, rank over the
@@ -388,7 +394,7 @@ the other:
 | Making sure Deadlock is closed | The process list is read. If the game is running, the launch stops here and **nothing is changed**, because the game has its mod files open. |
 | Switching mods on (or off) in `gameinfo.gi` | "Launch modded" makes sure DCMM's lines are in the file; "Launch without mods" takes exactly those lines out. |
 | Putting your mods into the addons folder | Only for "Launch modded": the folder is made to match the active profile. The step says how many mod files are in place. |
-| Asking Steam to start Deadlock | `steam://run/1422450`, with your launch options. |
+| Asking Steam to start Deadlock | `steam://run/1422450`. With launch options, `steam.exe -applaunch 1422450` and the options: a link that carries options makes Steam ask for confirmation at every start. |
 | Waiting for Deadlock to open | DCMM looks for the game's process every 1.5 seconds, for up to two minutes. |
 
 When the game is open the dialog says so and closes by itself. If a step
@@ -921,9 +927,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 286 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 293 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 132 interface checks in a real browser
+npm run test:ui             # 133 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -942,7 +948,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.51.0. The test suites above pass, and the real application was run in
+Version 0.52.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

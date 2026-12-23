@@ -30,6 +30,7 @@ pub mod gameinfo;
 pub mod health;
 pub mod heroes;
 pub mod interchange;
+pub mod launch;
 pub mod linking;
 pub mod manager;
 pub mod model;

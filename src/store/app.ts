@@ -44,7 +44,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "mods" | "store" | "content" | "application" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
@@ -398,7 +398,7 @@ const EMPTY_LIBRARY: LibraryState = {
 const DEFAULT_SETTINGS: Settings = {
   gamePath: null,
   steamPath: null,
-  launchOptions: "",
+  launch: { skipIntro: false, console: false, consoleLog: false, highPriority: false, noController: false, noVsync: false, autoexec: false, renderer: "game", window: "game", own: [], withoutMods: true },
   autoApply: true,
   checkUpdatesOnStart: true,
   backupBeforeUpdate: true,
@@ -524,7 +524,9 @@ interface AppStore {
   /** Runs an async action with a busy flag and uniform error reporting. */
   run: <T>(key: string, action: () => Promise<T>, success?: string) => Promise<T | undefined>;
   setLibrary: (library: LibraryState) => void;
-  saveSettings: (patch: Partial<Settings>) => Promise<boolean>;
+  /** Saves changed settings. A function gets the settings as the saves before
+   *  it left them: for a change that depends on them, like one in a list. */
+  saveSettings: (change: Partial<Settings> | ((now: Settings) => Partial<Settings>)) => Promise<boolean>;
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
   toggleMod: (id: string, enabled: boolean) => Promise<void>;
@@ -1199,11 +1201,12 @@ export const useApp = create<AppStore>((set, get) => ({
     lastWaiting = library.waitingForGame;
   },
 
-  saveSettings: (patch) => {
+  saveSettings: (change) => {
     // Saves run one after another. Each sends the complete settings object,
     // so it has to start from what the previous save returned; two quick
     // changes would otherwise overwrite each other.
     const job = settingsQueue.then(async () => {
+      const patch = typeof change === "function" ? change(get().settings) : change;
       const next = { ...get().settings, ...patch };
       const saved = await get().run("settings", () => api.saveSettings(next));
       if (!saved) return false;

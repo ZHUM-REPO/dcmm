@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.51.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.52.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 286 tests pass (285 without RAR support) |
+| `cargo test -p dcmm-core` | 293 tests pass (292 without RAR support) |
 | `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 132 interface checks pass |
+| `npm run test:ui` | 133 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,37 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.52.0: launch options as switches.** DMM has a list of launch options with
+switches, own entries, and a "vanilla" switch that leaves them out; DCMM had
+one text field.
+- **Which options are offered** was checked against the game's own files
+  (build 6916, 20 December 2026), not taken from guides. Source 2 looks its
+  command line up by hashed names (MurmurHash2 of the lower-case name, seed
+  `0x31415926`); searching `engine2.dll`, `client.dll`, `inputsystem.dll` and
+  the render systems for these hashes finds `-novid`, `-console`,
+  `-condebug`, `-high`, `-nojoy`, `-novsync`, `-dx11`, `-vulkan`,
+  `-fullscreen`, `-sw` and `-noborder`. It does not find `-windowed`,
+  `-window`, `-preload`, `-exec`, `-refresh` or `-dx12`: those are kept when
+  somebody types them, and not offered. What each one does is described after
+  Valve's developer wiki; `-dx11` and `-novsync` are not on its Source 2
+  page, there players' guides and the name itself are the source.
+- The engine carries the command `exec autoexec.cfg` itself, next to the list
+  of config files whose absence it does not report. So the file runs without
+  an option; `+exec autoexec` is offered as "once more".
+- `launch.rs` keeps the options as switches and composes the arguments. Typed
+  options that have a switch become that switch, also when the old text field
+  is taken over; of `-dx11` and `-vulkan` the last one wins. Commands the
+  user typed come after `autoexec.cfg`, so they have the last word.
+- **Starting:** Steam asks "allow game launch?" for a `steam://run` link with
+  options. With options DCMM therefore calls Steam's own program
+  (`-applaunch`, documented by Valve), without a shell and from Steam's own
+  folder; the link is used without options and as the fallback.
+- Settings saves can now be given a function of the current settings: two
+  quick changes in the list of own options overwrote each other otherwise.
+Tested: reading, quoting, exclusive choices, the order, entries that are
+switched off, taking over the old field, and the page in the preview. Not
+tested: a real start of the game with options through `-applaunch`.
 
 **0.51.0: Deadlock Wrapped.** Asked for by the user ("similar to steam year
 review or spotify wrapped"), who pointed at DeadChaps' Wrapped 2026. That one

@@ -283,6 +283,22 @@ pub fn userdata_dirs(steam_root: &Path) -> Vec<PathBuf> {
     dirs.into_iter().map(|(_, p)| p).collect()
 }
 
+/// Steam's own program inside its folder, if it is there. Only Windows keeps
+/// it in that place; elsewhere the `steam://` links do the work.
+pub fn program(steam_root: &Path) -> Option<PathBuf> {
+    let exe = steam_root.join("steam.exe");
+    (cfg!(windows) && exe.is_file()).then_some(exe)
+}
+
+/// What Steam's program is called with to start Deadlock with options. A
+/// `steam://run` link that carries options makes Steam ask for confirmation
+/// at every start; this does not.
+pub fn start_args(options: &[String]) -> Vec<String> {
+    let mut args = vec!["-applaunch".to_string(), DEADLOCK_APP_ID.to_string()];
+    args.extend(options.iter().cloned());
+    args
+}
+
 /// Steam URL that starts Deadlock: `steam://run/<appid>` or, with extra
 /// launch arguments, `steam://run/<appid>//<args>/`.
 pub fn launch_url(args: &str) -> String {
@@ -406,6 +422,7 @@ mod tests {
         );
         assert_eq!(launch_url("\"quoted path\""), "steam://run/1422450//%22quoted%20path%22/");
         assert_eq!(connect_url("203.0.113.9", 27015, None), "steam://connect/203.0.113.9:27015");
+        assert_eq!(start_args(&["-novid".into(), "good luck".into()]), ["-applaunch", "1422450", "-novid", "good luck"]);
         assert_eq!(
             connect_url("play.example.com", 27016, Some(" p@ss/word ")),
             "steam://connect/play.example.com:27016/p%40ss%2Fword"

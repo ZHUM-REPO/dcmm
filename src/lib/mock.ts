@@ -3,6 +3,7 @@
 // developed and previewed without building the desktop app. Nothing here
 // touches the network or the disk, and all "mods" are made up.
 
+import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import type {
   AppUpdateStatus,
@@ -12,60 +13,62 @@ import type {
   CompareReport,
   Conflict,
   Crosshair,
-  FixChoice,
   DownloadItem,
   DownloadRequest,
-  GameStatus,
-  GbCategory,
-  GbDetails,
-  GbPage,
-  GbQuery,
-  GbSummary,
-  Hero,
-  HeroStat,
-  InstalledMod,
-  FoundPlayer,
-  LocalAccount,
-  Player,
-  PlayerMatch,
-  PlayerOverview,
-  PlayerRecord,
-  WrappedStory,
-  ModFile,
-  ItemRef,
-  LibraryState,
-  LinkSuggestion,
-  ModHealth,
-  ModKind,
-  Patch,
-  Profile,
-  RemoteFile,
-  ServerStatus,
-  Settings,
-  UnitFiles,
-  UnmanagedFile,
-  LocalModRequest,
-  LocalPart,
-  LocalPreview,
-  ReplaceRequest,
   ExportSummary,
+  FixChoice,
+  FoundPlayer,
   GameInfoBackup,
   GameInfoReport,
   GameInfoRestored,
+  GameStatus,
+  GbAuthor,
+  GbCategory,
+  GbCollection,
+  GbCollectionItems,
+  GbCollectionPage,
+  GbDetails,
+  GbPage,
+  GbPostPage,
+  GbQuery,
+  GbSort,
+  GbSummary,
+  GbTopSub,
+  GbUpdateNotes,
+  Hero,
+  HeroStat,
   ImportDone,
   ImportModPreview,
   ImportOptions,
   ImportPreview,
+  InstalledMod,
+  ItemRef,
+  LaunchOptions,
+  LibraryState,
+  LinkSuggestion,
+  LocalAccount,
+  LocalModRequest,
+  LocalPart,
+  LocalPreview,
+  ModFile,
+  ModHealth,
+  ModKind,
+  OwnLaunchOption,
+  Patch,
+  Player,
+  PlayerMatch,
+  PlayerOverview,
+  PlayerRecord,
+  Profile,
+  RemoteFile,
+  ReplaceRequest,
+  ServerStatus,
+  Settings,
+  UnitFiles,
+  UnmanagedFile,
   Verdict,
   VpkReport,
-  GbUpdateNotes,
-  GbPostPage,
-  GbAuthor,
-  GbCollection,
-  GbCollectionPage,
-  GbCollectionItems,
-  GbSort,
-  GbTopSub,
+  WrappedStory,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -117,12 +120,38 @@ function art(seed: number, label = ""): string {
 
 const HEROES = ["Abrams", "Bebop", "Dynamo", "Haze", "Infernus", "Ivy", "Kelvin", "Lady Geist", "Lash", "McGinnis", "Paradox", "Pocket", "Seven", "Vindicta", "Warden", "Wraith", "Yamato"];
 
+/** Like launch.rs: an own option that DCMM has a switch for becomes that switch. */
+function withSwitches(launch: LaunchOptions): LaunchOptions {
+  const next = { ...launch, own: [] as OwnLaunchOption[] };
+  for (const own of launch.own) {
+    let args = own.args.trim();
+    if (own.on) {
+      for (const s of LAUNCH_SWITCHES) {
+        const padded = ` ${args} `;
+        if (padded.includes(` ${s.flag} `)) {
+          next[s.id] = true;
+          args = padded.replace(` ${s.flag} `, " ").trim();
+        }
+      }
+      for (const [flag, renderer] of [["-dx11", "dx11"], ["-vulkan", "vulkan"]] as const) {
+        const padded = ` ${args} `;
+        if (padded.includes(` ${flag} `)) {
+          next.renderer = renderer;
+          args = padded.replace(` ${flag} `, " ").trim();
+        }
+      }
+    }
+    if (args) next.own.push({ ...own, args });
+  }
+  return next;
+}
+
 // -- state ------------------------------------------------------------------
 
 let settings: Settings = {
   gamePath: null,
   steamPath: null,
-  launchOptions: "-novid",
+  launch: { skipIntro: true, console: false, consoleLog: false, highPriority: false, noController: false, noVsync: false, autoexec: false, renderer: "game", window: "game", own: [], withoutMods: true },
   autoApply: true,
   checkUpdatesOnStart: false,
   backupBeforeUpdate: true,
@@ -1292,7 +1321,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const steam = a.settings.steamPath?.trim() || null;
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
     if (steam && !/steam/i.test(steam)) throw { code: "invalid", message: `${steam} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.` };
-    settings = { ...a.settings, steamPath: steam };
+    settings = { ...a.settings, steamPath: steam, launch: withSwitches(a.settings.launch) };
     Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
     return { settings, game, library: library() };

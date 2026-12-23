@@ -886,6 +886,93 @@ button.mod-name:hover {
   gap: 8px;
 }
 
+/* Settings > Launch options. */
+.launch-options .field-control {
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-section .launch-options div.field-inline {
+  border-top: 1px solid var(--border);
+}
+
+.launch-options h3 {
+  margin: 20px 0 2px;
+}
+
+.launch-flag {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.own-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-options:empty {
+  display: none;
+}
+
+.own-options > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.own-options > li.off .own-option-text {
+  opacity: 0.55;
+}
+
+.own-option-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.own-option-form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.own-option-form .input:first-child {
+  width: 170px;
+}
+
+.launch-options > .btn {
+  margin-bottom: 16px;
+}
+
+.launch-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 14px 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.launch-line code {
+  overflow-wrap: anywhere;
+}
+
 /* gameinfo.gi tools in Settings > Game. */
 .gameinfo-tools {
   display: flex;

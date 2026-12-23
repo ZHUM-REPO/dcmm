@@ -5,6 +5,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
 use crate::services::hold;
 use crate::state::{lock, snapshot, AppState, LibraryState};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::steam;
@@ -222,6 +223,40 @@ pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
     Ok(ended)
 }
 
+/// Asks Steam to start Deadlock. With launch options Steam's own program is
+/// called where it is known; without any, or if that fails, a `steam://` link
+/// does it.
+fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String]) -> CmdResult<()> {
+    let shown = dcmm_core::launch::join(options);
+    if !options.is_empty() {
+        if let Some(program) = steam.and_then(|root| steam::program(Path::new(root))) {
+            log::info!("starting Deadlock through {} with: {shown}", program.display());
+            let mut command = std::process::Command::new(&program);
+            command
+                .args(steam::start_args(options))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            // Steam keeps running: it must not hold on to DCMM's folder.
+            if let Some(folder) = program.parent() {
+                command.current_dir(folder);
+            }
+            match command.spawn() {
+                Ok(_) => return Ok(()),
+                Err(e) => log::warn!("{} could not be started ({e}); using a steam:// link", program.display()),
+            }
+        }
+    }
+    let url = steam::launch_url(&shown);
+    log::info!("starting Deadlock through {url}");
+    app.opener().open_url(url, None::<&str>).map_err(|e| {
+        CmdError::new(
+            "launch",
+            format!("Steam could not be started ({e}). Is Steam installed?"),
+        )
+    })
+}
+
 /// Starts Deadlock through Steam and reports each step as `launch://progress`.
 ///
 /// * If Deadlock is already running nothing is changed and the launch is
@@ -305,30 +340,21 @@ pub async fn launch_game(
     }
 
     let (launched, options) = state
-        .run(|m| {
+        .run(move |m| {
             Ok((
                 Launched {
                     game: m.game_status(),
                     library: snapshot(m, None),
                 },
-                m.settings().launch_options.clone(),
+                m.settings().launch.args(modded),
             ))
         })
         .await?;
 
     cancelled("steam")?;
     report(&app, "steam", "active", None);
-    let url = steam::launch_url(&options);
-    log::info!("launching Deadlock ({kind}) via {url}");
-    app.opener().open_url(url, None::<&str>).map_err(|e| {
-        fail(
-            "steam",
-            CmdError::new(
-                "launch",
-                format!("Steam could not be started ({e}). Is Steam installed?"),
-            ),
-        )
-    })?;
+    start_through_steam(&app, launched.game.steam_path.as_deref(), &options)
+        .map_err(|e| fail("steam", e))?;
     report(&app, "steam", "done", None);
     Ok(launched)
 }

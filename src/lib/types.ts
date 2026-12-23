@@ -368,11 +368,38 @@ export type DeployMethod = "auto" | "copy";
 export type NsfwMode = "hide" | "blur" | "show";
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 
+/** "game": as the game's own settings say. */
+export type LaunchRenderer = "game" | "dx11" | "vulkan";
+export type LaunchWindow = "game" | "fullscreen" | "borderless" | "window";
+
+export interface OwnLaunchOption {
+  /** May be empty. */
+  name: string;
+  args: string;
+  on: boolean;
+}
+
+export interface LaunchOptions {
+  skipIntro: boolean;
+  console: boolean;
+  consoleLog: boolean;
+  highPriority: boolean;
+  noController: boolean;
+  noVsync: boolean;
+  autoexec: boolean;
+  renderer: LaunchRenderer;
+  window: LaunchWindow;
+  own: OwnLaunchOption[];
+  /** "Launch without mods" uses the options, too. */
+  withoutMods: boolean;
+}
+
 export interface Settings {
   gamePath: string | null;
   /** Steam folder chosen by hand; null: found automatically. */
   steamPath: string | null;
-  launchOptions: string;
+  /** What Deadlock is started with. */
+  launch: LaunchOptions;
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
   backupBeforeUpdate: boolean;

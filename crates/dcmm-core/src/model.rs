@@ -464,7 +464,11 @@ pub struct Settings {
     /// detected; `None` means Steam is found through the registry and the
     /// usual places.
     pub steam_path: Option<String>,
-    /// Extra launch arguments, e.g. `-novid -high`.
+    /// What Deadlock is started with.
+    pub launch: crate::launch::LaunchOptions,
+    /// The one line of text versions before 0.52.0 kept instead; taken over
+    /// into `launch` when it is read, and never written again.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub launch_options: String,
     /// Apply changes to the addons folder immediately.
     pub auto_apply: bool,
@@ -528,6 +532,7 @@ impl Default for Settings {
         Settings {
             game_path: None,
             steam_path: None,
+            launch: crate::launch::LaunchOptions::default(),
             launch_options: String::new(),
             auto_apply: true,
             check_updates_on_start: true,
@@ -576,7 +581,8 @@ impl Settings {
         if self.steam_path.as_ref().is_some_and(|p| p.trim().is_empty()) {
             self.steam_path = None;
         }
-        self.launch_options = self.launch_options.trim().to_string();
+        self.launch.take_over(&std::mem::take(&mut self.launch_options));
+        self.launch = self.launch.sanitized();
         self
     }
 }
@@ -588,9 +594,13 @@ mod tests {
     #[test]
     fn settings_tolerate_missing_and_unknown_fields() {
         let s: Settings =
-            serde_json::from_str(r#"{"launchOptions":" -novid ","somethingNew":1}"#).unwrap();
+            serde_json::from_str(r#"{"launchOptions":" -novid +fps_max 240 ","somethingNew":1}"#).unwrap();
         let s = s.sanitized();
-        assert_eq!(s.launch_options, "-novid");
+        assert_eq!(s.launch.line(true), "-novid +fps_max 240", "taken over from the old field");
+        // The old field is gone from what is saved; reading it again changes nothing.
+        let saved = serde_json::to_string(&s).unwrap();
+        assert!(!saved.contains("launchOptions"), "{saved}");
+        assert_eq!(serde_json::from_str::<Settings>(&saved).unwrap().sanitized(), s);
         assert!(s.auto_apply);
         assert_eq!(s.theme, "nocturne");
     }
