@@ -177,6 +177,7 @@ impl Manager {
     /// Puts a backed-up version of a mod back. The version that is currently
     /// installed (if any) becomes a backup itself, so this can be undone.
     pub fn restore_mod_backup(&mut self, backup_id: &str) -> Result<InstalledMod> {
+        self.files_ready()?;
         let backup_dir = self.mod_backup_path(backup_id)?;
         let mut restored: InstalledMod = util::read_json_strict(&backup_dir.join(MOD_RECORD))?;
         restored.update = None;
@@ -299,6 +300,7 @@ impl Manager {
     }
 
     fn take_snapshot(&mut self, label: &str, auto: bool) -> Result<Snapshot> {
+        self.files_ready()?;
         let game = self.game()?;
         let addons = game.addons();
         let created_at = util::now_unix();

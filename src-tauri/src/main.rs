@@ -210,7 +210,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     // Downloads that were not finished in the last run come back paused, with
     // the bytes they had; everything else in the downloads folder is removed.
-    let downloads = Arc::new(Downloads::new(data_dir.join("downloads")));
+    // Without the drive the mod files are on, new ones go to the data folder.
+    let downloads_dir = if manager.paths().files_ready() { manager.paths().downloads_dir() } else { data_dir.join("downloads") };
+    let downloads = Arc::new(Downloads::new(downloads_dir));
     downloads.restore();
     downloads.set_limit(manager.settings().concurrent_downloads);
 
@@ -255,6 +257,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    commands::storage::clear_web_cache_if_asked(app.handle(), &state);
     app.manage(state);
     create_main_window(app)?;
     let handle = app.handle().clone();
@@ -425,6 +428,14 @@ fn main() {
             commands::search::search_answer,
             commands::search::search_undo,
             commands::search::search_end,
+            commands::storage::storage_state,
+            commands::storage::storage_check,
+            commands::storage::storage_move,
+            commands::storage::storage_move_cancel,
+            commands::storage::storage_find,
+            commands::storage::storage_forget,
+            commands::storage::storage_clear,
+            commands::storage::redeploy,
             commands::game::cancel_launch,
             commands::game::stop_game,
             commands::library::set_mods_enabled_many,

@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "dcmm-core",
  "futures-util",
@@ -838,7 +838,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -849,6 +849,7 @@ dependencies = [
  "lz4_flex",
  "md-5",
  "ruzstd",
+ "same-file",
  "serde",
  "serde_json",
  "sevenz-rust2",

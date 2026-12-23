@@ -3531,3 +3531,49 @@ button.mod-name:hover {
 .activity span.none {
   background: var(--surface-2);
 }
+
+/* Settings > Storage: where the mod files are and what takes up space. */
+.storage-place {
+  gap: 8px;
+}
+
+.storage-place .mono {
+  overflow-wrap: anywhere;
+}
+
+.storage-size {
+  min-width: 74px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.storage-act {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 118px;
+}
+
+.storage-moving {
+  display: grid;
+  gap: 10px;
+}
+
+.storage-moving p {
+  margin: 0;
+}
+
+.storage-file {
+  min-height: 1.4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice p + .row {
+  margin-top: 10px;
+}

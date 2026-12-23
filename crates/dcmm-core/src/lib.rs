@@ -46,6 +46,7 @@ pub mod search;
 pub mod selfupdate;
 pub mod sessions;
 pub mod steam;
+pub mod storage;
 pub mod updates;
 pub mod util;
 pub mod vdf;

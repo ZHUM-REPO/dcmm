@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.57.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.58.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 311 tests pass (310 without RAR support) |
-| `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 317 tests pass (316 without RAR support) |
+| `cargo test -p dcmm` | 58 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 143 interface checks pass |
+| `npm run test:ui` | 145 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,44 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.58.0: storage.** DMM moves and clears its download cache and has tools for
+a game folder that no longer matches. In DCMM the big files are the library's
+own copies of the mods, their previous versions, snapshots and unfinished
+downloads; settings, lists and caches are small and stay in the data folder.
+- `AppPaths` has two roots: the data folder, and the folder for the big files
+  (`Settings.files_folder`, changed only together with the files). DCMM makes
+  a folder "DCMM files" inside the one the player picks and marks it with
+  `dcmm-files.json`.
+- **Moving** (`storage.rs`): on one drive the folders are renamed, all or
+  none. To another drive every file is copied in pieces with its time (the
+  deploy manifest recognizes a version by size and time) and compared by
+  size; then the setting is saved; only then the old files go. Cancel, a full
+  drive or a crash before that leaves everything in its old place, and what an
+  interrupted copy left is recognized by its own marker. Old files that are
+  still in use are deleted at the next start (`store/moved-files.json`).
+  Files that are hard links to each other are copied once and linked again.
+- Refused: a folder in Deadlock's own (Steam can clean it up), one with other
+  files in it, a move while the game runs or a download goes on.
+- After a move to Deadlock's drive the mods are placed again, so the game
+  folder has links instead of copies.
+- **A drive that is not connected**: without the marker file the folder is not
+  used (another drive can have got the letter). Nothing is created in its
+  place, the mods are not called missing, and every change that would touch
+  the files or the game folder is refused with the reason. The player can try
+  again, point at the folder under its new letter, or give it up.
+- **Space** is counted once per file on the disk, so a snapshot that shares
+  its files with the mods counts only what is its own.
+- The web view's pictures are cleared at the next start, before a window
+  exists; DCMM's settings in the web view's storage stay.
+- "Place again" takes DCMM's file sets out of `addons` and deploys from
+  scratch. DMM's "Nuke & Reinstall" also deletes and downloads everything;
+  reinstalling comes as its own step.
+Tested: moving there and back, copying with links, sizes and times, stopping,
+an interrupted move, folders that are refused, a missing drive in each of its
+ways out, old files that go at the next start, and the page, the move window
+and the notices in the preview. Not tested: a real move between two drives on
+Windows.
 
 **0.57.0: snapshots before updates.** DMM backs up before a batch update and
 lets the player choose how many backups stay. DCMM had snapshots by hand and

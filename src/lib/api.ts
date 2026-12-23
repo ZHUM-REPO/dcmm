@@ -2,7 +2,69 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, CrashReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GameUpdate, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, ModSearch, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, SearchChanged, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport, WrappedStory } from "./types";
+import type {
+  AppUpdateStatus,
+  Autoexec,
+  Backups,
+  Bootstrap,
+  CmdError,
+  CompareReport,
+  CrashReport,
+  Crosshair,
+  DownloadItem,
+  DownloadRequest,
+  ExportSummary,
+  FixChoice,
+  FoundPlayer,
+  GameInfoReport,
+  GameInfoRestored,
+  GameStatus,
+  GameUpdate,
+  GbAuthor,
+  GbCategory,
+  GbCollection,
+  GbCollectionItems,
+  GbCollectionPage,
+  GbDetails,
+  GbModel,
+  GbPage,
+  GbPostPage,
+  GbQuery,
+  GbSort,
+  GbTopSub,
+  GbUpdateNotes,
+  Hero,
+  HeroStat,
+  ImportDone,
+  ImportOptions,
+  ImportOutcome,
+  ImportPreview,
+  ItemRef,
+  Launched,
+  LibraryState,
+  LinkSuggestion,
+  LocalAccount,
+  LocalModRequest,
+  LocalPreview,
+  ModSearch,
+  MoveCheck,
+  MoveResult,
+  OneClick,
+  Patch,
+  Player,
+  PlayerOverview,
+  ReplaceRequest,
+  SearchChanged,
+  ServerStatus,
+  Settings,
+  SettingsSaved,
+  StorageState,
+  UnitFiles,
+  UnmanagedFile,
+  UpdateCheck,
+  VpkReport,
+  WrappedStory,
+} from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -93,6 +155,7 @@ export const EVENTS = {
   linkProgress: "link://progress",
   launch: "launch://progress",
   crash: "game://crashed",
+  storage: "storage://progress",
 } as const;
 
 export const api = {
@@ -263,6 +326,18 @@ export const api = {
   skipUpdate: (id: string) => call<LibraryState>("skip_update", { id }),
   /** The newer files of the selected mods. */
   updateSelected: (ids: string[]) => call<DownloadItem[]>("update_mods", { id: null, ids }),
+
+  // storage
+  storageState: () => call<StorageState>("storage_state"),
+  storageCheck: (folder: string) => call<Omit<MoveCheck, "picked">>("storage_check", { folder }),
+  /** null: back into DCMM's data folder. */
+  storageMove: (folder: string | null) => call<MoveResult>("storage_move", { folder }),
+  storageMoveCancel: () => call<void>("storage_move_cancel"),
+  /** null: look in the known place again. */
+  storageFind: (folder: string | null) => call<LibraryState>("storage_find", { folder }),
+  storageForget: () => call<LibraryState>("storage_forget"),
+  storageClear: (kind: string) => call<StorageState>("storage_clear", { kind }),
+  redeploy: () => call<LibraryState>("redeploy"),
 
   // backups
   listBackups: () => call<Backups>("list_backups"),

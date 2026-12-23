@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ModCard } from "../components/ModCard";
+import { StorageNotice } from "../components/Storage";
 import { PatchList } from "../components/PatchNotes";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
@@ -326,6 +327,7 @@ export function Dashboard() {
     <div className="page-inner dashboard">
       <PageHead title="Dashboard" sub="Discover the most liked and popular mods" />
 
+      <StorageNotice />
       {!game.found && (
         <Notice tone="danger" actions={<Button size="sm" onClick={() => openSettings("game")}>Open settings</Button>}>
           <strong>{game.problem ?? "Deadlock was not found."}</strong> You can still download mods; they are applied

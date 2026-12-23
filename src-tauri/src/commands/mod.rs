@@ -10,4 +10,5 @@ pub mod linking;
 pub mod online;
 pub mod player;
 pub mod search;
+pub mod storage;
 pub mod tweaks;

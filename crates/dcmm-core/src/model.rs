@@ -476,6 +476,9 @@ pub struct Settings {
     /// detected; `None` means Steam is found through the registry and the
     /// usual places.
     pub steam_path: Option<String>,
+    /// The folder mods, backups and unfinished downloads were moved to.
+    /// `None`: DCMM's data folder. Set by moving the files, not by the UI.
+    pub files_folder: Option<String>,
     /// What Deadlock is started with.
     pub launch: crate::launch::LaunchOptions,
     /// The one line of text versions before 0.52.0 kept instead; taken over
@@ -553,6 +556,7 @@ impl Default for Settings {
         Settings {
             game_path: None,
             steam_path: None,
+            files_folder: None,
             launch: crate::launch::LaunchOptions::default(),
             launch_options: String::new(),
             auto_apply: true,

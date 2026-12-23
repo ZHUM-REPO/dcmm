@@ -48,7 +48,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "storage" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
@@ -487,6 +487,7 @@ const EMPTY_LIBRARY: LibraryState = {
   conflicts: [],
   health: [],
   missing: [],
+  place: { folder: "", standard: true, ready: true },
   applyError: null,
   waitingForGame: false,
 };

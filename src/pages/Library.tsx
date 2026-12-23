@@ -44,6 +44,7 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
+import { StorageNotice } from "../components/Storage";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { ModMenu, type ModMenuAt } from "../components/ModMenu";
 import { ExportDialog } from "../components/ExportDialog";
@@ -686,6 +687,7 @@ export function Library() {
           again (or replace them, for a mod added from files), or remove it.
         </Notice>
       )}
+      <StorageNotice />
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
       )}

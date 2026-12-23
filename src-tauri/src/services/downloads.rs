@@ -191,8 +191,9 @@ pub struct Downloads {
     entries: Mutex<Vec<Entry>>,
     /// How many downloads may run at once (mirrors the user setting).
     limit: AtomicUsize,
-    /// `<data>/downloads`: archives on their way, part files, the saved queue.
-    dir: PathBuf,
+    /// Archives on their way, part files, the saved queue. Changes when the
+    /// mod files are moved to another folder.
+    dir: Mutex<PathBuf>,
 }
 
 impl Downloads {
@@ -200,16 +201,30 @@ impl Downloads {
         Downloads {
             entries: Mutex::new(Vec::new()),
             limit: AtomicUsize::new(2),
-            dir,
+            dir: Mutex::new(dir),
         }
     }
 
+    fn dir(&self) -> PathBuf {
+        self.dir.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The downloads folder was moved.
+    pub fn set_dir(&self, dir: PathBuf) {
+        *self.dir.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    }
+
+    /// A download is waiting, running or being installed (not only paused).
+    pub fn is_busy(&self) -> bool {
+        self.entries().iter().any(|e| e.item.status.is_active() && e.item.status != Status::Paused)
+    }
+
     fn parts_dir(&self) -> PathBuf {
-        self.dir.join("parts")
+        self.dir().join("parts")
     }
 
     fn queue_file(&self) -> PathBuf {
-        self.dir.join("queue.json")
+        self.dir().join("queue.json")
     }
 
     /// At start: brings back the downloads the last run had not finished,
@@ -270,7 +285,7 @@ impl Downloads {
                 pause: Arc::new(AtomicBool::new(false)),
             });
         }
-        clean_downloads_dir(&self.dir, &keep);
+        clean_downloads_dir(&self.dir(), &keep);
         let count = restored.len();
         self.entries().extend(restored);
         self.save();
@@ -300,7 +315,7 @@ impl Downloads {
                 _ => Ok(()),
             }
         } else {
-            std::fs::create_dir_all(&self.dir)
+            std::fs::create_dir_all(self.dir())
                 .map_err(|e| e.to_string())
                 .and_then(|()| util::write_json(&path, &saved).map_err(|e| e.to_string()))
         };
@@ -670,7 +685,7 @@ async fn run(
     let state = app.state::<AppState>();
     let path = state
         .downloads
-        .dir
+        .dir()
         .join(format!("{id}_{}", util::sanitize_file_name(&request.file_name)));
 
     match fetch(&app, &id, &request, &cancel, &pause, &path).await {

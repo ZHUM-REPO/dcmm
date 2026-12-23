@@ -30,7 +30,7 @@ log = "0.4"
 thiserror = "2"
 url = "2"
 # Is Deadlock running? (process list only)
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
 [target.'cfg(windows)'.dependencies]
 # Self-update: is this copy the one the setup program registered?

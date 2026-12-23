@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
+import { StoragePart } from "../components/Storage";
 import { api, copyText, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -136,7 +137,6 @@ export function SettingsPage() {
   const boot = useApp((s) => s.boot);
   const settings = useApp((s) => s.settings);
   const game = useApp((s) => s.game);
-  const library = useApp((s) => s.library);
   const busy = useApp((s) => s.busy);
   const saveSettings = useApp((s) => s.saveSettings);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
@@ -214,18 +214,6 @@ export function SettingsPage() {
   const loadLog = async () => {
     const text = await run("log", () => api.readLog(500));
     if (text !== undefined) setLog(text || "(the log is empty)");
-  };
-
-  const removeAll = async () => {
-    const ok = await ask({
-      title: `Remove all ${library.mods.length} mods?`,
-      message: "Every installed mod is deleted from DCMM's storage and from the game's addons folder.",
-      confirmLabel: "Remove everything",
-      danger: true,
-    });
-    if (!ok) return;
-    const updated = await run("bulk", () => api.removeAllMods(), "All mods removed");
-    if (updated) setLibrary(updated);
   };
 
   return (
@@ -576,36 +564,19 @@ export function SettingsPage() {
         )}
       </Section>
 
-      <Section id="application" title="Application" sub="Updates, appearance, storage and maintenance.">
+      <Section id="application" title="Application" sub="Updates and appearance.">
         <AppUpdates />
         <PatternToggle />
-        <div className="row wrap">
-          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("mods")}>
-            Mod storage
-          </Button>
-          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("backups")}>
-            Backups
-          </Button>
-          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder("data")}>
-            Data folder
-          </Button>
-          <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} disabled={!game.found} onClick={() => void api.openFolder("addons")}>
-            Game addons folder
-          </Button>
-        </div>
-        <p className="muted small">
-          {plural(library.mods.length, "mod")} installed, using {formatBytes(library.mods.reduce((n, m) => n + m.size, 0))}. Data
-          folder: <span className="mono">{boot?.dataDir}</span>
-        </p>
         <div className="row wrap">
           <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
           <Button icon={<Sparkles size={15} aria-hidden />} onClick={openWhatsNew}>
             What's new
           </Button>
-          <Button variant="danger" icon={<Trash2 size={15} aria-hidden />} busy={busy.bulk} disabled={library.mods.length === 0} onClick={() => void removeAll()}>
-            Remove all mods
-          </Button>
         </div>
+      </Section>
+
+      <Section id="storage" title="Storage" sub="What DCMM keeps on this PC, and where.">
+        <StoragePart />
       </Section>
 
       <Section id="logging" title="Logging">

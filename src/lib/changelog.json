@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.58.0",
+    "date": "2026-12-23",
+    "added": [
+      "Settings > Storage shows what DCMM keeps on this PC and how much space it takes, and clears previous versions, snapshots, the cache and old log files.",
+      "Your mods can be moved to another folder or drive, and back. On the drive Deadlock is on, the game folder uses links to them, so each mod takes its space only once.",
+      "If the drive with your mods is not connected, DCMM says so and changes nothing in the game folder until it is back. If it has another letter now, you can point DCMM at the folder.",
+      "\"Place again\" takes DCMM's files out of the game folder and puts them back, for when something there no longer matches."
+    ],
+    "changed": [
+      "The folder buttons and \"Remove all mods\" moved from Settings > Application to Settings > Storage."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.57.0",
     "date": "2026-12-23",
     "added": [

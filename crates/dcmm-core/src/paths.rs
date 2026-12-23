@@ -3,18 +3,48 @@
 
 use std::path::{Path, PathBuf};
 
+/// Marks a folder outside the data folder as the one DCMM keeps its big
+/// files in. Without it the folder is not used: another drive can have got
+/// the letter of the one that was unplugged.
+pub const FILES_MARKER: &str = "dcmm-files.json";
+
 #[derive(Debug, Clone)]
 pub struct AppPaths {
+    /// Settings, library list, profiles, caches.
     root: PathBuf,
+    /// The big files: mods, backups, unfinished downloads. The data folder
+    /// itself unless the player moved them.
+    files: PathBuf,
 }
 
 impl AppPaths {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        AppPaths { root: root.into() }
+        let root = root.into();
+        AppPaths { files: root.clone(), root }
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The folder with the mods, backups and unfinished downloads.
+    pub fn files(&self) -> &Path {
+        &self.files
+    }
+
+    pub fn set_files(&mut self, folder: Option<&Path>) {
+        self.files = folder.unwrap_or(&self.root).to_path_buf();
+    }
+
+    /// The big files are in DCMM's own data folder.
+    pub fn files_at_home(&self) -> bool {
+        self.files == self.root
+    }
+
+    /// Whether the folder with the big files is there. One the player moved
+    /// them to can be on a drive that is not connected.
+    pub fn files_ready(&self) -> bool {
+        self.files_at_home() || self.files.join(FILES_MARKER).is_file()
     }
 
     pub fn settings_file(&self) -> PathBuf {
@@ -31,7 +61,7 @@ impl AppPaths {
 
     /// One sub-folder per installed mod, holding its `.vpk` files.
     pub fn mods_dir(&self) -> PathBuf {
-        self.root.join("mods")
+        self.files.join("mods")
     }
 
     pub fn mod_dir(&self, mod_id: &str) -> PathBuf {
@@ -39,15 +69,21 @@ impl AppPaths {
     }
 
     pub fn downloads_dir(&self) -> PathBuf {
-        self.root.join("downloads")
+        self.files.join("downloads")
     }
 
+    /// Next to the mods, so that an unpacked mod is only renamed into place.
     pub fn tmp_dir(&self) -> PathBuf {
-        self.root.join("tmp")
+        self.files.join("tmp")
     }
 
     pub fn backups_dir(&self) -> PathBuf {
-        self.root.join("backups")
+        self.files.join("backups")
+    }
+
+    /// Folders that still have to be deleted after the files were moved.
+    pub fn cleanup_file(&self) -> PathBuf {
+        self.store_dir().join("moved-files.json")
     }
 
     pub fn cache_dir(&self) -> PathBuf {

@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Storage** (since 0.58.0): Settings > Storage shows what DCMM keeps on this
+  PC and how much space it takes, clears previous versions, snapshots, the
+  cache and old logs, and moves your mods to another folder or drive. On
+  Deadlock's drive the game folder uses links, so each mod is on the disk
+  once. If the drive is not connected, DCMM says so and leaves the game folder
+  alone. "Place again" puts every mod into the game folder from scratch.
 - **Snapshots before updates** (since 0.57.0): DCMM copies the game's addons
   folder before several mods are updated together (or before every update, or
   never), and nothing is updated when the copy cannot be made. You choose how
@@ -956,9 +962,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 311 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 143 interface checks in a real browser
+cargo test -p dcmm-core     # 317 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 59 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 145 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -977,7 +983,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.57.0. The test suites above pass, and the real application was run in
+Version 0.58.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

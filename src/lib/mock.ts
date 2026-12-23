@@ -68,6 +68,9 @@ import type {
   ReplaceRequest,
   ServerStatus,
   Settings,
+  StoragePlace,
+  StorageState,
+  StorageUsage,
   UnitFiles,
   UnmanagedFile,
   Verdict,
@@ -626,6 +629,29 @@ let revision = 0;
 // one added from a file).
 const missingNames = new Set(params.has("missing") ? ["Neon Infernus", "hit_sounds"] : []);
 
+// ?unplugged: the drive with the mod files is not connected.
+const DATA_FOLDER = "C:\\Users\\preview\\AppData\\Roaming\\gg.zhum.dcmm";
+let place: StoragePlace = params.has("unplugged") ? { folder: "E:\\Mods\\DCMM files", standard: false, ready: false } : { folder: DATA_FOLDER, standard: true, ready: true };
+let cacheWaits = false;
+let moveStopped = false;
+let usage: StorageUsage[] = [
+  { kind: "mods", bytes: 2_480_000_000, files: 61 },
+  { kind: "versions", bytes: 310_000_000, files: 4 },
+  { kind: "snapshots", bytes: 95_000_000, files: 12 },
+  { kind: "downloads", bytes: 0, files: 0 },
+  { kind: "cache", bytes: 148_000_000, files: 900 },
+  { kind: "logs", bytes: 9_400_000, files: 4 },
+];
+/** Deadlock is on D: in the preview. */
+const storageState = (): StorageState => ({
+  place: { ...place },
+  withGame: place.ready ? place.folder.startsWith("D:") : null,
+  usage: place.ready ? usage : usage.filter((u) => u.kind === "cache" || u.kind === "logs"),
+  free: place.ready ? (place.folder.startsWith("D:") ? 410_000_000_000 : 21_000_000_000) : null,
+  cacheWaits,
+});
+const movable = () => usage.filter((u) => ["mods", "versions", "snapshots", "downloads"].includes(u.kind)).reduce((n, u) => n + u.bytes, 0);
+
 function library(applyError: string | null = null): LibraryState {
   for (const mod of mods) syncFiles(mod);
   const deployed = activeProfile().entries.filter((e) => e.enabled).length;
@@ -638,6 +664,7 @@ function library(applyError: string | null = null): LibraryState {
     conflicts: conflicts(),
     health: health(),
     missing: mods.filter((m) => missingNames.has(m.name)).map((m) => m.id),
+    place: { ...place },
     applyError,
     waitingForGame: waitingForGame && pendingChanges > 0,
   });
@@ -2220,6 +2247,51 @@ const commands: Record<string, (args: Args) => unknown> = {
     tick();
     return downloads;
   },
+
+  storage_state: () => storageState(),
+  storage_check: (a: { folder: string }) => {
+    if (/deadlock/i.test(a.folder)) throw { code: "invalid", message: "choose a folder outside Deadlock's own: Steam can clean that one up, for example when the game is removed" };
+    const drive = a.folder.slice(0, 2);
+    return { folder: `${a.folder}\\DCMM files`, bytes: movable(), sameDrive: place.folder.startsWith(drive), withGame: drive === "D:", free: drive === "F:" ? 900_000_000 : 410_000_000_000 };
+  },
+  storage_move: async (a: { folder: string | null }) => {
+    const copied = a.folder !== null && !place.folder.startsWith(a.folder.slice(0, 2));
+    moveStopped = false;
+    if (copied) {
+      const total = movable();
+      for (let step = 1; step <= 10; step += 1) {
+        await new Promise((r) => window.setTimeout(r, 120));
+        if (moveStopped) return { moved: null, library: library() };
+        emit("storage://progress", { done: (total * step) / 10, total, file: "mods\\gb-61001\\pak01_dir.vpk" });
+      }
+    }
+    place = a.folder === null ? { folder: DATA_FOLDER, standard: true, ready: true } : { folder: `${a.folder}\\DCMM files`, standard: false, ready: true };
+    return { moved: { folder: place.folder, bytes: copied ? movable() : 0, copied, leftBehind: false }, library: library() };
+  },
+  storage_move_cancel: () => {
+    moveStopped = true;
+    return null;
+  },
+  storage_find: (a: { folder: string | null }) => {
+    if (a.folder !== null) {
+      if (!a.folder.includes("DCMM files")) throw { code: "invalid", message: `there are no mod files of DCMM in ${a.folder} (it would hold a folder named "DCMM files")` };
+      place = { folder: a.folder, standard: false, ready: true };
+    }
+    return library();
+  },
+  storage_forget: () => {
+    place = { folder: DATA_FOLDER, standard: true, ready: true };
+    for (const m of mods) missingNames.add(m.name);
+    return library();
+  },
+  storage_clear: (a: { kind: string }) => {
+    usage = usage.map((u) => (u.kind === a.kind ? { ...u, bytes: a.kind === "cache" ? 140_000_000 : 0, files: a.kind === "cache" ? 890 : 0 } : u));
+    if (a.kind === "cache") cacheWaits = true;
+    if (a.kind === "versions") backups = { ...backups, modBackups: [] };
+    if (a.kind === "snapshots") backups = { ...backups, snapshots: [] };
+    return storageState();
+  },
+  redeploy: () => library(),
 
   list_backups: () => backups,
   create_snapshot: (a: { label: string }) => {

@@ -2371,6 +2371,88 @@ try {
   });
   await page.context().close();
 
+  // ---- storage --------------------------------------------------------------------------
+  // Two folders that are refused log one error each; those lines are expected.
+  const storageLogged = [];
+  page = await openApp(browser, "", storageLogged);
+  await check("storage: what takes up space is listed and can be cleared; the mods can be moved to another drive, stopped, and moved back", async () => {
+    await settingsSection(page, "Storage");
+    const part = page.locator(".settings-section");
+    await part.locator('.storage-list li:has-text("Previous versions of mods")').waitFor();
+    expect((await part.locator('.storage-list li:has-text("Previous versions of mods") .storage-size').innerText()) === "296 MB", "the size of the previous versions");
+    await part.locator('button[aria-label="Delete: Previous versions of mods"]').click();
+    await page.locator('.modal:has-text("Delete the previous versions of all mods?") button.btn-danger').click();
+    await page.waitForSelector('.toast:has-text("Previous versions of mods deleted")');
+    expect(await part.locator('button[aria-label="Delete: Previous versions of mods"]').isDisabled(), "nothing left to delete");
+    await part.locator('button[aria-label="Clear: Cache"]').click();
+    await page.locator('.modal:has-text("Clear the cache?") button:has-text("Clear")').click();
+    await part.locator('.storage-list li:has-text("Cache"):has-text("the next time DCMM starts")').waitFor();
+
+    // A folder of the game is refused; a full drive cannot be chosen.
+    const move = part.locator('button:has-text("Move to another folder")');
+    await nextPickGlobal(["D:\\Steam\\steamapps\\common\\Deadlock"]);
+    await move.click();
+    await page.waitForSelector('.toast:has-text("outside Deadlock\'s own")');
+    await nextPickGlobal(["F:\\Small"]);
+    await move.click();
+    const dialog = page.locator('.modal:has-text("Move your mods?")');
+    await dialog.locator('.notice:has-text("not enough space")').waitFor();
+    expect(await dialog.locator('.modal-foot button:has-text("Move")').isDisabled(), "a drive that is too full");
+    await dialog.locator('.modal-foot button:has-text("Cancel")').click();
+
+    // Cancelled halfway, then moved for real.
+    for (const stop of [true, false]) {
+      await nextPickGlobal(["D:\\Games"]);
+      await move.click();
+      await dialog.waitFor();
+      const said = await dialog.innerText();
+      expect(said.includes("D:\\Games\\DCMM files") && said.includes("only once"), said);
+      await dialog.locator('.modal-foot button:has-text("Move")').click();
+      await page.locator('.modal .storage-moving:has-text("Copied")').waitFor();
+      if (stop) {
+        await page.locator('.modal .modal-foot button:has-text("Cancel")').click();
+        await page.waitForSelector('.toast:has-text("The move was cancelled")');
+        await dialog.locator('.modal-foot button:has-text("Cancel")').click();
+      } else {
+        await page.waitForSelector('.toast:has-text("Your mods are in D:")');
+        await dialog.waitFor({ state: "detached" });
+      }
+    }
+    await part.locator('.storage-place:has-text("on Deadlock\'s drive")').filter({ hasText: "D:\\Games\\DCMM files" }).waitFor();
+    await part.locator('button:has-text("Move back to the data folder")').click();
+    await page.locator('.modal:has-text("Move the files back?") .modal-foot button:has-text("Move")').click();
+    await part.locator('.storage-place:has-text("DCMM\'s data folder")').waitFor();
+    await part.locator('button:has-text("Place again")').click();
+    await page.waitForSelector('.toast:has-text("placed into the game folder again")');
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?unplugged", storageLogged);
+  await check("storage: a drive that is not connected is named, and its folder can be found again or given up", async () => {
+    const notice = page.locator('.notice:has-text("DCMM cannot reach your mods")');
+    await notice.first().waitFor();
+    expect((await notice.first().innerText()).includes("E:\\Mods\\DCMM files"), "the folder is named");
+    await toLibraryList(page);
+    expect((await page.locator('.notice:has-text("files missing")').count()) === 0, "the mods are not called missing one by one");
+    await notice.locator('button:has-text("Try again")').click();
+    await page.waitForSelector('.toast:has-text("still not there")');
+    await nextPickGlobal(["G:\\Elsewhere"]);
+    await notice.locator('button:has-text("somewhere else")').click();
+    await page.waitForSelector('.toast:has-text("there are no mod files of DCMM")');
+    await notice.locator('button:has-text("Storage settings")').click();
+    await page.locator('.settings-section button:has-text("The drive is gone")').click();
+    await page.locator('.modal:has-text("Go on without that folder?") button:has-text("Cancel")').click();
+    await nextPickGlobal(["G:\\Mods\\DCMM files"]);
+    await notice.locator('button:has-text("somewhere else")').click();
+    await page.waitForSelector('.toast:has-text("Your mods are back")');
+    await notice.waitFor({ state: "detached" });
+    await page.locator(".storage-place").filter({ hasText: "G:\\Mods\\DCMM files" }).waitFor();
+  });
+  await page.context().close();
+  const refused = (line) => line.startsWith("[console]") && (line.includes("outside Deadlock's own") || line.includes("there are no mod files of DCMM"));
+  expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
+  problems.push(...storageLogged.filter((line) => !refused(line)));
+
   // ---- the player profile --------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("player profile: signing in through Steam can be cancelled, connects the account and shows its matches", async () => {

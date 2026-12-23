@@ -23,6 +23,7 @@ unrar = { version = "0.5", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Real on-disk spelling of a path without the Windows \\?\ prefix.
 dunce = "1"
+same-file = "1"
 # Self-update: checksum of the downloaded installer and the release signature.
 sha2 = "0.10"
 # Downloads: GameBanana publishes an MD5 checksum for every file.

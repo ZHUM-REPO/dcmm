@@ -3,6 +3,7 @@ import {
   DatabaseBackup,
   EyeOff,
   Gamepad2,
+  HardDrive,
   Info,
   Package,
   Palette,
@@ -43,7 +44,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Application",
     entries: [
-      { label: "Application", keywords: "dcmm update version storage maintenance welcome what's new whats new changelog release notes changes", icon: <AppWindow size={15} />, section: "application" },
+      { label: "Application", keywords: "dcmm update version welcome what's new whats new changelog release notes changes", icon: <AppWindow size={15} />, section: "application" },
       { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
       { label: "Themes", keywords: "colours colors appearance look dark", icon: <Palette size={15} />, page: "themes" },
     ],
@@ -51,6 +52,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Advanced",
     entries: [
+      { label: "Storage", keywords: "space disk drive folder move another location clear cache delete old logs size reinstall place again repair remove all mods addons", icon: <HardDrive size={15} />, section: "storage" },
       { label: "Backups", keywords: "snapshot restore roll back addons previous version", icon: <DatabaseBackup size={15} />, section: "backups" },
       { label: "Logging", keywords: "log file debug detail troubleshooting", icon: <ScrollText size={15} />, section: "logging" },
       { label: "Information", keywords: "about licenses credits help", icon: <Info size={15} />, section: "information" },

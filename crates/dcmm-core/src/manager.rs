@@ -139,22 +139,27 @@ pub struct Manager {
 impl Manager {
     /// Opens (or initialises) the data folder.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
-        let paths = AppPaths::new(root);
-        for dir in [
-            paths.root().to_path_buf(),
-            paths.mods_dir(),
-            paths.backups_dir(),
-            paths.store_dir(),
-            paths.cache_dir(),
-        ] {
+        let mut paths = AppPaths::new(root);
+        for dir in [paths.root().to_path_buf(), paths.store_dir(), paths.cache_dir()] {
             fs::create_dir_all(&dir).ctx("create folder", &dir)?;
         }
-        // Temp folders never survive a restart.
-        let _ = util::remove_dir_if_exists(&paths.tmp_dir());
-
         let settings = util::read_json::<Settings>(&paths.settings_file())?
             .unwrap_or_default()
             .sanitized();
+        paths.set_files(settings.files_folder.as_deref().map(Path::new));
+        if paths.files_ready() {
+            for dir in [paths.mods_dir(), paths.backups_dir()] {
+                fs::create_dir_all(&dir).ctx("create folder", &dir)?;
+            }
+            // Temp folders never survive a restart.
+            let _ = util::remove_dir_if_exists(&paths.tmp_dir());
+            crate::storage::finish_cleanup(&paths);
+        } else {
+            log::error!(
+                "the folder with the mod files cannot be reached: {}. Nothing in the game folder changes until it is back.",
+                paths.files().display()
+            );
+        }
         let mods = util::read_json::<Vec<InstalledMod>>(&paths.library_file())?.unwrap_or_default();
         let profiles = util::read_json::<ProfilesState>(&paths.profiles_file())?
             .unwrap_or_default()
@@ -181,8 +186,10 @@ impl Manager {
             merged_on_open: 0,
             search: None,
         };
-        manager.repair()?;
-        manager.merge_pages()?;
+        if manager.paths.files_ready() {
+            manager.repair()?;
+            manager.merge_pages()?;
+        }
         manager.load_search();
         log::info!(
             "library opened at {}: {} mod(s), {} profile(s), active profile \"{}\"",
@@ -585,6 +592,8 @@ impl Manager {
 
     pub fn update_settings(&mut self, settings: Settings) -> Result<()> {
         let mut settings = settings.sanitized();
+        // Changes only together with the files (see `move_files`).
+        settings.files_folder = self.settings.files_folder.clone();
         if let Some(path) = &settings.steam_path {
             let path = PathBuf::from(path);
             if !steam::is_steam_root(&path) {
@@ -801,6 +810,7 @@ impl Manager {
         replaces_file: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
+        self.files_ready()?;
         let source = from.origin();
         let tmp = self.paths.tmp_dir().join(util::new_id("install"));
         let result = self.install_inner(from, &tmp, meta, replace, replaces_file, enable_new);
@@ -1245,6 +1255,7 @@ impl Manager {
                 "\"{name}\" is part of the search for the broken mod. Finish or stop the search first."
             )));
         }
+        self.files_ready()?;
         util::remove_dir_if_exists(&self.paths.mod_dir(id))?;
         self.mods.retain(|m| m.id != id);
         self.index_cache.remove(id);
@@ -2169,6 +2180,7 @@ impl Manager {
     /// outdated mods (if any) ahead of every mod.
     pub fn deploy(&mut self) -> Result<DeployReport> {
         let game = self.game()?;
+        self.files_ready()?;
         let mut desired = Vec::new();
         match self.fixes_unit(&game, true) {
             Ok(Some((unit, _))) => desired.push(unit),
@@ -2189,6 +2201,16 @@ impl Manager {
     /// Would [`Manager::deploy`] change anything? `None` if the game is unknown.
     pub fn deploy_status(&mut self) -> Option<DeployStatus> {
         let game = self.game().ok()?;
+        if !self.paths.files_ready() {
+            // Nothing can be applied until the files are back.
+            let manifest = deploy::load_manifest(&game.addons());
+            return Some(DeployStatus {
+                in_sync: true,
+                pending: 0,
+                deployed: manifest.units.len(),
+                unmanaged: deploy::unmanaged_files(&game.addons(), &manifest),
+            });
+        }
         let mut desired = Vec::new();
         let mut stale_fixes = false;
         if let Ok(Some((unit, current))) = self.fixes_unit(&game, false) {
@@ -2748,6 +2770,10 @@ impl Manager {
     /// The mods whose files were deleted outside DCMM. They are left out of
     /// the game folder until downloaded again (or removed).
     pub fn missing_files(&self) -> Vec<String> {
+        if !self.paths.files_ready() {
+            // All of them, for one reason, which the storage notice names.
+            return Vec::new();
+        }
         self.mods.iter().filter(|m| self.files_missing(m)).map(|m| m.id.clone()).collect()
     }
 
