@@ -1,12 +1,12 @@
 {
-  "version": "0.50.0",
-  "notes": "A player profile: connect your Steam account from the button at the top right (on Steam's own sign-in page, or by picking an account) and see your rank, record, heroes, streaks and matches.",
+  "version": "0.51.0",
+  "notes": "Deadlock Wrapped: your year in Deadlock as a story, with a picture to save. Open it from your player profile.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.50.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.50.0-setup.exe",
-    "size": 3868059,
-    "sha256": "3980cf14cb8065c3cbefd48941da764c66346c5b664791632087d4290a54009d"
+    "name": "DCMM-0.51.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.51.0-setup.exe",
+    "size": 3909576,
+    "sha256": "497acf3fbcadea3a7bf7603daf1b97f11dd1abc7562cd91358d04b071525c3f7"
   },
-  "signature": "vWWrjydT7mUORVJg0q/yg+FJrKcGGupbaCxUjO4OcH9POb1pw1si/c0UdZz49Pgi0TfMBzqLY+YsJxxyo9DDAw=="
+  "signature": "HcZNswQDzuxO5ZDv/02qOLLYeV8mcIstG9umP8zL8xsdKyNDB5jpzayRrOo3g7r1UrlLq6lYZDGiKcBs4auOAw=="
 }
