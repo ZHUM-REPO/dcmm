@@ -1,12 +1,12 @@
 {
-  "version": "0.57.0",
-  "notes": "Before several mods are updated together, DCMM takes a snapshot of the game's addons folder; Settings > Backups switches that off or does it before every update, and says how many snapshots and previous versions of a mod are kept.",
+  "version": "0.58.0",
+  "notes": "Settings > Storage shows what DCMM keeps on this PC and how much space it takes, clears previous versions, snapshots, the cache and old logs, and moves your mods to another folder or drive. If that drive is not connected, DCMM says so and leaves the game folder alone. Place again puts every mod into the game folder from scratch.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.57.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.57.0-setup.exe",
-    "size": 4017786,
-    "sha256": "6dddf5777a17fe0273b1aa2058fcdd0da7c36ea2af8b901b37aff577f08f46bf"
+    "name": "DCMM-0.58.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.58.0-setup.exe",
+    "size": 4067450,
+    "sha256": "fc29b003f30b8f6e95e9306c081880eb0832f81029e03e84816a99f895877f25"
   },
-  "signature": "qtvbCRY7O1nNRs0rR4ya59IUvEfpTc2PsTjMUZsqDcSVr4UzBA1k35vrhg4xzOfp61g5e26fx4A4OBIYnuaSCg=="
+  "signature": "pP/oGQIVdApnD4LM0CnRP5Ky6FqwUjy3udH2fsfY1Or/l5sgzKwJ/X7myzwon8hRpTliSVDdABHz6euKdCDiBA=="
 }
