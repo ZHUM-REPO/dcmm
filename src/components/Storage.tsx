@@ -2,7 +2,7 @@
 // moving the mod files to another folder or drive, and placing every mod into
 // the game again. Also the notice for a drive that is not connected.
 
-import { FolderInput, FolderOpen, FolderSearch, HardDrive, PlugZap, RefreshCcw, RotateCcw, Trash2 } from "lucide-react";
+import { FolderInput, FolderOpen, FolderSearch, HardDrive, PlugZap, RefreshCcw, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, EVENTS, on, pickFolder } from "../lib/api";
 import { formatBytes, plural } from "../lib/format";
@@ -10,6 +10,7 @@ import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { MoveCheck, StorageProgress, StorageState, StorageUsage } from "../lib/types";
 import { useApp } from "../store/app";
+import { ReinstallDialog } from "./ReinstallDialog";
 import { Badge, Button, Modal, Notice, Progress, Spinner } from "./ui";
 
 /** What each kind of files is, and how it can be cleared. */
@@ -153,6 +154,8 @@ export function StoragePart() {
   const setLibrary = useApp((s) => s.setLibrary);
   const state = useAsync(() => api.storageState(), [], "storage");
   const [moving, setMoving] = useState<MoveCheck | "home" | null>(null);
+  const [reinstalling, setReinstalling] = useState(false);
+  const online = library.mods.filter((m) => m.source.type === "gameBanana").length;
 
   const place = state.data?.place ?? library.place;
   const choose = async () => {
@@ -271,6 +274,15 @@ export function StoragePart() {
       </div>
       <div className="field field-inline">
         <span className="field-text">
+          <span className="field-label">Reinstall your mods</span>
+          <span className="field-hint">Downloads them from GameBanana again, in case files were damaged or changed. You choose which ones.</span>
+        </span>
+        <Button icon={<RefreshCw size={15} aria-hidden />} disabled={online === 0 || !place.ready} onClick={() => setReinstalling(true)}>
+          Reinstall...
+        </Button>
+      </div>
+      <div className="field field-inline">
+        <span className="field-text">
           <span className="field-label">Remove all mods</span>
           <span className="field-hint">
             {library.mods.length === 0 ? "There are no mods in your library." : `Deletes ${plural(library.mods.length, "mod")} from DCMM and from the game.`}
@@ -280,6 +292,7 @@ export function StoragePart() {
           Remove all mods
         </Button>
       </div>
+      {reinstalling && <ReinstallDialog onClose={() => setReinstalling(false)} />}
       {moving && (
         <MoveDialog
           check={moving}

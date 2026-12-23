@@ -265,14 +265,21 @@ impl Manager {
             AutoSnapshot::Several => names.len() > 1,
             AutoSnapshot::Always => !names.is_empty(),
         };
-        if !wanted || !self.game().is_ok_and(|g| snapshot_candidates(&g.addons()).iter().any(|n| n != MANIFEST_NAME)) {
+        if !wanted {
             return Ok(None);
         }
-        let label = match names {
+        self.snapshot_before(&match names {
             [one] => format!("Before updating {one}"),
             more => format!("Before updating {} mods", more.len()),
-        };
-        self.take_snapshot(&label, true).map(Some)
+        })
+    }
+
+    /// An automatic snapshot, if there is anything in the addons folder.
+    pub fn snapshot_before(&mut self, label: &str) -> Result<Option<Snapshot>> {
+        if !self.game().is_ok_and(|g| snapshot_candidates(&g.addons()).iter().any(|n| n != MANIFEST_NAME)) {
+            return Ok(None);
+        }
+        self.take_snapshot(label, true).map(Some)
     }
 
     /// The file in DCMM's storage that a file in the addons folder was made

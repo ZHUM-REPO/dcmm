@@ -351,6 +351,14 @@ export interface MoveCheck {
   picked: string;
 }
 
+/** What can be downloaded again for a mod. */
+export interface ReinstallRow {
+  modId: string;
+  available: "again" | "partly" | "newest" | "gone" | "unknown";
+  files: string[];
+  bytes: number;
+}
+
 export interface StorageProgress {
   done: number;
   total: number;

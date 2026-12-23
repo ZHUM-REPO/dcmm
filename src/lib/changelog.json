@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.59.0",
+    "date": "2026-12-23",
+    "added": [
+      "Settings > Storage > Reinstall your mods downloads your GameBanana mods again, all of them or the ones you tick. Each mod is replaced only once its download has arrived, and keeps its place, its on/off state and its variants. Mods you added from your own files are left alone.",
+      "The Downloads page can cancel all waiting downloads and retry all failed ones at once."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.58.0",
     "date": "2026-12-23",
     "added": [

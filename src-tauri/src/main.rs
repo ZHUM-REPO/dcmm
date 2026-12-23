@@ -423,6 +423,8 @@ fn main() {
             commands::game::crash_report,
             commands::game::crash_answer,
             commands::game::crash_show,
+            commands::reinstall::reinstall_plan,
+            commands::reinstall::reinstall_mods,
             commands::search::search_state,
             commands::search::search_start,
             commands::search::search_answer,

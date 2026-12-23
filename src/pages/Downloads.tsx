@@ -63,6 +63,7 @@ function eta(item: DownloadItem): string {
 export function Downloads() {
   const downloads = useApp((s) => s.downloads);
   const run = useApp((s) => s.run);
+  const busy = useApp((s) => s.busy);
   const navigate = useApp((s) => s.navigate);
   const showInstalled = useApp((s) => s.showInstalled);
   const pauseDownload = useApp((s) => s.pauseDownload);
@@ -83,6 +84,15 @@ export function Downloads() {
     const updated = await run(key, action);
     if (updated) useApp.setState({ downloads: updated });
   };
+  // Many at once, after an update of everything or a reinstall.
+  const waiting = downloads.filter((d) => d.status === "queued");
+  const failed = downloads.filter((d) => d.status === "failed");
+  const each = (items: DownloadItem[], action: (id: string) => Promise<DownloadItem[]>) =>
+    act("downloads", async () => {
+      let list = downloads;
+      for (const item of items) list = await action(item.id);
+      return list;
+    });
 
   return (
     <div className="page-inner">
@@ -98,6 +108,16 @@ export function Downloads() {
                 </button>
               ))}
             </div>
+            {waiting.length > 1 && (
+              <Button variant="ghost" icon={<X size={14} aria-hidden />} busy={busy.downloads} title="The ones that are running go on" onClick={() => void each(waiting, api.cancelDownload)}>
+                Cancel {waiting.length} waiting
+              </Button>
+            )}
+            {failed.length > 1 && (
+              <Button icon={<RotateCcw size={14} aria-hidden />} busy={busy.downloads} onClick={() => void each(failed, api.retryDownload)}>
+                Retry {failed.length} failed
+              </Button>
+            )}
             <Button disabled={downloads.length === unfinished} onClick={() => void act("downloads", () => api.clearDownloads())}>
               Clear finished
             </Button>

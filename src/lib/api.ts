@@ -53,6 +53,7 @@ import type {
   Patch,
   Player,
   PlayerOverview,
+  ReinstallRow,
   ReplaceRequest,
   SearchChanged,
   ServerStatus,
@@ -338,6 +339,8 @@ export const api = {
   storageForget: () => call<LibraryState>("storage_forget"),
   storageClear: (kind: string) => call<StorageState>("storage_clear", { kind }),
   redeploy: () => call<LibraryState>("redeploy"),
+  reinstallPlan: () => call<ReinstallRow[]>("reinstall_plan"),
+  reinstallMods: (ids: string[]) => call<DownloadItem[]>("reinstall_mods", { ids }),
 
   // backups
   listBackups: () => call<Backups>("list_backups"),

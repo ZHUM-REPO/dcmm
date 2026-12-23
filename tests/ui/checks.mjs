@@ -2449,6 +2449,35 @@ try {
     await page.locator(".storage-place").filter({ hasText: "G:\\Mods\\DCMM files" }).waitFor();
   });
   await page.context().close();
+
+  page = await openApp(browser, "?gone", problems);
+  await check("reinstall: every GameBanana mod can be downloaded again; one whose file or page is gone says so; waiting downloads can be cancelled together", async () => {
+    await settingsSection(page, "Storage");
+    await page.locator('.settings-section button:has-text("Reinstall...")').click();
+    const dialog = page.locator('.modal:has-text("Reinstall your mods")');
+    await dialog.locator(".update-row").first().waitFor();
+    const rows = dialog.locator(".update-row");
+    const count = await rows.count();
+    expect((await rows.nth(0).innerText()).includes("You get the newest one instead"), await rows.nth(0).innerText());
+    expect((await rows.nth(1).innerText()).includes("no longer has this mod") && (await rows.nth(1).locator("input").isDisabled()), await rows.nth(1).innerText());
+    const foot = dialog.locator(".modal-foot");
+    expect((await foot.innerText()).includes(`Reinstall ${count - 1} mods`) && (await foot.innerText()).includes("to download"), await foot.innerText());
+    expect(/\d mods? you added from your own files stays? as/.test(await foot.innerText()), "the mods of one's own are named");
+    await dialog.locator('button:has-text("Untick all")').click();
+    expect(await foot.locator('button:has-text("Reinstall 0 mods")').isDisabled(), "nothing ticked");
+    for (const n of [0, 2, 3, 4]) await rows.nth(n).locator("input").check();
+    await foot.locator('button:has-text("Reinstall 4 mods")').click();
+    await page.waitForSelector('h1:has-text("Downloads")');
+    const cancel = page.locator('button:has-text("waiting")').filter({ hasText: /^\s*Cancel \d+ waiting/ });
+    await cancel.waitFor();
+    const before = Number((await cancel.innerText()).match(/\d+/)[0]);
+    expect(before >= 4, `four more wait: ${before}`);
+    await cancel.click();
+    await cancel.waitFor({ state: "detached" });
+    await settingsSection(page, "Backups");
+    await page.locator('.backup-list li:has-text("Before reinstalling 4 mods"):has-text("automatic")').waitFor();
+  });
+  await page.context().close();
   const refused = (line) => line.startsWith("[console]") && (line.includes("outside Deadlock's own") || line.includes("there are no mod files of DCMM"));
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));

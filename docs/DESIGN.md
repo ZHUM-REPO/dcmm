@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.58.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.59.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -77,10 +77,10 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 317 tests pass (316 without RAR support) |
-| `cargo test -p dcmm` | 58 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 59 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 145 interface checks pass |
+| `npm run test:ui` | 146 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,25 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.59.0: reinstalling every mod.** DMM's "Nuke & Reinstall" backs up the
+addons folder, deletes mod files, cache and state, and then downloads and
+installs everything in the old order. DCMM gets to the same result without a
+time in which the mods are gone.
+- `reinstall_plan` asks GameBanana for the files of each mod's page (four at a
+  time) and says what it can fetch: the same files, some of them, the newest
+  one when the only file is gone, or nothing. `reinstall_mods` queues the
+  downloads of the ticked mods as replacements of their own files.
+- A replacement is what an update is: downloaded, compared with GameBanana's
+  checksum, and only then put in place of the old files, with the mod's order,
+  on/off state, names and variants kept. A failed or cancelled download leaves
+  the mod as it was, so there is no list of mods to restore afterwards.
+- A snapshot of the addons folder is taken first, whatever the setting for
+  updates says.
+- The Downloads page can cancel all waiting downloads (DMM's "Stop after
+  current mod") and retry all failed ones at once.
+Tested: which downloads a mod gets, the dialog and the buttons in the preview.
+Not tested: a reinstall of a real library.
+
 **0.58.0: storage.** DMM moves and clears its download cache and has tools for
 a game folder that no longer matches. In DCMM the big files are the library's
 own copies of the mods, their previous versions, snapshots and unfinished
@@ -1282,8 +1301,7 @@ downloads; settings, lists and caches are small and stay in the data folder.
 - The web view's pictures are cleared at the next start, before a window
   exists; DCMM's settings in the web view's storage stay.
 - "Place again" takes DCMM's file sets out of `addons` and deploys from
-  scratch. DMM's "Nuke & Reinstall" also deletes and downloads everything;
-  reinstalling comes as its own step.
+  scratch.
 Tested: moving there and back, copying with links, sizes and times, stopping,
 an interrupted move, folders that are refused, a missing drive in each of its
 ways out, old files that go at the next start, and the page, the move window

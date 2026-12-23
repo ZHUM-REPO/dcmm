@@ -9,6 +9,7 @@ pub mod library;
 pub mod linking;
 pub mod online;
 pub mod player;
+pub mod reinstall;
 pub mod search;
 pub mod storage;
 pub mod tweaks;

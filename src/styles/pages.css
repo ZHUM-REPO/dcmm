@@ -3577,3 +3577,13 @@ button.mod-name:hover {
 .notice p + .row {
   margin-top: 10px;
 }
+
+/* Reinstall your mods: like the update dialog, with the files below a name. */
+.reinstall-files {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.reinstall-pick {
+  margin-top: 8px;
+}

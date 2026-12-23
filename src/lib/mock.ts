@@ -64,6 +64,7 @@ import type {
   PlayerOverview,
   PlayerRecord,
   Profile,
+  ReinstallRow,
   RemoteFile,
   ReplaceRequest,
   ServerStatus,
@@ -2292,6 +2293,24 @@ const commands: Record<string, (args: Args) => unknown> = {
     return storageState();
   },
   redeploy: () => library(),
+  // ?gone: GameBanana no longer has the first mod's file, nor the second mod.
+  reinstall_plan: (): ReinstallRow[] =>
+    mods
+      .filter((m) => m.source.type === "gameBanana")
+      .map((m, i) => {
+        const gone = params.has("gone");
+        if (gone && i === 1) return { modId: m.id, available: "gone", files: [], bytes: 0 };
+        if (gone && i === 0) return { modId: m.id, available: "newest", files: ["newest_upload.zip"], bytes: 30_000_000 };
+        return { modId: m.id, available: "again", files: m.files.map((f) => f.fileName), bytes: m.size };
+      }),
+  reinstall_mods: (a: { ids: string[] }) => {
+    const again = mods.filter((m) => a.ids.includes(m.id));
+    backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label: `Before reinstalling ${again.length} mods`, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk"], size: 40_000_000, auto: true }, ...backups.snapshots] };
+    again.forEach((m, i) => {
+      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+    });
+    return downloads;
+  },
 
   list_backups: () => backups,
   create_snapshot: (a: { label: string }) => {
