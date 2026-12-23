@@ -997,7 +997,7 @@ try {
       ["Launch options", "Launch options"],
       ["Application", "Application"],
       ["Logging", "Logging"],
-      ["Information", "Information"],
+      ["About", "About"],
       ["Autoexec.cfg", "Autoexec Config"],
       ["Themes", "Themes"],
     ]) {
@@ -2505,6 +2505,34 @@ try {
     // The settings search finds it.
     await page.locator('input[aria-label="Search settings"]').fill("bundle");
     expect((await page.locator(".settings-nav-item").allInnerTexts()).join().trim() === "Logging", "found by searching for bundle");
+  });
+  await page.context().close();
+
+  // ---- about ----------------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {
+    await settingsSection(page, "About");
+    const part = page.locator(".settings-section");
+    expect((await part.locator(".credit-list li").count()) >= 4, "the credits");
+    await part.locator('button[aria-label="Open the page of GameBanana"]').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.some((l) => l.includes("gamebanana.com")));
+    await part.locator('button:has-text("DCMM\'s license")').click();
+    await page.locator('.modal .license-text:has-text("MIT License")').waitFor();
+    await page.keyboard.press("Escape");
+    await part.locator('button:has-text("Third-party notices")').click();
+    const modal = page.locator('.modal:has-text("Third-party notices")');
+    await modal.locator(".package-row").first().waitFor();
+    expect((await modal.locator(".package-row").count()) > 300, "hundreds of packages are listed");
+    await modal.locator('input[aria-label="Search packages"]').fill("unrar_sys");
+    await page.waitForFunction(() => document.querySelectorAll(".package-row").length === 1);
+    await modal.locator(".package-row").click();
+    await modal.locator('.package-text pre:has-text("UnRAR")').waitFor();
+    await modal.locator('input[aria-label="Search packages"]').fill("OFL");
+    await page.waitForFunction(() => document.querySelectorAll(".package-row").length === 2);
+    expect((await modal.locator(".package-row").allInnerTexts()).every((t) => t.includes("fontsource")), "the two fonts");
+    await page.keyboard.press("Escape");
+    await part.locator('button:has-text("Source code")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.some((l) => l.includes("github.com/ZHUM-REPO/dcmm")));
   });
   await page.context().close();
 

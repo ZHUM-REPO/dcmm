@@ -3664,3 +3664,53 @@ button.mod-name:hover {
   margin-top: 3px;
   flex-shrink: 0;
 }
+
+/* Settings > About: the packages DCMM ships and their license texts. */
+.package-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  max-height: 52vh;
+  overflow: auto;
+}
+
+.package-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.package-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.package-row:hover {
+  background: var(--surface-hover, var(--surface));
+}
+
+.package-text {
+  padding: 4px 12px 12px 32px;
+}
+
+.package-text pre,
+.license-text {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

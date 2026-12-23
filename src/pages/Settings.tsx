@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
+import { About } from "../components/About";
 import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
@@ -142,7 +143,6 @@ const BLUR_SAMPLE = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 
 export function SettingsPage() {
-  const boot = useApp((s) => s.boot);
   const settings = useApp((s) => s.settings);
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
@@ -668,28 +668,8 @@ export function SettingsPage() {
         <Troubleshooting />
       </Section>
 
-      <Section id="information" title="Information">
-        <p>
-          <strong>Deadlock Custom Mod Manager</strong> {boot && `v${boot.version}`} <span className="faint">({boot?.platform})</span>
-        </p>
-        <p className="muted small">
-          An unofficial, community tool. Not affiliated with or endorsed by Valve, GameBanana or any other mod manager.
-          Deadlock is a trademark of Valve Corporation. Mods are made by their authors and downloaded from GameBanana;
-          hero statistics and patch notes come from the community Deadlock API.
-        </p>
-        <p className="muted small">
-          Mods only change what you see and hear on your own machine. Use them at your own judgement and remove them if
-          the game misbehaves after an update ("Launch without mods" is the quick test).
-        </p>
-        <div className="row wrap">
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal("https://gamebanana.com/games/20948")}>
-            Deadlock on GameBanana
-          </Button>
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal("https://deadlock-api.com/")}>
-            deadlock-api.com
-          </Button>
-          {!boot?.rarSupported && <Badge tone="warning">Built without .rar support</Badge>}
-        </div>
+      <Section id="information" title="About">
+        <About />
       </Section>
     </div>
   );

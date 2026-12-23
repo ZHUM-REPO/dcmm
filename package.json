@@ -1,7 +1,7 @@
 {
   "name": "dcmm",
   "private": true,
-  "version": "0.62.0",
+  "version": "0.63.0",
   "description": "Deadlock Custom Mod Manager (DCMM) - an unofficial mod manager for Valve's Deadlock",
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
+    "notices": "python3 scripts/third-party.py",
     "test:core": "cargo test -p dcmm-core",
     "test:ui": "npm run build && node tests/ui/checks.mjs",
     "screenshots": "npm run build && node tests/ui/screenshots.mjs"
