@@ -25,6 +25,7 @@ import { SettingsShell } from "./pages/SettingsShell";
 import { Skins } from "./pages/Skins";
 import { Stats } from "./pages/Stats";
 import { useApp, type PageId } from "./store/app";
+import { Wrapped } from "./wrapped/Wrapped";
 
 const PAGES: Record<PageId, () => React.JSX.Element> = {
   dashboard: Dashboard,
@@ -116,6 +117,7 @@ export default function App() {
         </main>
       </div>
       <StatusBar />
+      <Wrapped />
       <GbModModal />
       <InstalledModal />
       <LinkModal />

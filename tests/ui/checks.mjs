@@ -2378,6 +2378,94 @@ try {
   });
   await page.context().close();
 
+  // ---- Deadlock Wrapped ----------------------------------------------------------------
+  page = await openApp(browser, "?player&heroart", problems);
+  await check("wrapped: the year plays by itself, stops for the space bar, and arrows and the chapter list steer it", async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Your profile")');
+    await page.click(".wrapped-banner");
+    const body = (id) => page.locator(`.wr-body[data-chapter="${id}"]`);
+    await body("opening").locator("text=this is your year so far").waitFor();
+    // The next chapter comes without a click.
+    await body("months").waitFor({ timeout: 15_000 });
+    await page.keyboard.press(" ");
+    await page.locator(".wr-stage.paused").waitFor();
+    const played = await page.locator(".moon-row strong").allInnerTexts();
+    expect(played.length === 12 && played.reduce((n, t) => n + (Number(t) || 0), 0) === 142, `the months add up to the year: ${played}`);
+    await page.waitForFunction(() => document.querySelector(".wr-months h2")?.textContent === "142");
+    // Every chapter opens and fits: nothing is cut off at the bottom or the right.
+    const names = await page.locator(".wr-list li button").allInnerTexts();
+    expect(names.length === 12, `twelve chapters: ${names}`);
+    const tooTall = [];
+    for (const size of [{ width: 1280, height: 760 }, { width: 960, height: 600 }]) {
+      await page.setViewportSize(size);
+      for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowLeft");
+      await body("opening").waitFor();
+      for (let i = 0; i < names.length; i++) {
+        const cut = await page.evaluate(() => {
+          const b = document.querySelector(".wr-body");
+          // Measured where everything comes to rest.
+          for (const a of b.getAnimations({ subtree: true })) if (a.effect?.getTiming().iterations !== Infinity) a.finish();
+          return b.dataset.chapter === "hero" ? 0 : Math.max(b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth);
+        });
+        if (cut > 2) tooTall.push(`${names[i].trim()} at ${size.width}x${size.height} by ${cut} px`);
+        await page.keyboard.press("ArrowRight");
+      }
+    }
+    expect(tooTall.length === 0, `chapters that are cut off: ${tooTall.join("; ")}`);
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await page.click('.wr-list button:has-text("How you play")');
+    await body("type").locator('h2:has-text("The Soul Banker")').waitFor();
+    await body("type").locator("text=beats 91% of all matches for souls a minute").waitFor();
+    // Paused, it stays where it is.
+    await page.waitForTimeout(1500);
+    expect((await body("type").count()) === 1, "nothing moves while paused");
+    await page.selectOption('select[aria-label="Year"]', { index: 1 });
+    await body("opening").locator("text=this was your year").waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".wrapped", { state: "detached" });
+  });
+
+  await check("wrapped: the picture of the year is drawn in two shapes and saved as a PNG", async () => {
+    await page.click(".wrapped-banner");
+    await page.locator('.wr-list button:has-text("Keep it")').click();
+    const canvas = page.locator(".picture-frame canvas.ready");
+    await canvas.waitFor();
+    const size = () => canvas.evaluate((c) => `${c.width}x${c.height}`);
+    expect((await size()) === "1200x630", await size());
+    await page.click('.picture-side button:has-text("Tall")');
+    await page.waitForFunction(() => document.querySelector(".picture-frame canvas.ready")?.height === 1920);
+    await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Pictures\\my year.png"]));
+    await page.click('button:has-text("Save picture")');
+    await page.waitForSelector('.toast:has-text("Picture saved")');
+    const saved = await page.evaluate(() => window.__dcmmPreview.pictures[0]);
+    expect(saved.png && saved.bytes > 50_000 && saved.path === "C:\\Pictures\\my year.png", JSON.stringify(saved));
+    await page.click('.wrapped button[aria-label="Close"]');
+    await page.waitForSelector(".wrapped", { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?player&notype&unranked&alone", problems);
+  await check("wrapped: chapters with nothing to tell are left out", async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Deadlock Wrapped")');
+    await page.locator(".wr-list li").first().waitFor();
+    const names = (await page.locator(".wr-list li button").allInnerTexts()).map((n) => n.trim());
+    expect(names.length === 9 && !names.some((n) => ["How you play", "Your rank", "Your company"].includes(n)), names.join());
+    await page.click('.wr-list button:has-text("Keep it")');
+    await page.locator(".picture-frame canvas.ready").waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?player&nomatches", problems);
+  await check("wrapped: without matches it says so and can be closed", async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Deadlock Wrapped")');
+    await page.locator("text=There is no story to tell yet").waitFor();
+    await page.click('.wrapped button[aria-label="Close"]');
+    await page.waitForSelector(".wrapped", { state: "detached" });
+  });
+  await page.context().close();
+
   // ---- several files of one page -------------------------------------------------------
   page = await openApp(browser, "?files", problems);
   await check("variants: a page is one entry; its files are switched with one click, updated and reinstalled one by one", async () => {

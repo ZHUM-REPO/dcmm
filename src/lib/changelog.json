@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.51.0",
+    "date": "2026-12-23",
+    "added": [
+      "Deadlock Wrapped: your year in Deadlock as a story. It shows your months, your hour of the day, your heroes, your match of the year, streaks, rank, teammates and how you play compared with everyone's matches. Open it from your player profile or the menu of your picture at the top right.",
+      "The last chapter is a picture of your year, wide or tall, to save or copy into a chat."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.50.0",
     "date": "2026-12-23",
     "added": [

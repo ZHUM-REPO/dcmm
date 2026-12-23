@@ -141,6 +141,9 @@ pub async fn get_heroes(state: State<'_, AppState>) -> CmdResult<Vec<Hero>> {
                     class_name: format!("hero_{code}"),
                     icon: None,
                     card: None,
+                    pose: None,
+                    background: None,
+                    color: None,
                     role: None,
                 })
                 .collect())

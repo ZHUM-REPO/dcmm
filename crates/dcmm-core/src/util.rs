@@ -30,6 +30,12 @@ pub fn new_id(prefix: &str) -> String {
     format!("{prefix}-{:x}-{:04x}", now_millis(), n & 0xffff)
 }
 
+/// The start of a year on this PC's clock.
+pub fn year_start(year: i32) -> i64 {
+    use chrono::TimeZone;
+    chrono::Local.with_ymd_and_hms(year, 1, 1, 0, 0, 0).earliest().map_or(0, |t| t.timestamp())
+}
+
 /// Seconds the local time zone is ahead of UTC at the given moment
 /// (daylight saving included); 0 when the system cannot tell.
 pub fn local_offset_seconds(unix: i64) -> i64 {

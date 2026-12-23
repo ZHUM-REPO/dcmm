@@ -47,6 +47,7 @@ pub mod updates;
 pub mod util;
 pub mod vdf;
 pub mod vpk;
+pub mod wrapped;
 
 #[cfg(test)]
 mod manager_tests;

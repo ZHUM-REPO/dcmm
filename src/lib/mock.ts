@@ -30,6 +30,7 @@ import type {
   PlayerMatch,
   PlayerOverview,
   PlayerRecord,
+  WrappedStory,
   ModFile,
   ItemRef,
   LibraryState,
@@ -186,6 +187,10 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   revealed,
   exports,
   imports,
+  /** Pictures the interface asked to save. */
+  get pictures() {
+    return pictures;
+  },
   /** What the interface saved under a name (themes, favorites, ...). */
   stored: (name: string) => stores.get(name) ?? null,
   /** The files of an installed mod: name, and whether each is in use. */
@@ -1017,9 +1022,107 @@ function playerOverview(): PlayerOverview {
   };
 }
 
+/** What the interface asked to save as a picture. */
+const pictures: { path: string; bytes: number; png: boolean }[] = [];
+/** ?notype: too few matches for a player type; ?unranked, ?alone: no rank, no teammates. */
+function wrapped(wanted: number | null): WrappedStory {
+  if (!player) throw { code: "invalid", message: "no Steam account is connected" };
+  const list = params.has("nomatches") ? [] : PLAYED;
+  const yearOf = (m: PlayerMatch) => new Date(m.start * 1000).getFullYear();
+  const main = list.filter((m) => m.kind !== "streetBrawl");
+  // The preview tells the same matches for two years, so the year can be changed.
+  const newest = main.length > 0 ? yearOf(main[0]) : new Date().getFullYear();
+  const year = wanted ?? newest;
+  const months = Array.from({ length: 12 }, () => ({ matches: 0, wins: 0, timeS: 0 }));
+  const hours = Array.from({ length: 24 }, () => 0);
+  const weekdays = Array.from({ length: 7 }, () => 0);
+  main.forEach((m, i) => {
+    const t = new Date(m.start * 1000);
+    const month = months[t.getMonth()];
+    month.matches += 1;
+    month.wins += m.won ? 1 : 0;
+    month.timeS += m.durationS;
+    hours[[21, 22, 23, 20, 22, 19, 22, 13, 0][i % 9]] += 1;
+    weekdays[(t.getDay() + 6) % 7] += 1;
+  });
+  const record = recordOf(main);
+  const runOf = (won: boolean) => {
+    let best: PlayerMatch[] = [];
+    let now: PlayerMatch[] = [];
+    for (const m of main) {
+      now = m.won === won ? [...now, m] : [];
+      if (now.length > best.length) best = now;
+    }
+    return best.length > 0 ? { length: best.length, from: best[best.length - 1].start, to: best[0].start, days: best.length, heroes: best.map((m) => m.heroId).reverse() } : null;
+  };
+  const ranked = main.filter((m) => m.kind === "ranked").reverse();
+  const points = ranked.map((m, i) => ({ at: m.start, badge: [73, 74, 74, 75, 76, 81, 81, 82, 81, 82, 83, 84, 85, 84, 83, 84][Math.floor((i / ranked.length) * 16)] }));
+  const badge = (b: number) => ({ badge: b, name: `${b > 80 ? "Oracle" : "Emissary"} ${b % 10}`, color: "#955138", image: null });
+  const few = params.has("notype");
+  return {
+    player,
+    years: main.length > 0 ? [newest, newest - 1] : [],
+    complete: year < new Date().getFullYear(),
+    year:
+      main.length === 0
+        ? null
+        : {
+            year,
+            matches: record.matches,
+            wins: record.wins,
+            ranked: ranked.length,
+            kills: record.kills,
+            deaths: record.deaths,
+            assists: record.assists,
+            souls: main.reduce((n, m) => n + m.souls, 0),
+            timeS: record.timeS,
+            daysPlayed: 97,
+            months,
+            hours,
+            weekdays,
+            busiestDay: { at: main[30].start, matches: 6 },
+            heroes: record.heroes,
+            best: [...main].sort((a, b) => b.kills - b.deaths - (a.kills - a.deaths))[0],
+            winRun: runOf(true),
+            lossRun: runOf(false),
+            rank: params.has("unranked") ? null : { matches: ranked.length, wins: ranked.filter((m) => m.won).length, first: 73, peak: 85, peakAt: points.find((p) => p.badge === 85)?.at ?? 0, last: 84, points },
+            brawl: { matches: 18, wins: 9, timeS: 14_000 },
+          },
+    ranks: params.has("unranked") || main.length === 0 ? null : { first: badge(73), peak: badge(85), last: badge(84) },
+    strengths:
+      few || main.length === 0
+        ? []
+        : [
+            { of: "souls", value: 1402, beats: 91.4 },
+            { of: "jungle", value: 702, beats: 82.6 },
+            { of: "damage", value: 1188, beats: 81.9 },
+            { of: "accuracy", value: 0.57, beats: 67.8 },
+            { of: "survival", value: 6, beats: 58.2 },
+            { of: "objectives", value: 133, beats: 53.9 },
+            { of: "headshots", value: 0.14, beats: 35.1 },
+          ],
+    mainTrait: few || main.length === 0 ? null : "souls",
+    medals: { first: 14, second: 11, third: 17, matches: 142 },
+    teammates: params.has("alone")
+      ? []
+      : [
+          { accountId: 11, name: "nightowl", avatar: art(641, "Night Owl"), matches: 41, wins: 25 },
+          { accountId: 12, name: "Brass Knuckles", avatar: null, matches: 23, wins: 11 },
+          { accountId: 13, name: "velvet", avatar: art(642, "Velvet"), matches: 12, wins: 9 },
+          { accountId: 14, name: "a very long player name indeed", avatar: null, matches: 5, wins: 2 },
+        ],
+  };
+}
+
 // -- other data --------------------------------------------------------------
 
-const heroList: Hero[] = HEROES.map((name, i) => ({ id: i + 1, name, className: `hero_${name.toLowerCase().replace(/\W+/g, "")}`, icon: null, card: null, role: null }));
+/** ?heroart: made-up portraits, cut out like the game's (280 by 380). */
+function portrait(i: number): string | null {
+  if (!params.has("heroart")) return null;
+  const hue = (i * 47) % 360;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 380" width="280" height="380"><path d="M0 380Q10 250 100 232L104 190Q62 160 66 96Q72 24 142 22Q214 24 216 98Q216 160 178 192L182 232Q272 250 280 380Z" fill="hsl(${hue} 45% 34%)"/><path d="M96 110Q98 60 142 56Q186 60 188 112Q184 176 142 186Q100 176 96 110Z" fill="hsl(${hue + 24} 45% 66%)"/></svg>`)}`;
+}
+const heroList: Hero[] = HEROES.map((name, i) => ({ id: i + 1, name, className: `hero_${name.toLowerCase().replace(/\W+/g, "")}`, icon: null, card: portrait(i), color: ["#c2703d", "#6f9b5e", "#b05aa0", "#ac6133", "#d8542f", "#5e9a57", "#6fb2c9", "#7d5a9e", "#c7a24b"][i % 9], role: null }));
 
 function heroStats(days: number, minBadge: number | null): HeroStat[] {
   const total = days * 90_000 * (minBadge ? 0.2 : 1);
@@ -1349,6 +1452,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   player_disconnect: () => {
     player = null;
+  },
+  player_wrapped: async (a: { year: number | null }) => {
+    await delay(200);
+    return wrapped(a.year);
+  },
+  save_picture: (a: { path: string; data: number[] }) => {
+    pictures.push({ path: a.path, bytes: a.data.length, png: a.data.slice(1, 4).map((b) => String.fromCharCode(b)).join("") === "PNG" });
+    return a.path;
   },
   player_overview: async () => {
     await delay(150);

@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Deadlock Wrapped** (since 0.51.0): the connected player's year as a story
+  that plays by itself: matches and hours per month, the hour and day played
+  most, top hero and top five, match of the year, streaks, rank over the
+  year, teammates, how often the game named you the best player, and how you
+  play compared with everyone's matches. The last chapter is a picture (wide
+  or tall) to save or copy. Open it from the profile page or its menu.
 - **Right-click menu** (since 0.42.0) on a library mod: open, switch, select,
   copy its GameBanana link, show its VPK in the game folder, open its storage
   folder, update, reinstall or remove it.
@@ -915,9 +921,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 280 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 55 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 128 interface checks in a real browser
+cargo test -p dcmm-core     # 286 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 57 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 132 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -936,7 +942,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.50.0. The test suites above pass, and the real application was run in
+Version 0.51.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

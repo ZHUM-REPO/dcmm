@@ -10,6 +10,7 @@ import "@fontsource-variable/fraunces/wght.css";
 import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/pages.css";
+import "./styles/wrapped.css";
 
 installGlobalErrorLogging();
 // Paint with the default theme right away; the saved one is applied after start-up.

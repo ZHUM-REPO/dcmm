@@ -1,4 +1,4 @@
-import { ExternalLink, LogOut, UserRound } from "lucide-react";
+import { ExternalLink, LogOut, Sparkles, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useApp } from "../store/app";
@@ -13,6 +13,7 @@ export function PlayerButton() {
   const navigate = useApp((s) => s.navigate);
   const disconnect = useApp((s) => s.disconnectPlayer);
   const signingIn = useApp((s) => s.steamSigningIn);
+  const showWrapped = useApp((s) => s.showWrapped);
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -83,6 +84,7 @@ export function PlayerButton() {
           </div>
           <div className="menu-sep" />
           {item("Your profile", <UserRound size={14} aria-hidden />, () => navigate("player"))}
+          {item("Deadlock Wrapped", <Sparkles size={14} aria-hidden />, () => showWrapped(true))}
           {item("Steam page", <ExternalLink size={14} aria-hidden />, () => void api.openExternal(steamPage(player.accountId)))}
           <div className="menu-sep" />
           {item("Disconnect", <LogOut size={14} aria-hidden />, () => void disconnect())}

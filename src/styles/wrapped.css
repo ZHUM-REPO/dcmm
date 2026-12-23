@@ -1,0 +1,1304 @@
+/* Deadlock Wrapped: a story over the whole window, below the title bar. It
+   has colors of its own in every theme: a night with moons, stars and cards.
+   Sizes follow the stage (cqw, cqh), so a small window shows the same
+   picture smaller. */
+
+.wrapped {
+  --paper: #f7f1e3;
+  --paper-soft: rgba(247, 241, 227, 0.78);
+  --paper-faint: rgba(247, 241, 227, 0.56);
+  position: fixed;
+  inset: 42px 0 0;
+  z-index: 70;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  background: #080914;
+  color: var(--paper);
+  outline: none;
+}
+
+.wr-stage {
+  --glint: #f3cf86;
+  --deep: #0b0d20;
+  --rise: #262052;
+  container-type: size;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(168deg, var(--deep) 0%, var(--deep) 26%, var(--rise) 100%);
+}
+
+.wr-waiting {
+  grid-column: 1 / -1;
+}
+
+.tone-moon {
+  --deep: #0a1428;
+  --rise: #1b4a63;
+  --glint: #bfe6ff;
+}
+
+.tone-dusk {
+  --deep: #170e2c;
+  --rise: #5a2351;
+  --glint: #ffb7d0;
+}
+
+.tone-hero {
+  --deep: #0c0c18;
+  --rise: color-mix(in srgb, var(--hero) 62%, #0c0c18);
+  --glint: color-mix(in srgb, var(--hero) 55%, #fff4dc);
+}
+
+.tone-velvet {
+  --deep: #120b18;
+  --rise: #3c1530;
+  --glint: #eec27c;
+}
+
+.tone-stage {
+  --deep: #1a0a0e;
+  --rise: #6b1f22;
+  --glint: #ffd79a;
+}
+
+.tone-stars {
+  --deep: #061019;
+  --rise: #0f3b41;
+  --glint: #8ff0c9;
+}
+
+.tone-violet {
+  --deep: #100d26;
+  --rise: #3d318a;
+  --glint: #cdbdff;
+}
+
+.tone-amber {
+  --deep: #170f0a;
+  --rise: #6a3b14;
+  --glint: #ffc684;
+}
+
+.tone-gold {
+  --deep: #171205;
+  --rise: #6b5312;
+  --glint: #ffe28f;
+}
+
+.tone-jade {
+  --deep: #07140f;
+  --rise: #17513c;
+  --glint: #9af2ba;
+}
+
+.wr-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--paper);
+  opacity: 0.5;
+}
+
+.wr-sky .twinkle {
+  fill: var(--glint);
+  animation: wr-twinkle 3.6s ease-in-out infinite;
+}
+
+@keyframes wr-twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+/* -- the frame around a chapter -- */
+
+.wr-body {
+  position: absolute;
+  inset: 76px 64px 34px;
+  display: grid;
+  align-items: safe center;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  animation: wr-enter 0.5s ease-out;
+}
+
+/* The portrait stands on the edge of the stage. */
+.wr-body[data-chapter="hero"] {
+  overflow: visible;
+}
+
+.wr-waiting .wr-body {
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.wr-waiting .moon {
+  width: 22cqh;
+}
+
+@keyframes wr-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.wr-top {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 14px 20px 0;
+}
+
+.wr-progress {
+  display: flex;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wr-progress li {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(247, 241, 227, 0.22);
+  overflow: hidden;
+}
+
+.wr-progress li.done {
+  background: var(--paper);
+}
+
+.wr-progress span {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: left;
+  animation: wr-pass linear both;
+}
+
+.paused .wr-progress span {
+  animation-play-state: paused;
+}
+
+@keyframes wr-pass {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.wr-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wr-name {
+  margin-right: auto;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.wr-controls select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgba(247, 241, 227, 0.3);
+  border-radius: 8px;
+  background: rgba(8, 9, 20, 0.6);
+  color: var(--paper);
+  font: inherit;
+}
+
+.wr-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--paper);
+}
+
+.wr-icon:hover:not(:disabled) {
+  background: rgba(247, 241, 227, 0.16);
+}
+
+.wr-icon:disabled {
+  opacity: 0.25;
+}
+
+.wr-leave {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 1;
+}
+
+.wr-step {
+  position: absolute;
+  top: 50%;
+  margin-top: -21px;
+  width: 42px;
+  height: 42px;
+}
+
+.wr-step.back {
+  left: 10px;
+}
+
+.wr-step.on {
+  right: 10px;
+}
+
+.wr-list {
+  padding: 22px 12px;
+  overflow: auto;
+  background: #0c0e1c;
+}
+
+.wr-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wr-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--paper-faint);
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.wr-list button:hover,
+.wr-list button[aria-current] {
+  background: rgba(247, 241, 227, 0.09);
+  color: var(--paper);
+}
+
+.wr-list button[aria-current] {
+  font-weight: 600;
+}
+
+@media (max-width: 1080px) {
+  .wrapped {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wr-list {
+    display: none;
+  }
+}
+
+/* -- words -- */
+
+.wr-kicker,
+.wr-lead,
+.wr-note {
+  margin: 0;
+}
+
+.wr-kicker {
+  color: var(--glint);
+  font-weight: 600;
+  font-size: clamp(13px, 1.7cqw, 21px);
+}
+
+.wr-lead {
+  color: var(--paper-soft);
+  font-size: clamp(15px, 2cqw, 26px);
+  line-height: 1.4;
+  max-width: 34em;
+}
+
+.wr-lead strong {
+  color: var(--paper);
+}
+
+.wr-note {
+  color: var(--paper-faint);
+  font-size: clamp(12.5px, 1.35cqw, 17px);
+  max-width: 46em;
+}
+
+.wrapped h2 {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  color: var(--paper);
+}
+
+h2.wr-big {
+  font-size: min(21cqw, 38cqh);
+  font-variant-numeric: lining-nums;
+}
+
+h2.wr-title {
+  font-size: min(10.5cqw, 21cqh);
+}
+
+h2.wr-title.long {
+  font-size: min(7.4cqw, 15cqh);
+}
+
+h2.wr-heading {
+  font-size: min(5cqw, 9.5cqh);
+}
+
+.wr-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px clamp(18px, 3.4cqw, 56px);
+  margin: 0;
+}
+
+.wr-facts div {
+  display: flex;
+  flex-direction: column;
+  animation: wr-enter 0.5s ease-out backwards;
+}
+
+.wr-facts dd {
+  margin: 0;
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: clamp(22px, 3.3cqw, 46px);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.wr-facts dt {
+  color: var(--paper-soft);
+  font-size: clamp(12.5px, 1.35cqw, 17px);
+}
+
+/* -- shapes -- */
+
+.moon {
+  display: block;
+  overflow: visible;
+}
+
+.moon-dark {
+  fill: rgba(247, 241, 227, 0.1);
+}
+
+.moon-lit {
+  fill: var(--glint, #f3cf86);
+}
+
+.moon-rim {
+  fill: none;
+  stroke: rgba(247, 241, 227, 0.34);
+  stroke-width: 1.5;
+}
+
+.moon.glow .moon-lit {
+  filter: drop-shadow(0 0 9px var(--glint, #f3cf86));
+}
+
+.star {
+  fill: var(--glint);
+  animation: wr-star 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+
+@keyframes wr-star {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* -- the opening -- */
+
+.wr-opening {
+  display: grid;
+  justify-items: center;
+  gap: 1.6cqh;
+  text-align: center;
+}
+
+.wr-opening .moon {
+  width: 24cqh;
+  margin-bottom: 1cqh;
+}
+
+.wr-opening .moon-lit {
+  animation: wr-rise 1.4s ease-out;
+}
+
+@keyframes wr-rise {
+  from {
+    opacity: 0;
+  }
+}
+
+h2.wr-year {
+  display: flex;
+  font-size: min(25cqw, 38cqh);
+  color: var(--glint);
+}
+
+.wr-year span {
+  animation: wr-digit 0.8s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+
+@keyframes wr-digit {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+}
+
+.wr-opening .avatar {
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+/* -- the months -- */
+
+.wr-split {
+  display: grid;
+  gap: 2.8cqh;
+}
+
+.wr-split h2.wr-big {
+  font-size: min(21cqw, 27cqh);
+}
+
+.moon-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(4px, 1.1cqw, 18px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moon-row li {
+  display: grid;
+  justify-items: center;
+  animation: wr-enter 0.5s ease-out backwards;
+}
+
+.moon-row .moon {
+  width: 100%;
+  max-width: 12cqh;
+}
+
+.moon-row strong {
+  margin-top: 6px;
+  font-size: clamp(13px, 1.8cqw, 24px);
+}
+
+.moon-row span {
+  color: var(--paper-faint);
+  font-size: clamp(11px, 1.2cqw, 15px);
+}
+
+.moon-row li.full strong,
+.moon-row li.full span {
+  color: var(--glint);
+}
+
+/* -- the hour -- */
+
+.wr-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 4cqw;
+}
+
+.wr-clock > div {
+  display: grid;
+  gap: 1.8cqh;
+}
+
+.day-dial {
+  width: 100%;
+  max-height: 78cqh;
+}
+
+.dial-face {
+  fill: none;
+}
+
+.dial-edge {
+  fill: none;
+  stroke: rgba(247, 241, 227, 0.18);
+}
+
+.day-dial line {
+  stroke: color-mix(in srgb, var(--glint) 62%, transparent);
+  stroke-width: 11;
+  stroke-linecap: round;
+  animation: wr-rise 0.4s ease-out backwards;
+}
+
+.day-dial line.none {
+  stroke: rgba(247, 241, 227, 0.14);
+}
+
+.day-dial line.best {
+  stroke: var(--paper);
+}
+
+.day-dial text {
+  fill: var(--paper-soft);
+  font-size: 13px;
+}
+
+.week-bars {
+  display: flex;
+  gap: 1cqw;
+  height: 15cqh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-bars li {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  width: 3.4cqw;
+  min-width: 18px;
+}
+
+.week-bars span {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--glint) 55%, transparent);
+  transform-origin: bottom;
+  animation: wr-grow 0.6s ease-out backwards;
+}
+
+.week-bars li.best span {
+  background: var(--paper);
+}
+
+.week-bars em {
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--paper-soft);
+}
+
+@keyframes wr-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* -- the hero -- */
+
+.wr-hero {
+  height: 100%;
+  display: grid;
+  align-items: center;
+}
+
+.wr-hero-art {
+  position: absolute;
+  top: 50%;
+  right: -24cqw;
+  height: 124cqh;
+  transform: translateY(-50%);
+  opacity: 0.3;
+  mix-blend-mode: luminosity;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+
+.wr-hero-pose {
+  position: absolute;
+  right: 3cqw;
+  bottom: -34px;
+  height: 84cqh;
+  filter: drop-shadow(0 0 60px color-mix(in srgb, var(--hero) 55%, transparent));
+  animation: wr-hero 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes wr-hero {
+  from {
+    opacity: 0;
+    transform: translateX(9%);
+  }
+}
+
+.wr-hero-text {
+  position: relative;
+  display: grid;
+  gap: 2cqh;
+  max-width: 54cqw;
+}
+
+.share-bar {
+  height: 10px;
+  max-width: 40cqw;
+  border-radius: 5px;
+  background: rgba(247, 241, 227, 0.18);
+  overflow: hidden;
+}
+
+.share-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--glint);
+  transform-origin: left;
+  animation: wr-pass 1s 0.4s ease-out backwards;
+}
+
+/* -- the cards -- */
+
+.wr-five {
+  display: grid;
+  justify-items: center;
+  gap: 2cqh;
+  text-align: center;
+}
+
+.tarot-row {
+  display: flex;
+  justify-content: center;
+  gap: 1.5cqw;
+  width: 100%;
+  margin: 1.5cqh 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tarot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(15.5cqw, 31cqh);
+  padding: 1cqh 0.8cqw 1.6cqh;
+  border: 2px solid color-mix(in srgb, var(--hero) 45%, #f0d9a8);
+  border-radius: 12px;
+  outline: 1px solid color-mix(in srgb, var(--hero) 40%, transparent);
+  outline-offset: -8px;
+  background: linear-gradient(180deg, #17111f, color-mix(in srgb, var(--hero) 48%, #17111f));
+  transform: rotate(var(--tilt));
+  animation: wr-deal 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+
+@keyframes wr-deal {
+  from {
+    opacity: 0;
+    transform: translateY(40%) rotate(14deg);
+  }
+}
+
+.tarot-number {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: clamp(12px, 1.4cqw, 18px);
+  color: var(--glint);
+}
+
+.tarot-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 28 / 36;
+  overflow: hidden;
+}
+
+.tarot-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tarot-art .moon {
+  width: 70%;
+}
+
+.tarot strong {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: clamp(14px, 1.75cqw, 25px);
+  line-height: 1.15;
+}
+
+.tarot > span:not(.tarot-number) {
+  color: var(--paper-soft);
+  font-size: clamp(11.5px, 1.2cqw, 16px);
+}
+
+/* -- the best match: a playbill -- */
+
+.wr-best {
+  display: grid;
+  justify-items: center;
+  gap: 2.4cqh;
+  text-align: center;
+}
+
+.playbill {
+  width: min(66cqw, 118cqh);
+  padding: 2.6cqh 2.6cqw 2.2cqh;
+  background: #efe3c8;
+  color: #34171a;
+  box-shadow:
+    0 0 0 7px #efe3c8,
+    0 0 0 9px #8d3a34,
+    0 26px 70px rgba(0, 0, 0, 0.5);
+  animation: wr-poster 0.7s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes wr-poster {
+  from {
+    opacity: 0;
+    transform: rotate(-3deg) scale(0.92);
+  }
+}
+
+.playbill header,
+.playbill footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: clamp(12px, 1.35cqw, 18px);
+}
+
+.playbill header {
+  padding-bottom: 1.2cqh;
+  border-bottom: 3px double #8d3a34;
+}
+
+.playbill header strong {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: 1.45em;
+}
+
+.playbill-main {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  align-items: end;
+  gap: 2cqw;
+  text-align: left;
+}
+
+.playbill-main img {
+  width: 100%;
+  max-height: 46cqh;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+.playbill-main > div {
+  grid-column: 2;
+  align-self: center;
+  padding: 2cqh 0;
+}
+
+.playbill-main p {
+  margin: 0;
+  font-size: clamp(13px, 1.5cqw, 20px);
+}
+
+.playbill h2 {
+  color: #8d2a26;
+  font-size: min(7.6cqw, 14cqh);
+}
+
+.playbill h2.long {
+  font-size: min(5.4cqw, 10.5cqh);
+}
+
+.playbill .playbill-score {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.4em;
+  margin-top: 1.4cqh;
+}
+
+.playbill-score b {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: min(5cqw, 9.6cqh);
+  line-height: 1.05;
+}
+
+.playbill-score i {
+  margin-right: 0.6em;
+  font-style: normal;
+}
+
+.playbill footer {
+  padding-top: 1.2cqh;
+  border-top: 3px double #8d3a34;
+}
+
+.playbill-stamp {
+  padding: 0.1em 0.7em;
+  border: 3px solid currentcolor;
+  border-radius: 6px;
+  color: #8d2a26;
+  font-weight: 800;
+  font-size: 1.25em;
+  transform: rotate(-7deg);
+  animation: wr-stamp 0.35s 1.3s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+@keyframes wr-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-7deg) scale(2.4);
+  }
+}
+
+/* -- the streaks -- */
+
+.wr-streaks {
+  display: grid;
+  gap: 2.6cqh;
+}
+
+.wr-streaks h2.wr-title {
+  font-size: min(9cqw, 15.5cqh);
+}
+
+.wr-streaks section {
+  display: grid;
+  gap: 1.2cqh;
+}
+
+.wr-streaks .lost {
+  --glint: #ff9b87;
+}
+
+.star-line {
+  width: 100%;
+  max-height: 23cqh;
+  overflow: visible;
+}
+
+.star-line.falling {
+  max-height: 13cqh;
+}
+
+.star-line polyline {
+  fill: none;
+  stroke: color-mix(in srgb, var(--glint) 60%, transparent);
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  animation: wr-draw 1.7s ease-out;
+}
+
+.star-line .star {
+  scale: 2.8;
+}
+
+.star-line.falling .star {
+  scale: 2;
+  opacity: 0.8;
+}
+
+@keyframes wr-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* -- the rank -- */
+
+.wr-rank {
+  display: grid;
+  gap: 1.8cqh;
+}
+
+.wr-rank h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.wr-rank h2 img {
+  height: 1.35em;
+}
+
+.rank-stairs {
+  width: 100%;
+  max-height: 38cqh;
+  overflow: visible;
+}
+
+.rank-stairs .line {
+  fill: none;
+  stroke: var(--glint);
+  stroke-width: 4;
+  stroke-dasharray: 1;
+  animation: wr-draw 1.9s ease-out;
+}
+
+.rank-stairs .area {
+  fill: color-mix(in srgb, var(--glint) 16%, transparent);
+}
+
+.rank-stairs .star {
+  fill: var(--paper);
+}
+
+/* -- the teammates -- */
+
+.wr-company {
+  display: grid;
+  gap: 3.4cqh;
+}
+
+.company-first {
+  padding: 5px 0 5px 5px;
+  display: flex;
+  align-items: center;
+  gap: 2.6cqw;
+}
+
+.company-first > div {
+  min-width: 0;
+  display: grid;
+  gap: 1cqh;
+}
+
+.company-first h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-bottom: 0.1em;
+}
+
+.company-first .avatar,
+.wr-company li .avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--glint);
+}
+
+.wr-company ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.wr-company li {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  animation: wr-enter 0.5s ease-out backwards;
+}
+
+.wr-company li .avatar {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--glint) 70%, transparent);
+}
+
+.wr-company li strong {
+  max-width: 100%;
+  font-size: 16px;
+}
+
+.wr-company li span:last-child {
+  color: var(--paper-soft);
+  font-size: 13.5px;
+}
+
+/* -- the medals -- */
+
+.wr-medals {
+  display: grid;
+  justify-items: center;
+  gap: 1.6cqh;
+  text-align: center;
+}
+
+h2.wr-big + .wr-lead {
+  margin-top: -1cqh;
+}
+
+.podium {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 22cqh;
+}
+
+.podium div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 12cqw;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--glint) 26%, transparent);
+  transform-origin: bottom;
+  animation: wr-grow 0.6s ease-out backwards;
+}
+
+.podium strong {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: clamp(20px, 3cqw, 40px);
+  line-height: 1.1;
+}
+
+.podium .place-1st {
+  height: 100%;
+  background: var(--glint);
+  color: #3b2d05;
+}
+
+.podium .place-2nd {
+  height: 72%;
+  animation-delay: 0.15s;
+}
+
+.podium .place-3rd {
+  height: 52%;
+  animation-delay: 0.3s;
+}
+
+/* -- how you play -- */
+
+.wr-type {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5cqw;
+}
+
+.type-card {
+  position: relative;
+  width: min(30cqw, 52cqh);
+  aspect-ratio: 5 / 7.4;
+  transform-style: preserve-3d;
+  animation: wr-flip 1.1s 0.25s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+@keyframes wr-flip {
+  from {
+    transform: perspective(1400px) rotateY(180deg);
+  }
+
+  to {
+    transform: perspective(1400px) rotateY(0);
+  }
+}
+
+.type-card-back,
+.type-card-front {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4cqh;
+  padding: 2cqw;
+  border: 3px solid var(--glint);
+  border-radius: 16px;
+  outline: 1px solid color-mix(in srgb, var(--glint) 55%, transparent);
+  outline-offset: -13px;
+  background: linear-gradient(170deg, #0b1d16, #1f5e46);
+  text-align: center;
+  backface-visibility: hidden;
+}
+
+.type-card-back {
+  transform: rotateY(180deg);
+}
+
+.type-card .moon {
+  width: 48%;
+}
+
+.type-card h2 {
+  font-size: min(4.1cqw, 7.2cqh);
+}
+
+.type-card p {
+  margin: 0;
+  color: var(--paper-soft);
+  font-size: clamp(12.5px, 1.35cqw, 18px);
+}
+
+.type-card p:first-child {
+  color: var(--glint);
+  font-weight: 600;
+}
+
+.type-measures {
+  display: grid;
+  gap: 2.4cqh;
+}
+
+.type-measures ul {
+  display: grid;
+  gap: 1.5cqh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.type-measures li {
+  display: grid;
+  grid-template-columns: 1fr auto 2.4em;
+  align-items: baseline;
+  gap: 3px 14px;
+  font-size: clamp(13.5px, 1.55cqw, 20px);
+}
+
+.type-measures li .faint {
+  color: var(--paper-faint);
+}
+
+.type-measures li b {
+  text-align: right;
+  color: var(--glint);
+}
+
+.type-measures li i {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(247, 241, 227, 0.15);
+  overflow: hidden;
+}
+
+.type-measures li em {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--glint);
+  transform-origin: left;
+  animation: wr-pass 0.8s ease-out backwards;
+}
+
+/* -- the picture -- */
+
+.wr-picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 27cqw);
+  align-items: center;
+  gap: 3cqw;
+}
+
+.picture-frame {
+  display: grid;
+  place-items: center;
+}
+
+.picture-frame canvas {
+  max-width: 100%;
+  max-height: 74cqh;
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.picture-frame canvas.ready {
+  opacity: 1;
+}
+
+.picture-side {
+  display: grid;
+  justify-items: start;
+  gap: 2cqh;
+}
+
+.picture-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wr-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgba(247, 241, 227, 0.4);
+  border-radius: 10px;
+  background: none;
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.wr-button:hover:not(:disabled) {
+  background: rgba(247, 241, 227, 0.12);
+}
+
+.wr-button.strong {
+  border-color: transparent;
+  background: var(--glint);
+  color: #1d1608;
+}
+
+.wr-button.strong:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--glint) 86%, #fff);
+}
+
+.wr-button:disabled {
+  opacity: 0.5;
+}
+
+/* -- the way in, on the profile page -- */
+
+.wrapped-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, #0f1130, #372a78);
+  color: #f7f1e3;
+  text-align: left;
+  --glint: #f3cf86;
+}
+
+.wrapped-banner:hover {
+  background: linear-gradient(100deg, #151840, #44349a);
+}
+
+.wrapped-banner .grow > * {
+  display: block;
+}
+
+.wrapped-banner strong {
+  font-family: "Fraunces Variable", Georgia, serif;
+  font-size: 21px;
+}
+
+.wrapped-banner .grow span {
+  color: rgba(247, 241, 227, 0.8);
+  font-size: 13.5px;
+}
+
+.wrapped-banner-play {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  white-space: nowrap;
+}

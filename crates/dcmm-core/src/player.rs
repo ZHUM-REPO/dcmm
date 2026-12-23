@@ -305,7 +305,12 @@ pub mod openid {
 // -- what the Deadlock API says ------------------------------------------------------
 
 pub fn steam_profile_url(account_id: u32) -> String {
-    format!("{API_BASE}/v1/players/steam?account_ids={account_id}")
+    steam_profiles_url(&account_id.to_string())
+}
+
+/// Several accounts at once: their ids with commas between them.
+pub fn steam_profiles_url(account_ids: &str) -> String {
+    format!("{API_BASE}/v1/players/steam?account_ids={account_ids}")
 }
 
 pub fn search_url(name: &str) -> String {

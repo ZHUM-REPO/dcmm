@@ -5,7 +5,8 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::steam_login;
 use crate::state::AppState;
 use dcmm_core::player::{self, ConnectedBy, FoundPlayer, LocalAccount, Match, MatchKind, Player, PlayerQuery, RankBadge, Record};
-use dcmm_core::util;
+use dcmm_core::util::{self, year_start};
+use dcmm_core::wrapped;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -219,9 +220,189 @@ pub async fn player_overview(state: State<'_, AppState>, refresh: bool) -> CmdRe
     })
 }
 
+// -- Deadlock Wrapped -------------------------------------------------------------
+
+/// A teammate with the name and picture Steam shows.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Teammate {
+    account_id: u32,
+    name: String,
+    avatar: Option<String>,
+    matches: u32,
+    wins: u32,
+}
+
+/// The ranks the year's rank journey names.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JourneyRanks {
+    first: Option<RankBadge>,
+    peak: Option<RankBadge>,
+    last: Option<RankBadge>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Story {
+    player: Player,
+    /// The years there is a story for, newest first.
+    years: Vec<i32>,
+    /// `None` when no match of the year is known.
+    year: Option<wrapped::Year>,
+    /// The year is over; until then it is "so far".
+    complete: bool,
+    ranks: Option<JourneyRanks>,
+    /// Strongest first; empty with too few matches.
+    strengths: Vec<wrapped::Strength>,
+    main_trait: Option<wrapped::Trait>,
+    medals: wrapped::Medals,
+    teammates: Vec<Teammate>,
+}
+
+/// The connected account's year: the newest one with matches, or `year`.
+/// The matches are needed; every other part is left out when it cannot be
+/// loaded, so the story is told without it.
+#[tauri::command]
+pub async fn player_wrapped(state: State<'_, AppState>, year: Option<i32>) -> CmdResult<Story> {
+    let connected = read_player(&player_file(&state)).ok_or_else(|| CmdError::invalid("no Steam account is connected"))?;
+    let id = connected.account_id;
+    let history = state.http.json(&player::matches_url(id), HISTORY_TTL).await?;
+    let matches = player::parse_matches(&history);
+    let years = wrapped::years(&matches, util::local_offset_seconds);
+    let now = util::now_unix();
+    let wanted = year.or(years.first().copied()).unwrap_or_else(|| wrapped::local_time(now, util::local_offset_seconds(now)).year);
+    let found = wrapped::year(&matches, wanted, util::local_offset_seconds);
+    let mut story = Story {
+        player: connected,
+        years,
+        complete: now >= year_start(wanted + 1),
+        ranks: None,
+        strengths: Vec::new(),
+        main_trait: None,
+        medals: wrapped::Medals::default(),
+        teammates: Vec::new(),
+        year: found,
+    };
+    let Some(year) = &story.year else { return Ok(story) };
+
+    let (from, to) = (year_start(wanted), year_start(wanted + 1) - 1);
+    // A quarter of an hour is soon enough for new matches to count.
+    let ttl = Duration::from_secs(15 * 60);
+    let (stats_url, mates_url, mine_url, everyone_url, ranks_url) =
+        (wrapped::hero_stats_url(id, from, to), wrapped::mates_url(id, from, to), wrapped::metrics_url(id, from, to), wrapped::everyone_url(), player::ranks_url());
+    let (stats, mates, mine, everyone, ranks) = futures_util::join!(
+        state.http.json(&stats_url, ttl),
+        state.http.json(&mates_url, ttl),
+        state.http.json(&mine_url, ttl),
+        state.http.json(&everyone_url, Duration::from_secs(3600)),
+        state.http.json(&ranks_url, Duration::from_secs(24 * 3600)),
+    );
+    let left_out = |what: &str, e: &CmdError| log::warn!("wrapped: told without {what}: {}", e.message);
+    match stats {
+        Ok(json) => story.medals = wrapped::medals(&json),
+        Err(e) => left_out("the medals", &e),
+    }
+    match (mine, everyone) {
+        (Ok(mine), Ok(everyone)) if year.matches >= wrapped::TYPE_NEEDS => {
+            story.strengths = wrapped::strengths(&mine, &everyone);
+            story.main_trait = wrapped::main_trait(&story.strengths);
+        }
+        (Ok(_), Ok(_)) => log::info!("wrapped: {} match(es) are too few for a player type", year.matches),
+        (Err(e), _) | (_, Err(e)) => left_out("the player type", &e),
+    }
+    match (&year.rank, ranks) {
+        (Some(rank), Ok(json)) => {
+            let badge = |b: u32| player::rank_badge(&json, b);
+            story.ranks = Some(JourneyRanks { first: badge(rank.first), peak: badge(rank.peak), last: badge(rank.last) });
+        }
+        (Some(_), Err(e)) => left_out("the names of the ranks", &e),
+        (None, _) => {}
+    }
+    let mates = match mates {
+        Ok(json) => wrapped::mates(&json, id, 5),
+        Err(e) => {
+            left_out("the teammates", &e);
+            Vec::new()
+        }
+    };
+    if !mates.is_empty() {
+        let ids: Vec<String> = mates.iter().map(|m| m.account_id.to_string()).collect();
+        match state.http.json(&player::steam_profiles_url(&ids.join(",")), PROFILE_TTL).await {
+            Ok(json) => {
+                let names = player::parse_players(&json);
+                // Someone Steam shows no name for is left out.
+                story.teammates = mates
+                    .iter()
+                    .filter_map(|m| {
+                        let who = names.iter().find(|p| p.account_id == m.account_id)?;
+                        Some(Teammate { account_id: m.account_id, name: who.name.clone(), avatar: who.avatar.clone(), matches: m.matches, wins: m.wins })
+                    })
+                    .collect();
+            }
+            Err(e) => left_out("the teammates' names", &e),
+        }
+    }
+    log::info!("wrapped: {wanted} of account {}: {} match(es), {} strength(s), {} teammate(s)", player::masked(id), year.matches, story.strengths.len(), story.teammates.len());
+    Ok(story)
+}
+
+/// The largest picture that is saved.
+const MAX_PICTURE: usize = 20 * 1024 * 1024;
+
+/// Saves the picture of the year where the user chose to (a PNG).
+#[tauri::command]
+pub async fn save_picture(path: String, data: Vec<u8>) -> CmdResult<String> {
+    let path = picture_path(&path, &data)?;
+    let shown = path.display().to_string();
+    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, &data))
+        .await
+        .map_err(|e| CmdError::new("internal", format!("the picture could not be saved: {e}")))?
+        .map_err(|e| CmdError::new("io", format!("the picture could not be saved: {e}")))?;
+    log::info!("a picture was saved to {shown}");
+    Ok(shown)
+}
+
+/// Only a PNG, only under a `.png` name, only by its full path.
+fn picture_path(path: &str, data: &[u8]) -> CmdResult<PathBuf> {
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") || data.len() > MAX_PICTURE {
+        return Err(CmdError::invalid("that is not a picture DCMM made"));
+    }
+    let mut path = PathBuf::from(path);
+    if !path.is_absolute() || path.file_name().is_none() {
+        return Err(CmdError::invalid("choose where to save the picture"));
+    }
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".png");
+        path.set_file_name(name);
+    }
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_pictures_are_saved_and_always_as_png() {
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).display().to_string();
+        assert_eq!(picture_path(&at("a.png"), png).unwrap(), dir.path().join("a.png"));
+        assert_eq!(picture_path(&at("my.year"), png).unwrap(), dir.path().join("my.year.png"));
+        assert!(picture_path("a.png", png).is_err(), "no full path");
+        assert!(picture_path(&at("a.png"), b"MZ").is_err(), "no picture");
+    }
+
+    #[test]
+    fn a_year_starts_at_new_year() {
+        let start = year_start(2026);
+        let t = wrapped::local_time(start, util::local_offset_seconds(start));
+        assert_eq!((t.year, t.month, t.hour), (2026, 1, 0));
+        let before = start - 1;
+        assert_eq!(wrapped::local_time(before, util::local_offset_seconds(before)).year, 2025);
+    }
 
     fn played(start: i64, kind: MatchKind) -> Match {
         Match { id: start as u64, start, duration_s: 60, hero_id: 1, kind, won: true, kills: 1, deaths: 1, assists: 1, souls: 1, last_hits: 1, denies: 0, hero_level: 1, badge: None }

@@ -441,6 +441,8 @@ fn main() {
             commands::player::player_connect,
             commands::player::player_disconnect,
             commands::player::player_overview,
+            commands::player::player_wrapped,
+            commands::player::save_picture,
             commands::library::use_mod_file,
             commands::library::rest_mod_file,
             commands::library::remove_mod_file,

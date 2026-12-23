@@ -36,6 +36,11 @@ pub struct Hero {
     pub class_name: String,
     pub icon: Option<String>,
     pub card: Option<String>,
+    /// The hero looking pleased, and the art behind them (a large picture).
+    pub pose: Option<String>,
+    pub background: Option<String>,
+    /// The hero's color in the game's interface, `#rrggbb`.
+    pub color: Option<String>,
     pub role: Option<String>,
 }
 
@@ -86,6 +91,14 @@ pub fn parse_heroes(v: &Value) -> Vec<Hero> {
                     images,
                     &["icon_hero_card_webp", "icon_hero_card", "top_bar_vertical_image_webp", "top_bar_vertical_image"],
                 ),
+                pose: image(images, &["hero_card_gloat_webp", "hero_card_gloat", "icon_hero_card_webp", "icon_hero_card"]),
+                background: image(images, &["background_image_webp", "background_image"]),
+                color: h
+                    .get("colors")
+                    .and_then(|c| c.get("style_hex"))
+                    .and_then(Value::as_str)
+                    .filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
+                    .map(str::to_string),
                 role: h
                     .get("description")
                     .and_then(|d| d.get("role"))

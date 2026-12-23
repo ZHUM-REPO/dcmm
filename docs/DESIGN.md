@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.50.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.51.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 280 tests pass (279 without RAR support) |
-| `cargo test -p dcmm` | 54 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 286 tests pass (285 without RAR support) |
+| `cargo test -p dcmm` | 56 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 128 interface checks pass |
+| `npm run test:ui` | 132 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,37 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.51.0: Deadlock Wrapped.** Asked for by the user ("similar to steam year
+review or spotify wrapped"), who pointed at DeadChaps' Wrapped 2026. That one
+was watched signed in to learn what such a story tells; its art, texts, card
+frames and player types are its own and nothing of them is used. DCMM's has
+its own chapters, words, names and look: a night with moons, stars, cards and
+a playbill, drawn in SVG and CSS with the fonts DCMM ships.
+- **Numbers** (`wrapped.rs`, pure, tested): Standard and Ranked matches of a
+  calendar year on the PC's clock; Street Brawl is counted apart. The match
+  of the year weighs kills and assists against deaths at 35 minutes' length,
+  souls a minute and the win. A year with several equal runs names the later.
+- **How you play:** the API gives, per measure, the distribution over single
+  matches, for the player and for everyone (last 30 days). The player's
+  *median match* is placed in everyone's distribution, so the text says "your
+  typical match beats 91% of all matches", which is what the numbers mean;
+  a player's average against single matches would claim something else. The
+  best measure names the type; below 65 it is an all-rounder; fewer than five
+  matches give none. Measures nobody is good at by doing nothing (healing
+  others) count only above zero. Few deaths count as good.
+- **Medals** are the game's own (`mvp_rank_counts`), reported since January
+  2026. Teammates are accounts seen on the same team at least twice.
+- Only the match history is required. Medals, type, teammates and rank names
+  that cannot be loaded leave their chapter out, with a line in the log.
+- **The picture** is drawn on a canvas (1200 by 630, 1080 by 1920); hero art
+  comes from the API's pictures at the moment it is shown and is not shipped.
+  `save_picture` writes only PNG data, to the path chosen in the dialog.
+- With "reduce motion" set in the system nothing advances by itself.
+Tested: years across time zones, months, hours, runs, best match, rank peak,
+placing in a distribution, medals and teammates; interface checks that the
+story plays, pauses and is steered, that no chapter is cut off at two window
+sizes, that chapters without content are left out, and the saved picture.
 
 **0.50.0: the player profile.** Asked for by the user, modelled on how
 DeadChaps does it (an avatar at the top right with a small menu, a profile

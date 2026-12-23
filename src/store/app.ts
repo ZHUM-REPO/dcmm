@@ -462,6 +462,9 @@ interface AppStore {
   gameRunning: boolean;
   /** The connected Steam account (the player profile), if there is one. */
   player: Player | null;
+  /** The year review (Deadlock Wrapped) is open over the app. */
+  wrappedOpen: boolean;
+  showWrapped: (open: boolean) => void;
   /** Steam's sign-in page is open in the browser and DCMM waits for it. */
   steamSigningIn: boolean;
   /** Mods and sounds saved with the heart, newest first. */
@@ -680,6 +683,11 @@ export const useApp = create<AppStore>((set, get) => ({
   filePicks: [],
   player: null,
   steamSigningIn: false,
+  wrappedOpen: false,
+  showWrapped: (open) => {
+    logger.info(`wrapped: ${open ? "opened" : "closed"}`);
+    set({ wrappedOpen: open });
+  },
   toasts: [],
   confirm: null,
   busy: {},

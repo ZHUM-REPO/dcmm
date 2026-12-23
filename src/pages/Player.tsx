@@ -1,4 +1,4 @@
-import { ExternalLink, LogIn, LogOut, RefreshCw, Search, X } from "lucide-react";
+import { ExternalLink, LogIn, LogOut, Play, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../components/Avatar";
 import { steamPage } from "../components/PlayerButton";
@@ -9,6 +9,7 @@ import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { FoundPlayer, Hero, MatchKind, PlayerOverview, PlayerRecord } from "../lib/types";
 import { useApp } from "../store/app";
+import { Moon } from "../wrapped/shapes";
 
 type Kind = "all" | MatchKind;
 const KIND_NAMES: Record<MatchKind, string> = { standard: "Standard", ranked: "Ranked", streetBrawl: "Street Brawl" };
@@ -152,6 +153,7 @@ function Profile() {
   const player = useApp((s) => s.player);
   const setPlayer = useApp((s) => s.setPlayer);
   const disconnect = useApp((s) => s.disconnectPlayer);
+  const showWrapped = useApp((s) => s.showWrapped);
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
   const [data, setData] = useState<PlayerOverview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -235,6 +237,16 @@ function Profile() {
       )}
       {data && counts && counts.all.matches > 0 && (
         <>
+          <button type="button" className="wrapped-banner" onClick={() => showWrapped(true)}>
+            <Moon fill={0.62} size={46} />
+            <span className="grow">
+              <strong>Deadlock Wrapped</strong>
+              <span>Your year in Deadlock as a story: your months, heroes, best match, streaks and how you play.</span>
+            </span>
+            <span className="wrapped-banner-play">
+              Play it <Play size={14} aria-hidden />
+            </span>
+          </button>
           <Segmented
             label="Kind of match"
             value={kind}

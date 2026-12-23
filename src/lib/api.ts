@@ -2,7 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
-import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport } from "./types";
+import type { AppUpdateStatus, Autoexec, Backups, Bootstrap, CmdError, CompareReport, Crosshair, DownloadItem, DownloadRequest, ExportSummary, FixChoice, FoundPlayer, GameInfoReport, GameInfoRestored, GameStatus, GbAuthor, GbCategory, GbCollection, GbCollectionItems, GbCollectionPage, GbDetails, GbModel, GbPage, GbPostPage, GbQuery, GbSort, GbTopSub, GbUpdateNotes, Hero, HeroStat, ImportDone, ImportOptions, ImportOutcome, ImportPreview, ItemRef, Launched, LibraryState, LinkSuggestion, LocalAccount, LocalModRequest, LocalPreview, OneClick, Patch, Player, PlayerOverview, ReplaceRequest, ServerStatus, Settings, SettingsSaved, UnitFiles, UnmanagedFile, UpdateCheck, VpkReport, WrappedStory } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -112,6 +112,10 @@ export const api = {
   playerSignInCancel: () => call<void>("player_sign_in_cancel"),
   playerConnect: (accountId: number, name: string | null, fromThisPc: boolean) => call<Player>("player_connect", { accountId, name, fromThisPc }),
   playerDisconnect: () => call<void>("player_disconnect"),
+  /** The story of a year (the newest with matches when `year` is null). */
+  playerWrapped: (year: number | null) => call<WrappedStory>("player_wrapped", { year }),
+  /** Writes a PNG to `path`; returns where it went. */
+  savePicture: (path: string, data: number[]) => call<string>("save_picture", { path, data }),
   playerOverview: (refresh: boolean) => call<PlayerOverview>("player_overview", { refresh }),
   readLog: (lines = 400) => call<string>("read_log", { lines }),
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
@@ -322,6 +326,13 @@ export async function pickInterchangeFile(): Promise<string | null> {
     filters: [{ name: "Mod Interchange document", extensions: ["json"] }],
   });
   return typeof picked === "string" ? picked : null;
+}
+
+/** Asks where to save a picture; `null` when cancelled. */
+export async function pickPicturePath(suggested: string): Promise<string | null> {
+  if (!isTauri) return previewPick()?.[0] ?? `/preview/${suggested}`;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return await save({ title: "Save your picture", defaultPath: suggested, filters: [{ name: "Picture", extensions: ["png"] }] });
 }
 
 /** File picker for a single .vpk; `null` when cancelled. */
