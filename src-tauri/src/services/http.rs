@@ -135,6 +135,31 @@ impl Http {
         Err(last_error.unwrap_or_else(|| CmdError::new("network", "request failed")))
     }
 
+    /// GETs a large JSON document that the caller boils down and keeps by
+    /// itself: it is not put into the cache. One more try after a failure
+    /// that may pass. A missing document has the code `not_found`.
+    pub async fn json_once(&self, url: &str) -> CmdResult<Value> {
+        if !is_allowed_host(url) {
+            return Err(CmdError::new("network", format!("blocked request to {url}")));
+        }
+        let started = Instant::now();
+        let mut answer = self.fetch_json(url).await;
+        if matches!(answer, Err((true, _))) {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            answer = self.fetch_json(url).await;
+        }
+        match answer {
+            Ok(value) => {
+                log::debug!("GET {url} ok in {} ms (not kept)", started.elapsed().as_millis());
+                Ok(value)
+            }
+            Err((_, error)) => {
+                log::warn!("GET {url} failed: {}", error.message);
+                Err(error)
+            }
+        }
+    }
+
     /// Returns `(retryable, error)` on failure.
     async fn fetch_json(&self, url: &str) -> Result<Value, (bool, CmdError)> {
         let response = self
@@ -154,7 +179,7 @@ impl Http {
                 404 => format!("{host} could not find that item (HTTP 404)."),
                 code => format!("{host} answered with HTTP {code}."),
             };
-            return Err((retry, CmdError::new("network", message)));
+            return Err((retry, CmdError::new(if status.as_u16() == 404 { "not_found" } else { "network" }, message)));
         }
         let bytes = response
             .bytes()

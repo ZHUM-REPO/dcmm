@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.73.0",
+    "date": "2026-12-24",
+    "added": [
+      "Click a match on your player profile to see it in detail: both teams with score, souls, damage, healing and accuracy, who was ahead and by how much, and what each team took.",
+      "In the same window, the build of any player at any moment of the match: move the slider or press Play. The list below says what was sold and what became part of a bigger item."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.72.0",
     "date": "2026-12-24",
     "added": [

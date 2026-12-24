@@ -54,6 +54,8 @@ import type {
   LocalModRequest,
   LocalPart,
   LocalPreview,
+  MatchPlayer,
+  MatchView,
   ModFile,
   ModHealth,
   ModKind,
@@ -67,6 +69,7 @@ import type {
   PlayerRecord,
   Profile,
   Proxy,
+  Purchase,
   ReinstallRow,
   RemoteFile,
   ReplaceRequest,
@@ -74,6 +77,7 @@ import type {
   ServerTime,
   Settings,
   SharedMod,
+  ShopItem,
   StoragePlace,
   StorageState,
   StorageUsage,
@@ -238,6 +242,8 @@ const imports: { path: string; options: ImportOptions }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 /** What the command library asked the game about. */
 const consoleQueries: string[][] = [];
+/** The matches whose details were asked for. */
+const matchQueries: number[] = [];
 /** The saved background picture; undefined until it is first asked for. */
 let backdropPicture: string | null | undefined;
 /** A drawn picture for the preview: a sunset in bands. */
@@ -266,6 +272,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   collectionQueries,
   countQueries,
   consoleQueries,
+  matchQueries,
   backdrop: () => backdropPicture ?? null,
   openedLinks,
   crashAnswers,
@@ -1227,6 +1234,95 @@ function playerOverview(): PlayerOverview {
   };
 }
 
+/** The preview's shop: made-up items, twelve of each kind. */
+const SHOP: ShopItem[] = (["weapon", "vitality", "spirit"] as const).flatMap((slot, s) =>
+  Array.from({ length: 12 }, (_, i) => ({
+    id: 5000 + s * 100 + i,
+    name: `${["Brass", "Copper", "Silver", "Velvet"][i % 4]} ${{ weapon: ["Barrel", "Trigger", "Scope"], vitality: ["Vest", "Tonic", "Charm"], spirit: ["Candle", "Totem", "Veil"] }[slot][Math.floor(i / 4)]}`,
+    image: null,
+    slot,
+    tier: Math.floor(i / 3) + 1,
+    cost: [800, 1600, 3200, 6400][Math.floor(i / 3)],
+  })),
+);
+/** One made-up match: the preview's player and eleven others. */
+function matchView(id: number): MatchView {
+  const known = PLAYED.find((m) => m.id === id);
+  if (!known) throw { code: "not_found", message: "api.deadlock-api.com could not find that item (HTTP 404)." };
+  const r = (n: number) => rand(id * 3 + n);
+  const end = known.durationS;
+  const times = [180, 360, 540, 720, 900, 1200, 1500, 1800, 2100, 2400, 2700, 3000].filter((t) => t < end).concat(end);
+  const players: MatchPlayer[] = Array.from({ length: 12 }, (_, i) => {
+    const me = i === 2;
+    const team = i < 6 ? 0 : 1;
+    const strong = (team === 0) === known.won ? 1.08 : 0.94;
+    const souls = me ? known.souls : Math.floor((26_000 + r(i) * 30_000) * strong * (end / 2400));
+    // The other team starts better, the winner ends better.
+    const curve = times.map((at) => ({ at, souls: Math.floor(souls * (at / end) ** (team === 0 ? 1.18 : 1.02)) }));
+    const purchases: Purchase[] = [];
+    for (let n = 0; n < 9; n += 1) {
+      const item = SHOP[Math.floor(r(i * 40 + n) * SHOP.length)];
+      purchases.push({ item: item.id, at: Math.floor(60 + (n / 9) * (end - 200)), until: null, gone: null });
+    }
+    // The first item becomes part of the fourth, the second is sold late.
+    purchases[0].until = purchases[3].at;
+    purchases[0].gone = "usedUp";
+    purchases[1].until = Math.floor(end * 0.8);
+    purchases[1].gone = "sold";
+    return {
+      accountId: me ? (player?.accountId ?? 1) : 700_000 + i,
+      heroId: me ? known.heroId : ((i * 3 + known.heroId) % 20) + 1,
+      team,
+      level: me ? known.heroLevel : 20 + Math.floor(r(i + 60) * 14),
+      kills: me ? known.kills : Math.floor(r(i + 70) * 12),
+      deaths: me ? known.deaths : Math.floor(1 + r(i + 80) * 9),
+      assists: me ? known.assists : Math.floor(r(i + 90) * 16),
+      souls,
+      lastHits: me ? known.lastHits : Math.floor(80 + r(i + 100) * 180),
+      denies: me ? known.denies : Math.floor(r(i + 110) * 12),
+      heroDamage: Math.floor(9000 + r(i + 120) * 32_000),
+      objectiveDamage: Math.floor(r(i + 130) * 9000),
+      healing: Math.floor(500 + r(i + 140) * 14_000),
+      damageTaken: Math.floor(12_000 + r(i + 150) * 30_000),
+      accuracy: 0.35 + r(i + 160) * 0.3,
+      headshots: r(i + 170) * 0.25,
+      mvp: i === 4 ? 1 : null,
+      leftAt: i === 9 ? Math.floor(end * 0.6) : null,
+      purchases,
+      curve,
+    };
+  });
+  players.sort((a, b) => a.team - b.team || b.souls - a.souls);
+  const souls = times.map((at) => ({
+    at,
+    teams: [0, 1].map((team) => players.filter((p) => p.team === team).reduce((n, p) => n + (p.curve.find((s) => s.at === at)?.souls ?? 0), 0)) as [number, number],
+  }));
+  const bought = new Set(players.flatMap((p) => p.purchases.map((b) => b.item)));
+  return {
+    details: {
+      id,
+      start: known.start,
+      durationS: end,
+      kind: known.kind,
+      winner: known.won ? 0 : 1,
+      badges: known.kind === "ranked" ? [82, 84] : [null, null],
+      players,
+      souls,
+      fallen: [
+        { team: 0, building: "guardian", at: 420 },
+        { team: 1, building: "guardian", at: 610 },
+        { team: 1, building: "guardian", at: 700 },
+        { team: 1, building: "walker", at: 1100 },
+      ],
+      rejuvenators: [1, 0],
+    },
+    items: SHOP.filter((i) => bought.has(i.id)),
+    // Steam shows no name for one of them.
+    people: players.filter((p) => p.accountId !== 700_007).map((p) => ({ accountId: p.accountId, name: p.accountId < 700_000 || p.accountId > 700_011 ? (player?.name ?? "You") : `Player ${p.accountId - 700_000}`, avatar: null })),
+    ranks: known.kind === "ranked" ? [{ badge: 82, name: "Oracle 2", color: "#955138", image: null }, { badge: 84, name: "Oracle 4", color: "#955138", image: null }] : [null, null],
+  };
+}
+
 /** What the interface asked to save as a picture. */
 const pictures: { path: string; bytes: number; png: boolean }[] = [];
 /** ?notype: too few matches for a player type; ?unranked, ?alone: no rank, no teammates. */
@@ -1727,6 +1823,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   player_overview: async () => {
     await delay(150);
     return playerOverview();
+  },
+  // ?nomatch: the API has no record of any match; ?matchfail: it does not answer the first time.
+  match_details: async (a: { id: number }) => {
+    await delay(200);
+    matchQueries.push(a.id);
+    if (params.has("nomatch")) throw { code: "not_found", message: "api.deadlock-api.com could not find that item (HTTP 404)." };
+    if (params.has("matchfail") && matchQueries.length === 1) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
+    return matchView(a.id);
   },
   get_library: () => library(),
   set_mod_enabled: (a: { id: string; enabled: boolean }) => {

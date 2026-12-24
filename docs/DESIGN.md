@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.72.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.73.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 330 tests pass (329 without RAR support) |
+| `cargo test -p dcmm-core` | 334 tests pass (333 without RAR support) |
 | `cargo test -p dcmm` | 69 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 163 interface checks pass |
+| `npm run test:ui` | 166 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,36 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.73.0: match details.** DMM's Stats page opens a match with a scoreboard
+and the build of each player over time. DCMM's profile listed matches only.
+- **Data**: `GET /v1/matches/{id}/metadata` of the Deadlock API, asked with
+  `disable_steam=true`: a match the API does not hold is then answered with
+  404 instead of using the few requests it may send to Steam (two an hour
+  per address). The record is 600 KB and more of JSON; `core::matches` boils
+  it down to a scoreboard, the souls over time and the purchases, and the
+  record itself is dropped. The last 40 matches stay in memory, because a
+  finished match does not change.
+- **The shop**: names, prices, kinds and pictures of the items come from
+  `/v1/assets/items/by-type/upgrade` (2.5 MB, 319 entries). Its short form is
+  kept for a day in `cache/shop-items.json`, and used beyond that when the
+  API does not answer. Without it a match is shown without purchases.
+- **What became of a purchase**: `flags` 1 marks an item that was used up as
+  a component (checked on a real match: all 43 of them were components of
+  something bought in the same second); an item with a sold time and no flag
+  was sold.
+- **Reading it**: the winner, both average ranks and names come only where
+  the record or Steam has them; a player who hides their profile is shown as
+  their hero. A match without a winner (an error or a draw) says neither.
+- **The window**: the soul lead is one line above or below zero, with both
+  sides labelled (the page's colors for won and lost only repeat that), and
+  the numbers as a table on request. The build has a slider for the time and plays the whole
+  match in twelve seconds. Only purchases of the shop are shown, not the
+  abilities.
+Tested: the parser with made-up records (kills, souls per side, sold and
+used-up items, buildings and the Rejuvenator, ranks, abandoned matches), three
+interface checks (scoreboard, header and chart agree on the souls; slider,
+Play and Pause; another player; a match without a record; a failed request).
 
 **0.72.0: preview volume and movement.** DMM has a volume for audio previews
 and switches for reduced motion and decorations.

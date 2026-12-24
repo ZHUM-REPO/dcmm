@@ -3262,6 +3262,100 @@ try {
   });
   await page.context().close();
 
+  // ---- match details -------------------------------------------------------------------
+  page = await openApp(browser, "?player", problems);
+  const toProfile = async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Your profile")');
+    await page.locator(".player-head").waitFor();
+  };
+  await check("match details: a match of the list opens with both teams, the soul lead and what a player had bought at any moment", async () => {
+    await toProfile();
+    const row = page.locator(".match-open").first();
+    const won = (await row.locator("strong").first().innerText()) === "Won";
+    const score = await row.locator(".match-score strong").innerText();
+    await row.click();
+    const box = page.locator(".modal");
+    await box.locator(".match-details").waitFor();
+    expect((await box.locator(".match-title").innerText()).startsWith(won ? "Won as" : "Lost as"), "the title says how it ended");
+    const teams = box.locator(".match-team");
+    expect((await teams.count()) === 2 && (await teams.first().getAttribute("aria-label")) === "Your team", "your team comes first");
+    expect((await teams.first().locator("h3 span").innerText()) === (won ? "won" : "lost") && (await teams.nth(1).locator("h3 span").innerText()) === (won ? "lost" : "won"), "both teams say who won");
+    expect((await teams.first().locator("tbody tr").count()) === 6 && (await teams.nth(1).locator("tbody tr").count()) === 6, "six players each");
+    const you = box.locator("tr.you");
+    expect((await you.count()) === 1 && (await teams.first().locator("tr.you").count()) === 1 && (await you.innerText()).includes(score), `your own row has the score of the list: ${score}`);
+    expect((await box.locator('.match-who:has-text("Name not known")').count()) === 1, "a player without a name is said to be one");
+    await box.locator('.match-left:has-text("left")').waitFor();
+
+    // The souls of the scoreboard, of the header and of the numbers behind the chart are the same.
+    const number = (text) => Number(text.replace(/[^0-9]/g, ""));
+    const sums = [];
+    for (const i of [0, 1]) {
+      const cells = await teams.nth(i).locator("tbody tr td:nth-child(3)").allInnerTexts();
+      const sum = cells.reduce((n, t) => n + number(t), 0);
+      const head = number((await teams.nth(i).locator("header .small").innerText()).split(" souls")[0]);
+      expect(cells.length === 6 && sum === head, `team ${i + 1}: ${sum} and ${head}`);
+      sums.push(sum);
+    }
+    await box.locator('.soul-lead button:has-text("Show the numbers")').click();
+    const last = await box.locator(".lead-table tbody tr").last().locator("td").allInnerTexts();
+    expect(number(last[1]) === sums[0] && number(last[2]) === sums[1], `the chart ends at ${last}`);
+    expect(last[3] === `${sums[0] > sums[1] ? "Your team" : "Opponents"} ahead by ${Math.abs(sums[0] - sums[1]).toLocaleString("en-US")}`, last[3]);
+    await box.locator('.soul-lead button:has-text("Hide the numbers")').click();
+    const chart = await box.locator(".soul-lead svg").boundingBox();
+    await page.mouse.move(chart.x + chart.width / 2, chart.y + chart.height / 2);
+    await box.locator('.soul-lead header:has-text("k to ")').waitFor();
+    await box.locator(".lead-dot").waitFor();
+    await page.mouse.move(chart.x + 5, chart.y - 60);
+    await box.locator('.soul-lead header:has-text("at the end")').waitFor();
+
+    // The build: yours at first, at the end of the match; then at any moment.
+    const build = box.locator(".match-build");
+    expect((await build.locator("h3").innerText()) === "Your build", "your own build first");
+    const slider = build.locator('input[aria-label="Time of the match"]');
+    const things = () => build.locator(".build-slots .shop-item").count();
+    expect((await things()) === 7, `nine bought, one sold, one used up: ${await things()}`);
+    await slider.fill("0");
+    expect((await things()) === 0 && (await build.locator('text="Nothing yet"').count()) === 3, "nothing at the start");
+    await build.locator("summary").click();
+    const list = await build.locator("tbody tr").allInnerTexts();
+    expect(list.length === 9 && /Became part of .+ at \d+:\d\d/.test(list[0]) && /Sold at \d+:\d\d/.test(list[1]) && list.slice(2).every((t) => t.includes("Kept")), `what became of it: ${list}`);
+    await build.locator('button:has-text("Play")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".build-slots .shop-item").length >= 2);
+    await build.locator('button:has-text("Pause")').click();
+    const paused = await slider.inputValue();
+    await page.waitForTimeout(350);
+    expect(paused === (await slider.inputValue()) && Number(paused) > 0, `stands still when paused: ${paused}`);
+
+    // Another player's build.
+    await teams.nth(1).locator(".match-player").nth(1).click();
+    await page.waitForFunction(() => /^Player \d+'s build$/.test(document.querySelector(".match-build h3")?.textContent ?? ""));
+    expect((await teams.nth(1).locator(".match-player").nth(1).getAttribute("aria-pressed")) === "true" && (await you.locator(".match-player").getAttribute("aria-pressed")) === "false", "the chosen player is marked");
+    await page.keyboard.press("Escape");
+    await box.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?player&nomatch", problems);
+  await check("match details: a match the Deadlock API has no record of says so and shows what is known", async () => {
+    await toProfile();
+    await page.locator(".match-open").first().click();
+    await page.locator('.modal:has-text("No details of this match yet")').waitFor();
+    expect((await page.locator(".match-known > div").count()) === 5, "the numbers of the match history are shown");
+    expect((await page.locator(".toast").count()) === 0, "that is no error");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?player&matchfail", problems);
+  await check("match details: a failed request can be tried again", async () => {
+    await toProfile();
+    await page.locator(".match-open").nth(2).click();
+    await page.locator('.modal:has-text("Could not connect to api.deadlock-api.com")').waitFor();
+    await page.click('.modal button:has-text("Try again")');
+    await page.locator(".match-details").waitFor();
+    const asked = await page.evaluate(() => window.__dcmmPreview.matchQueries);
+    expect(asked.length === 2 && asked[0] === asked[1], `the same match twice: ${asked}`);
+  });
+  await page.context().close();
+
   // ---- Deadlock Wrapped ----------------------------------------------------------------
   page = await openApp(browser, "?player&heroart", problems);
   await check("wrapped: the year plays by itself, stops for the space bar, and arrows and the chapter list steer it", async () => {

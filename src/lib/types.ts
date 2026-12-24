@@ -1333,6 +1333,86 @@ export interface PlayerOverview {
   notes: string[];
 }
 
+// -- one match in detail ----------------------------------------------------------
+
+export type ShopSlot = "weapon" | "vitality" | "spirit";
+
+export interface ShopItem {
+  id: number;
+  name: string;
+  image: string | null;
+  slot: ShopSlot;
+  tier: number;
+  cost: number;
+}
+
+/** Something a player bought; times are seconds of the match. */
+export interface Purchase {
+  item: number;
+  at: number;
+  /** When it was gone again; null: kept to the end. */
+  until: number | null;
+  gone: "sold" | "usedUp" | null;
+}
+
+export interface MatchSoulsAt {
+  at: number;
+  souls: number;
+}
+
+export interface MatchPlayer {
+  accountId: number;
+  heroId: number;
+  team: number;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  souls: number;
+  lastHits: number;
+  denies: number;
+  heroDamage: number;
+  objectiveDamage: number;
+  healing: number;
+  damageTaken: number;
+  accuracy: number | null;
+  headshots: number | null;
+  /** 1 is the MVP. */
+  mvp: number | null;
+  leftAt: number | null;
+  purchases: Purchase[];
+  curve: MatchSoulsAt[];
+}
+
+export type Building = "guardian" | "walker" | "baseGuardian" | "shrine";
+
+export interface MatchDetails {
+  id: number;
+  start: number;
+  durationS: number;
+  kind: MatchKind | null;
+  winner: number | null;
+  badges: [number | null, number | null];
+  players: MatchPlayer[];
+  souls: { at: number; teams: [number, number] }[];
+  /** Buildings that fell; `team` lost them. */
+  fallen: { team: number; building: Building; at: number }[];
+  rejuvenators: [number, number];
+}
+
+export interface MatchPerson {
+  accountId: number;
+  name: string;
+  avatar: string | null;
+}
+
+export interface MatchView {
+  details: MatchDetails;
+  items: ShopItem[];
+  people: MatchPerson[];
+  ranks: [RankBadge | null, RankBadge | null];
+}
+
 // -- Deadlock Wrapped ------------------------------------------------------------
 
 export interface WrappedMonth {

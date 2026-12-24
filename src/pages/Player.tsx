@@ -1,18 +1,18 @@
-import { ExternalLink, LogIn, LogOut, Play, RefreshCw, Search, X } from "lucide-react";
+import { ChevronRight, ExternalLink, LogIn, LogOut, Play, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../components/Avatar";
+import { KIND_NAMES, MatchDialog } from "../components/MatchDialog";
 import { steamPage } from "../components/PlayerButton";
 import { Badge, Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, matchLength, percent, playTime, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import type { FoundPlayer, Hero, MatchKind, PlayerOverview, PlayerRecord } from "../lib/types";
+import type { FoundPlayer, Hero, MatchKind, PlayerMatch, PlayerOverview, PlayerRecord } from "../lib/types";
 import { useApp } from "../store/app";
 import { Moon } from "../wrapped/shapes";
 
 type Kind = "all" | MatchKind;
-const KIND_NAMES: Record<MatchKind, string> = { standard: "Standard", ranked: "Ranked", streetBrawl: "Street Brawl" };
 
 export function PlayerPage() {
   const player = useApp((s) => s.player);
@@ -270,6 +270,7 @@ function Profile() {
 
 function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: PlayerOverview; kind: Kind; byId: Map<number, Hero> }) {
   const [shown, setShown] = useState(10);
+  const [open, setOpen] = useState<PlayerMatch | null>(null);
   useEffect(() => setShown(10), [kind]);
   if (record.matches === 0) return <Empty title="No matches of this kind">Pick another kind above.</Empty>;
   const losses = record.matches - record.wins;
@@ -352,24 +353,28 @@ function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: Pla
           <ul>
             {matches.slice(0, shown).map((m) => (
               <li key={m.id} className={m.won ? "won" : "lost"}>
-                <span className="hero-cell">{icon(m.heroId)}</span>
-                <div className="grow">
-                  <div>
-                    <strong className={m.won ? "good" : "bad"}>{m.won ? "Won" : "Lost"}</strong> <strong>{heroName(m.heroId)}</strong>
-                  </div>
-                  <div className="faint small" title={new Date(m.start * 1000).toLocaleString()}>
-                    {KIND_NAMES[m.kind]} · {matchLength(m.durationS)} · {timeAgo(m.start)}
-                  </div>
-                </div>
-                <div className="match-score">
-                  <strong>
-                    {m.kills} / {m.deaths} / {m.assists}
-                  </strong>
-                  <span className="faint small">{Math.round(m.souls / 1000)}k souls</span>
-                </div>
+                <button type="button" className="match-open" aria-label={`Details of the match ${m.won ? "won" : "lost"} as ${heroName(m.heroId)} ${timeAgo(m.start)}`} onClick={() => setOpen(m)}>
+                  <span className="hero-cell">{icon(m.heroId)}</span>
+                  <span className="grow">
+                    <span className="block">
+                      <strong className={m.won ? "good" : "bad"}>{m.won ? "Won" : "Lost"}</strong> <strong>{heroName(m.heroId)}</strong>
+                    </span>
+                    <span className="block faint small" title={new Date(m.start * 1000).toLocaleString()}>
+                      {KIND_NAMES[m.kind]} · {matchLength(m.durationS)} · {timeAgo(m.start)}
+                    </span>
+                  </span>
+                  <span className="match-score">
+                    <strong>
+                      {m.kills} / {m.deaths} / {m.assists}
+                    </strong>
+                    <span className="faint small">{Math.round(m.souls / 1000)}k souls</span>
+                  </span>
+                  <ChevronRight size={16} className="faint" aria-hidden />
+                </button>
               </li>
             ))}
           </ul>
+          {open && <MatchDialog match={open} accountId={data.player.accountId} heroes={byId} onClose={() => setOpen(null)} />}
           {matches.length === 0 && <p className="muted">None of the newest {data.matches.length} matches is of this kind.</p>}
           {matches.length > shown && (
             <Button size="sm" variant="ghost" onClick={() => setShown((n) => n + 20)}>

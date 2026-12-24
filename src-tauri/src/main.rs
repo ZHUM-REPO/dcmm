@@ -566,6 +566,7 @@ fn main() {
             commands::appearance::background_set,
             commands::appearance::background_clear,
             commands::appearance::background_fetch,
+            commands::matches::match_details,
             commands::tweaks::apply_crosshair,
             commands::tweaks::remove_crosshair,
             commands::tweaks::crosshair_code,

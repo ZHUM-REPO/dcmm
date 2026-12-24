@@ -7,6 +7,7 @@ pub mod downloads;
 pub mod game;
 pub mod gamebanana;
 pub mod library;
+pub mod matches;
 pub mod linking;
 pub mod network;
 pub mod online;

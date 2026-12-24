@@ -49,6 +49,7 @@ import type {
   LocalAccount,
   LocalModRequest,
   LocalPreview,
+  MatchView,
   ModSearch,
   MoveCheck,
   MoveResult,
@@ -193,6 +194,8 @@ export const api = {
   /** Writes a PNG to `path`; returns where it went. */
   savePicture: (path: string, data: number[]) => call<string>("save_picture", { path, data }),
   playerOverview: (refresh: boolean) => call<PlayerOverview>("player_overview", { refresh }),
+  /** One match in detail; the error's code is `not_found` when the API lacks it. */
+  matchDetails: (id: number) => call<MatchView>("match_details", { id }),
   readLog: (lines = 400) => call<string>("read_log", { lines }),
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
