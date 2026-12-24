@@ -1,12 +1,25 @@
-# DCMM updates
+# Get DCMM
 
-This branch holds what installed copies of Deadlock Custom Mod Manager (DCMM)
-look at to update themselves. It contains no source code; that is on `main`.
+| Channel | Windows setup program | |
+|---|---|---|
+| **Experimental** | [DCMM 0.99.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.99.0-setup.exe) | the newest version, as soon as it is built |
 
-- `latest.json`: the newest version, the installer's size and SHA-256, and an
-  Ed25519 signature over them. DCMM accepts it only if the signature matches
-  the public key built into the program.
-- `DCMM-<version>-setup.exe`: the installer for that version. To install DCMM
-  by hand, download the newest one and run it.
+The first Stable version will be 1.0.
 
-Files here are produced by `packaging/release/make-update.sh` on `main`.
+Run it once; from then on DCMM updates itself. Windows SmartScreen shows
+"Windows protected your PC" because the program is not code-signed: choose
+**More info**, then **Run anyway**. Which versions a copy fetches is chosen in
+**Settings > Application > Update channel**.
+
+## What is on this branch
+
+Installed copies of Deadlock Custom Mod Manager (DCMM) look here to update
+themselves. There is no source code on it; that is on `main`.
+
+- `latest.json`: the newest version (Experimental), the installer's size and
+  SHA-256, and an Ed25519 signature over them. DCMM accepts it only if the
+  signature matches the public key built into the program.
+- `stable.json`: the same for the newest Stable version.
+- `DCMM-<version>-setup.exe`: the installer for that version.
+
+The files are produced by the scripts in `packaging/release` on `main`.

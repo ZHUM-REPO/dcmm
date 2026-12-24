@@ -1,12 +1,12 @@
 {
-  "version": "0.98.0",
-  "notes": "Fonts that come with a mod go into the game with it, and the game's own come back.",
+  "version": "0.99.0",
+  "notes": "Two update channels: Experimental gets every version, Stable the finished ones from 1.0 on. DCMM looks for a new version when it or Deadlock is opened or closed, and a bar offers to restart into it.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.98.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.98.0-setup.exe",
-    "size": 5665207,
-    "sha256": "1cc70e7a69268be98fb6a068013e45430758dbbe51278c95d8d43ee94447348f"
+    "name": "DCMM-0.99.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.99.0-setup.exe",
+    "size": 5672016,
+    "sha256": "3485ce9f3ac0b53efd0540fd764f456b0734fecf7a2b0b82ac99e37b1a3aa54f"
   },
-  "signature": "EjEjnGsd/zP4cCLG4guDabUXWgJ5vwkn8cdU5/OOctUGrMfICRQveyXpc+JWgAT02loYwdZaYBsf4Lw/s3bKBQ=="
+  "signature": "SzOrhDS66W+ZJ+9+e8+tv92tes7819kbk1XRnd4tf7OQ7Bx3r9HE5X5ycKHEJZ+tMsfLHQQtum8hpv93mWwgBQ=="
 }
