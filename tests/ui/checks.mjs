@@ -3411,12 +3411,22 @@ try {
     const form = page.locator(".player-form");
     for (const kind of ["All", "Ranked"]) {
       await kindOfMatch(kind);
-      const [, sign, n, of, wins, losses] = (await form.locator("header span").innerText()).match(/^([+−]?)(\d+) over the last (\d+) matches: (\d+) W · (\d+) L/) ?? [];
-      const total = (sign === "−" ? -1 : 1) * Number(n);
-      expect(Number(wins) + Number(losses) === Number(of) && Number(wins) - Number(losses) === total, `${kind}: ${total} from ${wins} and ${losses} in ${of}`);
-      while (await page.locator('.player-matches button:has-text("Show more")').count()) await page.click('.player-matches button:has-text("Show more")');
-      const ends = (await page.locator(".match-open strong:first-child").allInnerTexts()).filter((t) => t === "Won" || t === "Lost").slice(0, Number(of));
-      expect(ends.filter((t) => t === "Won").length === Number(wins), `${kind}: the list has ${ends.filter((t) => t === "Won").length} wins`);
+      // The list and the form follow the choice one after the other on a
+      // slow machine: both are read again until they agree, for a while.
+      const more = page.locator('.player-matches button:has-text("Show more")');
+      let said = "";
+      for (let tries = 0; tries < 50; tries++) {
+        while (await more.count()) await more.click();
+        const [, sign, n, of, wins, losses] = (await form.locator("header span").innerText()).match(/^([+−]?)(\d+) over the last (\d+) matches: (\d+) W · (\d+) L/) ?? [];
+        const total = (sign === "−" ? -1 : 1) * Number(n);
+        const ends = (await page.locator(".match-open strong:first-child").allInnerTexts()).filter((t) => t === "Won" || t === "Lost").slice(0, Number(of));
+        const won = ends.filter((t) => t === "Won").length;
+        const adds = Number(wins) + Number(losses) === Number(of) && Number(wins) - Number(losses) === total;
+        said = adds && ends.length === Number(of) && won === Number(wins) ? "" : `${kind}: ${total} from ${wins} and ${losses} in ${of}; the list has ${won} wins in ${ends.length}`;
+        if (!said) break;
+        await page.waitForTimeout(100);
+      }
+      expect(!said, said);
     }
     // The last point is the newest match.
     await form.scrollIntoViewIfNeeded();

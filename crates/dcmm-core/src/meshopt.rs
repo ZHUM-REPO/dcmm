@@ -43,7 +43,7 @@ fn read_group(data: &mut &[u8], bits: usize, out: &mut [u8]) -> Result<(), Strin
 fn read_plane(data: &mut &[u8], widths: &[usize; 4], out: &mut [u8]) -> Result<(), String> {
     let groups = out.len() / GROUP;
     let header = take(data, groups.div_ceil(4))?;
-    for (i, group) in out.chunks_exact_mut(GROUP).enumerate() {
+    for (i, group) in out.as_chunks_mut::<GROUP>().0.iter_mut().enumerate() {
         read_group(data, widths[usize::from(header[i / 4] >> (i % 4 * 2) & 3)], group)?;
     }
     Ok(())
@@ -270,7 +270,7 @@ mod tests {
     ];
 
     fn shorts(bytes: &[u8]) -> Vec<u16> {
-        bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect()
+        bytes.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect()
     }
 
     #[test]
@@ -286,7 +286,7 @@ mod tests {
         // x, y, z, two bytes of a normal, u, v
         let out = vertices(4, 12, &VERTICES_V0).unwrap();
         let expected: Vec<[u16; 6]> = vec![[0, 0, 0, 0, 0, 0], [300, 0, 0, 0, 500, 0], [0, 300, 0, 0, 0, 500], [300, 300, 0, 0, 500, 500]];
-        assert_eq!(out.chunks_exact(12).map(shorts).collect::<Vec<_>>(), expected);
+        assert_eq!(out.as_chunks::<12>().0.iter().map(|v| shorts(v)).collect::<Vec<_>>(), expected);
         let out = vertices(16, 8, &DELTAS_V1).unwrap();
         assert_eq!(
             shorts(&out),
