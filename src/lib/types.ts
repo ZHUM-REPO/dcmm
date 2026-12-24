@@ -646,6 +646,8 @@ export interface Settings {
   waitWhileGameRuns: boolean;
   /** A newly installed mod is switched on. */
   enableNewMods: boolean;
+  /** Skins without a picture get one of their 3D model. */
+  makeCovers: boolean;
   /** Switching on a second skin for a hero asks: swap, or keep both. */
   heroConflictWarning: boolean;
   /** A hero may have several skins on at once. */

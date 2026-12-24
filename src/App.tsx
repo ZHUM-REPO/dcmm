@@ -5,6 +5,7 @@ import { InstalledModal } from "./components/InstalledModal";
 import { HeroPictures } from "./components/HeroPictures";
 import { HeroEffects } from "./components/HeroEffects";
 import { HeroSounds } from "./components/HeroSounds";
+import { CoverMaker } from "./components/ModThumb";
 import { ModelPreview } from "./components/ModelPreview";
 import { LaunchModal } from "./components/LaunchModal";
 import { LinkModal } from "./components/LinkModal";
@@ -149,6 +150,7 @@ export default function App() {
       <Welcome />
       <WhatsNew />
       <CrashDialog />
+      <CoverMaker />
       <ConfirmDialog />
       <Toasts />
       {dragging && (

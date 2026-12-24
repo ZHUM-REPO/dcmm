@@ -41,7 +41,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Thumb, Toggle } from "../components/ui";
+import { Badge, Button, Empty, Modal, Notice, PageHead, Segmented, Toggle } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
 import { StorageNotice } from "../components/Storage";
@@ -60,6 +60,7 @@ import { readPref, writePref } from "../lib/prefs";
 import { isResolved, listWords } from "../lib/tables";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
+import { ModThumb } from "../components/ModThumb";
 
 const HELD_TITLE =
   "Added switched off because Deadlock was running. DCMM switches it on when the game is closed; switching it yourself cancels that.";
@@ -206,7 +207,7 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting, onM
           aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : `Open ${mod.name}`}
           onClick={open}
         >
-          <Thumb src={mod.thumbnail} alt="" blur={blurred} />
+          <ModThumb mod={mod} alt="" blur={blurred} />
         </button>
         <div className="mod-card-flags">
           {filesMissing && (
@@ -344,7 +345,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
         aria-label={selecting.active ? `${selecting.selected ? "Unselect" : "Select"} ${mod.name}` : undefined}
         onClick={(e) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id))}
       >
-        <Thumb src={mod.thumbnail} alt="" blur={blurred} className="row-thumb" />
+        <ModThumb mod={mod} alt="" blur={blurred} className="row-thumb" />
         <span className="row-main">
           <span className="row-name truncate">{mod.name}</span>
           <span className="row-meta truncate">

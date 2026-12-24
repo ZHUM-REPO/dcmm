@@ -363,6 +363,13 @@ export function SettingsPage() {
         </Field>
         <Field
           inline
+          label="Make pictures of skins that have none"
+          hint="Skins you added from a file often come without a picture. DCMM draws their 3D model, one skin after another, while Deadlock is closed. Your mods are not changed."
+        >
+          <Toggle checked={settings.makeCovers} label="Make pictures of skins that have none" onChange={(makeCovers) => void saveSettings({ makeCovers })} />
+        </Field>
+        <Field
+          inline
           label="Switch held mods on when Deadlock closes"
           hint="A mod that was added switched off because the game was running is switched on, and applied, a few seconds after you close Deadlock. Switching the mod yourself first cancels that."
         >

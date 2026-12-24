@@ -621,6 +621,8 @@ fn main() {
             commands::tweaks::crosshair_code,
             commands::tweaks::parse_crosshair,
             commands::online::query_servers,
+            commands::preview::covers,
+            commands::preview::cover_save,
             commands::making::follows,
             commands::making::follow_add,
             commands::making::follow_set,

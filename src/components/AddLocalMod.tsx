@@ -50,6 +50,7 @@ export function AddLocalMod({ onClose }: { onClose: () => void }) {
   const toast = useApp((s) => s.toast);
   const busy = useApp((s) => s.busy);
   const heroNames = useApp((s) => s.boot?.heroNames);
+  const makeCovers = useApp((s) => s.settings.makeCovers);
   const [preview, setPreview] = useState<LocalPreview | null>(null);
   const [parts, setParts] = useState<LocalPart[]>([]);
   const [separate, setSeparate] = useState(false);
@@ -226,7 +227,7 @@ export function AddLocalMod({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </Field>
-          <Field label="Cover picture" hint="Optional: shown on the mod's card.">
+          <Field label="Cover picture" hint={makeCovers ? "Optional: shown on the mod's card. Without one, a skin gets a picture of its 3D model." : "Optional: shown on the mod's card."}>
             <div className="row wrap local-cover">
               {cover && <img src={cover} alt="The chosen cover" className="local-cover-preview" />}
               <input ref={pictureInput} type="file" accept="image/*" hidden aria-label="Cover picture file" onChange={(e) => void pickPicture(e.target.files?.[0])} />

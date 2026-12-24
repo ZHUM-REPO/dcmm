@@ -22,6 +22,7 @@ pub mod backup;
 pub mod bc7;
 pub mod conflicts;
 pub mod console;
+pub mod covers;
 pub mod crosshair;
 pub mod deadlock_api;
 pub mod deploy;

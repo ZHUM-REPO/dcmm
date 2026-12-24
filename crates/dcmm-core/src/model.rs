@@ -622,6 +622,8 @@ pub struct Settings {
     /// A newly installed mod is switched on. Off: it stays switched off in
     /// the library until the user enables it.
     pub enable_new_mods: bool,
+    /// Skins without a picture get one of their 3D model.
+    pub make_covers: bool,
     /// Switching on a skin while another skin for the same hero is on asks
     /// whether to swap them or keep both.
     pub hero_conflict_warning: bool,
@@ -687,6 +689,7 @@ impl Default for Settings {
             release_held_mods: true,
             wait_while_game_runs: true,
             enable_new_mods: true,
+            make_covers: true,
             hero_conflict_warning: true,
             several_skins: false,
             map_mod_warning: true,

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-24",
+    "added": [
+      "Skins without a picture get one: DCMM draws their 3D model for the card, in the pose of the hero selection, one skin after another while Deadlock is closed. Each variant has its own.",
+      "\"Make pictures of skins that have none\" in Settings > Mods switches that off."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.96.0",
     "date": "2026-12-24",
     "added": [

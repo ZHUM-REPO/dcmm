@@ -6151,6 +6151,70 @@ try {
   });
   await page.context().close();
 
+  // ---- pictures of skins that have none --------------------------------------------------
+  page = await openApp(browser, "?covers&moving", problems);
+  await check("covers: skins without a picture get one of their model, for the variant that is in use", async () => {
+    await toLibraryList(page);
+    const picture = (name) => page.locator(".mod-row").filter({ hasText: name }).locator(".thumb img");
+    await picture("My Old Haze Skin").waitFor();
+    await picture("Seven in Red or Green").waitFor();
+    const red = await picture("Seven in Red or Green").getAttribute("src");
+    expect(red.startsWith("data:image/jpeg;base64,") && red.length > 4000, `a picture: ${red.slice(0, 60)}`);
+    // The mock's skins are red with the first file, and green with the second.
+    const middle = (src) =>
+      page.evaluate(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+        const pen = canvas.getContext("2d");
+        pen.drawImage(image, 0, 0);
+        let sum = [0, 0, 0];
+        const { data } = pen.getImageData(0, 0, image.width, image.height);
+        for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 60) sum = sum.map((v, c) => v + data[i + c]);
+        return { size: [image.width, image.height], most: sum.indexOf(Math.max(...sum)) };
+      }, src);
+    expect(JSON.stringify(await middle(red)) === '{"size":[512,288],"most":0}', `red: ${JSON.stringify(await middle(red))}`);
+    await page.waitForFunction(() => localStorage.getItem("dcmm.covers.failed")?.includes(":"));
+    expect(JSON.stringify(await page.evaluate(() => window.__dcmmPreview.covers())) === '{"My Old Haze Skin":1,"Seven in Red or Green":1}', "and the others have none");
+    expect((await page.locator(".mod-row").filter({ hasText: "Empty Props" }).locator(".thumb-empty").count()) === 1, "nothing to see in the props");
+
+    // The other variant gets a picture of its own; going back takes the first one.
+    await page.locator(".mod-row").filter({ hasText: "Seven in Red or Green" }).locator(".row-open").click();
+    const use = (name) => page.locator('.modal .toggle[aria-label*="' + name + '"]');
+    await use("green").click();
+    await use("red").click();
+    await page.waitForFunction(() => window.__dcmmPreview.covers()["Seven in Red or Green"] >= 2);
+    await page.locator('.installed-head .thumb img').waitFor();
+    const green = await page.locator(".installed-head .thumb img").getAttribute("src");
+    expect(green !== red && (await middle(green)).most === 1, `green: ${JSON.stringify(await middle(green))}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await check("covers: the setting switches that off", async () => {
+    await settingsSection(page, "Mods");
+    const toggle = page.locator('.toggle[aria-label="Make pictures of skins that have none"]');
+    expect((await toggle.getAttribute("aria-checked")) === "true", "on to begin with");
+    await toggle.click();
+    await page.waitForFunction(() => window.__dcmmPreview.settings().makeCovers === false);
+    // A skin that is added now stays without one, until the setting is on again.
+    const made = () => page.evaluate(() => window.__dcmmPreview.covers()["Untouched"] ?? 0);
+    await page.evaluate(() => window.__dcmmPreview.bareSkin("Untouched"));
+    await page.waitForTimeout(600);
+    expect((await made()) === 0, "none is made while it is off");
+    await toggle.click();
+    await page.waitForFunction(() => window.__dcmmPreview.covers()["Untouched"] === 1, null, { timeout: 30000 });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?covers&gamerunning", problems);
+  await check("covers: nothing is drawn while Deadlock runs", async () => {
+    await page.waitForTimeout(700);
+    expect(JSON.stringify(await page.evaluate(() => window.__dcmmPreview.covers())) === "{}", "none was made");
+    await page.evaluate(() => window.__dcmmPreview.closeGame());
+    await page.waitForFunction(() => Object.keys(window.__dcmmPreview.covers()).length === 2, null, { timeout: 30000 });
+  });
+  await page.context().close();
+
   // ---- making mods ---------------------------------------------------------------------
   const makingLogged = [];
   page = await openApp(browser, "", makingLogged);

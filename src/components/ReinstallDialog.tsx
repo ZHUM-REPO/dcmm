@@ -10,7 +10,8 @@ import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { InstalledMod, ReinstallRow } from "../lib/types";
 import { useApp } from "../store/app";
-import { Button, Modal, Notice, Spinner, Thumb } from "./ui";
+import { Button, Modal, Notice, Spinner } from "./ui";
+import { ModThumb } from "./ModThumb";
 
 /** What is said about a mod GameBanana does not simply have as it is. */
 const SAID: Record<ReinstallRow["available"], string | null> = {
@@ -65,7 +66,7 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
       <li key={mod.id} className={`update-row${none || !picked.has(mod.id) ? " off" : ""}`}>
         <label className="row update-head">
           <input type="checkbox" className="select-box" aria-label={`Reinstall ${mod.name}`} disabled={none} checked={!none && picked.has(mod.id)} onChange={() => toggle(mod.id)} />
-          <Thumb className="update-thumb" src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
+          <ModThumb className="update-thumb" mod={mod} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
           <span className="grow update-main">
             <strong className="truncate">{mod.name}</strong>
             <span className="faint small reinstall-files">{none ? said : row.files.join(", ")}</span>

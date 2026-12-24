@@ -505,8 +505,11 @@ export const api = {
   /** A model with everything on it, as the bytes `readScene` takes apart.
    *  `plain`: a skin with changed colors as it was before. */
   previewScene: (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean) => bytesOf("preview_scene", { from, path, look, with: shownWith, plain }),
-  /** The animations a model can be shown in. */
-  previewMoves: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean) => call<Moves>("preview_moves", { from, path, with: shownWith, plain }),
+  /** The animations a model can be shown in; `only`: which of these it has. */
+  previewMoves: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean, only: string[] = []) => call<Moves>("preview_moves", { from, path, with: shownWith, plain, only }),
+  /** Pictures DCMM made of mods that have none. */
+  covers: () => call<{ modId: string; mark: string; picture: string }[]>("covers"),
+  coverSave: (modId: string, mark: string, picture: string) => call<void>("cover_save", { modId, mark, picture }),
   /** One of them, as the bytes `readMotion` takes apart. */
   previewMove: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean, clip: string) => bytesOf("preview_move", { from, path, with: shownWith, plain, clip }),
   /** Makes a skin with other colors or fewer parts; `EVENTS.painting` says how far it is. */

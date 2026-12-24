@@ -11,7 +11,8 @@ import { pendingFiles } from "../lib/modFiles";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { Rich } from "./ModPageTabs";
-import { Badge, Button, Modal, Spinner, Thumb } from "./ui";
+import { Badge, Button, Modal, Spinner } from "./ui";
+import { ModThumb } from "./ModThumb";
 
 /** The author's update notes posted after the installed file. */
 function NotesSince({ mod }: { mod: InstalledMod }) {
@@ -132,7 +133,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 <li key={mod.id} className={`update-row${picked.has(mod.id) ? "" : " off"}`}>
                   <div className="row update-head">
                     <input type="checkbox" className="select-box" checked={picked.has(mod.id)} aria-label={`Update ${mod.name}`} onChange={() => toggle(mod.id)} />
-                    <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="update-thumb" />
+                    <ModThumb mod={mod} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="update-thumb" />
                     <div className="grow update-main">
                       <strong className="truncate">{mod.name}</strong>
                       {/* One line per file of the mod that has a newer upload. */}

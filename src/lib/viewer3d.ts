@@ -1013,10 +1013,10 @@ export class ModelView {
   }
 
   /** The whole model from the front, as the cover of a mod (a data URL). */
-  async cover(): Promise<string> {
+  async cover(w = 640, quality = 0.9): Promise<string> {
     const { canvas } = this;
     const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, radius: this.radius, touched: this.touched, shown: this.shown, marked: this.marked };
-    const [w, h] = [640, 360];
+    const h = Math.round((w * 9) / 16);
     this.shown = this.marked = null;
     this.fit();
     // Nearer than what leaves room to turn it, but all of its width on the cover.
@@ -1037,7 +1037,7 @@ export class ModelView {
     // The height counts; what is beside it on a wide window is cut off.
     const wide = (picture.width / picture.height) * h;
     pen.drawImage(picture, (w - wide) / 2, 0, wide, h);
-    return page.toDataURL("image/jpeg", 0.9);
+    return page.toDataURL("image/jpeg", quality);
   }
 
   dispose() {

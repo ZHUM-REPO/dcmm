@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.96.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.97.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 502 tests pass (501 without RAR support) |
+| `cargo test -p dcmm-core` | 503 tests pass (502 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 236 interface checks pass |
+| `npm run test:ui` | 239 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,26 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.97.0: pictures of skins that have none.** A mod that was added from a file
+has no picture unless one was chosen. As in DMM, one is made of its 3D model.
+The window does it with the 3D preview (`src/lib/covers.ts`): the mod's hero, of
+the files that are in use, in the first of the poses that the preview starts
+with, on a canvas out of sight. The animations of a hero are several hundred,
+so only these poses are looked for (`preview_moves` with `only`).
+
+*When.* A few seconds after the start, one mod after another, while Deadlock is
+closed, the window is seen and no 3D view is open. Each drawing takes a
+graphics context and gives it back at once, as a window may only have a few. A
+mod nothing can be drawn of is remembered with its state, so it is not tried at
+every start; without WebGL no more are tried. "Make pictures of skins that have
+none" in the settings switches it off.
+
+*Where.* The pictures are a cache (`cache/covers/<mod>@<state>.jpg`, about 20 KB
+each) and not part of the library, because every change of the library is saved
+and sent as a whole. The state is a mark of the time of the last update and the
+files in use: another variant gets a picture of its own. Of a mod the last six
+stay; those of mods that are gone are deleted at the start.
 
 **0.96.0: making mods.** DMM has a page that watches the VPK an editor
 exports. Here it is one for everything that is being made: the page "Making

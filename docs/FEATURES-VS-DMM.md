@@ -59,7 +59,7 @@ Marks used below:
 | Select several mods and enable, disable or delete them together | since 0.34.0: **Select** in the library (list and cards) with tick boxes, a click on the mod, Shift-click for a range and Select all; the bar enables, disables, updates or removes the selection, and enabling asks first when a hero would have two skins on. DMM's selection bar can also copy a list of the selected mods (see the next row) |
 | Copy the mod list (enabled mods or all) to the clipboard, also for a selection | since 0.35.0: **Copy enabled mods** and **Copy all mods** below the library, and **Copy** in the selection bar: one line per mod in load order with its GameBanana page; disabled mods are marked where they are listed, local mods say so |
 | Unrecognized files in `addons`: review, show in folder, delete one or all, analyze (**S**: matched against DMM's database) | since 0.36.0: **Review files** on the notice lists each unrecognized VPK with what it holds (kind, hero, files, size, chunk files), with Show in folder, Add to library and Delete (asked first), and Add all / Delete all; **Hide** keeps the notice away until the files change. Analyze needs DMM's database (**S**); instead a file added to the library can be linked to its page by comparing downloads (since 0.4.0) |
-| Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | since 0.37.0: **Add local mod** in the library: VPK files, one archive or a folder; each VPK is read first (kind, hero, files, chunk files), the order can be changed and files left out; one mod (in the order shown) or separate mods; name, category, hero, cover picture and description. The quick ways stay (Add mod files, drop, "Open with"). Not taken over: installing fonts that come with a mod into Windows |
+| Add Local Mod with a form (name, category, cover, hero), from a folder, several VPKs as one mod (**2.4**), bundled fonts | since 0.37.0: **Add local mod** in the library: VPK files, one archive or a folder; each VPK is read first (kind, hero, files, chunk files), the order can be changed and files left out; one mod (in the order shown) or separate mods; name, category, hero, cover picture and description. Since 0.97.0 a skin without a cover gets a picture of its 3D model. The quick ways stay (Add mod files, drop, "Open with"). Not taken over: installing fonts that come with a mod into Windows |
 | Replace the VPKs of a local mod | since 0.38.0: **Replace files** on a local mod's page: VPKs, an archive or a folder; the current and the new files are listed first (order can be changed, unreadable files are left out); the mod keeps its name, details, place and on/off state, and the old files are backed up when that setting is on. Refused while Deadlock runs. DMM wants one new VPK per installed one; DCMM takes any number |
 | Batch update dialog that lists what will be installed; Force Update; Reinstall Mod | since 0.39.0: **Update all** opens a dialog with each mod's installed and new file (version, date, size), the author's notes since the installed file, a tick box to leave a mod out and **Skip** to hide an update until a newer file comes out. Since 0.40.0 **Force update** (the newest file in place of yours when no update was found) under Manage files; any other file of the mod can be downloaded into it and used (0.49.0). Since 0.41.0 **Reinstall** on a GameBanana mod's page downloads the file you have again (or the newest, if GameBanana no longer has yours) |
 | Right-click menu: share source link, show installed files | since 0.42.0: right-click (or the menu key) on a library row or card: Open, Enable/Disable, Select, **Copy link**, **Show in game folder** (the mod's VPK in `addons`), Open storage folder, and Update, Reinstall and Remove where they apply |
@@ -178,11 +178,12 @@ the repairs for old mods: the game's tables, and 0.89.0 with several mods that
 change the same one. 0.90.0 added patterns to skins, 0.91.0 animations to the
 3D preview, 0.92.0 gave old skins the game's animations, 0.93.0 put skins for
 former models in the place of the present ones, 0.94.0 lets old copies of
-skeletons make way for the game's, 0.95.0 names files a mod lacks, and 0.96.0
-follows a mod while it is made. Next:
+skeletons make way for the game's, 0.95.0 names files a mod lacks, 0.96.0
+follows a mod while it is made, and 0.97.0 makes pictures of skins that have
+none. Next:
 
 1. Smaller things found missing: fonts that come with a mod, a check for HUD
-   mods, pictures of a local skin made from its 3D model.
+   mods.
 
 To be decided first: update channels, other interface languages, Discord
 presence, and whether the server picker belongs in DCMM.

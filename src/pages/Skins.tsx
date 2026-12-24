@@ -7,6 +7,8 @@ import { heroKey, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import type { Hero, InstalledMod } from "../lib/types";
 import { activeProfile, isSkin, useApp } from "../store/app";
+import { ModThumb } from "../components/ModThumb";
+import { pictureOf } from "../lib/covers";
 
 interface HeroGroup {
   key: string;
@@ -28,6 +30,7 @@ export function Skins() {
   const library = useApp((s) => s.library);
   const busy = useApp((s) => s.busy.skin);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const covers = useApp((s) => s.covers) ?? {};
   const run = useApp((s) => s.run);
   const setLibrary = useApp((s) => s.setLibrary);
   const browseFor = useApp((s) => s.browseFor);
@@ -157,7 +160,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
             return (
               <button key={group.key} type="button" className={`hero-card${active ? " has-skin" : ""}`} onClick={() => setOpen(group.key)}>
                 <Thumb
-                  src={active?.thumbnail ?? group.hero?.card ?? group.hero?.icon}
+                  src={(active && pictureOf(active, covers)) ?? group.hero?.card ?? group.hero?.icon}
                   alt=""
                   blur={!!active?.nsfw && nsfwMode !== "show"}
                   className="hero-art"
@@ -281,7 +284,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     disabled={busy}
                     onClick={() => void (several ? toggleMod(skin.id, !selected) : select(current.name, skin.id))}
                   >
-                    <Thumb src={skin.thumbnail} alt="" blur={skin.nsfw && nsfwMode !== "show"} className="skin-thumb" />
+                    <ModThumb mod={skin} alt="" blur={skin.nsfw && nsfwMode !== "show"} className="skin-thumb" />
                     <span className="grow">
                       <strong>{skin.name}</strong>
                       <span className="muted small">{skin.recolored ? `Made from ${skin.recolored.from === null ? "the default look" : skin.recolored.fromName}` : skin.author ? `by ${skin.author}` : "Local mod"}</span>
@@ -324,7 +327,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
               <ul className="hero-others">
                 {current.others.map((mod) => (
                   <li key={mod.id}>
-                    <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="skin-thumb" />
+                    <ModThumb mod={mod} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="skin-thumb" />
                     <span className="grow">
                       <button type="button" className="link" onClick={() => showInstalled(mod.id)}>
                         {mod.name}

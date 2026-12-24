@@ -1,11 +1,12 @@
 import { FileBox, FolderOpen, FolderSync, Hammer, Pause, Play, RefreshCw, RotateCcw, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge, Button, Empty, Field, Modal, Notice, PageHead, Spinner, Thumb } from "../components/ui";
+import { Badge, Button, Empty, Field, Modal, Notice, PageHead, Spinner } from "../components/ui";
 import { api, pickFolder, pickVpk } from "../lib/api";
 import { formatBytes, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
 import type { Follow, FollowKind, FollowStands, InstalledMod } from "../lib/types";
 import { activeProfile, useApp } from "../store/app";
+import { ModThumb } from "../components/ModThumb";
 
 /** What was picked to be followed, before it is said for which mod. */
 interface Picked {
@@ -111,7 +112,7 @@ function FollowCard({ follow }: { follow: Follow }) {
     <section className="card follow-card">
       <div className="follow-head">
         <button type="button" className="follow-open" onClick={() => showInstalled(follow.modId)} title={`Open the page of "${name}"`}>
-          <Thumb src={mod?.thumbnail ?? null} alt={name} className="follow-thumb" />
+          {mod && <ModThumb mod={mod} alt={name} className="follow-thumb" />}
         </button>
         <div className="follow-what">
           <div className="row wrap">

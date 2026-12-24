@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
 import { formatBytes, heroKey, plural } from "../lib/format";
+import type { Covers } from "../lib/covers";
 import { effectsOf } from "../lib/health";
 import { buildDownloadRequest } from "../lib/install";
 import { gameWatch, launchTiming } from "../lib/launchTiming";
@@ -596,6 +597,7 @@ const DEFAULT_SETTINGS: Settings = {
   releaseHeldMods: true,
   waitWhileGameRuns: true,
   enableNewMods: true,
+  makeCovers: true,
   heroConflictWarning: true,
   severalSkins: false,
   mapModWarning: true,
@@ -691,6 +693,8 @@ interface AppStore {
   whatsNew: WhatsNewView | null;
   /** Deadlock crashed and the player has not answered yet. */
   crash: CrashReport | null;
+  /** Pictures DCMM made of mods without one; null until they are read. */
+  covers: Covers | null;
   /** Mods that are being made; null until asked for. */
   follows: Follow[] | null;
   /** The game was closed for a new build of this mod, and starts with it. */
@@ -968,6 +972,7 @@ export const useApp = create<AppStore>((set, get) => ({
   welcomeOpen: false,
   whatsNew: null,
   crash: null,
+  covers: null,
   follows: null,
   restartFor: null,
   search: null,

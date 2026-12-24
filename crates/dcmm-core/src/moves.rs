@@ -59,8 +59,9 @@ fn skeletons(sources: &Sources, model: &str) -> Result<(Vec<String>, bool), Stri
 
 /// What a model can do. The clips of a hero lie beside its skeleton, in
 /// folders with several names, so all of the hero's folder is looked through
-/// for those that belong to one of the model's skeletons.
-pub fn list(sources: &Sources, model: &str) -> Result<Moves, String> {
+/// for those that belong to one of the model's skeletons. `only`: the names
+/// of those that are of interest, to be quick; empty for all.
+pub fn list(sources: &Sources, model: &str, only: &[String]) -> Result<Moves, String> {
     let begun = std::time::Instant::now();
     let (skeletons, lent) = skeletons(sources, model)?;
     if skeletons.is_empty() {
@@ -71,7 +72,8 @@ pub fn list(sources: &Sources, model: &str) -> Result<Moves, String> {
     let inside = |folder: &str| homes.iter().any(|h| folder.strip_prefix(h.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')));
     let mut names: BTreeSet<String> = sources.names(|folder, kind| kind == "vnmclip_c" && inside(folder));
     // `x.vnmclip+non_additive.vnmclip_c` is another version of a clip.
-    names.retain(|n| !n.rsplit('/').next().unwrap_or(n).contains('+'));
+    let name_of = |path: &str| path.rsplit('/').next().unwrap_or(path).trim_end_matches(".vnmclip_c").to_string();
+    names.retain(|n| !n.rsplit('/').next().unwrap_or(n).contains('+') && (only.is_empty() || only.contains(&name_of(n))));
     let found = sources.get(&names);
     let looked = found.len();
     let mut moves: Vec<Move> = found
@@ -83,7 +85,7 @@ pub fn list(sources: &Sources, model: &str) -> Result<Moves, String> {
                 None
             }
         })
-        .map(|path| Move { name: path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vnmclip_c").to_string(), path })
+        .map(|path| Move { name: name_of(&path), path })
         .collect();
     moves.sort_by(|a, b| (&a.name, &a.path).cmp(&(&b.name, &b.path)));
     log::info!("preview: {model} can be shown in {} of {looked} animation(s){}, found in {} ms", moves.len(), if lent { " of the game's own model" } else { "" }, begun.elapsed().as_millis());
@@ -184,10 +186,12 @@ mod tests {
         // A mod that brings a pose of its own.
         let skin = archive("mod", &[("models/heroes/haze/clips/ui_pose.vnmclip_c", clip("Models/Heroes/Haze/haze.vnmskel", false))]);
         let sources = Sources { archives: vec![skin, game] };
-        let Moves { list: moves, lent } = list(&sources, "models/heroes/haze/haze.vmdl").unwrap();
+        let Moves { list: moves, lent } = list(&sources, "models/heroes/haze/haze.vmdl", &[]).unwrap();
         assert!(!lent);
         assert_eq!(moves.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["ui_pose", "weapon_run_n"], "not what is only added to others, nor what is for other bones");
-        assert!(list(&sources, "models/props/lamp.vmdl").unwrap().list.is_empty() && list(&sources, "models/none.vmdl").is_err());
+        assert!(list(&sources, "models/props/lamp.vmdl", &[]).unwrap().list.is_empty() && list(&sources, "models/none.vmdl", &[]).is_err());
+        let some = list(&sources, "models/heroes/haze/haze.vmdl", &["weapon_run_n".into(), "none".into()]).unwrap();
+        assert_eq!(some.list, moves[1..]);
 
         let bytes = poses(&sources, MODEL, &moves[1].path).unwrap();
         let number = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
@@ -208,7 +212,7 @@ mod tests {
         };
         let (path, skeleton) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON));
         let game = archive("game", &[(path, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
-        let shown = |name: &str, bytes: Vec<u8>| list(&Sources { archives: vec![archive(name, &[(path, bytes)]), game.clone()] }, path).unwrap();
+        let shown = |name: &str, bytes: Vec<u8>| list(&Sources { archives: vec![archive(name, &[(path, bytes)]), game.clone()] }, path, &[]).unwrap();
         let old = shown("old", hero::yesterday());
         assert_eq!((old.list.len(), old.lent), (1, true));
         assert_eq!(shown("new", hero::today()), Moves { lent: false, ..old });
@@ -219,7 +223,7 @@ mod tests {
         let (was, now) = ("models/heroes_staging/ghost/ghost.vmdl_c", "models/heroes_wip/geist/geist.vmdl_c");
         let list_of = preview::testing::heroes("ghost", "models/heroes_wip/geist/geist.vmdl");
         let game = archive("moved", &[(heromodels::LIST, list_of), (now, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
-        let moves = list(&Sources { archives: vec![archive("former", &[(was, hero::yesterday())]), game] }, was).unwrap();
+        let moves = list(&Sources { archives: vec![archive("former", &[(was, hero::yesterday())]), game] }, was, &[]).unwrap();
         assert_eq!((moves.list.len(), moves.lent), (1, true));
     }
 }

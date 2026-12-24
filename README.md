@@ -203,6 +203,10 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Pictures for skins without one** (since 0.97.0): a skin you added from a
+  file often has no picture. DCMM draws its 3D model for the card, in the pose
+  of the hero selection, one skin after another while Deadlock is closed. A
+  picture you chose or one from GameBanana is never replaced.
 - **Making mods** (since 0.96.0): a page for what you are working on. Follow
   the VPK that your editor writes, or the folder that your mod is compiled
   into: each new state is packed, taken into your library and put into the
@@ -1143,9 +1147,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 502 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 503 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 236 interface checks in a real browser
+npm run test:ui             # 239 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1164,7 +1168,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.96.0. The test suites above pass, and the real application was run in
+Version 0.97.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

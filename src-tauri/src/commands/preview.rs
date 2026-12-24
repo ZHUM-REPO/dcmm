@@ -7,6 +7,7 @@ use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::hold;
 use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use dcmm_core::covers::{self, Cover};
 use dcmm_core::heropics::{self, PicturesRequest};
 use dcmm_core::model::InstalledMod;
 use dcmm_core::moves::{self, Moves};
@@ -14,6 +15,7 @@ use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -28,6 +30,38 @@ pub async fn preview_models(state: State<'_, AppState>, id: String) -> CmdResult
     let models = tauri::async_runtime::spawn_blocking(move || preview::models(&units, &game)).await.map_err(CmdError::internal)?;
     log::debug!("preview: mod {about} changes {} model(s)", models.len());
     Ok(models)
+}
+
+/// A picture DCMM made of a mod that has none.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverView {
+    mod_id: String,
+    mark: String,
+    picture: String,
+}
+
+fn covers_dir(state: &AppState) -> std::path::PathBuf {
+    state.data_dir.join("cache").join("covers")
+}
+
+/// The pictures DCMM made of mods without one.
+#[tauri::command]
+pub async fn covers(state: State<'_, AppState>) -> CmdResult<Vec<CoverView>> {
+    let folder = covers_dir(&state);
+    let mods: HashSet<String> = lock(&state.manager).mods().iter().map(|m| m.id.clone()).collect();
+    let found = tauri::async_runtime::spawn_blocking(move || covers::read(&folder, &mods)).await.map_err(CmdError::internal)?;
+    log::debug!("covers: {} picture(s) of mods without one of their own", found.len());
+    Ok(found.into_iter().map(|c| CoverView { mod_id: c.mod_id, mark: c.mark, picture: format!("data:image/jpeg;base64,{}", STANDARD.encode(c.jpeg)) }).collect())
+}
+
+/// Keeps one, given as a `data:` address.
+#[tauri::command]
+pub async fn cover_save(state: State<'_, AppState>, mod_id: String, mark: String, picture: String) -> CmdResult<()> {
+    let folder = covers_dir(&state);
+    let jpeg = picture.strip_prefix("data:image/jpeg;base64,").and_then(|text| STANDARD.decode(text).ok()).ok_or_else(|| CmdError::invalid("this is not a JPEG picture"))?;
+    tauri::async_runtime::spawn_blocking(move || covers::write(&folder, &Cover { mod_id, mark, jpeg })).await.map_err(CmdError::internal)??;
+    Ok(())
 }
 
 /// The model of a hero as the game has it.
@@ -59,12 +93,12 @@ pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: St
     }
 }
 
-/// The animations a model can be shown in.
+/// The animations a model can be shown in, or of these names which it has.
 #[tauri::command]
-pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Moves> {
+pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>, only: Option<Vec<String>>) -> CmdResult<Moves> {
     let (sources, _) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
     let about = path.clone();
-    let moves = tauri::async_runtime::spawn_blocking(move || moves::list(&sources, &path)).await.map_err(CmdError::internal)?;
+    let moves = tauri::async_runtime::spawn_blocking(move || moves::list(&sources, &path, &only.unwrap_or_default())).await.map_err(CmdError::internal)?;
     moves.map_err(|e| {
         log::warn!("preview: the animations of {about} could not be listed: {e}");
         CmdError::new("preview", e)

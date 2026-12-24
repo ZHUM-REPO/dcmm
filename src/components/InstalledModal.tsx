@@ -17,7 +17,8 @@ import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
 import { canReplace, formerHeroes, isOld, needsWhat } from "../lib/health";
 import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
-import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
+import { Badge, Button, Modal, Notice, Spinner, Toggle } from "./ui";
+import { ModThumb } from "./ModThumb";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -493,7 +494,7 @@ export function InstalledModal() {
       }
     >
       <div className="installed-head">
-        <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && veilOf(nsfwMode, mod.source.type === "gameBanana" ? nsfwChoices[itemKey(mod.source.model, mod.source.itemId)] : undefined) !== "shown"} className="installed-thumb" />
+        <ModThumb mod={mod} alt="" blur={mod.nsfw && veilOf(nsfwMode, mod.source.type === "gameBanana" ? nsfwChoices[itemKey(mod.source.model, mod.source.itemId)] : undefined) !== "shown"} className="installed-thumb" />
         <div className="col grow">
           <div className="row wrap">
             <Badge tone="accent">{kindLabel(mod.kind)}</Badge>

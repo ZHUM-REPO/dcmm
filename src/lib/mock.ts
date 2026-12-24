@@ -226,6 +226,7 @@ let settings: Settings = {
   waitWhileGameRuns: true,
   releaseHeldMods: true,
   enableNewMods: true,
+  makeCovers: params.has("covers"),
   heroConflictWarning: true,
   severalSkins: false,
   mapModWarning: true,
@@ -479,6 +480,13 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   enabledMods: () => activeProfile().entries.filter((e) => e.enabled).map((e) => mods.find((m) => m.id === e.modId)?.name),
   /** The search for a broken mod as it stands. */
   search: () => searchView(),
+  /** Another skin without a picture. */
+  bareSkin: (name: string) => {
+    mods = [...mods, bare(100 + mods.length, name, "Haze", [{ label: "haze.vpk", enabled: true }])];
+    emit("library://changed", changed());
+  },
+  /** The pictures that were made of mods without one, by mod. */
+  covers: () => Object.fromEntries([...covers].map(([id, made]) => [mods.find((m) => m.id === id)?.name ?? id, made.size])),
   /** The game crashes now. */
   crashNow: () => {
     crash = { seconds: 30, dump: null, modded: true, compared: false, changes: [], suspects: [] };
@@ -706,6 +714,13 @@ let mods: InstalledMod[] = [
   // ?heromods: mods made for one hero that are no skins.
   ...(params.has("heromods") ? [installed(10, "Haze Noir Voice Lines", "sound", "Haze"), installed(11, "Lash Ground Slam Sparks", "effects", "Lash")] : []),
 ];
+// ?covers: a skin that was added from a file, without a picture, one with two
+// variants, and a pack of props with nothing to see in it.
+const bare = (n: number, name: string, hero: string | null, units: { label: string; enabled: boolean }[]) =>
+  installed(n, name, "skin", hero, { source: { type: "local", originalPath: `D:\\Mods\\${name}.vpk` }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, hasVariants: units.length > 1, units: units.map((u, i) => ({ label: u.label, file: `u0${i}_${u.label}`, chunks: [], enabled: u.enabled, size: 9_000_000, entryCount: 40, folders: { models: 10, materials: 30 } })) });
+if (params.has("covers")) {
+  mods.push(bare(20, "My Old Haze Skin", "Haze", [{ label: "haze.vpk", enabled: true }]), bare(21, "Seven in Red or Green", "Seven", [{ label: "red.vpk", enabled: true }, { label: "green.vpk", enabled: false }]), bare(22, "Empty Props", null, [{ label: "props.vpk", enabled: true }]));
+}
 // ?mapmod: a map mod that is switched on.
 if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));
 // ?files: "Midnight Haze" holds three files of its page: two colour schemes
@@ -881,6 +896,8 @@ const LOST_FILES: Record<string, { path: string; by: string }[]> = params.has("l
   : {};
 const LOST_HOLDER = "Midnight Haze";
 const fixChoices = new Map<string, FixChoice>();
+/** Pictures made of mods without one: by mod, then by the state they are of. */
+const covers = new Map<string, Map<string, string>>();
 
 /** Mods that are being made, with what was written last and not taken yet. */
 let followed: (Follow & { next?: { problem?: string; gone?: boolean } })[] = [];
@@ -2391,7 +2408,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const mod = need(a.id);
     // The VPKs of a skin changed with DCMM belong together and count as one.
     const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
-    if (units.length === 0 || params.has("nomodel")) return [];
+    if (units.length === 0 || params.has("nomodel") || mod.name === "Empty Props") return [];
     const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own, inGame, hero: true, size: 4_000_000 });
     const main = model((mod.hero ?? "statue").toLowerCase(), true, mod.hero !== null, units);
     return params.has("manymodels") ? [main, model("lamp", false, true, [units[0]!])] : [main];
@@ -2413,6 +2430,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     const changed = a.with === "mod" && !a.plain ? mod?.recolored : undefined;
     const body = colors[a.with === "mod" && mod?.recolored && mod.recolored.from === null ? "game" : a.with];
     return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), onePiece: params.has("onepiece"), recolor: changed?.recolor, hidden: changed?.hidden, bones: params.has("moving") });
+  },
+  covers: () => [...covers].flatMap(([modId, made]) => [...made].map(([mark, picture]) => ({ modId, mark, picture }))),
+  cover_save: (a: { modId: string; mark: string; picture: string }) => {
+    if (!a.picture.startsWith("data:image/jpeg;base64,")) throw { code: "invalid", message: "this is not a JPEG picture" };
+    covers.set(a.modId, (covers.get(a.modId) ?? new Map()).set(a.mark, a.picture));
   },
   preview_moves: async () => {
     await delay(60);

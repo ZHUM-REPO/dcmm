@@ -151,7 +151,7 @@ export function groupMoves(moves: Move[]): MoveGroup[] {
 }
 
 /** What a model is shown in at first: the best of these that it has. */
-const FIRST = ["ui_hero_select", "ui_main_menu", "ui_hero_pose", "ui_pose", "out_of_combat_stand_idle", "out_of_combat_idle", "weapon_stand_idle", "hideout_stand_idle", "idle_hideout"];
+export const FIRST = ["ui_hero_select", "ui_main_menu", "ui_hero_pose", "ui_pose", "out_of_combat_stand_idle", "out_of_combat_idle", "weapon_stand_idle", "hideout_stand_idle", "idle_hideout"];
 
 export function firstMove(moves: Move[]): Move | null {
   const named = (name: string) => moves.find((m) => m.name === name);
