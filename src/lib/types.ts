@@ -1078,6 +1078,17 @@ export interface AutoexecBlock {
   lines: string[];
 }
 
+/** What the installed game knows of the console names it was asked about. */
+export interface ConsoleKnown {
+  /** false: the game's program files could not be read, nothing is known. */
+  checked: boolean;
+  /** The game's version, as its steam.inf writes it. */
+  build: string | null;
+  buildDate: string | null;
+  /** The names the game's files do not contain. */
+  missing: string[];
+}
+
 export interface Autoexec {
   path: string;
   exists: boolean;

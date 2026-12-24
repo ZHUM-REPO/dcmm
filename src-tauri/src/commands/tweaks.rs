@@ -1,8 +1,9 @@
 //! Crosshair and autoexec.cfg.
 
-use crate::error::CmdResult;
+use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 use dcmm_core::autoexec::{self, Autoexec};
+use dcmm_core::console::{self, Known};
 use dcmm_core::crosshair::Crosshair;
 use tauri::State;
 
@@ -38,6 +39,18 @@ pub async fn autoexec_maps(state: State<'_, AppState>) -> CmdResult<Vec<String>>
             Ok(autoexec::maps(&autoexec::read(&game)?.user_content))
         })
         .await
+}
+
+/// Which of these console names the installed game's program files contain
+/// (for the command library). The files are read outside the library's
+/// lock: the first look after a game update takes a moment.
+#[tauri::command]
+pub async fn console_known(state: State<'_, AppState>, names: Vec<String>) -> CmdResult<Known> {
+    if names.len() > console::MAX_NAMES {
+        return Err(CmdError::invalid("too many names at once"));
+    }
+    let (game, cache) = state.run(|m| Ok((m.game()?, m.paths().store_dir().join("console-names.json")))).await?;
+    tauri::async_runtime::spawn_blocking(move || console::known(&game, &cache, &names)).await.map_err(CmdError::internal)
 }
 
 /// Turns the commands that load a map at the start into comments.

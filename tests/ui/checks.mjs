@@ -2651,6 +2651,117 @@ try {
   expect(shareLogged.filter(noCode).length === 1, `the refused text should be logged once: ${shareLogged.join(" / ")}`);
   problems.push(...shareLogged.filter((line) => !noCode(line)));
 
+  // ---- the command library of the autoexec editor ---------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("autoexec: the command library adds a command with a value, shows what the file sets, and changes or removes that line", async () => {
+    await nav(page, "Autoexec Config");
+    const library = page.locator(".command-library");
+    await library.locator(".command-row").first().waitFor();
+    const editor = () => page.inputValue("textarea.editor");
+    const row = (name) => library.locator(`.command-row[data-command="${name}"]`);
+    await page.waitForFunction(() => /checked against your game, version 6942/.test(document.querySelector(".command-head")?.textContent ?? ""));
+    const head = await library.locator(".command-head").innerText();
+    const total = Number(head.match(/(\d+) commands/)?.[1] ?? 0);
+    expect(total >= 70 && (await library.locator(".command-row").count()) === total, `the head counts ${total} commands: ${head}`);
+    const asked = await page.evaluate(() => window.__dcmmPreview.consoleQueries);
+    expect(asked.length === 1 && asked[0].length === total, `the game is asked once about every command: ${asked.map((a) => a.length)}`);
+
+    // The file sets fps_max already: the row shows its value, and changing it rewrites that line.
+    expect((await row("fps_max").getAttribute("class")).includes("in-file") && (await row("fps_max").locator("input").inputValue()) === "240", "the row shows the file's value");
+    expect((await row("fps_max").innerText()).includes("Also in the game's settings") && (await row("rate").innerText()).includes("console only"), "a row says whether the game's own settings have it");
+    await row("fps_max").locator("input").fill("165");
+    expect((await editor()) === '// my settings\nfps_max 165\nbind "F5" "toggleconsole"', `the line is changed in place: ${await editor()}`);
+    await page.locator(".unsaved").waitFor();
+
+    // Search, choose a value, add: a new line at the end; changing it again changes that line.
+    await library.locator('input[type="search"]').fill("ping hud");
+    await row("cl_hud_telemetry_ping_show").waitFor();
+    expect((await row("fps_max").count()) === 0, "the search narrows the list");
+    await row("cl_hud_telemetry_ping_show").locator("select").selectOption("1");
+    expect(!(await editor()).includes("cl_hud_telemetry_ping_show"), "choosing a value adds nothing yet");
+    await row("cl_hud_telemetry_ping_show").locator('button:has-text("Add")').click();
+    expect((await editor()).endsWith("\ncl_hud_telemetry_ping_show 1"), `Add puts the line at the end: ${await editor()}`);
+    await row("cl_hud_telemetry_ping_show").locator("select").selectOption("2");
+    expect((await editor()).endsWith("\ncl_hud_telemetry_ping_show 2") && (await editor()).split("cl_hud_telemetry_ping_show").length === 2, "a second choice changes the same line");
+
+    // A kind of command; a switch.
+    await library.locator('input[type="search"]').fill("");
+    await library.locator('.command-cats .chip:has-text("Sound and voice")').click();
+    const sound = await library.locator(".command-row").count();
+    expect(sound > 3 && sound < 12 && (await row("snd_musicvolume").count()) === 1 && (await row("fps_max").count()) === 0, `${sound} sound commands`);
+    await row("snd_mute_losefocus").locator('button:has-text("Add")').click();
+    expect((await editor()).endsWith("\nsnd_mute_losefocus 0"), "a switch that starts off is written as 0");
+    await row("snd_mute_losefocus").locator(".toggle").click();
+    expect((await editor()).endsWith("\nsnd_mute_losefocus 1"), "switching it on rewrites the line");
+
+    // Only what the game's settings screen lacks.
+    await library.locator('.command-cats .chip:has-text("Console only")').click();
+    const consoleOnly = await library.locator(".command-row").count();
+    expect(consoleOnly >= 10 && consoleOnly === (await library.locator('.command-row:has-text("console only")').count()) && (await row("fps_max").count()) === 0, `${consoleOnly} console-only commands`);
+
+    // What is in the file; taking one out leaves the other lines alone.
+    await library.locator('.command-cats .chip:has-text("In your file (3)")').click();
+    expect((await library.locator(".command-row").count()) === 3, "three of the library's commands are in the text");
+    await row("fps_max").locator('button[aria-label="Remove fps_max from your file"]').click();
+    expect((await editor()) === '// my settings\nbind "F5" "toggleconsole"\ncl_hud_telemetry_ping_show 2\nsnd_mute_losefocus 1', `only its line is gone: ${await editor()}`);
+    await library.locator('.command-cats .chip:has-text("In your file (2)")').waitFor();
+
+    // Saved like anything typed.
+    await page.click(".page-head button.btn-primary");
+    // The button is also disabled while it saves: wait for the note to go.
+    await page.locator(".unsaved").waitFor({ state: "detached" });
+    expect(await page.locator(".page-head button.btn-primary").isDisabled(), "nothing is left to save");
+    await nav(page, "Dashboard");
+    await nav(page, "Autoexec Config");
+    expect((await editor()).endsWith("snd_mute_losefocus 1"), "the saved text came back");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?oldgame", problems);
+  await check("autoexec: a line shared with other commands is left alone, a value DCMM does not know is named, and commands the installed game lacks are marked", async () => {
+    await nav(page, "Autoexec Config");
+    const library = page.locator(".command-library");
+    const editor = () => page.inputValue("textarea.editor");
+    const row = (name) => library.locator(`.command-row[data-command="${name}"]`);
+    await page.waitForFunction(() => /version 6916: 2 not in it/.test(document.querySelector(".command-head")?.textContent ?? ""));
+    expect((await row("zoom_sensitivity_ratio").innerText()).includes("not in your game") && !(await row("sensitivity").innerText()).includes("not in your game"), "only the missing commands are marked");
+
+    await page.fill("textarea.editor", 'fps_max 144; rate 786432 // both\n  r_low_latency 7 // my card\nSENSITIVITY "2.5"\nfps_max_ui');
+    // Two commands on one line: the line stays, the new value goes below it, where it wins.
+    expect((await row("rate").locator("input").inputValue()) === "786432", "a value on a shared line is read");
+    await row("rate").locator("input").fill("1000000");
+    expect((await editor()).startsWith("fps_max 144; rate 786432 // both\n") && (await editor()).endsWith("\nrate 1000000"), `the shared line is left alone: ${await editor()}`);
+    expect((await row("rate").locator("input").inputValue()) === "1000000", "the row shows the value that wins");
+    // A value that is none of the choices is named; choosing one replaces it, comment and indentation kept.
+    expect((await row("r_low_latency").innerText()).includes("Your file sets it to 7"), "the unknown value is named");
+    await row("r_low_latency").locator("select").selectOption("2");
+    expect((await editor()).includes("\n  r_low_latency 2 // my card\n"), `the line keeps its comment: ${await editor()}`);
+    // Upper case and quotes are understood; a bare name sets nothing.
+    expect((await row("sensitivity").locator("input").inputValue()) === "2.5", "a quoted value under another spelling is read");
+    expect(!(await row("fps_max_ui").getAttribute("class")).includes("in-file"), "a name without a value is not a setting");
+    // Half-typed numbers wait; a number outside the game's range is said.
+    await row("sensitivity").locator("input").fill("");
+    expect((await editor()).includes('SENSITIVITY "2.5"'), "an empty field changes nothing");
+    await row("sensitivity").locator("input").fill("9");
+    expect((await editor()).includes("\nsensitivity 9\n") && (await row("sensitivity").innerText()).includes("The game's range is 0.05 to 8"), "outside the range is written and said");
+    // Taking out one of two commands keeps the other and the comment.
+    await row("fps_max").locator('button[aria-label="Remove fps_max from your file"]').click();
+    expect((await editor()).startsWith("rate 786432 // both\n"), `the other command stays: ${await editor()}`);
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?nodlls", problems);
+  await check("autoexec: when the game's files cannot be read the library is offered without the check", async () => {
+    await nav(page, "Autoexec Config");
+    const library = page.locator(".command-library");
+    await library.locator(".command-row").first().waitFor();
+    await page.waitForFunction(() => window.__dcmmPreview.consoleQueries.length === 1);
+    await page.waitForTimeout(300);
+    const head = await library.locator(".command-head").innerText();
+    expect(/\d+ commands/.test(head) && !head.includes("checked") && (await library.locator(".badge-warning").count()) === 0, `nothing is claimed: ${head}`);
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

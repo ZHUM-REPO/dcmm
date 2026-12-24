@@ -199,6 +199,12 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Command library** (since 0.69.0): below the autoexec editor, 80 console
+  commands with what each does, in ten groups and with a search. Set a value
+  and press Add; a command that is in your file shows the value the file
+  gives it and changes that line. Every name was found in the game's own
+  files, and DCMM looks again in your installed game: a command it lacks is
+  marked.
 - **Share a profile** (since 0.68.0): the profile menu makes a code (or a
   file) of the mods that are on, in their order. A friend pastes it into DCMM
   and gets a profile with the same mods; the ones they lack are downloaded
@@ -974,6 +980,7 @@ crates/dcmm-core/     Rust library with all game and library logic (no UI, no ne
   src/game.rs           paths in the game folder, recognising the game's process
   src/selfupdate.rs     DCMM's own signed updates
   src/crosshair.rs, autoexec.rs
+  src/console.rs        which console commands the installed game knows
   src/gamebanana.rs, deadlock_api.rs, a2s.rs   request builders and parsers
 src-tauri/            the desktop shell (binary `dcmm`)
   src/main.rs           start-up, main window, logging, single instance, install links
@@ -998,9 +1005,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 328 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 330 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 67 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 154 interface checks in a real browser
+npm run test:ui             # 157 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1019,7 +1026,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.68.0. The test suites above pass, and the real application was run in
+Version 0.69.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

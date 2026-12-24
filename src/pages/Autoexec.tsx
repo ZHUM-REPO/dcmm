@@ -1,5 +1,6 @@
 import { FolderOpen, RotateCcw, Save } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CommandLibrary } from "../components/CommandLibrary";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useAsync } from "../lib/hooks";
@@ -93,7 +94,15 @@ export function Autoexec() {
           </label>
           <p className="faint small">
             Ctrl+S saves. A copy of the previous file is kept in DCMM's backups folder every time it changes.
+            {dirty && (
+              <span className="unsaved" role="status">
+                {" "}
+                Not saved yet.
+              </span>
+            )}
           </p>
+
+          <CommandLibrary text={text} onChange={setText} />
 
           <section>
             <h2>Managed by DCMM</h2>

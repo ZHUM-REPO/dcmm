@@ -12,6 +12,7 @@ import type {
   Bootstrap,
   CompareReport,
   Conflict,
+  ConsoleKnown,
   CrashReport,
   Crosshair,
   DownloadItem,
@@ -234,6 +235,8 @@ const exports: { destination: string; profiles: boolean; crosshairs: boolean }[]
 /** What the interface asked to import from a bundle. */
 const imports: { path: string; options: ImportOptions }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
+/** What the command library asked the game about. */
+const consoleQueries: string[][] = [];
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
     gameRunning = on;
@@ -243,6 +246,7 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
   listQueries,
   collectionQueries,
   countQueries,
+  consoleQueries,
   openedLinks,
   crashAnswers,
   /** Names of the mods that are on, in load order. */
@@ -2470,6 +2474,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   read_autoexec: () => autoexec,
+  // ?oldgame: an installed game that lacks two of the library's commands; ?nodlls: files that cannot be read.
+  console_known: async (a: { names: string[] }): Promise<ConsoleKnown> => {
+    await delay(120);
+    consoleQueries.push([...a.names]);
+    if (params.has("nodlls")) return { checked: false, build: null, buildDate: null, missing: [] };
+    const gone = params.has("oldgame") ? ["zoom_sensitivity_ratio", "citadel_shop_hide_empty_tiers"] : [];
+    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n)) };
+  },
   autoexec_maps: () => [...autoexec.userContent.matchAll(/^map (\S+)/gm)].map((m) => m[1]),
   autoexec_maps_off: () => {
     autoexec = { ...autoexec, userContent: autoexec.userContent.replace(/^(map \S+)/gm, "// $1 (switched off by DCMM)") };

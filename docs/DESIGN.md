@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.68.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.69.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 328 tests pass (327 without RAR support) |
+| `cargo test -p dcmm-core` | 330 tests pass (329 without RAR support) |
 | `cargo test -p dcmm` | 66 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 154 interface checks pass |
+| `npm run test:ui` | 157 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,55 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.69.0: the command library.** DMM's autoexec page has a library of
+commands to pick from; its documentation warns that they come from the
+community and can stop working after game updates. DCMM's list is made from
+the game instead:
+- **Where the list comes from.** Deadlock build 6942 (22 December 2026), read
+  from the test PC's own installation. The game's Settings screen is a
+  compiled layout (`panorama/layout/popups/popup_settings.vxml_c` in
+  `pak01`), which DCMM's own KV3 reader decodes: every row names the console
+  variable it sets, with the slider's range and step or the list of choices.
+  The other entries were chosen from the help texts the game's program
+  files hold next to each name, and `rate` from the limits in `gameinfo.gi`.
+  Four of the 67 names in DMM's list were not found in that build's program
+  files and are not in DCMM's. The descriptions are DCMM's own wording;
+  nothing is copied from DMM or from the game's texts.
+- **80 entries** in ten groups (`src/lib/commandLibrary.ts`): a number with
+  range, step and unit, a switch (written as 1 or 0, which every kind of
+  variable accepts), or a choice with what each value means. 66 are also in
+  the game's Settings screen and say so: a line in autoexec.cfg sets such a
+  value again at every start, so a change made in the game lasts only until
+  the next start. The other 14 are marked "console only" and have a filter
+  of their own: for them the console and this file are the only way.
+- **The installed game is asked** (`console.rs`, command `console_known`):
+  a console name is stored in a program file as text between two zero bytes,
+  so one pass over `client.dll`, `engine2.dll` and 18 smaller modules finds
+  which of the library's names this version has. The answer is kept with the
+  files' sizes and dates (`store/console-names.json`) and looked up again
+  only after a game update. A missing name is marked "not in your game"; if
+  the files cannot be read, nothing is claimed. Being named in the files
+  does not mean the game accepts the command in a match: that cannot be
+  known without running it, and the library does not say so.
+- **Editing the text** (`src/lib/autoexecText.ts`): the game runs the file
+  from top to bottom, so the last statement that sets a variable decides.
+  The library reads that one (names in any case, values in quotes, several
+  statements on a line, comments). Changing a value rewrites its line in
+  place, keeping indentation and comment, when the line holds nothing else;
+  otherwise a new line goes to the end, where it wins. Remove takes every
+  statement of that name out and keeps the rest of a shared line. A value
+  that is none of the known choices is named, not overwritten silently; a
+  half-typed number changes nothing; a number outside the game's range is
+  written and said. Nothing is saved until Save, as with typed text.
+Tested: finding names only as whole texts, the cache, a changed game, a
+missing program file (core); adding, changing and removing lines, shared
+lines, comments, spellings, the marks for a game that lacks commands and
+for files that cannot be read (three interface checks). Checked against the
+real game: every name of the library is in build 6942's files, and the
+ranges match its Settings screen. Not tested: `console_known` in the
+Windows build against the installed game (planned for the PC run), and
+whether the game accepts each command in a match.
 
 **0.68.0: sharing a profile.** DMM stores a shared profile on its server
 and hands out a Profile ID. DCMM has no server, so the profile itself

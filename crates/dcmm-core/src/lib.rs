@@ -19,6 +19,7 @@ pub mod archive;
 pub mod autoexec;
 pub mod backup;
 pub mod conflicts;
+pub mod console;
 pub mod crosshair;
 pub mod deadlock_api;
 pub mod deploy;

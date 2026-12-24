@@ -555,6 +555,7 @@ fn main() {
             commands::tweaks::save_autoexec,
             commands::tweaks::autoexec_maps,
             commands::tweaks::autoexec_maps_off,
+            commands::tweaks::console_known,
             commands::tweaks::apply_crosshair,
             commands::tweaks::remove_crosshair,
             commands::tweaks::crosshair_code,

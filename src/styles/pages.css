@@ -1573,6 +1573,127 @@ button.mod-name:hover {
   margin-bottom: 10px;
 }
 
+.unsaved {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* The command library below the editor. */
+.command-library {
+  margin: 22px 0 26px;
+}
+
+.command-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.command-head h2 {
+  margin: 0;
+}
+
+.command-library > .search-box {
+  margin: 10px 0;
+  max-width: 420px;
+}
+
+.command-cats .chip {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.command-cats .chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.command-list {
+  display: grid;
+  gap: 0;
+  max-height: 460px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.command-none {
+  margin-top: 12px;
+}
+
+.command-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.command-row:last-child {
+  border-bottom: 0;
+}
+
+.command-row.in-file {
+  background: var(--surface-2);
+}
+
+.command-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.command-text p {
+  margin: 2px 0 0;
+}
+
+.command-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.command-control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.command-control select.input {
+  max-width: 230px;
+  height: 32px;
+  padding-block: 0;
+}
+
+.command-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.command-number .input {
+  width: 104px;
+  height: 32px;
+}
+
+.command-there {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--success);
+  white-space: nowrap;
+}
+
 .managed-head {
   font-weight: 600;
   font-size: 13px;

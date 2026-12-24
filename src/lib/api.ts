@@ -9,6 +9,7 @@ import type {
   Bootstrap,
   CmdError,
   CompareReport,
+  ConsoleKnown,
   CrashDumps,
   CrashReport,
   Crosshair,
@@ -386,6 +387,8 @@ export const api = {
   readAutoexec: () => call<Autoexec>("read_autoexec"),
   saveAutoexec: (content: string) => call<Autoexec>("save_autoexec", { content }),
   /** Maps autoexec.cfg loads at every start of the game. */
+  /** Which of these console names the installed game's files contain. */
+  consoleKnown: (names: string[]) => call<ConsoleKnown>("console_known", { names }),
   autoexecMaps: () => call<string[]>("autoexec_maps"),
   autoexecMapsOff: () => call<Autoexec>("autoexec_maps_off"),
   applyCrosshair: (crosshair: Crosshair) => call<Autoexec>("apply_crosshair", { crosshair }),

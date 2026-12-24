@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.69.0",
+    "date": "2026-12-24",
+    "added": [
+      "A command library below the autoexec editor (Settings > Autoexec.cfg): 80 console commands in ten groups, each with what it does. Set a value and press Add, and it becomes a line of your text; Save writes the file as before.",
+      "A command that is already in your file shows the value your file gives it. Changing the value changes that line, and the bin button takes it out.",
+      "The library was made from the game's own files, and DCMM checks it against your installed game: a command your game version lacks is marked \"not in your game\"."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.68.0",
     "date": "2026-12-24",
     "added": [
