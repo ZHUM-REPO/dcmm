@@ -2996,6 +2996,82 @@ try {
   });
   await page.context().close();
 
+  // ---- preview volume and movement ------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("settings: sound previews start at the chosen volume, and the player's own volume changes the setting", async () => {
+    await settingsSection(page, "Mods Store");
+    const slider = page.locator('input[aria-label="Volume of sound previews"]');
+    expect((await slider.inputValue()) === "70", `previews start at 70 %: ${await slider.inputValue()}`);
+    await slider.fill("30");
+    await nav(page, "Mods Store");
+    await page.fill('input[aria-label="Search GameBanana"]', "Vinyl Hit Sounds");
+    const sound = page.locator(".mod-grid .mod-card").filter({ hasText: "Vinyl Hit Sounds" }).first();
+    await sound.waitFor();
+    await sound.locator(".mod-card-open").click();
+    await page.waitForSelector(".modal .gb-audio");
+    const volume = () => page.locator(".modal .gb-audio").evaluate((player) => player.volume);
+    expect((await volume()) === 0.3, `the preview starts at 30 %: ${await volume()}`);
+    // The player's own volume control.
+    await page.locator(".modal .gb-audio").evaluate((player) => {
+      player.volume = 0.55;
+    });
+    await page.waitForFunction(() => Object.entries(window.localStorage).some(([key, value]) => key.endsWith("preview-volume") && value === "55"));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await settingsSection(page, "Mods Store");
+    expect((await slider.inputValue()) === "55", `the setting follows the player: ${await slider.inputValue()}`);
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "", problems);
+  await check("settings: movement can be reduced, or kept whatever Windows says; with less movement the banner waits for its arrows", async () => {
+    // Every timer the page starts from now on is noted.
+    await page.evaluate(() => {
+      window.__timers = [];
+      const start = window.setInterval.bind(window);
+      window.setInterval = (handler, delay, ...rest) => {
+        window.__timers.push(delay);
+        return start(handler, delay, ...rest);
+      };
+    });
+    const moving = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".btn")).transitionDuration));
+    const mark = () => page.evaluate(() => document.documentElement.dataset.motion);
+    const bannerTimers = async () => {
+      await page.evaluate(() => {
+        window.__timers.length = 0;
+      });
+      await nav(page, "Dashboard");
+      await page.waitForSelector(".featured-title");
+      return page.evaluate(() => window.__timers.filter((delay) => delay >= 5000).length);
+    };
+    await settingsSection(page, "Application");
+    const usual = await moving();
+    expect((await mark()) === "system" && usual > 0.05, `the interface moves as usual at first: ${await mark()} ${usual}`);
+    expect((await bannerTimers()) === 1, "the banner moves on by itself");
+
+    await settingsSection(page, "Application");
+    await page.click('.segmented[aria-label="Movement"] button:has-text("Reduced")');
+    expect((await mark()) === "reduced" && (await moving()) < 0.001, `transitions are cut short: ${await moving()}`);
+    expect((await bannerTimers()) === 0, "the banner waits for its arrows");
+    const first = await page.locator(".featured-title").innerText();
+    await page.click(".featured-arrow.next");
+    await page.waitForFunction((title) => document.querySelector(".featured-title")?.textContent !== title, first);
+
+    // Windows asks for less movement, DCMM is told "Full": it moves.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await settingsSection(page, "Application");
+    expect((await moving()) < 0.001, "reduced stays reduced");
+    await page.click('.segmented[aria-label="Movement"] button:has-text("As in Windows")');
+    expect((await mark()) === "system" && (await moving()) < 0.001 && (await bannerTimers()) === 0, "as in Windows: less movement");
+    await settingsSection(page, "Application");
+    await page.click('.segmented[aria-label="Movement"] button:has-text("Full")');
+    expect((await mark()) === "full" && (await moving()) === usual && (await bannerTimers()) === 1, `Full moves whatever Windows says: ${await moving()}`);
+    const kept = await page.evaluate(() => Object.entries(window.localStorage).find(([key]) => key.endsWith("motion"))?.[1]);
+    expect(kept === "full", `the choice is kept: ${kept}`);
+    await page.emulateMedia({ reducedMotion: null });
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.72.0",
+    "date": "2026-12-24",
+    "added": [
+      "Sound previews on a mod's page start at a volume you choose (Settings > Mods Store, 70 % at first) instead of at full volume. Changing the volume on the player changes the setting.",
+      "Settings > Application > Movement: Reduced cuts animations short and stops the dashboard's banner from moving on by itself; Full keeps them even when Windows asks for fewer animations."
+    ],
+    "changed": [
+      "When Windows asks for fewer animations, the dashboard's banner no longer changes by itself."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.71.0",
     "date": "2026-12-24",
     "added": [

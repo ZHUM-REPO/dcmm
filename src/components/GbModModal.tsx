@@ -1,4 +1,5 @@
 import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, HandCoins, Heart, Play, PlayCircle, RotateCcw } from "lucide-react";
+import { readPreviewVolume, savePreviewVolume } from "../lib/motion";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { countOf, formatBytes, formatDate, versionLabel } from "../lib/format";
@@ -291,7 +292,17 @@ export function GbModModal() {
             })()}
             {details.audioUrl && (
               // biome-ignore lint/a11y/useMediaCaption: sound effect preview
-              <audio className="gb-audio" controls preload="none" src={details.audioUrl} />
+              <audio
+                className="gb-audio"
+                controls
+                preload="none"
+                src={details.audioUrl}
+                // Previews start at the volume from Settings > Mods Store; changing it here changes the setting.
+                ref={(player) => {
+                  if (player) player.volume = readPreviewVolume() / 100;
+                }}
+                onVolumeChange={(e) => savePreviewVolume(e.currentTarget.volume * 100)}
+              />
             )}
           </div>
 

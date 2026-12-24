@@ -2,6 +2,7 @@
 // nothing to tell (no ranked matches, no teammates seen twice, ...).
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { isCalm } from "../lib/motion";
 import { Avatar } from "../components/Avatar";
 import { matchLength, percent, plural } from "../lib/format";
 import type { Hero, HeroRecord, PlayerMatch, WrappedRun, WrappedStory, WrappedYear } from "../lib/types";
@@ -30,7 +31,8 @@ const matchesText = (n: number) => plural(n, "match", "matches");
 const kda = (r: { kills: number; deaths: number; assists: number }) => (r.kills + r.assists) / Math.max(1, r.deaths);
 /** The first place of the largest number. */
 const top = (list: number[]) => list.indexOf(Math.max(...list));
-export const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+/** Movement is left out: Windows asks for it, or Settings > Application does. */
+export const calm = isCalm;
 
 /** A number that counts up when its chapter opens. */
 function Count({ to, format = count }: { to: number; format?: (n: number) => string }) {

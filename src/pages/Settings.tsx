@@ -14,6 +14,7 @@ import { useAsync } from "../lib/hooks";
 import { applyNsfwBlur } from "../lib/mature";
 import { SORTS } from "../lib/storeSorts";
 import type { DeployMethod, GbSort, LogLevel, NsfwMode } from "../lib/types";
+import { PREVIEW_VOLUME, readMotion, readPreviewVolume, saveMotion, savePreviewVolume } from "../lib/motion";
 import { readPref, writePref } from "../lib/prefs";
 import { useApp, type SettingsSection } from "../store/app";
 
@@ -120,6 +121,53 @@ function PatternToggle() {
           document.documentElement.dataset.pattern = next ? "on" : "off";
         }}
       />
+    </Field>
+  );
+}
+
+/** How much the interface moves: as Windows says, less, or all of it. */
+function MotionChoice() {
+  const [motion, setMotion] = useState(readMotion());
+  return (
+    <Field label="Movement" hint="Animations and transitions, and the dashboard's banner moving on by itself. Windows has a setting of its own for this (Accessibility > Visual effects > Animation effects).">
+      <Segmented
+        label="Movement"
+        value={motion}
+        options={[
+          { value: "system", label: "As in Windows" },
+          { value: "reduced", label: "Reduced" },
+          { value: "full", label: "Full" },
+        ]}
+        onChange={(next) => {
+          setMotion(next);
+          saveMotion(next);
+        }}
+      />
+    </Field>
+  );
+}
+
+/** How loud a sound preview on a mod's page starts. */
+function PreviewVolume() {
+  const [volume, setVolume] = useState(readPreviewVolume());
+  return (
+    <Field inline label="Volume of sound previews" hint="How loud the preview on a sound mod's page starts. Changing the volume on the player changes this, too.">
+      <span className="row backdrop-slider">
+        <input
+          type="range"
+          aria-label="Volume of sound previews"
+          min={PREVIEW_VOLUME.min}
+          max={PREVIEW_VOLUME.max}
+          step={PREVIEW_VOLUME.step}
+          value={volume}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setVolume(next);
+            savePreviewVolume(next);
+          }}
+        />
+        <span className="faint small">{volume} %</span>
+      </span>
     </Field>
   );
 }
@@ -458,6 +506,7 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.storeDownloadCounts} label="Download counts on cards" onChange={(storeDownloadCounts) => void saveSettings({ storeDownloadCounts })} />
         </Field>
+        <PreviewVolume />
         <p className="muted small">
           The store always has tabs for Mods, Sounds and Works in progress. Favorites, the NSFW button and the filters are in the
           store's own toolbar.
@@ -628,6 +677,7 @@ export function SettingsPage() {
       <Section id="application" title="Application" sub="Updates and appearance.">
         <AppUpdates />
         <PatternToggle />
+        <MotionChoice />
         <div className="row wrap">
           <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
           <Button icon={<Sparkles size={15} aria-hidden />} onClick={openWhatsNew}>

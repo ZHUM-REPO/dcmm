@@ -1,3 +1,4 @@
+import { isCalm } from "../lib/motion";
 import {
   ArrowRight,
   ChevronLeft,
@@ -56,7 +57,8 @@ function Featured({ picks }: { picks: Pick[] }) {
   const pick = picks[Math.min(index, count - 1)];
 
   useEffect(() => {
-    if (paused || count < 2) return;
+    // With less movement asked for, the banner waits for its arrows.
+    if (paused || count < 2 || isCalm()) return;
     const timer = window.setInterval(() => setIndex((i) => (i + 1) % count), ROTATE_SECONDS * 1000);
     return () => window.clearInterval(timer);
   }, [paused, count]);

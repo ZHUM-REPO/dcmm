@@ -858,6 +858,9 @@ function gbList(query: GbQuery): GbPage {
 const REQUIRED_INSTALLED = { id: 7003, name: "Brass Automaton Abrams" };
 const REQUIRED_MISSING = { id: 5001, name: "A mod that is not installed" };
 
+/** A WAV file with no samples in it. */
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
 function gbDetails(id: number): GbDetails {
   const wip = WIPS.find((m) => m.id === id);
   if (wip) {
@@ -890,6 +893,8 @@ function gbDetails(id: number): GbDetails {
   const newer = pageEntry(id)?.files.flatMap((f) => (f.update ? [f.update] : [])) ?? [];
   return {
     ...summary,
+    // A mod that replaces sounds has a preview to listen to (here: a moment of silence).
+    audioUrl: /Menu Music|Hit Sounds|Announcer/.test(summary.name) ? SILENCE : summary.audioUrl,
     descriptionHtml: `<p><b>${summary.name}</b> is placeholder content for the DCMM interface preview.</p><ul><li>Replaces the default look</li><li>Works with the current patch</li></ul><p>Made-up link: <a href="https://example.com/">example.com</a></p>`,
     shortDescription: "A made-up mod used to preview the interface.",
     version: "1.2",
