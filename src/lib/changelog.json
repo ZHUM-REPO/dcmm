@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.88.0",
+    "date": "2026-12-24",
+    "added": [
+      "Mods with an old list of heroes, abilities or items can be fixed: after a game update such a mod lacks new heroes and items and brings old values back. DCMM finds out which version of the game the list is from and what the mod itself changed, and puts just that onto the game's current list. It is offered like the other fixes, on the mod's page and before a launch."
+    ],
+    "changed": [
+      "The question about outdated mods before a launch says what is wrong with them."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.87.0",
     "date": "2026-12-24",
     "added": [

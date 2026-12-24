@@ -597,6 +597,30 @@ pub fn read_named(
     Ok(out)
 }
 
+/// Which of these files (lower case, forward slashes) are in a VPK.
+pub fn which_are_in(dir: &Path, names: &[String]) -> Result<Vec<String>> {
+    let mut wanted: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+    for name in names {
+        let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
+        let (stem, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+        wanted.entry((folder, ext)).or_default().push(stem);
+    }
+    let (_, _, tree) = read_tree(dir)?;
+    let mut found = Vec::new();
+    walk(
+        &tree,
+        |folder, ext| wanted.contains_key(&(folder, ext)),
+        |folder, ext, record| {
+            if let Some(stem) = wanted[&(folder, ext)].iter().find(|stem| stem.as_bytes().eq_ignore_ascii_case(record.name)) {
+                let name = if ext.is_empty() { (*stem).to_string() } else { format!("{stem}.{ext}") };
+                found.push(if folder.is_empty() { name } else { format!("{folder}/{name}") });
+            }
+        },
+    )
+    .map_err(|reason| Error::Vpk { path: dir.to_path_buf(), reason })?;
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,6 +653,11 @@ mod tests {
         let mut expected = files.clone();
         expected.sort();
         assert_eq!(read, expected);
+
+        let ask = ["readme", "models/heroes_staging/haze/haze.vmdl_c", "top.txt", "models/haze.vmdl_c", "top.md"].map(str::to_string);
+        let mut there = which_are_in(&path, &ask).unwrap();
+        there.sort();
+        assert_eq!(there, ["models/heroes_staging/haze/haze.vmdl_c", "readme", "top.txt"]);
 
         // Only what is asked for, and nothing over the size limit.
         let texts = read_files(&path, &[], |p| p.ends_with(".txt"), 1 << 20).unwrap();

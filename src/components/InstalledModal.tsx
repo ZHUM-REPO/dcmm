@@ -15,6 +15,7 @@ import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
+import { fromDay, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -59,6 +60,7 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
     if (silent.length > 0) parts.push(silent.length === 1 ? "a model plays no footstep sounds" : `${silent.length} models play no footstep sounds`);
     if (camera.length > 0) parts.push(camera.length === 1 ? `a model has its camera and aim points ${before}` : `${camera.length} models have their camera and aim points ${before}`);
   }
+  parts.push(...health.outdatedTables.map(tableSentence));
   if (parts.length <= 1) return parts.join("");
   const last = parts[parts.length - 1];
   return `${parts.slice(0, -1).join(", ")}${last.includes(" and ") ? ", and " : " and "}${last}`;
@@ -93,6 +95,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   if (health.outdatedText.length > 0) fixes.push("the missing text");
   if (health.outdatedModels.some((m) => m.footsteps)) fixes.push("the footstep sounds");
   if (health.outdatedModels.some((m) => m.camera && m.cameraFixable)) fixes.push("the camera and aim points");
+  fixes.push(...health.outdatedTables.map((t) => `the ${listWords(t.path)}`));
   const fixWhat = fixes.length <= 1 ? fixes.join("") : `${fixes.slice(0, -1).join(", ")} and ${fixes[fixes.length - 1]}`;
   const cameraLeft = health.outdatedModels.some((m) => m.camera && !m.cameraFixable);
   const cameraNote = cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : "";
@@ -157,6 +160,22 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
               {[m.footsteps && "no footstep sounds", m.camera && (m.cameraFixable ? "old camera and aim points" : "old camera and aim points (not fixable)")]
                 .filter(Boolean)
                 .join(", ")}
+            </span>
+          </li>
+        ))}
+        {health.outdatedTables.map((t) => (
+          <li key={t.path} className="game-version-table">
+            <span className="mono truncate" title={t.path}>
+              {fileName(t.path)}
+            </span>
+            <span className="faint small nowrap" title={t.examples.length > 0 ? `Missing: ${t.examples.join(", ")}${t.missing > t.examples.length ? " and more" : ""}` : undefined}>
+              {[fromDay(t) && `from ${fromDay(t)}`, tableProblem(t)].filter(Boolean).join(" · ")}
+            </span>
+            <span className="faint small">
+              {t.own === 0
+                ? "The mod changes nothing in it itself."
+                : `The mod itself changes ${plural(t.own, "value")} in it (${t.ownRows.join(", ")}${t.ownRows.length >= 12 ? ", …" : ""}). The fix is the game's current list with ${t.own === 1 ? "this change" : "these changes"}.`}
+              {t.lost > 0 && ` ${t.lost === 1 ? "One of them points to a file" : `${t.lost} of them point to files`} the game no longer has; the game's own value stays there.`}
             </span>
           </li>
         ))}

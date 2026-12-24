@@ -360,6 +360,21 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // After a game update DCMM notes how the game's tables changed. That takes
+    // a moment, so the window comes first.
+    let tables_handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+        let state = tables_handle.state::<AppState>();
+        let noted = state.run(|m| {
+            m.note_tables();
+            Ok(())
+        });
+        if let Err(e) = noted.await {
+            log::warn!("the game's tables could not be noted: {}", e.message);
+        }
+    });
+
     updater::spawn_background(handle.clone());
 
     log::info!("startup complete");

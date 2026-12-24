@@ -68,6 +68,7 @@ import type {
   MetPerson,
   ModFile,
   ModHealth,
+  OutdatedTable,
   ModKind,
   ModMark,
   ModSearch,
@@ -824,6 +825,14 @@ const OUTDATED = params.has("outdated") ? ["Minimal Health Bars", "Clean Minimap
 const SILENT_SKIN = params.has("oldskins") ? "Neon Infernus" : "";
 const OLD_CAMERA_SKIN = params.has("oldskins") ? "Brass Automaton Abrams" : "";
 const STUCK_CAMERA_SKIN = params.has("oldskins") ? "Midnight Haze" : "";
+// ?oldtables: a mod with an old list of heroes, and one with an old list of
+// abilities that nobody can tell the version of.
+const OLD_TABLES: Record<string, OutdatedTable> = params.has("oldtables")
+  ? {
+      "Neon Infernus": { path: "scripts/heroes.vdata_c", from: "2026-10-14", missing: 8, examples: ["Rat King", "Chessmaster", "Artist"], old: 312, own: 3, ownRows: ["Infernus", "Haze"], lost: 1 },
+      "Clean Minimap": { path: "scripts/abilities.vdata_c", from: null, missing: 1, examples: ["upgrade_new_item"], old: 0, own: 0, ownRows: [], lost: 0 },
+    }
+  : {};
 const fixChoices = new Map<string, FixChoice>();
 
 function health(): ModHealth[] {
@@ -851,7 +860,8 @@ function health(): ModHealth[] {
       : [];
     const choice = fixChoices.get(m.id) ?? "ask";
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
-    const fixable = outdatedText.length > 0 || outdatedModels.some((o) => o.footsteps || o.cameraFixable);
+    const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
+    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => o.footsteps || o.cameraFixable);
     const status: ModHealth["status"] = fixable
       ? effective === "fix"
         ? "fixed"
@@ -861,7 +871,7 @@ function health(): ModHealth[] {
       : outdatedModels.some((o) => o.camera)
         ? "needsUpdate"
         : "works";
-    return { modId: m.id, status, choice, outdatedText, outdatedModels, note: null };
+    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, note: null };
   });
 }
 

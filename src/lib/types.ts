@@ -299,12 +299,31 @@ export interface OutdatedText {
   examples: string[];
 }
 
+/** A table of heroes, abilities or items whose copy in the mod is from an
+ *  older version of the game. */
+export interface OutdatedTable {
+  path: string;
+  /** The day of the version it was made from (2026-10-14), if that can be told. */
+  from: string | null;
+  /** How many heroes, abilities, ... it lacks, and a few of them. */
+  missing: number;
+  examples: string[];
+  /** Values that were changed in the game since. */
+  old: number;
+  /** What the mod itself changes: how many values, and where. */
+  own: number;
+  ownRows: string[];
+  /** How many of these point to files that are gone. */
+  lost: number;
+}
+
 export interface ModHealth {
   modId: string;
   status: HealthStatus;
   choice: FixChoice;
   outdatedText: OutdatedText[];
   outdatedModels: OutdatedModel[];
+  outdatedTables: OutdatedTable[];
   note: string | null;
 }
 

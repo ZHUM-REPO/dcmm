@@ -101,8 +101,8 @@ fn scan(bytes: &[u8], wanted: &HashSet<&[u8]>, shortest: usize, longest: usize, 
 }
 
 /// `ClientVersion` and `VersionDate` of the game's `steam.inf`.
-fn version(game: &GamePaths) -> (Option<String>, Option<String>) {
-    let Ok(text) = std::fs::read_to_string(game.citadel().join("steam.inf")) else {
+pub(crate) fn version(citadel: &std::path::Path) -> (Option<String>, Option<String>) {
+    let Ok(text) = std::fs::read_to_string(citadel.join("steam.inf")) else {
         return (None, None);
     };
     let field = |key: &str| {
@@ -136,7 +136,7 @@ fn modules(game: &GamePaths) -> Option<Vec<Seen>> {
 /// where the last answer is kept. Reads up to a few hundred megabytes the
 /// first time after a game update, so call it off the main thread.
 pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
-    let (build, build_date) = version(game);
+    let (build, build_date) = version(&game.citadel());
     let nothing = |build, build_date| Known { checked: false, build, build_date, missing: Vec::new() };
     let Some(files) = modules(game) else {
         log::info!("console names: the game's program files were not found, nothing is checked");

@@ -764,8 +764,18 @@ pub(crate) mod testing {
                 }
             }
         }
+        /// The number of lists, and of their entries (an empty one counts as one).
+        fn lists(t: &T<'_>) -> (u32, u32) {
+            let add = |a: (u32, u32), b: (u32, u32)| (a.0 + b.0, a.1 + b.1);
+            match t {
+                T::List(items) => items.iter().map(lists).fold((1, items.len().max(1) as u32), add),
+                T::Obj(members) => members.iter().map(|m| lists(&m.1)).fold((0, 0), add),
+                _ => (0, 0),
+            }
+        }
         let (mut strings, mut sizes, mut b4, mut types, mut blobs) = (Vec::new(), Vec::new(), Vec::new(), vec![9u8], Vec::new());
         walk(root, &mut strings, &mut sizes, &mut b4, &mut types, &mut blobs);
+        let (lists, entries) = lists(root);
         let mut buffer1: Vec<u8> = Vec::new();
         for s in &strings {
             buffer1.extend_from_slice(s.as_bytes());
@@ -781,14 +791,16 @@ pub(crate) mod testing {
         buffer2.extend_from_slice(&types);
         buffer2.extend(blobs.iter().flat_map(|v| v.to_le_bytes()));
         buffer2.extend_from_slice(&0xFFEE_DD00u32.to_le_bytes());
-        let fields: [(usize, u32); 21] = [
+        let fields: [(usize, u32); 23] = [
+            (112, lists),
+            (116, entries),
             (56, blobs.len() as u32),
             (60, blobs.iter().sum()),
             (0, 0x4B56_3305),
             (28, count1 as u32),
             (32, 1),
             (40, types.len() as u32),
-            (44, sizes.len() as u32),
+            (44, sizes.len() as u32 | lists << 16),
             (48, (buffer1.len() + buffer2.len()) as u32),
             (52, (buffer1.len() + buffer2.len()) as u32),
             (72, buffer1.len() as u32),

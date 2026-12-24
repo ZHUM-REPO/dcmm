@@ -1,0 +1,173 @@
+//! The game's own tables, as they are now and as they were: read from its
+//! archive, kept while the archive stays the same, and noted whenever a new
+//! version of the game brings other ones.
+
+use crate::kv3::Node;
+use crate::oldtables::{OldTables, Seen, Table, Version};
+use crate::tables;
+use crate::{console, util, vpk};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Days from the first day of our calendar to 1970.
+const TO_1970: i32 = 719_163;
+
+/// A table of the game.
+pub struct Current {
+    pub bytes: Vec<u8>,
+    pub values: Node,
+    /// Its earlier versions, if DCMM knows any.
+    pub known: Option<Table>,
+}
+
+/// Size and modification time of the archive.
+type Sig = (u64, i64);
+
+/// Size and checksum of a table.
+pub type Mark = (u64, u32);
+
+#[derive(Default)]
+pub struct GameTables {
+    seen: Seen,
+    old: Option<OldTables>,
+    /// The archive what is below was read from.
+    of: Option<(PathBuf, Sig)>,
+    tables: HashMap<String, Option<Arc<Current>>>,
+    marks: HashMap<String, Option<Mark>>,
+    /// Whether a file is in the game.
+    files: HashMap<String, bool>,
+}
+
+/// A day in words that sort: `2026-10-14`.
+pub fn day_text(day: u16) -> String {
+    use chrono::NaiveDate;
+    NaiveDate::from_num_days_from_ce_opt(TO_1970 + i32::from(day)).map_or_else(String::new, |d| d.format("%Y-%m-%d").to_string())
+}
+
+/// The game's version and the day it came out, from its `steam.inf`.
+pub fn version(citadel: &Path) -> Option<Version> {
+    use chrono::{Datelike, NaiveDate};
+    let (build, date) = console::version(citadel);
+    let day = NaiveDate::parse_from_str(&date?, "%b %d %Y").ok()?;
+    Some(Version { build: build?.parse().ok()?, day: u16::try_from(day.num_days_from_ce() - TO_1970).ok()? })
+}
+
+impl GameTables {
+    /// `folder`: where DCMM keeps what it saw.
+    pub fn new(folder: &Path) -> GameTables {
+        GameTables { seen: Seen::open(folder), ..GameTables::default() }
+    }
+
+    /// Knows only these earlier versions.
+    #[cfg(test)]
+    pub fn knowing(old: OldTables, folder: &Path) -> GameTables {
+        GameTables { old: Some(old), ..GameTables::new(folder) }
+    }
+
+    /// The game's archive, when it is there. Forgets what was read from
+    /// another one, and notes the tables of a new version of the game.
+    fn archive(&mut self, citadel: &Path) -> Option<PathBuf> {
+        let pak = citadel.join("pak01_dir.vpk");
+        let meta = std::fs::metadata(&pak).ok()?;
+        let of = (pak.clone(), (meta.len(), util::mtime_millis(&meta)));
+        if self.of.as_ref() != Some(&of) {
+            self.of = Some(of);
+            self.tables.clear();
+            self.marks.clear();
+            self.files.clear();
+            self.note(citadel, &pak);
+        }
+        Some(pak)
+    }
+
+    /// Notes the tables when there is a new version of the game.
+    pub fn note_new(&mut self, citadel: &Path) {
+        self.archive(citadel);
+    }
+
+    fn note(&mut self, citadel: &Path, pak: &Path) {
+        let Some(version) = version(citadel) else {
+            log::debug!("tables: the game does not say which version it is");
+            return;
+        };
+        if self.seen.build() == version.build {
+            return;
+        }
+        let old = self.old.get_or_insert_with(OldTables::shipped);
+        let paths: Vec<String> = old.paths().map(str::to_string).collect();
+        let started = std::time::Instant::now();
+        let read = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &paths, tables::MAX_TABLE_BYTES);
+        let now = match read {
+            Ok(now) if !now.is_empty() => now,
+            Ok(_) => return log::warn!("tables: none was found in {}", pak.display()),
+            Err(e) => return log::warn!("tables: {} could not be read: {e}", pak.display()),
+        };
+        match self.seen.look(old, version, &now) {
+            Ok(changed) => log::info!("tables: noted {} table(s) of the game's version {}, {changed} of them new or changed ({} ms)", now.len(), version.build, started.elapsed().as_millis()),
+            Err(e) => log::warn!("tables: what was seen could not be kept: {e}"),
+        }
+    }
+
+    /// A table of the game as it is now.
+    pub fn current(&mut self, citadel: &Path, path: &str) -> Option<Arc<Current>> {
+        let pak = self.archive(citadel)?;
+        if let Some(known) = self.tables.get(path) {
+            return known.clone();
+        }
+        let names = [path.to_string()];
+        let read = vpk::read_named(&pak, |i| vpk::chunk_beside(&pak, i), &names, tables::MAX_TABLE_BYTES);
+        let table = match read.map_err(|e| e.to_string()).map(|mut files| files.pop()) {
+            Ok(Some((_, bytes))) => match tables::values(&bytes) {
+                Ok(values) => {
+                    let known = self.seen.table(self.old.get_or_insert_with(OldTables::shipped), path);
+                    Some(Arc::new(Current { bytes, values, known }))
+                }
+                Err(e) => {
+                    log::warn!("tables: the game's {path} could not be read ({e}); mods are not compared with it");
+                    None
+                }
+            },
+            Ok(None) => None,
+            Err(e) => {
+                log::warn!("tables: the game's {path} could not be read: {e}");
+                None
+            }
+        };
+        self.tables.insert(path.to_string(), table.clone());
+        table
+    }
+
+    /// Size and checksum of a table of the game, to see whether it is still
+    /// the same one. `None`: the game has no such table.
+    pub fn mark(&mut self, citadel: &Path, path: &str) -> Option<Mark> {
+        self.archive(citadel)?;
+        if let Some(mark) = self.marks.get(path) {
+            return *mark;
+        }
+        let mark = self.current(citadel, path).map(|t| (t.bytes.len() as u64, crc32fast::hash(&t.bytes)));
+        self.marks.insert(path.to_string(), mark);
+        mark
+    }
+
+    /// Lets go of the tables themselves, which take a lot of room.
+    pub fn rest(&mut self) {
+        self.tables.clear();
+    }
+
+    /// Which of these files are not in the game.
+    pub fn missing(&mut self, citadel: &Path, files: Vec<String>) -> Vec<String> {
+        let new: Vec<String> = files.iter().filter(|f| !self.files.contains_key(*f)).cloned().collect();
+        if !new.is_empty() {
+            let Some(pak) = self.archive(citadel) else { return Vec::new() };
+            match vpk::which_are_in(&pak, &new) {
+                Ok(there) => {
+                    let there: HashSet<String> = there.into_iter().collect();
+                    self.files.extend(new.into_iter().map(|f| (f.clone(), there.contains(&f))));
+                }
+                Err(e) => log::warn!("tables: {} could not be searched: {e}", pak.display()),
+            }
+        }
+        files.into_iter().filter(|f| self.files.get(f) == Some(&false)).collect()
+    }
+}

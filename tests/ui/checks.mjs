@@ -6111,6 +6111,41 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?oldtables", problems);
+  await check("health: old lists of heroes and abilities: what is missing, what the mod changes itself, and the fix", async () => {
+    await toLibraryList(page);
+    const badge = page.locator('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")');
+    await badge.waitFor();
+    expect((await badge.getAttribute("title")).includes("an old list of heroes"), await badge.getAttribute("title"));
+    await page.click('.mod-row:has-text("Neon Infernus") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(/its list of heroes is from .*2026.* \(8 heroes missing, 312 old values\)/.test(said) && said.includes("DCMM can fix the list of heroes without"), `the page says: ${said}`);
+    const row = page.locator(".game-version-list li").first();
+    const line = await row.innerText();
+    expect(line.includes("heroes.vdata_c") && line.includes("8 heroes missing, 312 old values"), `the line says: ${line}`);
+    expect(line.includes("changes 3 values in it (Infernus, Haze)") && line.includes("One of them points to a file the game no longer has"), `the line says: ${line}`);
+    expect((await row.locator(".nowrap").getAttribute("title")) === "Missing: Rat King, Chessmaster, Artist and more", "a few of the missing ones are named");
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // A copy of which nobody can tell the version, and which changes nothing.
+    await page.click('.mod-row:has-text("Clean Minimap") .row-open');
+    await page.waitForSelector(".game-version");
+    const old = await page.locator(".game-version").innerText();
+    expect(old.includes("its list of abilities and items is old (1 ability or item missing)") && old.includes("changes nothing in it itself"), `the page says: ${old}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    // Before a launch the question names what it means.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Fix an outdated mod first?")');
+    const asked = await page.locator(".modal p").innerText();
+    expect(asked.includes("new heroes, abilities or items can be missing or have old values") && !asked.includes("raw names"), `the question says: ${asked}`);
+    await page.click('.modal-foot button:has-text("Cancel")');
+  });
+  await page.context().close();
+
   page = await openApp(browser, "?outdated&autofix", problems);
   await check("health: with fixing automatically on, outdated mods are fixed without a question", async () => {
     await toLibraryList(page);

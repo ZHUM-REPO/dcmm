@@ -97,9 +97,82 @@ impl Resource {
     }
 }
 
+/// The other files a resource needs (its `RERL` block): for each the number
+/// the game knows it by, and its name. In the order of the names.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Links(pub Vec<(u64, String)>);
+
+impl Links {
+    pub fn read(block: &[u8]) -> Result<Links, String> {
+        if block.is_empty() {
+            return Ok(Links::default());
+        }
+        let word = |at: usize| u32_at(block, at).map(|v| v as usize).ok_or("the list of other files is cut off");
+        let (start, count) = (word(0)?, word(4)?);
+        let mut out = Vec::new();
+        for i in 0..count {
+            // An id of eight bytes, then how far on the name is.
+            let at = start + i * 16;
+            let id = block.get(at..at + 8).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes).ok_or("the list of other files is cut off")?;
+            let from = at + 8 + word(at + 8)?;
+            let text = block.get(from..).ok_or("a name lies outside the list of other files")?;
+            let end = text.iter().position(|c| *c == 0).ok_or("a name has no end")?;
+            out.push((id, String::from_utf8_lossy(&text[..end]).into_owned()));
+        }
+        Ok(Links(out))
+    }
+
+    pub fn write(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&8u32.to_le_bytes());
+        out.extend_from_slice(&(self.0.len() as u32).to_le_bytes());
+        let mut name_at = 8 + self.0.len() * 16;
+        for (i, (id, name)) in self.0.iter().enumerate() {
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&((name_at - (8 + i * 16 + 8)) as u64).to_le_bytes());
+            name_at += name.len() + 1;
+        }
+        for (_, name) in &self.0 {
+            out.extend_from_slice(name.as_bytes());
+            out.push(0);
+        }
+        out
+    }
+
+    /// Adds a file that `other` lists and this does not.
+    pub fn add_from(&mut self, other: &Links, name: &str) {
+        let is = |have: &str| have.eq_ignore_ascii_case(name);
+        if self.0.iter().any(|(_, n)| is(n)) {
+            return;
+        }
+        if let Some(link) = other.0.iter().find(|(_, n)| is(n)) {
+            let at = self.0.partition_point(|(_, n)| *n < link.1);
+            self.0.insert(at, link.clone());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_list_of_other_files_is_read_and_written() {
+        let links = Links(vec![(7, "a.vtex".into()), (u64::MAX, "materials/b.vmat".into())]);
+        let block = links.write();
+        // Where the entries start, how many there are, and the first name
+        // behind them.
+        assert_eq!((&block[..8], &block[16..24], block.len()), (&[8, 0, 0, 0, 2, 0, 0, 0][..], &[24, 0, 0, 0, 0, 0, 0, 0][..], 8 + 32 + 7 + 17));
+        assert_eq!(Links::read(&block).unwrap(), links);
+        let mut more = links.clone();
+        let other = Links(vec![(9, "Animals/c.vmat".into()), (1, "materials/a.vmat".into())]);
+        more.add_from(&other, "materials/A.vmat");
+        more.add_from(&other, "materials/a.vmat");
+        more.add_from(&other, "materials/none.vmat");
+        assert_eq!(more.0.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["a.vtex", "materials/a.vmat", "materials/b.vmat"]);
+        assert_eq!(Links::read(&[]).unwrap(), Links::default());
+        assert!(Links::read(&block[..30]).is_err() && Links::read(&block[..block.len() - 1]).is_err());
+    }
 
     #[test]
     fn a_written_resource_reads_back_with_the_same_blocks() {

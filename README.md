@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Old lists of heroes and items** (since 0.88.0): a mod that changes a hero
+  or an ability ships the game's whole list, and after a game update that copy
+  lacks new heroes and items and brings old values back. DCMM tells from which
+  version of the game the copy is and what the mod itself changed in it, and
+  the fix puts just that onto the game's current list. The mod's files stay as
+  they are.
 - **A mod as one VPK** (since 0.87.0): "Save as one VPK" on a mod's page or in
   its right-click menu puts all of it into one file, for a friend or another
   mod manager. A skin you made comes with the one it was made from, so it
@@ -1101,9 +1107,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 436 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 449 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 221 interface checks in a real browser
+npm run test:ui             # 222 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1122,7 +1128,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.87.0. The test suites above pass, and the real application was run in
+Version 0.88.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

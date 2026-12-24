@@ -5,6 +5,7 @@
 //! bytes in its buffers; that was checked with the game's own files.
 
 use crate::kv3::{decompress, lanes, put_u16, put_u32, string_ranges, u16_at, u32_at, Lane, Lanes, MAX_DEPTH};
+use std::collections::HashMap;
 
 const VERSION_4: u32 = 0x4B56_3304;
 const VERSION_5: u32 = 0x4B56_3305;
@@ -27,6 +28,8 @@ const INT32: u8 = 11;
 const FLOAT: u8 = 19;
 const DOUBLE_ZERO: u8 = 17;
 const DOUBLE_ONE: u8 = 18;
+/// Longer lists of numbers in the first buffer count like the other lists.
+const SHORT_ASIDE: usize = 31;
 
 /// How many bytes a number of this kind takes; `None` for what is no number.
 fn width(kind: u8) -> Option<usize> {
@@ -97,6 +100,8 @@ pub struct Doc {
     split: bool,
     header: Vec<u8>,
     strings: Vec<Vec<u8>>,
+    /// Where each text is in the table, once one has been looked for.
+    known: HashMap<Vec<u8>, i32>,
     root: Item,
     /// Binary data is kept as it is packed: its lengths, the lengths of its
     /// packed pieces, and what follows the two buffers.
@@ -212,6 +217,10 @@ struct Writer {
     /// How many values say what they are themselves.
     nodes: u32,
     objects: u32,
+    /// All lists; those that are more than a few numbers aside; their entries.
+    lists: usize,
+    long_lists: usize,
+    entries: usize,
     types: Vec<u8>,
     /// Version 5 only, as when reading.
     sizes: Option<Vec<u8>>,
@@ -252,6 +261,11 @@ impl Writer {
             }
             What::List { sub, items } => {
                 let kind = item.tag[0] & 0x3f;
+                self.lists += 1;
+                if kind != TYPED_ASIDE || items.len() > SHORT_ASIDE {
+                    self.long_lists += 1;
+                    self.entries += items.len().max(1);
+                }
                 if matches!(kind, LIST | TYPED) {
                     self.main.b4.extend_from_slice(&(items.len() as i32).to_le_bytes());
                 } else {
@@ -333,7 +347,7 @@ impl Doc {
         if reader.types.data.len() + reader.sizes.map_or(0, |s| s.data.len()) + left(&reader.main) + reader.aux.as_ref().map_or(0, left) != 0 {
             return Err("some values were not read".into());
         }
-        Ok(Doc { split, header, strings, root, blobs, pieces, rest })
+        Ok(Doc { split, header, strings, known: HashMap::new(), root, blobs, pieces, rest })
     }
 
     /// The header, with the counts and sizes it gives, and the two buffers
@@ -359,7 +373,7 @@ impl Doc {
             first.onto(&mut one);
             two = out.sizes.take().unwrap_or_default();
             out.main.onto(&mut two);
-            say(&[(40, out.types.len()), (72, one.len()), (88, out.main.b1.len()), (92, out.main.b2.len() / 2), (96, out.main.b4.len() / 4), (100, out.main.b8.len() / 8), (104, out.nodes as usize), (108, out.objects as usize)]);
+            say(&[(40, out.types.len()), (72, one.len()), (88, out.main.b1.len()), (92, out.main.b2.len() / 2), (96, out.main.b4.len() / 4), (100, out.main.b8.len() / 8), (104, out.nodes as usize), (108, out.objects as usize), (112, out.long_lists), (116, out.entries)]);
         } else {
             say(&lead(&out.main));
             out.main.onto(&mut two);
@@ -376,7 +390,9 @@ impl Doc {
         if self.split {
             say(&[(80, two.len())]);
         }
-        put_u16(&mut header, 44, out.objects as u16);
+        // Larger numbers do not fit there and stay at the most.
+        put_u16(&mut header, 44, out.objects.min(0xffff) as u16);
+        put_u16(&mut header, 46, out.lists.min(0xffff) as u16);
         (header, one, two)
     }
 
@@ -398,11 +414,22 @@ impl Doc {
     /// The place of a text in the table; it is added when it is new.
     fn text(&mut self, new: New<'_>) -> i32 {
         let New::Text(text) = new else { return -1 };
-        let known = self.strings.iter().position(|s| s == text.as_bytes());
-        known.unwrap_or_else(|| {
-            self.strings.push(text.as_bytes().to_vec());
-            self.strings.len() - 1
-        }) as i32
+        self.word(text.as_bytes())
+    }
+
+    fn word(&mut self, text: &[u8]) -> i32 {
+        if self.known.is_empty() {
+            for (i, s) in self.strings.iter().enumerate() {
+                self.known.entry(s.clone()).or_insert(i as i32);
+            }
+        }
+        if let Some(id) = self.known.get(text) {
+            return *id;
+        }
+        let id = self.strings.len() as i32;
+        self.strings.push(text.to_vec());
+        self.known.insert(text.to_vec(), id);
+        id
     }
 
     /// Changes a value that is there. `way`: the names that lead to it, and
@@ -429,10 +456,95 @@ impl Doc {
             return Err(format!("{name} is there already"));
         }
         members.insert(at, (id, list));
-        // Lists of this kind only count among all lists.
-        let lists = u16_at(&self.header, 46)?;
-        put_u16(&mut self.header, 46, lists.wrapping_add(1));
         Ok(())
+    }
+
+    /// Takes a value over from another document, with all that is in it: in
+    /// place of the one that is there, or as a new member, behind the one
+    /// called `after`, or at the end. Returns the texts that came with it.
+    pub fn take(&mut self, way: &[&str], from: &Doc, after: Option<&str>) -> Result<Vec<String>, String> {
+        let (name, parent) = way.split_last().ok_or("nothing to take")?;
+        let mut words = Vec::new();
+        let new = self.copy(from.look(way)?, from, &mut words);
+        let id = self.word(name.as_bytes());
+        let after = after.map(|a| self.word(a.as_bytes()));
+        let Doc { root, strings, .. } = self;
+        let (at, shared) = place(root, strings, parent)?;
+        match &mut at.what {
+            What::Object(members) => match members.iter_mut().rev().find(|(other, _)| *other == id) {
+                Some((_, old)) => *old = new,
+                None => {
+                    let behind = after.and_then(|a| members.iter().position(|(other, _)| *other == a));
+                    members.insert(behind.map_or(members.len(), |i| i + 1), (id, new));
+                }
+            },
+            What::List { items, .. } if !shared => {
+                let slot = name.parse().ok().and_then(|i: usize| items.get_mut(i)).ok_or_else(|| format!("the list has no entry {name}"))?;
+                *slot = new;
+            }
+            _ => return Err(format!("{} cannot take a value", parent.join("."))),
+        }
+        Ok(words)
+    }
+
+    /// Takes a member out of an object.
+    pub fn remove(&mut self, way: &[&str]) -> Result<(), String> {
+        let (name, parent) = way.split_last().ok_or("nothing to remove")?;
+        let Doc { root, strings, .. } = self;
+        let What::Object(members) = &mut place(root, strings, parent)?.0.what else { return Err(format!("{} is no object", parent.join("."))) };
+        let is = |id: i32| usize::try_from(id).ok().and_then(|i| strings.get(i)).is_some_and(|s| s == name.as_bytes());
+        let before = members.len();
+        members.retain(|(id, _)| !is(*id));
+        if members.len() == before {
+            return Err(format!("{name} is not there"));
+        }
+        Ok(())
+    }
+
+    /// A value of another document as it is stored in this one.
+    fn copy(&mut self, item: &Item, from: &Doc, words: &mut Vec<String>) -> Item {
+        let mut tag = item.tag.clone();
+        let text = |id: i32| usize::try_from(id).ok().and_then(|i| from.strings.get(i));
+        let what = match &item.what {
+            What::Text(id) => What::Text(text(*id).map_or(-1, |t| {
+                words.push(String::from_utf8_lossy(t).into_owned());
+                self.word(t)
+            })),
+            What::Object(members) => What::Object(members.iter().map(|(name, value)| (text(*name).map_or(-1, |t| self.word(t)), self.copy(value, from, words))).collect()),
+            What::List { sub, items } => {
+                // Only version 5 keeps lists of numbers in the first buffer.
+                let number = sub.as_ref().is_some_and(|s| width(s[0] & 0x3f).is_some_and(|w| w > 0));
+                match tag[0] & 0x3f {
+                    TYPED_SHORT if self.split && number => tag[0] = tag[0] & 0xc0 | TYPED_ASIDE,
+                    TYPED_ASIDE if !self.split => tag[0] = tag[0] & 0xc0 | TYPED_SHORT,
+                    _ => {}
+                }
+                What::List { sub: sub.clone(), items: items.iter().map(|i| self.copy(i, from, words)).collect() }
+            }
+            What::Number(bytes) => What::Number(bytes.clone()),
+            What::Blob => What::Blob,
+        };
+        Item { tag, what }
+    }
+
+    /// The value `way` leads to.
+    fn look(&self, way: &[&str]) -> Result<&Item, String> {
+        let mut at = &self.root;
+        for name in way {
+            let is = |id: i32| usize::try_from(id).ok().and_then(|i| self.strings.get(i)).is_some_and(|s| s == name.as_bytes());
+            let next = match &at.what {
+                What::Object(members) => members.iter().rev().find(|(id, _)| is(*id)).map(|(_, value)| value),
+                What::List { items, .. } => name.parse().ok().and_then(|i: usize| items.get(i)),
+                _ => None,
+            };
+            at = next.ok_or_else(|| format!("{name} is not there"))?;
+        }
+        Ok(at)
+    }
+
+    /// Whether binary data belongs to some of the values.
+    pub fn has_blobs(&self) -> bool {
+        !self.blobs.is_empty() || !self.rest.is_empty()
     }
 
     /// Makes a list of objects `count` long. Each is like the list's first
@@ -443,7 +555,6 @@ impl Doc {
         let kind = list.tag[0] & 0x3f;
         let What::List { items, .. } = &mut list.what else { return Err(format!("{} is not a list", way.join("."))) };
         let Some(first) = items.first().cloned() else { return Ok(()) };
-        let before = items.len().max(1) as u32;
         items.clear();
         for i in 0..count {
             let mut item = first.clone();
@@ -455,11 +566,6 @@ impl Doc {
         }
         if count > 255 && matches!(kind, TYPED_SHORT | TYPED_ASIDE) {
             list.tag[0] = list.tag[0] & 0xc0 | TYPED;
-        }
-        // The header of version 5 also counts the entries of lists.
-        if self.split {
-            let counted = u32_at(&self.header, 116)?;
-            put_u32(&mut self.header, 116, counted.wrapping_sub(before).wrapping_add(count.max(1) as u32));
         }
         Ok(())
     }
@@ -573,7 +679,7 @@ mod tests {
             (kv3::read(&bytes).unwrap().at("points").list().iter().map(|p| (p.at("x").number().unwrap(), p.at("name").text().to_string())).collect::<Vec<_>>(), said)
         };
         let mut doc = Doc::read(&bytes).unwrap();
-        put_u32(&mut doc.header, 116, 3);
+        assert_eq!(read(&doc).1, [3, 9, 3]);
         doc.fill(&["points"], 300, |i| vec![("x", New::Float(i as f32 / 4.0))]).unwrap();
         let (points, said) = read(&doc);
         assert_eq!((points.len(), &points[7]), (300, &(1.75, "point".to_string())));
@@ -611,6 +717,58 @@ mod tests {
         // One of the numbers can be changed like any other.
         doc.set(&["b", "1"], New::Int(7)).unwrap();
         assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("b").list()[1].whole(), Some(7));
+    }
+
+    #[test]
+    fn values_are_taken_from_another_document() {
+        let row = |speed: f32, model: &'static str| T::Obj(vec![("speed", T::F(speed)), ("model", T::S(model)), ("colors", T::List(vec![T::I(1), T::S(model)]))]);
+        let game = encode(&T::Obj(vec![("a", row(1.0, "a.vmdl")), ("b", row(2.0, "b.vmdl"))]));
+        let other = encode(&T::Obj(vec![("a", row(1.5, "mine.vmdl")), ("new", row(3.0, "new.vmdl")), ("b", row(2.0, "b.vmdl"))]));
+        let (mut doc, other) = (Doc::read(&game).unwrap(), Doc::read(&other).unwrap());
+        // One value, a whole row behind another, and one more at the end.
+        assert_eq!(doc.take(&["a", "model"], &other, None).unwrap(), ["mine.vmdl"]);
+        assert_eq!(doc.take(&["new"], &other, Some("a")).unwrap(), ["new.vmdl", "new.vmdl"]);
+        doc.take(&["a", "colors", "1"], &other, None).unwrap();
+        doc.remove(&["b", "speed"]).unwrap();
+        let out = doc.to_bytes();
+        let root = kv3::read(&out).unwrap();
+        let crate::kv3::Node::Object(rows) = &root else { panic!() };
+        assert_eq!(rows.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["a", "new", "b"]);
+        assert_eq!((root.at("a").at("model").text(), root.at("a").at("speed").number(), root.at("a").at("colors").list()[1].text()), ("mine.vmdl", Some(1.0), "mine.vmdl"));
+        assert_eq!((root.at("new").at("speed").number(), root.at("b").has("speed"), root.at("b").at("model").text()), (Some(3.0), false, "b.vmdl"));
+        // Objects, lists, and what the header says of them.
+        assert_eq!((u16_at(&out, 44), u16_at(&out, 46), u32_at(&out, 112), u32_at(&out, 116)), (Ok(4), Ok(3), Ok(3), Ok(6)));
+        assert!(doc.take(&["a", "none"], &other, None).is_err() && doc.take(&["none", "speed"], &other, None).is_err() && doc.take(&[], &other, None).is_err());
+        assert!(doc.remove(&["b", "speed"]).is_err() && doc.remove(&["b", "model", "x"]).is_err());
+        assert!(!doc.has_blobs() && Doc::read(&block()).unwrap().has_blobs());
+    }
+
+    #[test]
+    fn lists_of_numbers_move_between_the_versions() {
+        let list = |kind: u8, n: usize| Item { tag: vec![kind], what: What::List { sub: Some(vec![INT32]), items: vec![Item { tag: vec![INT32], what: What::Number(vec![7, 0, 0, 0]) }; n] } };
+        let doc = |split: bool, item: Item| {
+            let mut doc = Doc::read(&encode(&T::Obj(vec![("list", T::I(1))]))).unwrap();
+            if !split {
+                (doc.split, doc.header) = (false, doc.header[..72].to_vec());
+                put_u32(&mut doc.header, 0, VERSION_4);
+            }
+            let What::Object(members) = &mut doc.root.what else { panic!() };
+            members[0].1 = item;
+            doc
+        };
+        for (from, kind) in [(false, TYPED_SHORT), (true, TYPED_ASIDE)] {
+            for n in [4, 40] {
+                let mut to = doc(!from, list(if from { TYPED_SHORT } else { TYPED_ASIDE }, 1));
+                to.take(&["list"], &doc(from, list(kind, n)), None).unwrap();
+                let bytes = to.to_bytes();
+                assert_eq!(kv3::read(&bytes).unwrap().at("list").list().len(), n);
+                assert_eq!(Doc::read(&bytes).unwrap().root, to.root);
+                if !from {
+                    // Many numbers count like any other list, a few do not.
+                    assert_eq!((u32_at(&bytes, 112), u32_at(&bytes, 116)), if n > SHORT_ASIDE { (Ok(1), Ok(n as u32)) } else { (Ok(0), Ok(0)) });
+                }
+            }
+        }
     }
 
     #[test]

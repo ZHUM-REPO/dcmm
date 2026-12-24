@@ -297,9 +297,14 @@ async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
   if (fixable.length === 0) return true;
   const names = fixable.map((h) => `"${library.mods.find((m) => m.id === h.modId)?.name ?? h.modId}"`);
   const listed = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  const effects = [
+    fixable.some((h) => h.outdatedText.length > 0) && "some text can show up as raw names (of new heroes or items, for example)",
+    fixable.some((h) => h.outdatedModels.length > 0) && "a skin can be silent or have its camera in the wrong place",
+    fixable.some((h) => h.outdatedTables.length > 0) && "new heroes, abilities or items can be missing or have old values",
+  ].filter(Boolean);
   const answer = await get().choose({
     title: fixable.length === 1 ? "Fix an outdated mod first?" : `Fix ${fixable.length} outdated mods first?`,
-    message: `${listed} ${fixable.length === 1 ? "was" : "were"} made for an older version of Deadlock, so some text in the game can show up as raw names (of new heroes or items, for example). DCMM can fix this without changing the mod files. To stop this question for a mod, choose "Use original files" on its page.`,
+    message: `${listed} ${fixable.length === 1 ? "was" : "were"} made for an older version of Deadlock, so in the game ${effects.join(", and ")}. DCMM can fix this without changing the mod files. To stop this question for a mod, choose "Use original files" on its page.`,
     confirmLabel: "Fix and launch",
     altLabel: "Launch as they are",
   });

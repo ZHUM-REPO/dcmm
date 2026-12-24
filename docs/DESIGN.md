@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.87.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.88.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 436 tests pass (435 without RAR support) |
+| `cargo test -p dcmm-core` | 449 tests pass (448 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 221 interface checks pass |
+| `npm run test:ui` | 222 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,54 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.88.0: old copies of the game's tables.** The next part of the fix for mods
+made before a game update (0.25.0). A mod that gives a hero another model or
+an ability another effect ships a whole table, `scripts/heroes.vdata_c` or
+`scripts/abilities.vdata_c`; in the game it replaces the current one, with all
+its new heroes, items and values. Unlike with text, old values matter here: a
+model path or an ability's name from last year points to nothing. So DCMM has
+to tell what the mod changed from what is only old in its copy.
+
+For that it knows what the tables held in earlier versions (`oldtables`):
+`data/old-tables.bin` has the fingerprints of every change in 84 tables
+through 946 versions of the game since August 2024: this value stood in this
+place until that version, this came, that went. It is made by
+`examples/old_tables.rs` from the public record of the game's files that
+SteamDatabase keeps (GameTracking-Deadlock), and holds numbers only: 40 bits
+for a place (the names that lead to it), 20 for a value. The changes are
+sorted by place and written bit by bit, 455 KB in all. Parts that the game's
+makers generate anew for every version (item popularity, item draft) are left
+out; they always come from the game. The record's text form has six digits
+after the point, so numbers are compared with as many.
+
+A copy is from the version most of these changes agree with; of an untouched
+copy, all do. Then every difference has a reason (`tables::compare`): the
+value is that version's (old), it came or went since (old), or it is the
+mod's own. `tables::merge` takes the mod's own changes over into the game's
+current table (`kv3doc::Doc::take`), adds the pictures they need to the list
+of other files (`RERL`), and leaves out the block that says where in Valve's
+source each value stood (`FLCI`), which has one entry per value. What comes
+out is read again, and nothing but these changes may differ from the game's
+table. A change that points to a model, effect or material that is neither in
+the game nor in a switched-on mod is left out: such a file went with an
+update. A copy that lacks more than a tenth of the rows is taken for a part of
+the table, so that nothing is removed by mistake.
+
+Versions that come out after a release of DCMM are noted on the user's
+computer: at each new `ClientVersion` in `steam.inf` the game's tables are
+read (0.7 s) and compared with those seen last, which are kept in `tables/` in
+the data folder. If versions were missed in between, DCMM does not take
+missing values for removed by the mod.
+
+Checked with 476 old versions of the six large tables taken as a mod's copy
+(all of five tables, every fifth of the abilities): the right version was
+found each time (or one with the same content), and no value was wrongly held
+for the mod's. With made-up changes on top of random old versions, 9,640 of
+9,644 changes were found again and one too many; the four missed ones are
+values that had been taken out of the game and put back in between. The lists DCMM writes were read back by the real program with
+two such mods, and differ from the game's in exactly the mods' changes. In the
+running game this was not tried yet.
 
 **0.87.0: a mod as one VPK.** DMM's Mod Foundry saves what it made as a file.
 In DCMM every mod can be saved so (`vpk::join`): the VPKs that are switched on

@@ -422,7 +422,7 @@ export function SettingsPage() {
         <Field
           inline
           label="Fix outdated mods automatically"
-          hint="When a mod was made for an older version of Deadlock (text the game added since is missing, or a skin has no footstep sounds or old camera points), DCMM fixes it without asking. Mods set to use their original files are left alone, and the mod files are never changed."
+          hint="When a mod was made for an older version of Deadlock (text the game added since is missing, its list of heroes or items is old, or a skin has no footstep sounds or old camera points), DCMM fixes it without asking. Mods set to use their original files are left alone, and the mod files are never changed."
         >
           <Toggle checked={settings.autoFixMods} label="Fix outdated mods automatically" onChange={(autoFixMods) => void saveSettings({ autoFixMods })} />
         </Field>

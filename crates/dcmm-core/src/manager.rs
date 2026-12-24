@@ -191,6 +191,7 @@ impl Manager {
             })
             .unwrap_or_default();
 
+        let health = health::Checker::new(&paths.tables_dir());
         let mut manager = Manager {
             paths,
             settings,
@@ -200,7 +201,7 @@ impl Manager {
             detected: None,
             detect_attempted: false,
             index_cache: HashMap::new(),
-            health: health::Checker::default(),
+            health,
             fixes,
             merged_on_open: 0,
             search: None,
@@ -2680,25 +2681,44 @@ impl Manager {
         let pick = |entries: &[IndexEntry], keep: fn(&str) -> bool| -> Vec<String> {
             entries.iter().filter(|IndexEntry(path, _, _)| keep(path)).map(|IndexEntry(path, _, _)| path.clone()).collect()
         };
-        let (text, models): (Vec<Vec<String>>, Vec<Vec<String>>) = self
+        let found: Vec<[Vec<String>; 3]> = self
             .index(id)?
             .units
             .iter()
-            .map(|entries| (pick(entries, crate::langfile::is_text_path), pick(entries, crate::modelfix::is_hero_model)))
-            .unzip();
+            .map(|entries| [pick(entries, crate::langfile::is_text_path), pick(entries, crate::modelfix::is_hero_model), pick(entries, crate::tables::is_table)])
+            .collect();
         let dir = self.paths.mod_dir(id);
-        let units = self
+        let units: Vec<CheckUnit> = self
             .get_mod(id)?
             .enabled_units()
-            .map(|(i, unit)| CheckUnit {
-                unit: i,
-                dir_file: dir.join(&unit.file),
-                chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(),
-                text_paths: text.get(i).cloned().unwrap_or_default(),
-                model_paths: models.get(i).cloned().unwrap_or_default(),
+            .map(|(i, unit)| {
+                let [text_paths, model_paths, table_paths] = found.get(i).cloned().unwrap_or_default();
+                CheckUnit { unit: i, dir_file: dir.join(&unit.file), chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(), text_paths, model_paths, table_paths }
             })
             .collect();
-        Ok(CheckMod { id: id.to_string(), units })
+        let mut m = CheckMod { id: id.to_string(), units, files: HashSet::new() };
+        if m.has_tables() {
+            self.name_files(&mut m);
+        }
+        Ok(m)
+    }
+
+    /// Fills in the files a table can point to.
+    fn name_files(&mut self, m: &mut CheckMod) {
+        let on: Vec<usize> = m.units.iter().map(|u| u.unit).collect();
+        if let Ok(index) = self.index(&m.id) {
+            let entries = on.iter().filter_map(|i| index.units.get(*i)).flatten();
+            m.files = entries.filter(|IndexEntry(path, _, _)| crate::tables::can_point_to(path)).map(|IndexEntry(path, _, _)| path.clone()).collect();
+        }
+    }
+
+    /// Notes how the game's tables changed, when there is a new version of
+    /// the game. Then a copy of one is recognized later, whichever version
+    /// it is from.
+    pub fn note_tables(&mut self) {
+        if let Ok(game) = self.game() {
+            self.health.note(&game.citadel());
+        }
     }
 
     /// Checks every installed mod against the current game (a mod whose
@@ -2723,8 +2743,16 @@ impl Manager {
                         choice: self.fixes.choice(&id),
                         outdated_text: Vec::new(),
                         outdated_models: Vec::new(),
+                        outdated_tables: Vec::new(),
                         note: Some(format!("Its files could not be read: {e}")),
                     });
+                }
+            }
+        }
+        for table in out.iter_mut().flat_map(|h| &mut h.outdated_tables) {
+            for row in table.examples.iter_mut().chain(&mut table.own_rows) {
+                if let Some(name) = row.strip_prefix("hero_").and_then(|code| self.heroes.name(code)) {
+                    *row = name.to_string();
                 }
             }
         }
@@ -2765,7 +2793,8 @@ impl Manager {
             .filter(|e| e.enabled)
             .map(|e| e.mod_id.clone())
             .collect();
-        ids.iter()
+        let mut mods: Vec<CheckMod> = ids
+            .iter()
             .filter_map(|id| match self.check_mod(id) {
                 Ok(m) => Some(m),
                 Err(e) => {
@@ -2773,7 +2802,12 @@ impl Manager {
                     None
                 }
             })
-            .collect()
+            .collect();
+        if mods.iter().any(CheckMod::has_tables) {
+            // One mod's table may point to files of another.
+            mods.iter_mut().filter(|m| !m.has_tables()).for_each(|m| self.name_files(m));
+        }
+        mods
     }
 
     /// The fixes VPK as a unit to deploy, `None` when no switched-on mod

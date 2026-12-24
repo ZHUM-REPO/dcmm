@@ -16,9 +16,15 @@
 //! Only the copy that wins in the game is fixed: when two switched-on mods
 //! ship the same text file, the one earlier in the load order wins, as it
 //! does without the fix.
+//!
+//! The same goes for the game's tables of heroes and abilities
+//! ([`crate::tables`]), where DCMM also knows which values of a copy are only
+//! old.
 
+use crate::gametables::{self, GameTables, Mark};
 use crate::langfile::{self, LangFile};
 use crate::modelfix::{self, ModelReport};
+use crate::tables::{self, Compared, Own};
 use crate::util;
 use crate::vpk;
 use serde::{Deserialize, Serialize};
@@ -28,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -43,6 +49,9 @@ const MAX_MODEL_BYTES: u64 = 96 << 20;
 
 /// How many of the missing lines are named as examples.
 const EXAMPLES: usize = 3;
+
+/// How many of the rows a mod changes in a table are named.
+const OWN_ROWS: usize = 12;
 
 /// What the user wants done with a mod that DCMM can fix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -109,6 +118,27 @@ pub struct OutdatedModel {
     pub camera_fixable: bool,
 }
 
+/// A table of heroes, abilities or items whose copy in the mod is from an
+/// older version of the game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutdatedTable {
+    /// Path inside the VPK, e.g. `scripts/heroes.vdata_c`.
+    pub path: String,
+    /// The day of the version it was made from, if that can be told.
+    pub from: Option<String>,
+    /// How many heroes, abilities, ... of the game it lacks, and a few of them.
+    pub missing: usize,
+    pub examples: Vec<String>,
+    /// Values that were changed in the game since.
+    pub old: usize,
+    /// What the mod itself changes: how much, and where.
+    pub own: usize,
+    pub own_rows: Vec<String>,
+    /// How many of these point to files that are gone.
+    pub lost: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModHealth {
@@ -117,6 +147,7 @@ pub struct ModHealth {
     pub choice: FixChoice,
     pub outdated_text: Vec<OutdatedText>,
     pub outdated_models: Vec<OutdatedModel>,
+    pub outdated_tables: Vec<OutdatedTable>,
     /// Why the mod could not be checked.
     pub note: Option<String>,
 }
@@ -151,6 +182,15 @@ impl FixesState {
 pub struct CheckMod {
     pub id: String,
     pub units: Vec<CheckUnit>,
+    /// The models, effects and materials in these VPKs; only filled in when
+    /// there are tables that may point to them.
+    pub files: HashSet<String>,
+}
+
+impl CheckMod {
+    pub fn has_tables(&self) -> bool {
+        self.units.iter().any(|u| !u.table_paths.is_empty())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -163,6 +203,8 @@ pub struct CheckUnit {
     pub text_paths: Vec<String>,
     /// The hero models in this VPK.
     pub model_paths: Vec<String>,
+    /// The game's tables in this VPK.
+    pub table_paths: Vec<String>,
 }
 
 /// Size and modification time: enough to notice that a file was replaced.
@@ -186,6 +228,19 @@ pub struct PlannedFix {
     game_sig: Sig,
 }
 
+/// A copy of a table in a mod, beside the game's.
+struct TableCopy {
+    path: String,
+    /// The game's table it was compared with.
+    mark: Mark,
+    compared: Compared,
+    /// The mod's changes that point to files which are neither in the game
+    /// nor in the mod: the change's place in the list, and the files.
+    lost: Vec<(usize, Vec<String>)>,
+}
+
+type TableCopies = Arc<Vec<TableCopy>>;
+
 #[derive(Debug, Clone)]
 enum FixKind {
     /// The winning mod's copy of a text file, put onto the game's current one.
@@ -193,6 +248,8 @@ enum FixKind {
     /// The winning mod's model with its footstep block renamed and its
     /// camera points converted, as `report` found them.
     Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: ModelReport },
+    /// The winning mod's changes, put onto the game's table in `pak`.
+    Table { dir_file: PathBuf, chunk_files: Vec<PathBuf>, own: Vec<Own>, pak: PathBuf },
 }
 
 /// Checks mods and plans fixes. Parsed files are kept between calls and read
@@ -205,13 +262,75 @@ pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
     models: HashMap<(String, usize), (Sig, Models)>,
+    tables: GameTables,
+    table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
 }
 
 impl Checker {
+    /// `tables`: the folder in which DCMM keeps what it saw of the game's tables.
+    pub fn new(tables: &Path) -> Checker {
+        Checker { tables: GameTables::new(tables), ..Checker::default() }
+    }
+
+    /// Notes the tables of a new version of the game.
+    pub fn note(&mut self, citadel: &Path) {
+        self.tables.note_new(citadel);
+    }
+
     /// Drops what is kept about a mod (it was removed).
     pub fn forget(&mut self, mod_id: &str) {
         self.copies.retain(|(id, _), _| id != mod_id);
         self.models.retain(|(id, _), _| id != mod_id);
+        self.table_copies.retain(|(id, _), _| id != mod_id);
+    }
+
+    /// The tables in one of a mod's VPKs beside those of the game. What the
+    /// game has no table for, or what cannot be read, is left out.
+    fn table_copies(&mut self, citadel: &Path, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<TableCopies, String> {
+        let key = (m.id.clone(), unit.unit);
+        let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
+        let marks: Vec<(&String, Mark)> = unit.table_paths.iter().filter_map(|p| Some((p, self.tables.mark(citadel, p)?))).collect();
+        if let Some((cached, copies)) = self.table_copies.get(&key) {
+            let known = |(path, mark): &(&String, Mark)| copies.iter().any(|c| c.path == **path && c.mark == *mark);
+            if *cached == s && marks.iter().all(known) {
+                return Ok(copies.clone());
+            }
+        }
+        let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| marks.iter().any(|(path, _)| *path == p), tables::MAX_TABLE_BYTES).map_err(|e| e.to_string())?;
+        let mut copies = Vec::new();
+        for (path, mark) in marks {
+            let Some((_, bytes)) = files.iter().find(|(p, _)| p == path) else { continue };
+            let Some(game) = self.tables.current(citadel, path) else { continue };
+            // A table that cannot be read stays as the mod has it.
+            let copy = tables::values(bytes).unwrap_or_else(|e| {
+                log::warn!("health: {path} in mod {} could not be read ({e}); it is left as it is", m.id);
+                game.values.clone()
+            });
+            let compared = tables::compare(&game.values, &copy, game.known.as_ref());
+            let asked: Vec<(usize, Vec<String>)> = compared
+                .own
+                .iter()
+                .enumerate()
+                .map(|(i, own)| (i, tables::files_of(&copy, own).into_iter().map(|f| format!("{f}_c")).filter(|f| !m.files.contains(f)).collect::<Vec<_>>()))
+                .filter(|(_, files)| !files.is_empty())
+                .collect();
+            let gone: HashSet<String> = self.tables.missing(citadel, asked.iter().flat_map(|(_, files)| files.clone()).collect()).into_iter().collect();
+            let lost: Vec<(usize, Vec<String>)> = asked.into_iter().map(|(i, files)| (i, files.into_iter().filter(|f| gone.contains(f)).collect::<Vec<_>>())).filter(|(_, files)| !files.is_empty()).collect();
+            log::info!(
+                "health: {path} in mod {}: made from version {}, {} row(s) missing, {} value(s) old, {} changed by the mod, {} of them pointing to files that are gone",
+                m.id,
+                compared.version.map_or_else(|| "?".into(), |v| v.build.to_string()),
+                compared.rows.len(),
+                compared.old,
+                compared.own.len(),
+                lost.len()
+            );
+            copies.push(TableCopy { path: path.clone(), mark, compared, lost });
+        }
+        self.tables.rest();
+        let copies: TableCopies = Arc::new(copies);
+        self.table_copies.insert(key, (s, copies.clone()));
+        Ok(copies)
     }
 
     /// What each hero model in one of a mod's VPKs needs.
@@ -342,10 +461,12 @@ impl Checker {
             choice,
             outdated_text: Vec::new(),
             outdated_models: Vec::new(),
+            outdated_tables: Vec::new(),
             note: Some(note),
         };
         let mut outdated: Vec<OutdatedText> = Vec::new();
         let mut models: Vec<OutdatedModel> = Vec::new();
+        let mut old_tables: Vec<OutdatedTable> = Vec::new();
         for unit in m.units.iter().filter(|u| !u.model_paths.is_empty()) {
             match self.models(&m.id, unit) {
                 Ok(reports) => {
@@ -367,10 +488,35 @@ impl Checker {
             }
         }
         let has_text = m.units.iter().any(|u| !u.text_paths.is_empty());
-        if has_text {
+        if has_text || m.has_tables() {
             let Some(citadel) = citadel else {
                 return unchecked("Deadlock's folder is not known, so the mod could not be compared with the game.".into());
             };
+            let mut seen: HashSet<&str> = HashSet::new();
+            for unit in m.units.iter().filter(|u| !u.table_paths.is_empty()) {
+                let copies = match self.table_copies(citadel, m, unit) {
+                    Ok(copies) => copies,
+                    Err(e) => {
+                        log::warn!("health: tables of mod {} could not be checked: {e}", m.id);
+                        return unchecked(format!("Its files could not be read: {e}"));
+                    }
+                };
+                // The first copy of a table is the one the game reads.
+                let first: Vec<&str> = unit.table_paths.iter().map(String::as_str).filter(|p| seen.insert(p)).collect();
+                for copy in copies.iter().filter(|c| c.compared.is_outdated() && first.contains(&c.path.as_str())) {
+                    let c = &copy.compared;
+                    old_tables.push(OutdatedTable {
+                        path: copy.path.clone(),
+                        from: c.version.map(|v| gametables::day_text(v.day)),
+                        missing: c.rows.len(),
+                        examples: c.rows.iter().take(EXAMPLES).cloned().collect(),
+                        old: c.old,
+                        own: c.own.len(),
+                        own_rows: c.own_rows().into_iter().take(OWN_ROWS).map(str::to_string).collect(),
+                        lost: copy.lost.len(),
+                    });
+                }
+            }
             for unit in m.units.iter().filter(|u| !u.text_paths.is_empty()) {
                 let copies = match self.copies(&m.id, unit) {
                     Ok((copies, _)) => copies,
@@ -398,7 +544,7 @@ impl Checker {
                 }
             }
         }
-        let fixable = !outdated.is_empty() || models.iter().any(|o| o.footsteps || o.camera_fixable);
+        let fixable = !outdated.is_empty() || !old_tables.is_empty() || models.iter().any(|o| o.footsteps || o.camera_fixable);
         let status = if fixable {
             match choice.effective(auto_fix) {
                 FixChoice::Ask => HealthStatus::Fixable,
@@ -416,6 +562,7 @@ impl Checker {
             choice,
             outdated_text: outdated,
             outdated_models: models,
+            outdated_tables: old_tables,
             note: None,
         }
     }
@@ -471,6 +618,30 @@ impl Checker {
                         Err(e) => log::warn!("health: no model fix for mod {}: {e}", m.id),
                     }
                 }
+                // Tables this VPK wins.
+                let won_tables: Vec<&String> = unit.table_paths.iter().filter(|p| decided.insert((*p).clone())).collect();
+                if fix && !won_tables.is_empty() {
+                    match self.table_copies(citadel, m, unit) {
+                        Ok(copies) => {
+                            for copy in copies.iter().filter(|c| c.compared.is_outdated() && won_tables.contains(&&c.path)) {
+                                // A file that is gone may still be in another mod.
+                                let gone = |files: &[String]| files.iter().any(|f| !mods.iter().any(|other| other.files.contains(f)));
+                                let lost: HashSet<usize> = copy.lost.iter().filter(|(_, files)| gone(files)).map(|(i, _)| *i).collect();
+                                let own = copy.compared.own.iter().enumerate().filter(|(i, _)| !lost.contains(i)).map(|(_, own)| own.clone()).collect();
+                                let Some(copy_sig) = sig(&unit.dir_file) else { continue };
+                                planned.push(PlannedFix {
+                                    path: copy.path.clone(),
+                                    mod_id: m.id.clone(),
+                                    unit: unit.unit,
+                                    kind: FixKind::Table { dir_file: unit.dir_file.clone(), chunk_files: unit.chunk_files.clone(), own, pak: citadel.join("pak01_dir.vpk") },
+                                    copy_sig,
+                                    game_sig: (copy.mark.0, i64::from(copy.mark.1)),
+                                });
+                            }
+                        }
+                        Err(e) => log::warn!("health: no table fix for mod {}: {e}", m.id),
+                    }
+                }
                 // Text files this VPK wins.
                 let won: Vec<&String> = unit
                     .text_paths
@@ -521,8 +692,20 @@ pub fn plan_key(plan: &[PlannedFix]) -> String {
             "|{}<{}#{}:{}/{}:{}/{}",
             p.path, p.mod_id, p.unit, p.copy_sig.0, p.copy_sig.1, p.game_sig.0, p.game_sig.1
         ));
+        if let FixKind::Table { own, .. } = &p.kind {
+            // What is missing in the game may be in another mod or not.
+            key.push_str(&format!("+{}", own.len()));
+        }
     }
     key
+}
+
+/// The game's table with a mod's changes, and how many they are.
+fn fixed_table(path: &str, dir_file: &Path, chunk_files: &[PathBuf], own: &[Own], pak: &Path) -> std::result::Result<(Vec<u8>, usize), String> {
+    let most = tables::MAX_TABLE_BYTES;
+    let copy = vpk::read_files(dir_file, chunk_files, |f| f == path, most).map_err(|e| e.to_string())?.pop().ok_or("it is no longer in the mod")?.1;
+    let game = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &[path.to_string()], most).map_err(|e| e.to_string())?.pop().ok_or("the game has no such table any more")?.1;
+    tables::merge(&game, &[(&copy, own)])
 }
 
 /// The files of the fixes VPK for a plan.
@@ -541,6 +724,16 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                 );
                 Some((p.path.clone(), merged.bytes))
             }
+            FixKind::Table { dir_file, chunk_files, own, pak } => match fixed_table(&p.path, dir_file, chunk_files, own, pak) {
+                Ok((bytes, changes)) => {
+                    log::info!("health: fixed {} from mod {}: the game's current table with {changes} change(s) of the mod", p.path, p.mod_id);
+                    Some((p.path.clone(), bytes))
+                }
+                Err(e) => {
+                    log::warn!("health: {} from mod {} was not fixed: {e}", p.path, p.mod_id);
+                    None
+                }
+            },
             FixKind::Model { dir_file, chunk_files, report } => {
                 let read = vpk::read_files(dir_file, chunk_files, |f| f == p.path, MAX_MODEL_BYTES);
                 let bytes = match read {
@@ -627,12 +820,13 @@ mod tests {
                 chunk_files: Vec::new(),
                 text_paths: files.iter().map(|(p, _)| p.to_string()).collect(),
                 model_paths: Vec::new(),
+                table_paths: Vec::new(),
             }
         }
     }
 
     fn one(id: &str, unit: CheckUnit) -> CheckMod {
-        CheckMod { id: id.into(), units: vec![unit] }
+        CheckMod { id: id.into(), units: vec![unit], files: HashSet::new() }
     }
 
     #[test]

@@ -611,6 +611,20 @@ button.mod-name:hover {
   min-width: 0;
 }
 
+/* An old list: its file and what is wrong with it, then what the mod changes. */
+.game-version-list .game-version-table {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.game-version-table .mono {
+  flex: 1 1 auto;
+}
+
+.game-version-table > :last-child {
+  flex: 1 0 100%;
+}
+
 .unit-list li + li,
 .mod-file-list li + li,
 .conflict-list li + li,

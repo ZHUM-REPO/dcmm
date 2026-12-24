@@ -2701,6 +2701,65 @@ fn deployed_lines(vpk: &Path, path: &str) -> Vec<(String, String)> {
 }
 
 #[test]
+fn an_outdated_table_gets_the_games_new_rows_and_keeps_the_mods_changes() {
+    use crate::health::{FixChoice, HealthStatus};
+    use crate::kv3::Node;
+    use crate::tables::{self, tests::compiled};
+    const HEROES: &str = "scripts/heroes.vdata_c";
+    let object = |members: &[(&str, Node)]| Node::Object(members.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect());
+    let row = |speed: i64, model: &str, effect: &str| object(&[("speed", Node::Int(speed)), ("model", Node::Text(model.into())), ("effect", Node::Text(effect.into()))]);
+    let update = |w: &World, build: u32, table: &Node| {
+        let citadel = w.game.citadel();
+        let files = [(HEROES.to_string(), compiled(table)), ("particles/now.vpcf_c".to_string(), b"effect".to_vec())];
+        crate::vpk::write_vpk(&citadel.join("pak01_dir.vpk"), &files).unwrap();
+        fs::write(citadel.join("steam.inf"), format!("ClientVersion={build}\r\nVersionDate=Jan 0{} 2027\r\n", build % 10)).unwrap();
+    };
+    let mut w = World::new();
+    let first = object(&[("test_a", row(6, "a.vmdl", "particles/old.vpcf")), ("test_b", row(6, "b.vmdl", "particles/old.vpcf"))]);
+    update(&w, 9001, &first);
+    // DCMM looks at each version, also before there is a mod with a table.
+    w.manager.note_tables();
+    assert!(w.manager.paths.tables_dir().join("scripts+heroes.vdata_c").is_file());
+
+    // A mod for this version: another model for A, which it brings along, and
+    // for B another effect of the game.
+    let mine = object(&[("test_a", row(6, "models/mine.vmdl", "particles/old.vpcf")), ("test_b", row(6, "b.vmdl", "particles/other.vpcf"))]);
+    let skin = w.install("Skin", &[(HEROES, &compiled(&mine)), ("models/mine.vmdl_c", b"model")]);
+    let health = |w: &mut World| w.manager.mod_health().remove(0);
+    assert_eq!(health(&mut w).status, HealthStatus::Works);
+
+    // The game gets another hero, and A becomes faster.
+    let second = object(&[("test_a", row(7, "a.vmdl", "particles/now.vpcf")), ("test_b", row(6, "b.vmdl", "particles/now.vpcf")), ("test_c", row(5, "c.vmdl", "particles/now.vpcf"))]);
+    update(&w, 9002, &second);
+    let found = health(&mut w);
+    assert_eq!(found.status, HealthStatus::Fixable);
+    let table = &found.outdated_tables[0];
+    assert_eq!((table.path.as_str(), table.missing, &table.examples, table.old), (HEROES, 1, &vec!["test_c".to_string()], 2));
+    assert_eq!((table.from.as_deref(), table.own, &table.own_rows, table.lost), (Some("2027-01-01"), 2, &vec!["test_a".to_string(), "test_b".to_string()], 1));
+
+    w.manager.set_fix_choice(std::slice::from_ref(&skin.id), FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+    let in_game = |w: &World| tables::values(&crate::vpk::read_files(&w.game.addons().join("pak01_dir.vpk"), &[], |p| p == HEROES, 1 << 20).unwrap()[0].1).unwrap();
+    let fixed = in_game(&w);
+    assert_eq!((fixed.at("test_a").at("speed").number(), fixed.at("test_a").at("model").text()), (Some(7.0), "models/mine.vmdl"));
+    assert!(fixed.has("test_c"));
+    assert_eq!(fixed.at("test_b").at("effect").text(), "particles/now.vpcf", "the effect the mod chose is not in the game any more");
+
+    // Another mod has that effect: then the change stays.
+    let effect = w.install("Effect", &[("particles/other.vpcf_c", b"effect")]);
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    w.manager.deploy().unwrap();
+    assert_eq!(in_game(&w).at("test_b").at("effect").text(), "particles/other.vpcf");
+    w.manager.remove_mod(&effect.id).unwrap();
+
+    // The original files again: no fix.
+    w.manager.set_fix_choice(std::slice::from_ref(&skin.id), FixChoice::Original).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!in_game(&w).has("test_c"));
+}
+
+#[test]
 fn outdated_text_is_fixed_in_a_vpk_of_its_own_ahead_of_every_mod() {
     use crate::health::{FixChoice, HealthStatus};
     let mut w = World::new();

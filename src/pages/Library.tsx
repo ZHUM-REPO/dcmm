@@ -56,6 +56,7 @@ import { logger } from "../lib/log";
 import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
+import { listWords } from "../lib/tables";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
 
@@ -80,6 +81,7 @@ function problemsText(health: ModHealth): string {
   if (silent > 0) parts.push(silent === 1 ? "a model without footstep sounds" : `${silent} models without footstep sounds`);
   const camera = health.outdatedModels.filter((m) => m.camera).length;
   if (camera > 0) parts.push(camera === 1 ? "old camera and aim points" : `old camera and aim points in ${camera} models`);
+  parts.push(...health.outdatedTables.map((t) => `an old ${listWords(t.path)}`));
   return parts.join(", ");
 }
 

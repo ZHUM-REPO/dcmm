@@ -113,6 +113,11 @@ impl AppPaths {
         self.root.join("fixes.json")
     }
 
+    /// The game's tables as DCMM last saw them, and how they changed.
+    pub fn tables_dir(&self) -> PathBuf {
+        self.root.join("tables")
+    }
+
     /// The VPK of fixes DCMM deploys ahead of every mod.
     pub fn fixes_vpk(&self) -> PathBuf {
         self.root.join("fixes").join("dcmm_fixes.vpk")
