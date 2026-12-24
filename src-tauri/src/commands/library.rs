@@ -338,3 +338,99 @@ pub async fn shuffle_get(state: State<'_, AppState>) -> CmdResult<dcmm_core::shu
 pub async fn shuffle_set(state: State<'_, AppState>, hero: String, mods: Vec<String>) -> CmdResult<dcmm_core::shuffle::Shuffle> {
     state.run(move |m| m.set_shuffle(&hero, mods)).await
 }
+
+// -- sharing a profile --------------------------------------------------------
+
+/// A profile ready to be shared.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shared {
+    pub name: String,
+    /// To paste somewhere.
+    pub code: String,
+    pub mods: usize,
+    /// Mods that are on but were added from the player's own files.
+    pub left_out: usize,
+}
+
+/// The code of a profile: its mods that are on, in load order.
+#[tauri::command]
+pub async fn share_profile(state: State<'_, AppState>, id: String) -> CmdResult<Shared> {
+    state
+        .run(move |m| {
+            let (shared, left_out) = m.share_profile(&id)?;
+            Ok(Shared { code: dcmm_core::share::encode(&shared)?, name: shared.name, mods: shared.mods.len(), left_out })
+        })
+        .await
+}
+
+/// Writes a profile as a file into `folder` and returns its path.
+#[tauri::command]
+pub async fn share_save(state: State<'_, AppState>, id: String, folder: String) -> CmdResult<String> {
+    state
+        .run(move |m| {
+            let (shared, _) = m.share_profile(&id)?;
+            let folder = std::path::PathBuf::from(folder);
+            if !folder.is_dir() {
+                return Err(dcmm_core::Error::invalid(format!("{} is not a folder", folder.display())));
+            }
+            let path = folder.join(format!("{}.dcmm-profile.json", dcmm_core::util::sanitize_file_name(&shared.name)));
+            dcmm_core::util::write_json(&path, &shared)?;
+            log::info!("profile \"{}\" written to {}", shared.name, path.display());
+            Ok(path.display().to_string())
+        })
+        .await
+}
+
+/// A shared profile that was read, with its text for the import.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    pub preview: dcmm_core::share::Preview,
+    /// The profile as text: what `share_import` takes.
+    pub text: String,
+}
+
+/// Reads a shared profile from a pasted code or from a file.
+#[tauri::command]
+pub async fn share_open(state: State<'_, AppState>, text: Option<String>, path: Option<String>) -> CmdResult<Opened> {
+    let text = match (text, path) {
+        (Some(text), _) => text,
+        (None, Some(path)) => {
+            let path = std::path::PathBuf::from(path);
+            let size = std::fs::metadata(&path).map(|m| m.len()).map_err(|e| CmdError::new("io", format!("could not read {}: {e}", path.display())))?;
+            if size > 1024 * 1024 {
+                return Err(CmdError::invalid("this file is too large to be a shared profile"));
+            }
+            std::fs::read_to_string(&path).map_err(|e| CmdError::new("io", format!("could not read {}: {e}", path.display())))?
+        }
+        (None, None) => return Err(CmdError::invalid("paste a profile code or choose a file")),
+    };
+    state
+        .run(move |m| {
+            let shared = dcmm_core::share::decode(&text)?;
+            let text = serde_json::to_string(&shared).map_err(|e| dcmm_core::Error::invalid(e.to_string()))?;
+            Ok(Opened { preview: m.preview_share(&shared), text })
+        })
+        .await
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareImported {
+    pub imported: dcmm_core::share::Imported,
+    pub library: LibraryState,
+}
+
+/// Makes a new profile from a shared one and switches to it.
+#[tauri::command]
+pub async fn share_import(state: State<'_, AppState>, text: String, name: String) -> CmdResult<ShareImported> {
+    state
+        .run(move |m| {
+            let shared = dcmm_core::share::decode(&text)?;
+            let imported = m.import_share(&shared, &name)?;
+            let apply_error = crate::state::apply_if_auto(m);
+            Ok(ShareImported { imported, library: crate::state::snapshot(m, apply_error) })
+        })
+        .await
+}

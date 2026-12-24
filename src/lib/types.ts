@@ -353,6 +353,35 @@ export interface MoveCheck {
   picked: string;
 }
 
+/** A profile ready to be shared. */
+export interface SharedCode {
+  name: string;
+  code: string;
+  mods: number;
+  /** Mods that are on but were added from the player's own files. */
+  leftOut: number;
+}
+
+/** One mod of a shared profile, next to the library. */
+export interface SharedMod {
+  model: string;
+  item: number;
+  files: number[];
+  name: string;
+  installed: boolean;
+}
+
+/** A shared profile that was read, with its text for the import. */
+export interface SharedOpened {
+  preview: { name: string; about: string; mods: SharedMod[] };
+  text: string;
+}
+
+export interface ShareImported {
+  imported: { profileId: string; profileName: string; missing: SharedMod[] };
+  library: LibraryState;
+}
+
 /** The crash reports Deadlock has written. */
 export interface CrashDumps {
   count: number;

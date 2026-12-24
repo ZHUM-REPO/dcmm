@@ -1359,3 +1359,24 @@ input[type="color"] {
   color: var(--text-faint);
   font-size: 11.5px;
 }
+
+/* Sharing a profile: the code, and the mods of a shared profile. */
+.share-code {
+  width: 100%;
+  min-height: 110px;
+  margin-top: 8px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.share-mods {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.share-rank {
+  min-width: 18px;
+  text-align: right;
+}

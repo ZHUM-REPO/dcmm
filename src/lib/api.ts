@@ -64,6 +64,9 @@ import type {
   ServerTime,
   Settings,
   SettingsSaved,
+  SharedCode,
+  SharedOpened,
+  ShareImported,
   StorageState,
   SupportBundle,
   UnitFiles,
@@ -253,6 +256,11 @@ export const api = {
     call<LibraryState>("patch_mod", { id, patch }),
   selectHeroSkin: (hero: string, modId: string | null) =>
     call<LibraryState>("select_hero_skin", { hero, modId }),
+  // sharing a profile
+  shareProfile: (id: string) => call<SharedCode>("share_profile", { id }),
+  shareSave: (id: string, folder: string) => call<string>("share_save", { id, folder }),
+  shareOpen: (text: string | null, path: string | null) => call<SharedOpened>("share_open", { text, path }),
+  shareImport: (text: string, name: string) => call<ShareImported>("share_import", { text, name }),
   /** The skins shuffled at every modded launch, by hero key. */
   shuffleGet: () => call<{ heroes: Record<string, string[]> }>("shuffle_get"),
   shuffleSet: (hero: string, mods: string[]) => call<{ heroes: Record<string, string[]> }>("shuffle_set", { hero, mods }),
@@ -432,6 +440,14 @@ export async function pickModFiles(): Promise<string[]> {
 }
 
 /** File picker for a bundle's mod-interchange.json; `null` when cancelled. */
+/** File picker for a shared profile; `null` when cancelled. */
+export async function pickProfileFile(): Promise<string | null> {
+  if (!isTauri) return previewPick()?.[0] ?? null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, title: "Choose a shared profile", filters: [{ name: "Shared DCMM profile", extensions: ["json"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 export async function pickInterchangeFile(): Promise<string | null> {
   if (!isTauri) {
     const next = previewPick();

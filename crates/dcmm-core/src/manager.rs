@@ -832,6 +832,7 @@ impl Manager {
         self.files_ready()?;
         let source = from.origin();
         let tmp = self.paths.tmp_dir().join(util::new_id("install"));
+        let known: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
         let result = self.install_inner(from, &tmp, meta, replace, replaces_file, enable_new);
         if let Err(e) = util::remove_dir_if_exists(&tmp) {
             log::warn!("could not clean up {}: {e}", tmp.display());
@@ -846,6 +847,12 @@ impl Manager {
                 if enable_new { "" } else { "; a new mod starts switched off" }
             ),
             Err(e) => log::error!("installing {} failed: {e}", source.display()),
+        }
+        if let Ok(installed) = &result {
+            // A mod of an imported profile takes its place there, and is
+            // switched on there if it is new and may be on.
+            let turn_on: Vec<String> = if enable_new && !known.contains(&installed.id) { vec![installed.id.clone()] } else { Vec::new() };
+            self.apply_share_plan(&turn_on);
         }
         result
     }
@@ -1973,7 +1980,7 @@ impl Manager {
         }
     }
 
-    fn not_while_searching(&self) -> Result<()> {
+    pub(crate) fn not_while_searching(&self) -> Result<()> {
         match self.search {
             Some(_) => Err(Error::invalid("Finish or stop the search for the broken mod first.")),
             None => Ok(()),

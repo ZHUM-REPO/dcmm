@@ -2602,6 +2602,55 @@ try {
   });
   await page.context().close();
 
+  // ---- sharing a profile ----------------------------------------------------------------
+  // Text that is no profile code logs one error; that line is expected.
+  const shareLogged = [];
+  page = await openApp(browser, "", shareLogged);
+  await check("share: a profile's code can be copied or saved as a file; a shared profile is previewed and imported as a new profile, and what is missing is looked up", async () => {
+    await page.click(".profile-button");
+    await page.click('.menu button:has-text("Share")');
+    const share = page.locator('.modal:has-text("Share")');
+    await share.locator("textarea.share-code").waitFor();
+    expect((await share.locator("textarea.share-code").inputValue()).startsWith("DCMM1."), "a code is shown");
+    expect((await share.innerText()).includes("added from your own files"), "mods that cannot be shared are named");
+    await nextPickGlobal(["C:\\Exports"]);
+    await share.locator('button:has-text("Save as a file")').click();
+    await page.waitForSelector('.toast:has-text(".dcmm-profile.json")');
+    await share.locator('button:has-text("Copy the code")').click();
+    await page.waitForSelector('.toast:has-text("Profile code copied")');
+    await page.keyboard.press("Escape");
+    await share.waitFor({ state: "detached" });
+
+    await page.click(".profile-button");
+    await page.click('.menu button:has-text("Import a shared profile")');
+    const dialog = page.locator('.modal:has-text("Import a shared profile")');
+    await dialog.locator("textarea").fill("just some words");
+    await dialog.locator('button:has-text("Continue")').click();
+    await page.waitForSelector('.toast:has-text("not a profile code")');
+    await dialog.locator("textarea").fill("DCMM1.abc");
+    await dialog.locator('button:has-text("Continue")').click();
+    await dialog.locator(".share-mods li").first().waitFor();
+    const rows = await dialog.locator(".share-mods li").allInnerTexts();
+    expect(rows.length === 3 && rows.filter((r) => r.includes("in your library")).length === 1 && rows.filter((r) => r.includes("to download")).length === 2, rows.join(" | "));
+    expect((await dialog.locator('input[aria-label="Name of the new profile"]').inputValue()) === "Friday night", "the shared name is suggested");
+    await dialog.locator('input[aria-label="Name of the new profile"]').fill("Friday");
+    await dialog.locator('button:has-text("Import")').click();
+    const done = page.locator('.modal:has-text("Profile imported")');
+    await done.waitFor({ timeout: 15_000 });
+    const said = await done.innerText();
+    expect(said.includes("Friday") && said.includes("1 mod was in your library already"), said);
+    // Each missing mod is either downloading or listed to look at.
+    const toOpen = await done.locator(".backup-list li").count();
+    const downloading = Number(said.match(/(\d+) mods? (?:is|are) downloading/)?.[1] ?? 0);
+    expect(toOpen + downloading === 2, `${downloading} downloading and ${toOpen} to look at: ${said}`);
+    await done.locator('button:has-text("Done")').click();
+    expect((await page.locator(".profile-button").innerText()).includes("Friday"), "the new profile is the active one");
+  });
+  await page.context().close();
+  const noCode = (line) => line.startsWith("[console]") && line.includes("not a profile code");
+  expect(shareLogged.filter(noCode).length === 1, `the refused text should be logged once: ${shareLogged.join(" / ")}`);
+  problems.push(...shareLogged.filter((line) => !noCode(line)));
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

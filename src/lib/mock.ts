@@ -72,6 +72,7 @@ import type {
   ServerStatus,
   ServerTime,
   Settings,
+  SharedMod,
   StoragePlace,
   StorageState,
   StorageUsage,
@@ -1745,6 +1746,35 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (a.patch.hero !== undefined) mod.hero = a.patch.hero || null;
     if (a.patch.notes !== undefined) mod.notes = a.patch.notes.trim() || null;
     return library();
+  },
+  share_profile: (a: { id: string }) => {
+    const profile = profiles.profiles.find((p) => p.id === a.id) ?? activeProfile();
+    const on = profile.entries.filter((e) => e.enabled).map((e) => mods.find((m) => m.id === e.modId)).filter((m): m is InstalledMod => !!m);
+    const online = on.filter((m) => m.source.type === "gameBanana");
+    if (online.length === 0) throw { code: "invalid", message: "no mod is on in this profile, so there is nothing to share" };
+    return { name: profile.name, code: `DCMM1.${btoa(JSON.stringify({ n: profile.name, m: online.map((m) => m.id) })).replace(/=+$/, "")}`, mods: online.length, leftOut: on.length - online.length };
+  },
+  share_save: (a: { id: string; folder: string }) => `${a.folder}\\${(profiles.profiles.find((p) => p.id === a.id) ?? activeProfile()).name}.dcmm-profile.json`,
+  // A shared profile in the preview: one mod of the library, two to download, one of them with two files.
+  share_open: (a: { text: string | null; path: string | null }) => {
+    const given = (a.text ?? a.path ?? "").trim();
+    if (!given.startsWith("DCMM1.") && !given.endsWith(".json")) throw { code: "invalid", message: "this is not a profile code: one starts with DCMM1." };
+    const have = mods.find((m) => m.source.type === "gameBanana");
+    const shared: SharedMod[] = [
+      { model: "Mod", item: 5010, files: [50101], name: "Gilded Oracle Paradox", installed: false },
+      { model: "Mod", item: have && have.source.type === "gameBanana" ? have.source.itemId : 1, files: [], name: have?.name ?? "Mod", installed: true },
+      { model: "Mod", item: 5011, files: [1, 2], name: "Compact Kill Feed", installed: false },
+    ];
+    return { preview: { name: "Friday night", about: "What we play with", mods: shared }, text: JSON.stringify(shared) };
+  },
+  share_import: (a: { text: string; name: string }) => {
+    const shared = JSON.parse(a.text) as SharedMod[];
+    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name || "Friday night", createdAt: now(), description: "What we play with", entries: activeProfile().entries.map((e) => ({ ...e, enabled: false })) };
+    const have = mods.find((m) => m.source.type === "gameBanana");
+    for (const e of profile.entries) if (e.modId === have?.id) e.enabled = true;
+    profiles.profiles.push(profile);
+    profiles.active = profile.id;
+    return { imported: { profileId: profile.id, profileName: profile.name, missing: shared.filter((m) => !m.installed) }, library: changed() };
   },
   shuffle_get: () => ({ heroes: shuffles }),
   shuffle_set: (a: { hero: string; mods: string[] }) => {

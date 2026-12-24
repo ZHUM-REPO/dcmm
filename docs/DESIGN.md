@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.67.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.68.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 325 tests pass (324 without RAR support) |
+| `cargo test -p dcmm-core` | 328 tests pass (327 without RAR support) |
 | `cargo test -p dcmm` | 66 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 153 interface checks pass |
+| `npm run test:ui` | 154 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,38 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.68.0: sharing a profile.** DMM stores a shared profile on its server
+and hands out a Profile ID. DCMM has no server, so the profile itself
+travels (`share.rs`):
+- A shared profile is the list of the mods that are on, in load order: each
+  with its GameBanana section, page and the files in use, plus the profile's
+  name and description. The **code** is `DCMM1.` followed by that document,
+  deflated and written in base64 for URLs; the **file** is the document as
+  JSON. Mods added from the player's own files have no page and are left
+  out, with their number said.
+- **Reading** a code tolerates line breaks and a code block around it, and
+  checks everything: version, 1 to 400 mods, known sections, sizes; names
+  lose control characters; a page listed twice counts once.
+- **Importing** makes a new profile (never changes an existing one),
+  switches to it, and keeps the shared order as a plan. Mods the library has
+  are on and in place at once. The interface looks up each missing mod and
+  queues the files the profile names; if a page no longer has them it takes
+  the page's only file, and otherwise lists the mod to be looked at. After
+  every install the plan puts the mods that have arrived first, in the
+  shared order, and ends when all are there, its profile is deleted, or two
+  weeks have passed.
+- **Switches.** A mod the plan waits for is switched on when it arrives
+  even with "Switch new mods on" off: the profile was asked for with it on.
+  The plan switches a mod on once only, so one the player switched off in
+  the meantime stays off. While Deadlock runs an arriving mod is held back
+  as always: it takes its place switched off and is switched on, in the
+  profile that is active then, when the game closes.
+Tested: the trip through a code, damaged and foreign texts, what is shared
+from a profile, an import with mods arriving out of order, a mod switched
+off in between, a mod held back, a second import of the same name, a plan
+whose profile is gone; the two windows in the preview. Not tested: an import
+with real downloads.
 
 **0.67.0: profile descriptions.** DMM's profiles have a description. A
 `Profile` has one line of up to 200 characters (`clean_description`), set

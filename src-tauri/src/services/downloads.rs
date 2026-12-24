@@ -805,8 +805,9 @@ async fn run(
             InstallPlan::ReplaceFile { id, key } => format!("replaces file {key} of the mod {id}"),
             InstallPlan::AddFile { id } => format!("joins the mod {id} of the same page as another file"),
         });
-        // "Switch new mods on" can be off: then a new mod simply stays off.
-        let wanted_on = m.settings().enable_new_mods;
+        // "Switch new mods on" can be off: then a new mod simply stays off,
+        // unless a profile that was just imported waits for it.
+        let wanted_on = m.settings().enable_new_mods || m.share_plan_awaits(meta.source.as_ref());
         // Only a new mod is ever held here; updates waited above.
         let held_off = hold.is_some() && is_new && wanted_on;
         let installed = m.install_download(&archive, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off)?;

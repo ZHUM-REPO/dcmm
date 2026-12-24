@@ -199,6 +199,10 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Share a profile** (since 0.68.0): the profile menu makes a code (or a
+  file) of the mods that are on, in their order. A friend pastes it into DCMM
+  and gets a profile with the same mods; the ones they lack are downloaded
+  from GameBanana. No server is involved.
 - **Profile descriptions** (since 0.67.0): a profile can say what it is for;
   the profile menu shows it, and an export carries it.
 - **Skin shuffle** (since 0.66.0): on the Hero Skins page a hero's skins can
@@ -994,9 +998,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 325 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 328 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 67 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 153 interface checks in a real browser
+npm run test:ui             # 154 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1015,7 +1019,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.67.0. The test suites above pass, and the real application was run in
+Version 0.68.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

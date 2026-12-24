@@ -1,7 +1,8 @@
-import { Check, ChevronsUpDown, Copy, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, Download, Pencil, Plus, Share2, Trash2, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { activeProfile, useApp } from "../store/app";
+import { ImportShareDialog, ShareDialog } from "./ShareProfile";
 import { Button, Modal } from "./ui";
 
 type Editing =
@@ -22,6 +23,7 @@ export function ProfileSwitcher() {
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [sharing, setSharing] = useState<"share" | "import" | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const active = activeProfile(library);
@@ -154,9 +156,40 @@ export function ProfileSwitcher() {
             </span>
             Duplicate "{active.name}"
           </button>
+          <div className="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              setSharing("share");
+            }}
+          >
+            <span className="menu-check">
+              <Share2 size={14} aria-hidden />
+            </span>
+            Share "{active.name}"
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              setSharing("import");
+            }}
+          >
+            <span className="menu-check">
+              <Download size={14} aria-hidden />
+            </span>
+            Import a shared profile
+          </button>
         </div>
       )}
 
+      {sharing === "share" && <ShareDialog profile={active} onClose={() => setSharing(null)} />}
+      {sharing === "import" && <ImportShareDialog onClose={() => setSharing(null)} />}
       {editing && (
         <Modal
           size="sm"

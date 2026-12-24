@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.0",
+    "date": "2026-12-24",
+    "added": [
+      "Share a profile: the profile menu makes a code of the mods that are on, in their order, to paste to a friend, or saves it as a file. Mods you added from your own files cannot be shared and are left out.",
+      "Import a shared profile: paste the code (or open the file), look at what it holds, and DCMM makes a new profile with those mods. The ones you lack are downloaded from GameBanana and take their place as they arrive."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.67.0",
     "date": "2026-12-24",
     "added": [
