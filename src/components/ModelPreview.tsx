@@ -11,7 +11,7 @@ import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
 import { isCalm } from "../lib/motion";
-import { firstMove, groupMoves, type Move } from "../lib/moves";
+import { firstMove, groupMoves, type Move, type Moves } from "../lib/moves";
 import { readPref, writePref } from "../lib/prefs";
 import { UNCHANGED } from "../lib/recolor";
 import type { InstalledMod, PaintFrom, PreviewModel, PreviewWith } from "../lib/types";
@@ -52,7 +52,7 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 const NONE: string[] = [];
-const STILL: Move[] = [];
+const STILL: Moves = { list: [], lent: false };
 /** The animation that was looked at last; "": none, the pose a model was made in. */
 const MOVE_PREF = "preview-move";
 /** Animations kept for switching back and forth; most are below a megabyte. */
@@ -71,7 +71,7 @@ interface Wanted {
  *  any the model can be looked at all the same, so problems are only logged. */
 function useMotion({ from, path, shownWith, plain, name }: Wanted) {
   const origin = JSON.stringify([from, path, shownWith, plain]);
-  const [found, setFound] = useState<{ origin: string; path: string; moves: Move[] }>({ origin: "", path: "", moves: STILL });
+  const [found, setFound] = useState<{ origin: string; path: string; moves: Moves }>({ origin: "", path: "", moves: STILL });
   const [shown, setShown] = useState<{ path: string; move: Move; motion: Motion } | null>(null);
   const kept = useRef(new Map<string, Motion>());
 
@@ -91,7 +91,7 @@ function useMotion({ from, path, shownWith, plain, name }: Wanted) {
   }, [origin]);
 
   // A comparison with the same model keeps the list until the new one is there.
-  const moves = found.path === path ? found.moves : STILL;
+  const { list: moves, lent } = found.path === path ? found.moves : STILL;
   const chosen = name === "" ? null : (moves.find((m) => m.name === name) ?? firstMove(moves));
   const clip = chosen?.path ?? null;
   useEffect(() => {
@@ -118,7 +118,7 @@ function useMotion({ from, path, shownWith, plain, name }: Wanted) {
     };
   }, [found, clip]);
 
-  return { moves, chosen, shown: shown?.path === path && chosen ? shown : null };
+  return { moves, lent, chosen, shown: shown?.path === path && chosen ? shown : null };
 }
 
 export function ModelPreview() {
@@ -316,7 +316,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const plain = changing && made !== null;
   const key = [path, shownWith === "mod" ? unit : "", shownWith, look, ...(plain ? ["plain"] : [])].join("|");
   const modId = mod?.id;
-  const { moves, chosen, shown } = useMotion({ from: modId ? { type: "mod", id: modId, unit } : { type: "hero", hero }, path, shownWith, plain, name: moveName });
+  const { moves, lent, chosen, shown } = useMotion({ from: modId ? { type: "mod", id: modId, unit } : { type: "hero", hero }, path, shownWith, plain, name: moveName });
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
   // Colors and parts are easier to hit on a model that stands still.
@@ -602,6 +602,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                 </optgroup>
               ))}
             </select>
+            {lent && <span className="muted small">This skin is from before the game's present animations and names none of them. In the game it only moves with DCMM's fix, which is offered on the mod's page.</span>}
           </label>
         )}
         {tab === "view" && (

@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.92.0",
+    "date": "2026-12-24",
+    "added": [
+      "Old skins move again: skins made before the game update of 22 January 2026 name none of the game's animations, so in the game they stand stiff and slide, with a stuck camera. They are marked as outdated now, and the fix gives them the animations, camera and footsteps of the game's own model, also when the hero's bones were put together in another way since.",
+      "The 3D preview shows such skins in the game's animations, too."
+    ],
+    "changed": [
+      "The banner about outdated mods says what goes wrong in the game with the ones you have."
+    ],
+    "fixed": [
+      "Skins that move but have no camera settings, camera points or footsteps of their own get the game's.",
+      "The 3D preview moves all of Mo & Krill's bones."
+    ]
+  },
+  {
     "version": "0.91.0",
     "date": "2026-12-24",
     "added": [

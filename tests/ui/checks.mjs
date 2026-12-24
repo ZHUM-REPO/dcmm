@@ -5064,6 +5064,17 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?moving&stiffskins", problems);
+  await check("3D preview: a skin that names no animations is shown in the game's, and it says so", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    const hint = await page.locator('.preview-side label:has-text("Pose or movement") .small').innerText();
+    expect(hint.includes("only moves with DCMM's fix"), hint);
+  });
+  await page.context().close();
+
   // ---- other colors for a skin ---------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("colors: what the window shows is what the saved textures get", async () => {
@@ -6269,6 +6280,45 @@ try {
     const asked = await page.locator(".modal p").innerText();
     expect(asked.includes('"Brass Automaton Abrams"') && !asked.includes("Midnight Haze"), `the question names: ${asked}`);
     await page.click('.modal-foot button:has-text("Cancel")');
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?stiffskins", problems);
+  await check("health: a skin that does not move gets the game's animations, or it is said why it cannot", async () => {
+    await toLibraryList(page);
+    const badge = page.locator('.mod-row:has-text("Noir Detective Haze") .badge:has-text("Outdated")');
+    await badge.waitFor();
+    expect((await badge.getAttribute("title")).includes("a skin that does not move"), await badge.getAttribute("title"));
+    const banner = await page.locator('.notice:has-text("made for an older version of Deadlock")').innerText();
+    expect(banner.includes("1 mod was made for an older version of Deadlock, so in the game a skin does not move"), banner);
+    const stuck = await page.locator('.mod-row:has-text("Midnight Haze") .badge:has-text("Needs update")').getAttribute("title");
+    expect(stuck.includes("DCMM cannot give it the game's animations"), stuck);
+    // It is spoken of before a launch, too.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.modal h2:has-text("Fix an outdated mod first?")');
+    const asked = await page.locator(".modal p").innerText();
+    expect(asked.includes('"Noir Detective Haze"') && asked.includes("so in the game a skin does not move and its camera is stuck. DCMM") && !asked.includes("silent"), `the question says: ${asked}`);
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("a skin does not move, as it is from before the game's present animations. DCMM can fix the animations, camera and footstep sounds without"), `the page says: ${said}`);
+    const line = await page.locator(".game-version-list li").first().innerText();
+    expect(line.includes("haze.vmdl_c") && line.includes("does not move") && !line.includes("not fixable"), `the line says: ${line}`);
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Midnight Haze") .row-open');
+    await page.waitForSelector(".game-version");
+    const why = await page.locator(".game-version").innerText();
+    expect(why.includes("DCMM cannot give it the present ones: the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints. An update"), `the page says: ${why}`);
+    expect(why.includes("does not move (not fixable)") && (await page.locator(".game-version button").count()) === 0, "nothing to press");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
   });
   await page.context().close();
 

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.91.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.92.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 472 tests pass (471 without RAR support) |
+| `cargo test -p dcmm-core` | 491 tests pass (490 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 227 interface checks pass |
+| `npm run test:ui` | 229 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,75 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.92.0: old skins get the game's animations.** What was left of DMM's
+repairs for old models, first part. With the update of 22 January 2026 Valve
+took the heroes' old animation files (`.vanmgrph`) out of the game; the game's
+file lists of each version, which SteamDB publishes, show when which file came
+and went. Since then a model names animation graphs and a skeleton in its
+`DATA` block (`m_animGraph2Refs`, `m_vecNmSkeletonRefs`). A skin from before
+names neither. DMM's documentation reports what that looks like in the game:
+no animations, the hero slides over the ground, and the camera is stuck.
+
+*What is missing* is found by putting the skin beside the game's own model at
+the same path (`revive::compare`): the names of the animations (or names of
+files that neither the game nor the mod has), blocks of the settings text (the
+camera, the muzzles, footsteps, the health bar, how a hero turns), and points
+in the meshes, such as the two the camera turns around. The game's model is
+only read when the skin's own file leaves something open (`is_whole`).
+
+*Whether the animations fit.* They are for bones by their names, and set how a
+bone stands on the one it hangs on. So the skin's bones that the animations
+move have to hang on the same ones as in the game's model, and Valve changed
+that for many heroes: Abrams' hips hang on the first bone now, his gun on two
+new ones. `rig::build` puts the bones of the skin together anew: each hangs on
+what it hangs on in the game, bones that are missing for that are added, and
+where a bone is stays the same. A hero's body may have been made anew, too.
+What counts then is not the pose it was built in (Dynamo's old model holds his
+arms out, the new one lets them hang), but whether the joints are where the
+animations expect them. `rig::stretched` puts the skin's bones where the
+game's are and measures how much longer the edges of its surface get. The
+heroes Valve remade give 0.1% to 0.6% of their height for 99 of 100 edges and
+look right; above 1.2% the mod "needs an update", and its page says so.
+
+*What is changed* (`revive::revive`), in the copy in DCMM's own VPK only:
+
+- the two lists of names are taken from the game's model, and the graph files
+  that are gone go from the settings text and the list of files;
+- settings blocks the text lacks are added at its end, and single settings in
+  the block about the hero; what the mod has set itself stays;
+- the bones, when some hang elsewhere or are missing: the seven lists of the
+  skeleton, and the table that says which bone of the model a mesh means;
+- points that are missing are added to every mesh. In all files of the game a
+  mesh lists the bones its points hang on, behind those its shape hangs on, so
+  they are added to its list and to the table, where the bones of the
+  hitboxes follow. The points on the first bone (camera, aim, zipline) become
+  the game's own, because their turn changed twice since 2024; those only the
+  mod has are turned along;
+- blocks in KV3 version 4 are written as version 5, the one the game's files
+  are in, because values taken over can be of a kind version 4 does not know.
+
+Shape, looks and materials stay: the finished file is read again, and it is
+only used when nothing is missing any more, every corner hangs on bones of the
+same names, and those are where they were. Skins that have animations but lack
+the camera's settings, its points or any footsteps get those as well.
+
+*In the 3D preview* such a skin is shown in the animations of the game's own
+model when they fit, and a line says that it has them only with the fix.
+
+Tried with two real skins of Haze. That of December 2024 lacked all of it (6
+blocks, 21 points, one bone) and was compared and made in 60 ms; in the real
+program it stands in the pose of the hero selection and hangs on the zipline.
+That of August 2026 lacks nothing of this and is treated as before. The game
+still has the former models of nine heroes (Infernus, Lady Geist, Abrams,
+Wraith, McGinnis, Dynamo, Ivy, Pocket, Sinclair). All nine could be given what
+the present ones have; up to 14 bones hang elsewhere then and 18 are new, the
+tables agree with the meshes and hitboxes, and drawn in the present animations
+they look right. The headers and buffers of the new blocks have the same form
+as the game's. Not seen in the running game yet.
+
+The preview matches bones without regard to capital letters now: 63 of the 167
+bones of Mo & Krill are written differently in his model and his skeleton.
 
 **0.91.0: the 3D preview moves.** DMM's skin workshop shows a model in some of
 the game's animations. DCMM shows all of them that belong to the hero, in the

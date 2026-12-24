@@ -52,6 +52,7 @@ import { ExportDialog } from "../components/ExportDialog";
 import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
+import { effectsOf } from "../lib/health";
 import { logger } from "../lib/log";
 import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
@@ -77,6 +78,8 @@ function problemsText(health: ModHealth): string {
   const parts: string[] = [];
   const lines = health.outdatedText.reduce((n, t) => n + t.missing, 0);
   if (lines > 0) parts.push(`${plural(lines, "line")} of the game's text missing`);
+  const stiff = health.outdatedModels.filter((m) => m.animations).length;
+  if (stiff > 0) parts.push(stiff === 1 ? "a skin that does not move" : `${stiff} skins that do not move`);
   const silent = health.outdatedModels.filter((m) => m.footsteps).length;
   if (silent > 0) parts.push(silent === 1 ? "a model without footstep sounds" : `${silent} models without footstep sounds`);
   const camera = health.outdatedModels.filter((m) => m.camera).length;
@@ -96,7 +99,7 @@ function HealthMark({ health, flag = false }: { health: ModHealth | undefined; f
       : health.status === "fixed"
         ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock (${problems}). DCMM fixes what it can in the game; the mod files are unchanged.` }
         : health.status === "needsUpdate"
-          ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot convert its camera points; an update of the mod would.` }
+          ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot ${health.outdatedModels.some((m) => m.misfit) ? "give it the game's animations" : "convert its camera points"}; an update of the mod would.` }
           : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). You chose to use its files as they are.` };
   const icon = health.status === "fixable" || health.status === "fixed" ? <Wrench size={11} aria-hidden /> : null;
   return flag ? (
@@ -718,9 +721,8 @@ export function Library() {
             </>
           }
         >
-          {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock: new heroes, items
-          or abilities can show up with raw names in the game, or a skin makes no footstep sounds or has its camera in the wrong place.
-          DCMM can fix this without changing the mod files.
+          {fixable.length === 1 ? "1 mod was" : `${fixable.length} mods were`} made for an older version of Deadlock, so in the game{" "}
+          {effectsOf(fixable)}. DCMM can fix this without changing the mod files.
         </Notice>
       )}
       {!game.found && library.mods.length > 0 && (

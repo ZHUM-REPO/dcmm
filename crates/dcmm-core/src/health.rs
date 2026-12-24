@@ -20,10 +20,14 @@
 //! The same goes for the game's tables of heroes and abilities
 //! ([`crate::tables`]), where DCMM also knows which values of a copy are only
 //! old.
+//!
+//! Hero models are looked at by themselves ([`modelfix`]) and beside the
+//! game's own one at the same place ([`revive`]).
 
 use crate::gametables::{self, GameTables, Mark};
 use crate::langfile::{self, LangFile};
 use crate::modelfix::{self, ModelReport};
+use crate::revive::{self, Present};
 use crate::tables::{self, Compared, Own};
 use crate::util;
 use crate::vpk;
@@ -34,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 3;
+pub const RULES_VERSION: u32 = 4;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -105,17 +109,39 @@ pub struct OutdatedText {
     pub examples: Vec<String>,
 }
 
-/// A hero model made before the game update of 16 October 2026.
+/// A hero model made before one of the game's updates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutdatedModel {
     pub path: String,
-    /// Its footstep sounds use the old block name (DCMM can fix this).
+    /// It is from before the game's present animations: nothing moves it.
+    pub animations: bool,
+    /// Why DCMM cannot give it those.
+    pub misfit: Option<String>,
+    /// It names no footstep sounds, or by their old name.
     pub footsteps: bool,
-    /// Its camera and aim points are in the old frame.
+    /// It lacks points or settings of the camera, or has them as they were
+    /// before the update of October 2026.
     pub camera: bool,
-    /// ...and DCMM can convert them.
+    /// ...and DCMM can put that right.
     pub camera_fixable: bool,
+}
+
+impl OutdatedModel {
+    fn new(path: &str, report: &ModelReport) -> OutdatedModel {
+        let lack = &report.lack;
+        let silent = lack.settings.iter().any(|name| name == modelfix::CURRENT_SOUNDS);
+        // A model that nothing moves gets all it lacks with the animations.
+        let bare = !lack.moves && (!lack.points.is_empty() || lack.settings.len() > usize::from(silent));
+        OutdatedModel {
+            path: path.to_string(),
+            animations: lack.moves,
+            misfit: lack.misfit.clone(),
+            footsteps: report.legacy_footsteps || silent && !lack.moves,
+            camera: report.old_camera || bare,
+            camera_fixable: report.camera_fixable || bare,
+        }
+    }
 }
 
 /// A table of heroes, abilities or items whose copy in the mod is from an
@@ -182,14 +208,18 @@ impl FixesState {
 pub struct CheckMod {
     pub id: String,
     pub units: Vec<CheckUnit>,
-    /// The models, effects and materials in these VPKs; only filled in when
-    /// there are tables that may point to them.
+    /// The models, effects, materials and animations in these VPKs; only
+    /// filled in when there are tables or hero models that may name them.
     pub files: HashSet<String>,
 }
 
 impl CheckMod {
     pub fn has_tables(&self) -> bool {
         self.units.iter().any(|u| !u.table_paths.is_empty())
+    }
+
+    pub fn has_models(&self) -> bool {
+        self.units.iter().any(|u| !u.model_paths.is_empty())
     }
 }
 
@@ -205,6 +235,19 @@ pub struct CheckUnit {
     pub model_paths: Vec<String>,
     /// The game's tables in this VPK.
     pub table_paths: Vec<String>,
+}
+
+/// The game's own model at this place; `None`: there is none that the present
+/// animations move.
+fn games_model(pak: &Path, path: &str) -> std::result::Result<Option<Present>, String> {
+    let read = |name: &str| -> std::result::Result<Option<Vec<u8>>, String> {
+        let files = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &[name.to_string()], MAX_MODEL_BYTES).map_err(|e| e.to_string())?;
+        Ok(files.into_iter().next().map(|(_, bytes)| bytes))
+    };
+    match read(path)? {
+        Some(bytes) => Present::read(&bytes, |name| read(name).ok().flatten()),
+        None => Ok(None),
+    }
 }
 
 /// Size and modification time: enough to notice that a file was replaced.
@@ -245,9 +288,9 @@ type TableCopies = Arc<Vec<TableCopy>>;
 enum FixKind {
     /// The winning mod's copy of a text file, put onto the game's current one.
     Text { copy: Arc<LangFile>, game: Arc<LangFile> },
-    /// The winning mod's model with its footstep block renamed and its
-    /// camera points converted, as `report` found them.
-    Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: ModelReport },
+    /// The winning mod's model with what `report` found put right, if need be
+    /// with parts of the game's own model in `pak`.
+    Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: Box<ModelReport>, pak: PathBuf },
     /// The changes of one or more mods, put onto the game's table in `pak`.
     Table { parts: Vec<TablePart>, pak: PathBuf },
 }
@@ -287,11 +330,15 @@ pub struct SharedTable {
 /// time.
 type Models = Arc<Vec<(String, ModelReport)>>;
 
+/// The archive with the game's own files.
+const PAK: &str = "pak01_dir.vpk";
+
 #[derive(Default)]
 pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
-    models: HashMap<(String, usize), (Sig, Models)>,
+    /// For the mod's file as it was, and the game's.
+    models: HashMap<(String, usize), (Sig, Option<Sig>, Models)>,
     tables: GameTables,
     table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
 }
@@ -364,11 +411,13 @@ impl Checker {
     }
 
     /// What each hero model in one of a mod's VPKs needs.
-    fn models(&mut self, mod_id: &str, unit: &CheckUnit) -> std::result::Result<Models, String> {
-        let key = (mod_id.to_string(), unit.unit);
+    fn models(&mut self, citadel: Option<&Path>, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Models, String> {
+        let key = (m.id.clone(), unit.unit);
         let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
-        if let Some((cached, models)) = self.models.get(&key) {
-            if *cached == s {
+        let pak = citadel.map(|c| c.join(PAK));
+        let game = pak.as_deref().and_then(sig);
+        if let Some((cached, with, models)) = self.models.get(&key) {
+            if *cached == s && *with == game {
                 return Ok(models.clone());
             }
         }
@@ -377,19 +426,41 @@ impl Checker {
             .map_err(|e| e.to_string())?;
         let mut reports = Vec::new();
         for (path, bytes) in files {
-            match modelfix::check(&bytes) {
+            let checked = match (citadel, &pak, game) {
+                (Some(citadel), Some(pak), Some(_)) => self.beside_the_games(citadel, pak, m, &path, &bytes),
+                _ => modelfix::check(&bytes),
+            };
+            match checked {
                 Ok(report) => {
                     if report.is_outdated() {
-                        log::info!("health: {path} in mod {mod_id} is from before the October 2026 update: {report:?}");
+                        log::info!("health: {path} in mod {} is from before an update of the game: {report:?}", m.id);
                     }
                     reports.push((path, report));
                 }
-                Err(e) => log::debug!("health: {path} in mod {mod_id} was not checked: {e}"),
+                Err(e) => log::debug!("health: {path} in mod {} was not checked: {e}", m.id),
             }
         }
         let models: Models = Arc::new(reports);
-        self.models.insert(key, (s, models.clone()));
+        self.models.insert(key, (s, game, models.clone()));
         Ok(models)
+    }
+
+    /// Checks a hero model, and beside the game's own one when that can tell more.
+    fn beside_the_games(&mut self, citadel: &Path, pak: &Path, m: &CheckMod, path: &str, bytes: &[u8]) -> std::result::Result<ModelReport, String> {
+        let named: Vec<String> = revive::moved_by(bytes)?.into_iter().filter(|f| !m.files.contains(f)).collect();
+        let gone: HashSet<String> = self.tables.missing(citadel, named).into_iter().collect();
+        if gone.is_empty() && revive::is_whole(bytes)? {
+            return modelfix::check(bytes);
+        }
+        match games_model(pak, path) {
+            Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| gone.contains(f)),
+            // A model of the mod's own, or one the game does not move that way.
+            Ok(None) => modelfix::check(bytes),
+            Err(e) => {
+                log::warn!("health: the game's own {path} could not be read ({e}); the one in mod {} was looked at by itself", m.id);
+                modelfix::check(bytes)
+            }
+        }
     }
 
     /// The game's current copy of a text file with its signature, `None` if
@@ -496,18 +567,15 @@ impl Checker {
         };
         let mut outdated: Vec<OutdatedText> = Vec::new();
         let mut models: Vec<OutdatedModel> = Vec::new();
+        let mut model_fix = false;
         let mut old_tables: Vec<OutdatedTable> = Vec::new();
         for unit in m.units.iter().filter(|u| !u.model_paths.is_empty()) {
-            match self.models(&m.id, unit) {
+            match self.models(citadel, m, unit) {
                 Ok(reports) => {
                     for (path, report) in reports.iter().filter(|(_, r)| r.is_outdated()) {
                         if !models.iter().any(|o| &o.path == path) {
-                            models.push(OutdatedModel {
-                                path: path.clone(),
-                                footsteps: report.legacy_footsteps,
-                                camera: report.old_camera,
-                                camera_fixable: report.camera_fixable,
-                            });
+                            models.push(OutdatedModel::new(path, report));
+                            model_fix |= report.fixable().is_some();
                         }
                     }
                 }
@@ -574,14 +642,14 @@ impl Checker {
                 }
             }
         }
-        let fixable = !outdated.is_empty() || !old_tables.is_empty() || models.iter().any(|o| o.footsteps || o.camera_fixable);
+        let fixable = !outdated.is_empty() || !old_tables.is_empty() || model_fix;
         let status = if fixable {
             match choice.effective(auto_fix) {
                 FixChoice::Ask => HealthStatus::Fixable,
                 FixChoice::Fix => HealthStatus::Fixed,
                 FixChoice::Original => HealthStatus::OriginalFiles,
             }
-        } else if models.iter().any(|o| o.camera) {
+        } else if !models.is_empty() {
             HealthStatus::NeedsUpdate
         } else {
             HealthStatus::Works
@@ -621,15 +689,14 @@ impl Checker {
                     .filter(|p| decided.insert((*p).clone()))
                     .collect();
                 if fix && !won_models.is_empty() {
-                    match self.models(&m.id, unit) {
+                    match self.models(Some(citadel), m, unit) {
                         Ok(reports) => {
+                            let pak = citadel.join(PAK);
                             for path in won_models {
                                 let Some((_, report)) = reports.iter().find(|(p, _)| p == path) else { continue };
-                                // What DCMM can fix; a camera it cannot convert stays as it is.
-                                let report = ModelReport { camera_fixable: report.camera_fixable, old_camera: report.camera_fixable, ..*report };
-                                if !report.is_outdated() {
-                                    continue;
-                                }
+                                let Some(report) = report.fixable() else { continue };
+                                // The game's file counts only when parts of it are taken.
+                                let game_sig = sig(&pak).filter(|_| report.lack.is_something()).unwrap_or_default();
                                 if let Some(copy_sig) = sig(&unit.dir_file) {
                                     planned.push(PlannedFix {
                                         path: path.clone(),
@@ -638,10 +705,11 @@ impl Checker {
                                         kind: FixKind::Model {
                                             dir_file: unit.dir_file.clone(),
                                             chunk_files: unit.chunk_files.clone(),
-                                            report,
+                                            report: Box::new(report),
+                                            pak: pak.clone(),
                                         },
                                         copy_sig,
-                                        game_sig: (0, 0),
+                                        game_sig,
                                     });
                                 }
                             }
@@ -841,7 +909,7 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                     None
                 }
             },
-            FixKind::Model { dir_file, chunk_files, report } => {
+            FixKind::Model { dir_file, chunk_files, report, pak } => {
                 let read = vpk::read_files(dir_file, chunk_files, |f| f == p.path, MAX_MODEL_BYTES);
                 let bytes = match read {
                     Ok(mut files) if !files.is_empty() => files.swap_remove(0).1,
@@ -854,14 +922,20 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                         return None;
                     }
                 };
-                match modelfix::fix_model(&bytes, report) {
+                let started = std::time::Instant::now();
+                let present = if report.lack.is_something() { games_model(pak, &p.path) } else { Ok(None) };
+                match present.and_then(|present| modelfix::fix_model(&bytes, report, present.as_ref())) {
                     Ok(fixed) => {
                         log::info!(
-                            "health: fixed {} from mod {} (footstep sounds: {}, camera and aim points: {})",
+                            "health: fixed {} from mod {} in {} ms (footstep sounds: {}, camera and aim points: {}, animations: {}, settings added: {}, points added: {})",
                             p.path,
                             p.mod_id,
+                            started.elapsed().as_millis(),
                             report.legacy_footsteps,
-                            report.old_camera
+                            report.old_camera,
+                            report.lack.moves,
+                            report.lack.settings.len(),
+                            report.lack.points.len()
                         );
                         Some((p.path.clone(), fixed))
                     }

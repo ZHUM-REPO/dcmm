@@ -833,6 +833,9 @@ const OUTDATED = params.has("outdated") ? ["Minimal Health Bars", "Clean Minimap
 const SILENT_SKIN = params.has("oldskins") ? "Neon Infernus" : "";
 const OLD_CAMERA_SKIN = params.has("oldskins") ? "Brass Automaton Abrams" : "";
 const STUCK_CAMERA_SKIN = params.has("oldskins") ? "Midnight Haze" : "";
+// ?stiffskins: a skin from before the game's present animations, and one of
+// which the shape does not fit them.
+const STIFF_SKINS: Record<string, string | null> = params.has("stiffskins") ? { "Noir Detective Haze": null, "Midnight Haze": "the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints" } : {};
 // ?oldtables: a mod with an old list of heroes, and one with an old list of
 // abilities that nobody can tell the version of.
 const OLD_TABLES: Record<string, OutdatedTable> = params.has("oldtables")
@@ -851,12 +854,16 @@ function health(): ModHealth[] {
         ? [
             {
               path: `models/heroes_staging/${hero}/${hero}.vmdl_c`,
+              animations: false,
+              misfit: null,
               footsteps: m.name === SILENT_SKIN,
               camera: true,
               cameraFixable: m.name !== STUCK_CAMERA_SKIN,
             },
           ]
-        : [];
+        : m.name in STIFF_SKINS
+          ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, animations: true, misfit: STIFF_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
+          : [];
     const outdatedText = OUTDATED.includes(m.name)
       ? [
           {
@@ -869,14 +876,14 @@ function health(): ModHealth[] {
     const choice = fixChoices.get(m.id) ?? "ask";
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
     const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
-    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => o.footsteps || o.cameraFixable);
+    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => !o.misfit && (o.animations || o.footsteps || o.cameraFixable));
     const status: ModHealth["status"] = fixable
       ? effective === "fix"
         ? "fixed"
         : effective === "original"
           ? "originalFiles"
           : "fixable"
-      : outdatedModels.some((o) => o.camera)
+      : outdatedModels.length > 0
         ? "needsUpdate"
         : "works";
     return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, note: null };
@@ -2333,7 +2340,9 @@ const commands: Record<string, (args: Args) => unknown> = {
   preview_moves: async () => {
     await delay(60);
     if (params.has("movesfail")) throw { code: "preview", message: "the skeleton is not there" };
-    return params.has("moving") ? (await import("./mockScene")).mockMoves() : [];
+    // ?stiffskins: those of the game, which such a skin only gets by a fix.
+    const list = params.has("moving") ? (await import("./mockScene")).mockMoves() : [];
+    return { list, lent: list.length > 0 && params.has("stiffskins") };
   },
   preview_move: async (a: { clip: string }) => {
     await delay(60);

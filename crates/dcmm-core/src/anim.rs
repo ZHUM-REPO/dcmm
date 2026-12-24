@@ -286,8 +286,9 @@ pub fn poses(bones: &[Bone], skeleton: &Skeleton, clip: &Clip) -> Result<Vec<f32
     if clip.tracks.len() != skeleton.bones.len() {
         return Err(format!("the clip is for {} bones, its skeleton has {}", clip.tracks.len(), skeleton.bones.len()));
     }
-    let numbers: HashMap<&str, usize> = skeleton.bones.iter().enumerate().map(|(i, b)| (b.name.as_str(), i)).collect();
-    let same: Vec<Option<usize>> = bones.iter().map(|b| numbers.get(b.name.as_str()).copied()).collect();
+    // Mo & Krill's model writes many names in other letters than the skeleton.
+    let numbers: HashMap<String, usize> = skeleton.bones.iter().enumerate().map(|(i, b)| (b.name.to_ascii_lowercase(), i)).collect();
+    let same: Vec<Option<usize>> = bones.iter().map(|b| numbers.get(&b.name.to_ascii_lowercase()).copied()).collect();
     if same.iter().all(Option::is_none) {
         return Err("the skeleton is that of another model".into());
     }
@@ -417,7 +418,7 @@ mod tests {
         assert_eq!((clip.skeleton.as_str(), clip.frames, clip.seconds, clip.additive), ("models/x/x.vnmskel", 2, 0.5, false));
         // The model has its bones in another order, and a hand the clip knows nothing of.
         let bone = |name: &str, on: Option<usize>, place: [f32; 3]| Bone { name: name.into(), on, rest: Stand { place, ..Stand::default() } };
-        let bones = [bone("hand", Some(1), [2.0, 0.0, 0.0]), bone("arm", Some(2), [0.0, 0.0, 5.0]), bone("root", None, [0.0; 3])];
+        let bones = [bone("hand", Some(1), [2.0, 0.0, 0.0]), bone("Arm", Some(2), [0.0, 0.0, 5.0]), bone("root", None, [0.0; 3])];
         let all = poses(&bones, &skeleton, &clip).unwrap();
         assert_eq!(all.len(), 2 * 3 * MATRIX);
         let at = |frame: usize, bone: usize, p: [f32; 3]| put(&all[(frame * 3 + bone) * MATRIX..], p);

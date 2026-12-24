@@ -6,6 +6,7 @@ use crate::kv3;
 use crate::mesh;
 use crate::preview::{compiled, Sources};
 use crate::resource::Resource;
+use crate::revive::{self, Present};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -18,21 +19,50 @@ pub struct Move {
     pub name: String,
 }
 
-/// The skeleton files a model's animations are for.
-fn skeletons(sources: &Sources, model: &str) -> Result<Vec<String>, String> {
-    let bytes = sources.one(&compiled(model)).ok_or_else(|| format!("{model} is not there"))?;
-    let data = kv3::read(&Resource::parse(&bytes)?.block("DATA").ok_or("the model has no DATA block")?.data)?;
-    Ok(data.at("m_vecNmSkeletonRefs").list().iter().map(|s| s.text()).filter(|s| !s.is_empty()).map(compiled).collect())
+/// What a model can be shown in.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Moves {
+    pub list: Vec<Move>,
+    /// The model itself names no animations. These are the game's, which it
+    /// gets when DCMM fixes it.
+    pub lent: bool,
+}
+
+/// The skeleton files a model's animations are for, and whether they are lent.
+fn skeletons(sources: &Sources, model: &str) -> Result<(Vec<String>, bool), String> {
+    let named = |bytes: &[u8]| -> Result<Vec<String>, String> {
+        let data = kv3::read(&Resource::parse(bytes)?.block("DATA").ok_or("the model has no DATA block")?.data)?;
+        Ok(data.at("m_vecNmSkeletonRefs").list().iter().map(|s| s.text()).filter(|s| !s.is_empty()).map(compiled).collect())
+    };
+    let path = compiled(model);
+    let bytes = sources.one(&path).ok_or_else(|| format!("{model} is not there"))?;
+    let own = named(&bytes)?;
+    if !own.is_empty() {
+        return Ok((own, false));
+    }
+    // A skin from before the present animations: those of the game's own model, if they fit.
+    let game = Sources { archives: sources.archives.last().cloned().into_iter().collect() };
+    let Some(theirs) = game.one(&path) else { return Ok((own, false)) };
+    let fits = Present::read(&theirs, |name| game.one(name)).and_then(|present| present.map_or(Ok(false), |p| Ok(revive::compare(&bytes, &p, &|_| false)?.misfit.is_none())));
+    match fits {
+        Ok(true) => Ok((named(&theirs)?, true)),
+        Ok(false) => Ok((own, false)),
+        Err(e) => {
+            log::debug!("preview: {model} was not compared with the game's own: {e}");
+            Ok((own, false))
+        }
+    }
 }
 
 /// What a model can do. The clips of a hero lie beside its skeleton, in
 /// folders with several names, so all of the hero's folder is looked through
 /// for those that belong to one of the model's skeletons.
-pub fn list(sources: &Sources, model: &str) -> Result<Vec<Move>, String> {
+pub fn list(sources: &Sources, model: &str) -> Result<Moves, String> {
     let begun = std::time::Instant::now();
-    let skeletons = skeletons(sources, model)?;
+    let (skeletons, lent) = skeletons(sources, model)?;
     if skeletons.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Moves::default());
     }
     // `models/heroes_staging/haze`
     let homes: BTreeSet<String> = skeletons.iter().map(|s| s.split('/').take(3).collect::<Vec<_>>().join("/")).filter(|h| h.matches('/').count() == 2).collect();
@@ -54,8 +84,8 @@ pub fn list(sources: &Sources, model: &str) -> Result<Vec<Move>, String> {
         .map(|path| Move { name: path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vnmclip_c").to_string(), path })
         .collect();
     moves.sort_by(|a, b| (&a.name, &a.path).cmp(&(&b.name, &b.path)));
-    log::info!("preview: {model} can be shown in {} of {looked} animation(s), found in {} ms", moves.len(), begun.elapsed().as_millis());
-    Ok(moves)
+    log::info!("preview: {model} can be shown in {} of {looked} animation(s){}, found in {} ms", moves.len(), if lent { " of the game's own model" } else { "" }, begun.elapsed().as_millis());
+    Ok(Moves { list: moves, lent })
 }
 
 /// An animation for a model: `DCMA`, the number of frames and of bones, how
@@ -136,9 +166,10 @@ mod tests {
         // A mod that brings a pose of its own.
         let skin = archive("mod", &[("models/heroes/haze/clips/ui_pose.vnmclip_c", clip("Models/Heroes/Haze/haze.vnmskel", false))]);
         let sources = Sources { archives: vec![skin, game] };
-        let moves = list(&sources, "models/heroes/haze/haze.vmdl").unwrap();
+        let Moves { list: moves, lent } = list(&sources, "models/heroes/haze/haze.vmdl").unwrap();
+        assert!(!lent);
         assert_eq!(moves.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["ui_pose", "weapon_run_n"], "not what is only added to others, nor what is for other bones");
-        assert!(list(&sources, "models/props/lamp.vmdl").unwrap().is_empty() && list(&sources, "models/none.vmdl").is_err());
+        assert!(list(&sources, "models/props/lamp.vmdl").unwrap().list.is_empty() && list(&sources, "models/none.vmdl").is_err());
 
         let bytes = poses(&sources, MODEL, &moves[1].path).unwrap();
         let number = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
@@ -146,6 +177,25 @@ mod tests {
         // The root is ten units further in the second frame.
         assert!((f32::from_bits(number(16 + 2 * 48 + 12)) - 10.0).abs() < 0.001);
         assert!(poses(&sources, MODEL, "models/heroes/haze/knife/clips/spin.vnmclip_c").unwrap_err().contains("knife.vnmskel_c is not there"));
+    }
+
+    #[test]
+    fn a_skin_without_animations_is_shown_in_those_of_the_game() {
+        use crate::revive::testing as hero;
+        let dir = tempfile::tempdir().unwrap();
+        let archive = |name: &str, files: &[(&str, Vec<u8>)]| {
+            let path = dir.path().join(name).join("pak01_dir.vpk");
+            vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
+            Archive { dir: path, chunks: Vec::new() }
+        };
+        let (path, skeleton) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON));
+        let game = archive("game", &[(path, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
+        let shown = |name: &str, bytes: Vec<u8>| list(&Sources { archives: vec![archive(name, &[(path, bytes)]), game.clone()] }, path).unwrap();
+        let old = shown("old", hero::yesterday());
+        assert_eq!((old.list.len(), old.lent), (1, true));
+        assert_eq!(shown("new", hero::today()), Moves { lent: false, ..old });
+        // Another body stands still.
+        assert_eq!(shown("other", hero::hero(&[("bip01", -1, [0.0; 3])], false, hero::YESTERDAY, &[])), Moves::default());
     }
 }
 

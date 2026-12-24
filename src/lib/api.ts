@@ -3,7 +3,7 @@
 // without building the desktop app.
 
 import { readPictures } from "./heroPictures";
-import type { Move } from "./moves";
+import type { Moves } from "./moves";
 import type {
   AppUpdateStatus,
   Autoexec,
@@ -493,7 +493,7 @@ export const api = {
    *  `plain`: a skin with changed colors as it was before. */
   previewScene: (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean) => bytesOf("preview_scene", { from, path, look, with: shownWith, plain }),
   /** The animations a model can be shown in. */
-  previewMoves: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean) => call<Move[]>("preview_moves", { from, path, with: shownWith, plain }),
+  previewMoves: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean) => call<Moves>("preview_moves", { from, path, with: shownWith, plain }),
   /** One of them, as the bytes `readMotion` takes apart. */
   previewMove: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean, clip: string) => bytesOf("preview_move", { from, path, with: shownWith, plain, clip }),
   /** Makes a skin with other colors or fewer parts; `EVENTS.painting` says how far it is. */

@@ -20,9 +20,14 @@
 //! The rename keeps the text the same length (the new name is padded with
 //! spaces, which KV3 text allows before the `=`), so the KV3 block changes
 //! one string and nothing moves; see [`crate::kv3`].
+//!
+//! What a model lacks beside the game's own one, above all the animations of
+//! today, is found and added in [`crate::revive`].
 
 use crate::kv3::{Block, Pos, Value};
+use crate::kv3text::{self, Placed, Tok};
 use crate::resource::Resource;
+use crate::revive::{self, Lack, Present};
 
 pub const LEGACY_SOUNDS: &str = "CitadelTaggedSoundSettings_t";
 pub const CURRENT_SOUNDS: &str = "TaggedSoundSettings_t";
@@ -38,7 +43,7 @@ const NO_ROTATION: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 const FRAME_TOLERANCE: f64 = 30.0;
 
 /// Where a model stands. `Err` from [`check`] means it could not be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ModelReport {
     /// The footstep block has its old name and can be renamed.
     pub legacy_footsteps: bool,
@@ -46,11 +51,23 @@ pub struct ModelReport {
     pub old_camera: bool,
     /// Every point to convert can be changed in place.
     pub camera_fixable: bool,
+    /// What it lacks of what the game's own model has.
+    pub lack: Lack,
 }
 
 impl ModelReport {
     pub fn is_outdated(&self) -> bool {
-        self.legacy_footsteps || self.old_camera
+        self.legacy_footsteps || self.old_camera || self.lack.is_something()
+    }
+
+    /// What DCMM can do about it; `None` when that is nothing. A camera it
+    /// cannot convert stays as it is.
+    pub fn fixable(&self) -> Option<ModelReport> {
+        if self.lack.misfit.is_some() {
+            return None;
+        }
+        let can = ModelReport { old_camera: self.camera_fixable, ..self.clone() };
+        can.is_outdated().then_some(can)
     }
 }
 
@@ -83,9 +100,26 @@ pub fn check(bytes: &[u8]) -> Result<ModelReport, String> {
     Ok(report)
 }
 
-/// The model with what `report` found fixed: the footstep block renamed
-/// and the camera points converted. An error says why it was not done.
-pub fn fix_model(bytes: &[u8], report: &ModelReport) -> Result<Vec<u8>, String> {
+/// The same beside the game's own model. `gone` says of a file, by its path,
+/// that neither the game nor the mod has it.
+pub fn check_beside(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool) -> Result<ModelReport, String> {
+    let mut report = check(bytes)?;
+    report.lack = revive::compare(bytes, present, gone)?;
+    if report.lack.moves {
+        // Its points become the game's own then.
+        (report.old_camera, report.camera_fixable) = (false, false);
+    } else if report.old_camera && !report.camera_fixable {
+        // New points would not fit those that stay turned.
+        report.lack.points.clear();
+        report.lack.settings.retain(|name| name == CURRENT_SOUNDS);
+    }
+    Ok(report)
+}
+
+/// The model with what `report` found fixed: the footstep block renamed, the
+/// camera points converted, and what it lacks taken from the game's own model
+/// (`present`). An error says why it was not done.
+pub fn fix_model(bytes: &[u8], report: &ModelReport, present: Option<&Present>) -> Result<Vec<u8>, String> {
     let mut resource = Resource::parse(bytes)?;
     if report.legacy_footsteps {
         rename_footsteps(&mut resource)?;
@@ -97,7 +131,11 @@ pub fn fix_model(bytes: &[u8], report: &ModelReport) -> Result<Vec<u8>, String> 
         let converted = convert_camera(&mut resource)?;
         log::debug!("health: converted {converted} camera and aim point(s) to the current frame");
     }
-    Ok(resource.to_bytes())
+    let fixed = resource.to_bytes();
+    if !report.lack.is_something() {
+        return Ok(fixed);
+    }
+    revive::revive(&fixed, &report.lack, present.ok_or("the game's own model is not there to take from")?)
 }
 
 /// The model with its footstep block renamed. An error says why it was not
@@ -282,144 +320,24 @@ fn metadata_text<'a>(block: &'a Block, root: &Value) -> Option<&'a str> {
 /// current name is absent, the old one appears once with exactly that
 /// spelling, and its block holds only a list of tagged sound tables.
 fn legacy_footstep_span(text: &str) -> Option<(usize, usize)> {
-    let doc = parse(text)?;
+    let doc = kv3text::object(text)?.members;
     if doc.iter().any(|k| k.name.eq_ignore_ascii_case(CURRENT_SOUNDS)) {
         return None;
     }
     let mut matches = doc.iter().filter(|k| k.name.eq_ignore_ascii_case(LEGACY_SOUNDS));
     let key = matches.next()?;
-    if matches.next().is_some() || key.name != LEGACY_SOUNDS || !key.only_tagged_sounds {
+    if matches.next().is_some() || key.name != LEGACY_SOUNDS || !is_tagged_sounds(&key.tokens) {
         return None;
     }
-    Some((key.start, key.end))
+    Some((key.key.start, key.key.end))
 }
 
 fn find_key<'a>(text: &'a str, name: &str) -> Option<&'a str> {
-    parse(text)?.into_iter().find(|k| k.name == name).map(|k| &text[k.start..k.end])
-}
-
-/// A top-level key of a KV3 text document.
-struct Key<'a> {
-    name: &'a str,
-    start: usize,
-    end: usize,
-    /// Its value is `{ m_taggedSounds = [ resource:"..." , ... ] }` and
-    /// nothing else.
-    only_tagged_sounds: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-enum Tok<'a> {
-    Ident(&'a str),
-    Str(&'a str),
-    Punct(char),
-}
-
-/// Tokens with their byte spans; `None` for text this scanner declines
-/// (multi-line strings, unterminated strings or comments).
-fn tokens(text: &str) -> Option<Vec<(Tok<'_>, usize, usize)>> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    // A KV3 header is only recognised at the very start.
-    if text.starts_with("<!--") {
-        i = text.find("-->")? + 3;
-    }
-    while i < bytes.len() {
-        let c = bytes[i];
-        match c {
-            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
-            b'/' if bytes.get(i + 1) == Some(&b'/') => {
-                i = text[i..].find('\n').map_or(bytes.len(), |n| i + n);
-            }
-            b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i += 2 + text[i + 2..].find("*/")? + 2;
-            }
-            b'"' => {
-                if text[i..].starts_with("\"\"\"") {
-                    return None;
-                }
-                let mut j = i + 1;
-                loop {
-                    match bytes.get(j)? {
-                        b'\\' => j += 2,
-                        b'"' => break,
-                        b'\n' => return None,
-                        _ => j += 1,
-                    }
-                }
-                out.push((Tok::Str(&text[i + 1..j]), i, j + 1));
-                i = j + 1;
-            }
-            b'{' | b'}' | b'[' | b']' | b'=' | b',' | b':' => {
-                out.push((Tok::Punct(c as char), i, i + 1));
-                i += 1;
-            }
-            _ => {
-                let start = i;
-                while i < bytes.len() && !b" \t\r\n{}[]=,:\"".contains(&bytes[i]) {
-                    i += 1;
-                }
-                out.push((Tok::Ident(&text[start..i]), start, i));
-            }
-        }
-    }
-    Some(out)
-}
-
-/// The top-level keys; `None` when the text is not a single `{ ... }`.
-fn parse(text: &str) -> Option<Vec<Key<'_>>> {
-    let toks = tokens(text)?;
-    if toks.first()?.0 != Tok::Punct('{') || toks.last()?.0 != Tok::Punct('}') {
-        return None;
-    }
-    let mut keys = Vec::new();
-    let mut i = 1;
-    let last = toks.len() - 1;
-    while i < last {
-        let (Tok::Ident(name), start, end) = toks[i] else { return None };
-        if toks.get(i + 1)?.0 != Tok::Punct('=') {
-            return None;
-        }
-        let value_start = i + 2;
-        let value_end = skip_value(&toks, value_start)?;
-        if value_end > last {
-            return None;
-        }
-        keys.push(Key { name, start, end, only_tagged_sounds: is_tagged_sounds(&toks[value_start..value_end]) });
-        i = value_end;
-    }
-    Some(keys)
-}
-
-/// Index just past the value that starts at `i`.
-fn skip_value(toks: &[(Tok<'_>, usize, usize)], i: usize) -> Option<usize> {
-    match toks.get(i)?.0 {
-        Tok::Punct('{') | Tok::Punct('[') => {
-            let mut depth = 0i32;
-            for (j, (tok, _, _)) in toks.iter().enumerate().skip(i) {
-                match tok {
-                    Tok::Punct('{') | Tok::Punct('[') => depth += 1,
-                    Tok::Punct('}') | Tok::Punct(']') => {
-                        depth -= 1;
-                        if depth == 0 {
-                            return Some(j + 1);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            None
-        }
-        // `resource:"path"` and the like: a flag, a colon and a string.
-        Tok::Ident(_) if toks.get(i + 1).map(|t| &t.0) == Some(&Tok::Punct(':')) => Some(i + 3),
-        Tok::Ident(_) | Tok::Str(_) => Some(i + 1),
-        _ => None,
-    }
+    kv3text::object(text)?.members.into_iter().find(|k| k.name == name).map(|k| &text[k.key])
 }
 
 /// `{ m_taggedSounds = [ resource:"scripts/tagged_sounds/x.vdata", resource:"" ] }`
-fn is_tagged_sounds(value: &[(Tok<'_>, usize, usize)]) -> bool {
+fn is_tagged_sounds(value: &[Placed<'_>]) -> bool {
     let toks: Vec<&Tok<'_>> = value.iter().map(|(t, _, _)| t).collect();
     let [Tok::Punct('{'), Tok::Ident("m_taggedSounds"), Tok::Punct('='), Tok::Punct('['), rest @ ..] = toks.as_slice() else {
         return false;

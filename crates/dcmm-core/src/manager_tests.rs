@@ -2974,6 +2974,73 @@ fn a_skin_from_before_the_update_gets_its_footsteps_back() {
 }
 
 #[test]
+fn a_skin_that_nothing_moves_gets_the_games_animations() {
+    use crate::health::{FixChoice, HealthStatus};
+    use crate::revive::testing as hero;
+    let mut w = World::new();
+    let (path, skeleton) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON));
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    let write = |files: &[(&str, &[u8])]| fs::write(&pak, crate::testutil::build_vpk(files)).unwrap();
+    let (today, bones, graph) = (hero::today(), hero::skeleton(), format!("{}_c", hero::GRAPH));
+    write(&[(path, &today), (&skeleton, &bones), (&graph, b"graph")]);
+    let old = w.install("Old Haze", &[(path, &hero::yesterday())]);
+    let other = w.install("Other hero", &[("models/heroes_wip/new/new.vmdl_c", &hero::yesterday())]);
+    let health = |w: &mut World, id: &str| w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap();
+
+    let found = health(&mut w, &old.id);
+    assert_eq!(found.status, HealthStatus::Fixable);
+    let model = &found.outdated_models[0];
+    // With the animations comes all else it lacks, so nothing more is said.
+    assert!(model.animations && model.misfit.is_none() && !model.footsteps && !model.camera, "{model:?}");
+    // The game has no model there to take anything from.
+    assert_eq!(health(&mut w, &other.id).status, HealthStatus::Works);
+
+    w.manager.set_fix_choice(std::slice::from_ref(&old.id), FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    let deployed = |w: &World| crate::vpk::read_files(&w.game.addons().join("pak01_dir.vpk"), &[], |p| p == path, 1 << 20).unwrap().pop().unwrap().1;
+    let fixed = deployed(&w);
+    assert_eq!(crate::revive::moved_by(&fixed).unwrap(), [graph.clone(), skeleton.clone()]);
+    assert_eq!(health(&mut w, &old.id).status, HealthStatus::Fixed);
+    let in_sync = |w: &mut World| w.manager.deploy_status().unwrap().in_sync;
+    assert!(in_sync(&mut w));
+
+    // The game's model changes: the fix is made again, with its new parts.
+    let mut points = hero::POINTS_TODAY.to_vec();
+    points[1].2 = [0.0, 0.0, 99.0];
+    write(&[(path, &hero::hero(&hero::BONES, true, hero::TODAY, &points)), (&skeleton, &bones), (&graph, b"graph")]);
+    assert!(!in_sync(&mut w));
+    w.manager.deploy().unwrap();
+    assert!(deployed(&w) != fixed && in_sync(&mut w));
+
+    // The game's hero has another body: no fix, and why.
+    let body = [("torso", -1, [0.0; 3]), ("weapon", 0, [0.0; 3])];
+    let points = [("aim", "torso", [0.0, 0.0, 60.0], hero::STRAIGHT)];
+    write(&[(path, &hero::hero(&body, true, hero::TODAY, &points)), (&skeleton, &bones), (&graph, b"graph")]);
+    let found = health(&mut w, &old.id);
+    assert_eq!(found.status, HealthStatus::NeedsUpdate);
+    assert_eq!(found.outdated_models[0].misfit.as_deref(), Some("its bones have other names than those of the game"));
+    w.manager.deploy().unwrap();
+    assert!(!w.manager.paths.fixes_vpk().exists());
+}
+
+#[test]
+fn a_skin_may_bring_its_own_animations() {
+    use crate::health::HealthStatus;
+    use crate::revive::testing as hero;
+    let mut w = World::new();
+    let (path, skeleton, graph) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON), format!("{}_c", hero::GRAPH));
+    // The game moves the hero by other files than the skin names.
+    let elsewhere = hero::today();
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), crate::testutil::build_vpk(&[(path, &elsewhere), (&skeleton, &hero::skeleton())])).unwrap();
+    let whole = w.install("With its own", &[(path, &hero::today()), (&graph, b"graph")]);
+    let without = w.install("Without", &[(path, &hero::today())]);
+    let health = |w: &mut World, id: &str| w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap();
+    assert_eq!(health(&mut w, &whole.id).status, HealthStatus::Works);
+    let found = health(&mut w, &without.id);
+    assert!(found.status == HealthStatus::Fixable && found.outdated_models[0].animations, "{found:?}");
+}
+
+#[test]
 fn the_setup_of_a_session_names_the_mods_and_what_a_crash_report_points_at() {
     let mut w = World::new();
     let haze = w.install("haze", &[("models/heroes_staging/haze/haze.vmdl_c", b"h")]);

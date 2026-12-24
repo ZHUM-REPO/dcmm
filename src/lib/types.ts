@@ -285,12 +285,16 @@ export type FixChoice = "ask" | "fix" | "original";
  *  could not be compared with the game (see note). */
 export type HealthStatus = "works" | "fixable" | "fixed" | "originalFiles" | "needsUpdate" | "unchecked";
 
-/** A hero model made before the game update of 16 October 2026. */
+/** A hero model made before one of the game's updates. */
 export interface OutdatedModel {
   path: string;
+  /** It names no animations the game still has, so nothing moves it. */
+  animations: boolean;
+  /** Why DCMM cannot give it the game's present ones. */
+  misfit: string | null;
   /** Plays no footstep sounds (DCMM can fix this). */
   footsteps: boolean;
-  /** Camera and aim points from before the update. */
+  /** Camera and aim points missing, or from before the update of 16 October 2026. */
   camera: boolean;
   /** ...and DCMM can convert them. */
   cameraFixable: boolean;

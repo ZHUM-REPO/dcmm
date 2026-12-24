@@ -9,7 +9,7 @@ use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use dcmm_core::heropics::{self, PicturesRequest};
 use dcmm_core::model::InstalledMod;
-use dcmm_core::moves::{self, Move};
+use dcmm_core::moves::{self, Moves};
 use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
@@ -61,7 +61,7 @@ pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: St
 
 /// The animations a model can be shown in.
 #[tauri::command]
-pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Vec<Move>> {
+pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Moves> {
     let (sources, _) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
     let about = path.clone();
     let moves = tauri::async_runtime::spawn_blocking(move || moves::list(&sources, &path)).await.map_err(CmdError::internal)?;

@@ -2697,18 +2697,18 @@ impl Manager {
             })
             .collect();
         let mut m = CheckMod { id: id.to_string(), units, files: HashSet::new() };
-        if m.has_tables() {
+        if m.has_tables() || m.has_models() {
             self.name_files(&mut m);
         }
         Ok(m)
     }
 
-    /// Fills in the files a table can point to.
+    /// Fills in the files a table or a model can point to.
     fn name_files(&mut self, m: &mut CheckMod) {
         let on: Vec<usize> = m.units.iter().map(|u| u.unit).collect();
         if let Ok(index) = self.index(&m.id) {
             let entries = on.iter().filter_map(|i| index.units.get(*i)).flatten();
-            m.files = entries.filter(|IndexEntry(path, _, _)| crate::tables::can_point_to(path)).map(|IndexEntry(path, _, _)| path.clone()).collect();
+            m.files = entries.filter(|IndexEntry(path, _, _)| crate::tables::can_point_to(path) || crate::revive::moves_models(path)).map(|IndexEntry(path, _, _)| path.clone()).collect();
         }
     }
 

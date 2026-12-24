@@ -94,6 +94,16 @@ impl New<'_> {
     }
 }
 
+/// An entry of a list that is put together anew.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Entry<'a> {
+    /// One of the list as it is, by its number.
+    Own(usize),
+    /// One of the list at the same place in the other document.
+    Other(usize),
+    New(New<'a>),
+}
+
 #[derive(Debug, Clone)]
 pub struct Doc {
     /// Version 4 keeps everything in one buffer, version 5 in two.
@@ -519,7 +529,9 @@ impl Doc {
                     TYPED_ASIDE if !self.split => tag[0] = tag[0] & 0xc0 | TYPED_SHORT,
                     _ => {}
                 }
-                What::List { sub: sub.clone(), items: items.iter().map(|i| self.copy(i, from, words)).collect() }
+                let (mut sub, mut items) = (sub.clone(), items.iter().map(|i| self.copy(i, from, words)).collect::<Vec<_>>());
+                agree(&mut sub, &mut items, self.split);
+                What::List { sub, items }
             }
             What::Number(bytes) => What::Number(bytes.clone()),
             What::Blob => What::Blob,
@@ -547,6 +559,116 @@ impl Doc {
         !self.blobs.is_empty() || !self.rest.is_empty()
     }
 
+    /// Puts a value of another document into a list of this one: in place of
+    /// the entry with this number, or behind the last one.
+    pub fn list_take(&mut self, list: &[&str], at: Option<usize>, from: &Doc, way: &[&str]) -> Result<(), String> {
+        let new = self.copy(from.look(way)?, from, &mut Vec::new());
+        let (list_item, _) = place(&mut self.root, &self.strings, list)?;
+        let kind = list_item.tag[0] & 0x3f;
+        let What::List { sub, items } = &mut list_item.what else { return Err(format!("{} is not a list", list.join("."))) };
+        if sub.as_ref().is_some_and(|sub| *sub != new.tag) {
+            return Err(format!("the entries of {} are of another kind", list.join(".")));
+        }
+        match at {
+            Some(i) => *items.get_mut(i).ok_or_else(|| format!("the list has no entry {i}"))? = new,
+            None => items.push(new),
+        }
+        if items.len() > 255 && matches!(kind, TYPED_SHORT | TYPED_ASIDE) {
+            list_item.tag[0] = list_item.tag[0] & 0xc0 | TYPED;
+        }
+        Ok(())
+    }
+
+    /// Puts a list together anew.
+    pub fn rebuild(&mut self, way: &[&str], from: &Doc, entries: &[Entry<'_>]) -> Result<(), String> {
+        let wrong = |what: &str| format!("{}: {what}", way.join("."));
+        let other = match from.look(way).map(|i| &i.what) {
+            Ok(What::List { items, .. }) => &items[..],
+            _ => &[],
+        };
+        // What comes from elsewhere brings its texts along.
+        let mut new = Vec::with_capacity(entries.len());
+        for entry in entries {
+            new.push(match entry {
+                Entry::Own(i) => Err(*i),
+                Entry::Other(i) => Ok((None, self.copy(other.get(*i).ok_or_else(|| wrong("no such entry in the other list"))?, from, &mut Vec::new()))),
+                Entry::New(new) => Ok((Some(*new), Item { tag: vec![INT32], what: What::Text(self.text(*new)) })),
+            });
+        }
+        let (list, _) = place(&mut self.root, &self.strings, way)?;
+        let kind = list.tag[0] & 0x3f;
+        let What::List { sub, items } = &mut list.what else { return Err(wrong("not a list")) };
+        let old = std::mem::take(items);
+        for entry in new {
+            let item = match entry {
+                Err(i) => old.get(i).cloned().ok_or_else(|| wrong("no such entry"))?,
+                Ok((None, item)) => item,
+                Ok((Some(new), Item { what, .. })) => {
+                    let text = if let What::Text(id) = what { id } else { -1 };
+                    let (kind, what) = new.stored(sub.as_ref().map_or(INT32, |s| s[0] & 0x3f), text, sub.is_some());
+                    Item { tag: vec![kind], what }
+                }
+            };
+            if sub.as_ref().is_some_and(|sub| *sub != item.tag) {
+                return Err(wrong("the entries are of another kind"));
+            }
+            items.push(item);
+        }
+        if items.len() > 255 && matches!(kind, TYPED_SHORT | TYPED_ASIDE) {
+            list.tag[0] = list.tag[0] & 0xc0 | TYPED;
+        }
+        Ok(())
+    }
+
+    /// Puts other numbers in the place of a list of numbers. They are stored
+    /// as those before were.
+    pub fn numbers(&mut self, way: &[&str], numbers: &[f32]) -> Result<(), String> {
+        let split = self.split;
+        let (item, shared) = place(&mut self.root, &self.strings, way)?;
+        let What::List { sub, .. } = &item.what else { return Err(format!("{} is not a list", way.join("."))) };
+        let double = sub.as_deref() == Some(&[DOUBLE]);
+        let tag = vec![if numbers.len() > 255 { TYPED } else if split { TYPED_ASIDE } else { TYPED_SHORT }];
+        if shared && item.tag != tag {
+            return Err(format!("{} is stored like the lists beside it", way.join(".")));
+        }
+        let kind = if double { DOUBLE } else { FLOAT };
+        let stored = |v: &f32| if double { f64::from(*v).to_le_bytes().to_vec() } else { v.to_le_bytes().to_vec() };
+        let items = numbers.iter().map(|v| Item { tag: vec![kind], what: What::Number(stored(v)) }).collect();
+        *item = Item { tag, what: What::List { sub: Some(vec![kind]), items } };
+        Ok(())
+    }
+
+    /// Stores everything as version 5 does, which the game's own files are in.
+    /// Values of those can only be taken into such a document: the older
+    /// version does not know all their kinds.
+    pub fn renew(&mut self) -> Result<(), String> {
+        fn aside(item: &mut Item) {
+            match &mut item.what {
+                What::Object(members) => members.iter_mut().for_each(|(_, value)| aside(value)),
+                What::List { sub, items } => {
+                    let numbers = sub.as_ref().is_some_and(|s| width(s[0] & 0x3f).is_some_and(|w| w > 0));
+                    if item.tag[0] & 0x3f == TYPED_SHORT && numbers {
+                        item.tag[0] = item.tag[0] & 0xc0 | TYPED_ASIDE;
+                    }
+                    items.iter_mut().for_each(aside);
+                    agree(sub, items, true);
+                }
+                _ => {}
+            }
+        }
+        if self.split {
+            return Ok(());
+        }
+        if self.has_blobs() {
+            return Err("a block with binary data stays in its version".into());
+        }
+        aside(&mut self.root);
+        self.split = true;
+        self.header.resize(120, 0);
+        put_u32(&mut self.header, 0, VERSION_5);
+        Ok(())
+    }
+
     /// Makes a list of objects `count` long. Each is like the list's first
     /// one, with the members changed that `with` gives for its number. An
     /// empty list stays empty: nothing says what its entries look like.
@@ -568,6 +690,18 @@ impl Doc {
             list.tag[0] = list.tag[0] & 0xc0 | TYPED;
         }
         Ok(())
+    }
+}
+
+/// Lists in a list that says for all of them what they are: either all keep
+/// their numbers in the first buffer, or none does.
+fn agree(sub: &mut Option<Vec<u8>>, items: &mut [Item], split: bool) {
+    let Some(sub) = sub.as_mut().filter(|s| matches!(s[0] & 0x3f, TYPED_SHORT | TYPED_ASIDE)) else { return };
+    let all = if items.is_empty() { sub[0] & 0x3f == TYPED_ASIDE } else { items.iter().all(|i| i.tag[0] & 0x3f == TYPED_ASIDE) };
+    let kind = if split && all { TYPED_ASIDE } else { TYPED_SHORT };
+    sub[0] = sub[0] & 0xc0 | kind;
+    for item in items {
+        item.tag[0] = item.tag[0] & 0xc0 | kind;
     }
 }
 
@@ -610,7 +744,7 @@ fn put(item: &mut Item, new: New<'_>, text: i32, shared: bool) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kv3::{self, testing::{encode, T}};
+    use crate::kv3::{self, testing::{encode, T}, Node};
 
     fn block() -> Vec<u8> {
         encode(&T::Obj(vec![
@@ -744,6 +878,87 @@ mod tests {
     }
 
     #[test]
+    fn entries_and_numbers_go_into_lists() {
+        let point = |name: &'static str, x: f32| T::Obj(vec![("name", T::S(name)), ("at", T::List(vec![T::F(x), T::F(0.0)]))]);
+        let mine = encode(&T::Obj(vec![("points", T::List(vec![point("a", 1.0), point("b", 2.0)])), ("n", T::I(1))]));
+        let game = encode(&T::Obj(vec![("x", T::List(vec![point("b", 7.0), point("c", 8.0)]))]));
+        let (mut doc, game) = (Doc::read(&mine).unwrap(), Doc::read(&game).unwrap());
+        doc.list_take(&["points"], Some(1), &game, &["x", "0"]).unwrap();
+        doc.list_take(&["points"], None, &game, &["x", "1"]).unwrap();
+        doc.numbers(&["points", "0", "at"], &[4.0, 5.0, 6.5]).unwrap();
+        let bytes = doc.to_bytes();
+        let root = kv3::read(&bytes).unwrap();
+        let points: Vec<(String, Vec<f64>)> = root.at("points").list().iter().map(|p| (p.at("name").text().to_string(), p.at("at").list().iter().map(|n| n.number().unwrap()).collect())).collect();
+        assert_eq!(points, [("a".into(), vec![4.0, 5.0, 6.5]), ("b".into(), vec![7.0, 0.0]), ("c".into(), vec![8.0, 0.0])]);
+        assert_eq!(Doc::read(&bytes).unwrap().buffers().2, doc.buffers().2);
+        assert!(doc.list_take(&["points"], Some(9), &game, &["x", "0"]).is_err() && doc.list_take(&["n"], None, &game, &["x", "0"]).is_err() && doc.list_take(&["points"], None, &game, &["y"]).is_err());
+        assert!(doc.numbers(&["n"], &[1.0]).is_err());
+        // Entries that share a kind only take one of it.
+        assert!(doc.list_take(&["points", "0", "at"], None, &game, &["x", "0"]).unwrap_err().contains("another kind"));
+        doc.list_take(&["points", "0", "at"], None, &game, &["x", "0", "at", "0"]).unwrap();
+        assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("points").list()[0].at("at").list().len(), 4);
+    }
+
+    #[test]
+    fn a_list_is_put_together_anew() {
+        let row = |v: f32| T::List(vec![T::F(v)]);
+        let mine = encode(&T::Obj(vec![("names", T::List(vec![T::S("a"), T::S("b"), T::S("c")])), ("rows", T::List(vec![row(1.0), row(2.0), row(3.0)])), ("on", T::List(vec![T::I(-1), T::I(0)]))]));
+        let game = encode(&T::Obj(vec![("names", T::List(vec![T::S("x"), T::S("b")])), ("rows", T::List(vec![row(7.0), row(8.0)]))]));
+        let (mut doc, game) = (Doc::read(&mine).unwrap(), Doc::read(&game).unwrap());
+        // Numbers of one kind, as they are stored in the game's files.
+        let What::Object(members) = &mut doc.root.what else { panic!() };
+        let What::List { sub, .. } = &mut members[2].1.what else { panic!() };
+        *sub = Some(vec![INT32]);
+        members[2].1.tag = vec![TYPED_ASIDE];
+        let order = [Entry::Other(0), Entry::Own(2), Entry::Own(0)];
+        doc.rebuild(&["names"], &game, &order).unwrap();
+        doc.rebuild(&["rows"], &game, &order).unwrap();
+        doc.rebuild(&["on"], &game, &[Entry::New(New::Int(5)), Entry::Own(0)]).unwrap();
+        doc.rebuild(&["names"], &game, &[Entry::Own(0), Entry::Own(1), Entry::Own(2), Entry::New(New::Text("new"))]).unwrap();
+        let root = kv3::read(&doc.to_bytes()).unwrap();
+        assert_eq!(root.at("names").list().iter().map(Node::text).collect::<Vec<_>>(), ["x", "c", "a", "new"]);
+        assert_eq!(root.at("rows").list().iter().map(|r| r.list()[0].number().unwrap()).collect::<Vec<_>>(), [7.0, 3.0, 1.0]);
+        assert_eq!(root.at("on").list().iter().map(|r| r.number().unwrap()).collect::<Vec<_>>(), [5.0, -1.0]);
+        for wrong in [Entry::Own(9), Entry::Other(9), Entry::Other(0), Entry::New(New::Text("x"))] {
+            assert!(doc.clone().rebuild(&["on"], &game, &[wrong]).is_err(), "{wrong:?}");
+        }
+        doc.rebuild(&["on"], &game, &[Entry::Own(0); 300]).unwrap();
+        assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("on").list().len(), 300);
+        // Numbers stay as exact as they were.
+        let double = Item { tag: vec![DOUBLE], what: What::Number(1.5f64.to_le_bytes().to_vec()) };
+        let What::Object(members) = &mut doc.root.what else { panic!() };
+        members[2].1 = Item { tag: vec![TYPED_ASIDE], what: What::List { sub: Some(vec![DOUBLE]), items: vec![double] } };
+        doc.numbers(&["on"], &[0.25, 2.0]).unwrap();
+        let What::Object(members) = &doc.root.what else { panic!() };
+        assert!(matches!(&members[2].1.what, What::List { sub: Some(sub), items } if *sub == [DOUBLE] && items.len() == 2));
+        assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("on").list()[0].number(), Some(0.25));
+    }
+
+    #[test]
+    fn an_older_block_becomes_one_like_the_games_own() {
+        let values = T::Obj(vec![("name", T::S("haze")), ("numbers", T::List(vec![T::F(1.5), T::I(3)])), ("in", T::Obj(vec![("deep", T::S("haze"))]))]);
+        let mut old = Doc::read(&encode(&values)).unwrap();
+        old.numbers(&["numbers"], &[1.5, 3.0]).unwrap();
+        // The same values as the older version stores them.
+        (old.split, old.header) = (false, old.header[..72].to_vec());
+        put_u32(&mut old.header, 0, VERSION_4);
+        let What::Object(members) = &mut old.root.what else { panic!() };
+        members[1].1.tag = vec![TYPED_SHORT];
+        let bytes = old.to_bytes();
+        assert_eq!(u32_at(&bytes, 0), Ok(VERSION_4));
+        let mut doc = Doc::read(&bytes).unwrap();
+        doc.renew().unwrap();
+        let new = doc.to_bytes();
+        assert_eq!((u32_at(&new, 0), kv3::read(&new).unwrap()), (Ok(VERSION_5), kv3::read(&bytes).unwrap()));
+        let again = Doc::read(&new).unwrap();
+        assert_eq!((again.buffers().1, again.buffers().2), (doc.buffers().1, doc.buffers().2));
+        let What::Object(members) = &again.root.what else { panic!() };
+        assert_eq!(members[1].1.tag, [TYPED_ASIDE]);
+        doc.renew().unwrap();
+        assert_eq!(doc.to_bytes(), new, "one that is new already stays the same");
+    }
+
+    #[test]
     fn lists_of_numbers_move_between_the_versions() {
         let list = |kind: u8, n: usize| Item { tag: vec![kind], what: What::List { sub: Some(vec![INT32]), items: vec![Item { tag: vec![INT32], what: What::Number(vec![7, 0, 0, 0]) }; n] } };
         let doc = |split: bool, item: Item| {
@@ -768,6 +983,47 @@ mod tests {
                     assert_eq!((u32_at(&bytes, 112), u32_at(&bytes, 116)), if n > SHORT_ASIDE { (Ok(1), Ok(n as u32)) } else { (Ok(0), Ok(0)) });
                 }
             }
+        }
+    }
+
+    #[test]
+    fn lists_in_lists_change_their_version_together() {
+        let entry = |kind: u8, bytes: usize| Item { tag: vec![kind], what: if kind == TEXT { What::Text(-1) } else { What::Number(vec![7, 0, 0, 0][..bytes].to_vec()) } };
+        let inner = |tag: u8, kind: u8, bytes: usize| Item { tag: vec![tag], what: What::List { sub: Some(vec![kind]), items: vec![entry(kind, bytes); 2] } };
+        let outer = |tag: u8, items: Vec<Item>| Item { tag: vec![TYPED_SHORT], what: What::List { sub: Some(vec![tag]), items } };
+        let doc = |split: bool, item: Item| {
+            let mut doc = Doc::read(&encode(&T::Obj(vec![("list", T::I(1))]))).unwrap();
+            if !split {
+                (doc.split, doc.header) = (false, doc.header[..72].to_vec());
+                put_u32(&mut doc.header, 0, VERSION_4);
+            }
+            let What::Object(members) = &mut doc.root.what else { panic!() };
+            members[0].1 = item;
+            doc
+        };
+        let tags = |doc: &Doc| {
+            let What::Object(members) = &doc.root.what else { panic!() };
+            let What::List { sub: Some(sub), items } = &members[0].1.what else { panic!() };
+            (sub[0], items.iter().map(|i| i.tag[0]).collect::<Vec<_>>())
+        };
+        // Only numbers: all of them go aside in the newer version, and back.
+        let old = doc(false, outer(TYPED_SHORT, vec![inner(TYPED_SHORT, FLOAT, 4), inner(TYPED_SHORT, INT32, 4)]));
+        // Numbers and texts side by side: none does.
+        let mixed = doc(false, outer(TYPED_SHORT, vec![inner(TYPED_SHORT, FLOAT, 4), inner(TYPED_SHORT, TEXT, 0)]));
+        let none = doc(false, outer(TYPED_SHORT, Vec::new()));
+        for (from, wanted) in [(&old, TYPED_ASIDE), (&mixed, TYPED_SHORT), (&none, TYPED_SHORT)] {
+            let values = kv3::read(&from.to_bytes()).unwrap();
+            let (mut renewed, mut taken) = (from.clone(), doc(true, inner(TYPED_ASIDE, FLOAT, 4)));
+            renewed.renew().unwrap();
+            taken.take(&["list"], from, None).unwrap();
+            for new in [&renewed, &taken] {
+                assert_eq!(kv3::read(&new.to_bytes()).unwrap(), values);
+                let (sub, items) = tags(new);
+                assert!(sub == wanted && items.iter().all(|t| *t == wanted), "{sub} {items:?}");
+            }
+            let mut back = doc(false, inner(TYPED_SHORT, FLOAT, 4));
+            back.take(&["list"], &renewed, None).unwrap();
+            assert_eq!((kv3::read(&back.to_bytes()).unwrap(), tags(&back)), (values, tags(from)));
         }
     }
 

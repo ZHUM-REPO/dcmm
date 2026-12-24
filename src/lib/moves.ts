@@ -9,6 +9,13 @@ export interface Move {
   name: string;
 }
 
+/** What a model can be shown in. */
+export interface Moves {
+  list: Move[];
+  /** The model itself names no animations: these are the game's, which it gets when DCMM fixes it. */
+  lent: boolean;
+}
+
 export interface MoveGroup {
   label: string;
   moves: { move: Move; label: string }[];
