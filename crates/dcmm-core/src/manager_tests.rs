@@ -3233,6 +3233,43 @@ fn what_was_found_out_about_mods_is_kept_for_the_next_start() {
 }
 
 #[test]
+fn builds_of_a_mod_in_the_making_take_its_place_in_the_library() {
+    let mut w = World::new();
+    assert!(w.manager.settings().backup_before_update);
+    let build = |text: &str| {
+        let path = w.dir.path().join("work").join("my_skin_dir.vpk");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, crate::testutil::build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", text.as_bytes())])).unwrap();
+        ("my_skin_dir.vpk".to_string(), path)
+    };
+    let origin = Path::new("C:/tools/addons/my_skin");
+    let first = build("one");
+    let made = w.manager.take_build(None, " My skin ", &first, origin).unwrap();
+    assert_eq!((made.name.as_str(), made.hero.as_deref(), &made.source), ("My skin", Some("Haze"), &ModSource::Local { original_path: "C:/tools/addons/my_skin".into() }));
+    assert_eq!(w.active_order(), [("My skin".to_string(), true)]);
+    w.manager.patch_mod(&made.id, ModPatch { name: Some("Winter Haze".into()), ..ModPatch::default() }).unwrap();
+    w.manager.set_enabled(&made.id, false).unwrap();
+
+    // The next one: its name and being off stay, and nothing is kept of the last one.
+    let next = build("two, longer");
+    let made = w.manager.take_build(Some(&made.id), "", &next, origin).unwrap();
+    assert_eq!((made.name.as_str(), w.manager.mods().len()), ("Winter Haze", 1));
+    assert_eq!(w.active_order(), [("Winter Haze".to_string(), false)]);
+    let file = w.manager.paths.mod_dir(&made.id).join(&made.units[0].file);
+    let files = crate::vpk::read_files(&file, &[], |_| true, 1 << 20).unwrap();
+    assert_eq!(files[0].1, b"two, longer");
+    assert!(w.manager.list_mod_backups().is_empty(), "a build is no version to go back to");
+
+    // A broken one leaves the last one in place; a mod of GameBanana gets no builds.
+    fs::write(&next.1, b"not a VPK").unwrap();
+    assert!(w.manager.take_build(Some(&made.id), "", &next, origin).is_err());
+    assert_eq!(crate::vpk::read_files(&file, &[], |_| true, 1 << 20).unwrap()[0].1, b"two, longer");
+    let zip = w.zip_with("theirs", &[("models/x.vmdl_c", b"x")]);
+    let theirs = w.manager.install(&zip, ModMeta { source: Some(gb_source(5, 50, "theirs.zip", 1)), ..ModMeta::default() }, None).unwrap();
+    assert!(w.manager.can_take_builds(&theirs.id).unwrap_err().to_string().contains("comes from GameBanana") && w.manager.can_take_builds(&made.id).is_ok());
+}
+
+#[test]
 fn a_skin_may_bring_its_own_animations() {
     use crate::health::HealthStatus;
     use crate::revive::testing as hero;

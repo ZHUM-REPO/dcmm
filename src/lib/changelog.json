@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "added": [
+      "A page for making mods: follow the VPK that your editor writes, or the folder that your mod is compiled into. Each new state is taken into your library and put into the game, for a new mod or one you added from a file.",
+      "A folder is packed into a VPK by DCMM. Sources, such as pictures and models for Blender, are left out.",
+      "While Deadlock runs a new state waits; \"Restart Deadlock with it\" closes the game and starts it with the new build."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-24",
     "added": [

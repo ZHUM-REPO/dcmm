@@ -6151,6 +6151,113 @@ try {
   });
   await page.context().close();
 
+  // ---- making mods ---------------------------------------------------------------------
+  const makingLogged = [];
+  page = await openApp(browser, "", makingLogged);
+  const pickNext = (path) => page.evaluate((p) => void (window.__dcmmNextPick = [p]), path);
+  const followCard = (name) => page.locator(".follow-card").filter({ hasText: name });
+  await check("making mods: a folder is followed as a new mod, and each build goes into the library", async () => {
+    await page.click('.sidebar button:has-text("Making Mods")');
+    await page.locator('.empty:has-text("Nothing is followed yet")').waitFor();
+    // One without anything the game reads says so, and the dialog stays.
+    await pickNext("C:\\Deadlock CSDK\\game\\citadel_addons\\empty");
+    await page.click('button:has-text("Follow a folder")');
+    await page.click('.modal-foot button:has-text("Follow")');
+    await page.locator('.toast:has-text("have to be compiled first")').waitFor();
+    await page.click('.modal-foot button:has-text("Cancel")');
+
+    await pickNext("C:\\Deadlock CSDK\\game\\citadel_addons\\winter_haze");
+    await page.click('button:has-text("Follow a folder")');
+    const dialog = page.locator('.modal:has-text("Follow winter_haze")');
+    await dialog.waitFor();
+    expect((await dialog.locator("input").inputValue()) === "Winter haze", "the folder's name is suggested");
+    expect((await dialog.locator("select option").allInnerTexts()).join(", ") === "A new mod, hit_sounds", `only local mods are offered: ${await dialog.locator("select option").allInnerTexts()}`);
+    await dialog.locator("input").fill("My Winter Haze");
+    await dialog.locator('button:has-text("Follow")').click();
+    const card = followCard("My Winter Haze");
+    await card.waitFor();
+    await dialog.waitFor({ state: "detached" });
+    const said = await card.innerText();
+    expect(said.includes("Up to date") && said.includes("Build 1") && said.includes("12 other files in the folder left out") && said.includes("citadel_addons\\winter_haze"), said);
+
+    const id = await page.evaluate(() => window.__dcmmPreview.follows()[0].modId);
+    await page.evaluate((id) => window.__dcmmPreview.build(id), id);
+    await card.locator('.badge:has-text("Changing")').waitFor();
+    await card.locator('.badge:has-text("Up to date")').waitFor();
+    expect((await card.innerText()).includes("Build 2"), await card.innerText());
+    await page.locator(".toast").filter({ hasText: 'Build 2 of "My Winter Haze" is in your library' }).waitFor();
+    // One that cannot be read leaves the last one in use.
+    await page.evaluate((id) => window.__dcmmPreview.build(id, { problem: "the VPK ends before its list of files does" }), id);
+    await card.locator('.notice:has-text("could not be taken: the VPK ends before its list of files does. Build 2 is still in use.")').waitFor();
+    await card.locator('button:has-text("Take again")').click();
+    await card.locator('.muted:has-text("Build 3")').waitFor();
+    expect((await card.locator(".notice").count()) === 0, "a good build puts that right");
+    await card.locator('button:has-text("Earlier builds")').click();
+    expect((await card.locator(".game-version-list li").allInnerTexts()).map((t) => t.slice(0, 7)).join() === "Build 2,Build 1", "the earlier ones, newest first");
+    await page.evaluate((id) => window.__dcmmPreview.build(id, { gone: true }), id);
+    await card.locator('.notice:has-text("There is nothing to take right now")').waitFor();
+  });
+  await check("making mods: following can be paused and ended, and a VPK can go into a mod that is there", async () => {
+    const card = followCard("My Winter Haze");
+    await card.locator('button:has-text("Pause")').click();
+    await card.locator('.badge:has-text("Paused")').waitFor();
+    const id = await page.evaluate(() => window.__dcmmPreview.follows()[0].modId);
+    await page.evaluate((id) => window.__dcmmPreview.build(id), id);
+    await page.waitForTimeout(300);
+    expect((await card.innerText()).includes("Build 3"), "nothing is taken while it is paused");
+    await card.locator('button:has-text("Go on")').click();
+    await card.locator('.muted:has-text("Build 4")').waitFor();
+
+    // The mod that was added from this very file is suggested.
+    await pickNext("C:\\Users\\you\\Downloads\\hit_sounds.vpk");
+    await page.click('button:has-text("Follow a VPK")');
+    const dialog = page.locator('.modal:has-text("Follow hit_sounds.vpk")');
+    await dialog.waitFor();
+    expect((await dialog.locator("select option:checked").innerText()) === "hit_sounds" && (await dialog.locator("input").count()) === 0, "it is chosen already");
+    expect((await dialog.innerText()).includes('The files of "hit_sounds" are replaced by each new version'), await dialog.innerText());
+    await dialog.locator('button:has-text("Follow")').click();
+    await followCard("hit_sounds").locator('.muted:has-text("Build 1")').waitFor();
+    // The same file for another mod is refused.
+    await pickNext("C:\\Users\\you\\Downloads\\hit_sounds.vpk");
+    await page.click('button:has-text("Follow a VPK")');
+    await dialog.locator("select").selectOption({ label: "A new mod" });
+    await dialog.locator('button:has-text("Follow")').click();
+    await page.locator('.toast:has-text("followed already, for another mod")').waitFor();
+    await dialog.locator('button:has-text("Cancel")').click();
+
+    await followCard("hit_sounds").locator('button:has-text("Stop following")').click();
+    await followCard("hit_sounds").waitFor({ state: "detached" });
+    await card.locator(".follow-open").click();
+    await page.locator('.modal h2:has-text("My Winter Haze")').waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await toLibraryList(page);
+    expect((await page.locator('.mod-row:has-text("hit_sounds")').count()) === 1, "the mod stays");
+  });
+  await page.context().close();
+  // Two requests that are refused on purpose are in the log.
+  problems.push(...makingLogged.filter((line) => !/have to be compiled first|followed already/.test(line)));
+
+  page = await openApp(browser, "?gamerunning", problems);
+  await check("making mods: while Deadlock runs a build waits, and the game can be restarted with it", async () => {
+    await page.click('.sidebar button:has-text("Making Mods")');
+    await page.evaluate(() => void (window.__dcmmNextPick = ["C:\\addons\\coat"]));
+    await page.click('button:has-text("Follow a folder")');
+    await page.click('.modal-foot button:has-text("Follow")');
+    const card = page.locator(".follow-card");
+    await card.waitFor();
+    const id = await page.evaluate(() => window.__dcmmPreview.follows()[0].modId);
+    await page.evaluate((id) => window.__dcmmPreview.build(id), id);
+    await card.locator('.badge:has-text("Waits for Deadlock")').waitFor();
+    await card.locator('button:has-text("Restart Deadlock with it")').click();
+    const question = page.locator('.modal:has-text("Restart Deadlock with the new build?")');
+    expect((await question.innerText()).includes("a match in progress is left"), await question.innerText());
+    await question.locator('button:has-text("Restart Deadlock")').click();
+    await card.locator('.muted:has-text("Build 2")').waitFor();
+    await page.locator('.modal:has-text("Launching Deadlock")').or(page.locator(".launch-steps")).first().waitFor();
+  });
+  await page.context().close();
+
   // ---- mods made for an older version of the game ------------------------------------
   page = await openApp(browser, "?outdated", problems);
   await check("health: a launch with outdated mods asks first: Cancel stops, Launch as they are goes on, Fix and launch fixes them", async () => {

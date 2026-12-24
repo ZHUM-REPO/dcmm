@@ -69,6 +69,8 @@ import type {
   MetPerson,
   ModFile,
   ModHealth,
+  Follow,
+  FollowKind,
   OutdatedSkeleton,
   OutdatedTable,
   ModKind,
@@ -457,6 +459,15 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   },
   closeGame: () => {
     gameRunning = false;
+    lookAgain();
+  },
+  follows: () => followView(),
+  /** Something new is written to what a mod is made in; `problem`: it is broken, `gone`: it is deleted. */
+  build: (modId: string, how: { problem?: string; gone?: boolean } = {}) => {
+    const follow = followed.find((f) => f.modId === modId);
+    if (!follow) throw new Error("not followed");
+    follow.next = how;
+    if (follow.on) lookAgain();
   },
   allowStats: () => {
     statsFail = false;
@@ -870,6 +881,38 @@ const LOST_FILES: Record<string, { path: string; by: string }[]> = params.has("l
   : {};
 const LOST_HOLDER = "Midnight Haze";
 const fixChoices = new Map<string, FixChoice>();
+
+/** Mods that are being made, with what was written last and not taken yet. */
+let followed: (Follow & { next?: { problem?: string; gone?: boolean } })[] = [];
+const followView = () => followed.map(({ next: _, ...f }) => ({ ...f, builds: [...f.builds], stands: f.on ? f.stands : ("paused" as const) }));
+const tellFollows = () => emit("follow://changed", followView());
+/** Two looks, as the real watch: the first sees a change, the second takes it. */
+function lookAgain() {
+  for (const f of followed.filter((f) => f.on && f.next)) {
+    const next = f.next!;
+    if (next.gone) {
+      Object.assign(f, { stands: "missing", why: `${f.path} is not there`, next: undefined });
+      tellFollows();
+      continue;
+    }
+    Object.assign(f, { stands: "changing", why: null });
+    tellFollows();
+    setTimeout(() => {
+      if (f.next !== next || !f.on) return;
+      if (gameRunning) {
+        f.stands = "waiting";
+        return tellFollows();
+      }
+      const last = f.builds.find((b) => !b.problem)?.number ?? 0;
+      if (f.builds[0]?.problem) f.builds.shift();
+      const bytes = 9_000_000 + last * 100_000;
+      f.builds.unshift({ number: next.problem ? last : last + 1, at: now(), files: 40, bytes, problem: next.problem ?? null });
+      Object.assign(f, { stands: "taken", next: undefined, taken: { files: 40, bytes, leftOut: f.kind === "folder" ? 12 : 0 } });
+      if (!next.problem) mods = mods.map((m) => (m.id === f.modId ? { ...m, updatedAt: now() } : m));
+      tellFollows();
+    }, 120);
+  }
+}
 
 function health(): ModHealth[] {
   return mods.map((m) => {
@@ -2158,6 +2201,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (!gameRunning) throw { code: "not_running", message: "Deadlock is not running." };
     gameRunning = false;
     window.setTimeout(releaseHeld, 600);
+    window.setTimeout(lookAgain, 150);
     return 1;
   },
   set_mods_enabled_many: (a: { ids: string[]; enabled: boolean }) => {
@@ -2648,6 +2692,43 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (mod.files.length < 2) mod.hasVariants = mod.units.length > 1;
     return changed();
   },
+  follows: () => followView(),
+  follow_add: async (a: { request: { path: string; kind: FollowKind; modId: string | null; name: string } }) => {
+    await delay(120);
+    const { path, kind, modId, name } = a.request;
+    if (path.includes("empty")) throw { code: "invalid", message: `none of the 7 files in ${path} is one that the game reads; they have to be compiled first` };
+    if (followed.some((f) => f.path === path && f.modId !== modId)) throw { code: "invalid", message: "That is followed already, for another mod." };
+    let id = modId;
+    const first = !id;
+    if (!id) {
+      id = `local-made-${mods.length}`;
+      const label = kind === "vpk" ? (path.split(/[\\/]/).pop() ?? "mod.vpk") : `${path.split(/[\\/]/).pop()}_dir.vpk`;
+      mods = [...mods, installed(90 + mods.length, name, "skin", "Haze", { id, source: { type: "local", originalPath: path }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, units: [{ label, file: `u00_${label}`, chunks: [], enabled: true, size: 9_000_000, entryCount: 40, folders: { models: 10, materials: 30 } }] })];
+      for (const p of profiles.profiles) p.entries.unshift({ modId: id, enabled: p.id === profiles.active });
+    }
+    const state = { files: 40, bytes: 9_000_000, leftOut: kind === "folder" ? 12 : 0 };
+    const start = first ? { taken: state, builds: [{ number: 1, at: now(), files: 40, bytes: state.bytes, problem: null }], stands: "taken" as const } : { taken: null, builds: [], stands: "changing" as const, next: {} };
+    followed = [...followed.filter((f) => f.modId !== id), { modId: id, path, kind, on: true, why: null, ...start }];
+    lookAgain();
+    return { follows: followView(), library: changed() };
+  },
+  follow_set: (a: { modId: string; on: boolean }) => {
+    const f = followed.find((f) => f.modId === a.modId);
+    if (f) f.on = a.on;
+    setTimeout(lookAgain, 20);
+    return followView();
+  },
+  follow_again: (a: { modId: string }) => {
+    const f = followed.find((f) => f.modId === a.modId);
+    if (f) Object.assign(f, { on: true, next: {} });
+    setTimeout(lookAgain, 20);
+    return followView();
+  },
+  follow_end: (a: { modId: string }) => {
+    followed = followed.filter((f) => f.modId !== a.modId);
+    return followView();
+  },
+  follow_show: (a: { modId: string }) => void openedLinks.push(followed.find((f) => f.modId === a.modId)?.path ?? ""),
   replace_local_mod: (a: { request: ReplaceRequest }) => {
     if (gameRunning) throw { code: "invalid", message: "Deadlock is running: close it, then replace the files" };
     const r = a.request;

@@ -5727,3 +5727,77 @@ button.swatch.active {
     flex: none;
   }
 }
+
+/* ---- making mods -------------------------------------------------------- */
+
+.follow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.follow-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.follow-card h2 {
+  margin: 0;
+}
+
+.follow-card p {
+  margin: 0;
+}
+
+.follow-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.follow-open {
+  flex: 0 0 auto;
+  width: 96px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.follow-thumb {
+  display: block;
+  width: 96px;
+  aspect-ratio: 16 / 10;
+}
+
+.follow-what {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.follow-path {
+  gap: 7px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.follow-path svg {
+  flex-shrink: 0;
+}
+
+.follow-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.follow-picked {
+  overflow-wrap: anywhere;
+}

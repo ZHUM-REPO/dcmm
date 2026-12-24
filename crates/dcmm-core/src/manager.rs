@@ -931,10 +931,12 @@ impl Manager {
         // An archive's VPKs that change the same files are alternatives: only
         // the first starts switched on. VPKs chosen by hand are all wanted.
         let pick_one = matches!(from, InstallFrom::File(_));
+        let build = matches!(from, InstallFrom::Build(..));
         let extracted = match from {
             InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Parts(parts) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Build(part, _) => archive::copy_vpk_parts(std::slice::from_ref(part), &tmp.join("extract"), Limits::default())?,
         };
         let staged = stage_units(extracted, source)?;
 
@@ -1098,7 +1100,7 @@ impl Manager {
         // Swap the new files in. The version an update replaces is kept when
         // the setting asks for it; adding a file replaces nothing.
         if final_dir.exists() {
-            let keep = previous.is_some() && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
+            let keep = previous.is_some() && !build && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
             let swapped = match (&previous, keep) {
                 (Some(old), true) => self.archive_mod_dir(old),
                 _ => util::remove_dir_if_exists(&final_dir),
@@ -3317,6 +3319,28 @@ impl Manager {
         }
     }
 
+    /// Whether new builds can take the place of a mod's files: those of a
+    /// GameBanana mod change with its updates.
+    pub fn can_take_builds(&self, id: &str) -> Result<()> {
+        let existing = self.get_mod(id)?;
+        if matches!(existing.source, ModSource::Local { .. }) {
+            return Ok(());
+        }
+        Err(Error::invalid(format!("\"{}\" comes from GameBanana, so its files change with its updates", existing.name)))
+    }
+
+    /// Puts a new build of a mod that is being made (see [`crate::follow`])
+    /// into the library: in place of the files of `id`, or as a new mod with
+    /// that name. `vpk`: its name in the mod, and the file. `origin`: what is
+    /// followed.
+    pub fn take_build(&mut self, id: Option<&str>, name: &str, vpk: &(String, PathBuf), origin: &Path) -> Result<InstalledMod> {
+        if let Some(id) = id {
+            self.can_take_builds(id)?;
+        }
+        let meta = ModMeta { name: name.trim().to_string(), source: Some(ModSource::Local { original_path: origin.display().to_string() }), ..ModMeta::default() };
+        self.install_from(InstallFrom::Build(vpk, origin), meta, id, None, true)
+    }
+
     /// Where a mod's VPKs are in the game's addons folder now (its first
     /// VPK's `pakNN_dir.vpk` first), from the deploy manifest. Empty when the
     /// mod is not placed there (switched off, or changes not applied yet).
@@ -3393,6 +3417,9 @@ enum InstallFrom<'a> {
     Parts(&'a [(String, PathBuf)]),
     /// VPKs from DCMM's own storage, for a mod made out of others.
     Own(&'a [archive::VpkPart]),
+    /// The VPK of a mod that is being made, with its name in the mod, and
+    /// what it came from. Earlier builds are not kept.
+    Build(&'a (String, PathBuf), &'a Path),
 }
 
 impl InstallFrom<'_> {
@@ -3402,6 +3429,7 @@ impl InstallFrom<'_> {
             InstallFrom::File(path) => path.to_path_buf(),
             InstallFrom::Parts(parts) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
             InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
+            InstallFrom::Build(_, origin) => origin.to_path_buf(),
         }
     }
 }

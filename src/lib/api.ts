@@ -22,6 +22,8 @@ import type {
   ExportSummary,
   Finding,
   FixChoice,
+  Follow,
+  FollowKind,
   FoundPlayer,
   GameInfoReport,
   GameInfoRestored,
@@ -91,9 +93,9 @@ import type {
   ServerTime,
   Settings,
   SettingsSaved,
-  ShareImported,
   SharedCode,
   SharedOpened,
+  ShareImported,
   StorageState,
   SupportBundle,
   UnitFiles,
@@ -204,6 +206,7 @@ export const EVENTS = {
   storage: "storage://progress",
   painting: "preview://painting",
   networkCheck: "network://check",
+  follows: "follow://changed",
 } as const;
 
 export const api = {
@@ -241,6 +244,16 @@ export const api = {
   appUpdateStatus: () => call<AppUpdateStatus>("app_update_status"),
   appUpdateCheck: () => call<AppUpdateStatus>("app_update_check"),
   appUpdateInstallNow: () => call<void>("app_update_install_now"),
+
+  // mods that are being made
+  follows: () => call<Follow[]>("follows"),
+  /** Without `modId` a new mod with this name is made of what is there. */
+  followAdd: (path: string, kind: FollowKind, modId: string | null, name: string) => call<{ follows: Follow[]; library: LibraryState }>("follow_add", { request: { path, kind, modId, name } }),
+  followSet: (modId: string, on: boolean) => call<Follow[]>("follow_set", { modId, on }),
+  followAgain: (modId: string) => call<Follow[]>("follow_again", { modId }),
+  followEnd: (modId: string) => call<Follow[]>("follow_end", { modId }),
+  /** Shows the VPK or folder in the file manager. */
+  followShow: (modId: string) => call<void>("follow_show", { modId }),
 
   // game
   gameStatus: () => call<GameStatus>("game_status"),
@@ -607,7 +620,7 @@ export async function pickVpkPath(suggested: string): Promise<string | null> {
 
 /** File picker for a single .vpk; `null` when cancelled. */
 export async function pickVpk(): Promise<string | null> {
-  if (!isTauri) return "/preview/sample_dir.vpk";
+  if (!isTauri) return previewPick()?.[0] ?? "/preview/sample_dir.vpk";
   const { open } = await import("@tauri-apps/plugin-dialog");
   const picked = await open({
     multiple: false,

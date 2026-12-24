@@ -114,6 +114,7 @@ pub fn ui_ready(app: AppHandle) -> Vec<OneClick> {
     // Mods held back in an earlier run are switched on now, or once the game
     // is closed.
     crate::services::hold::watch_for_release(&app);
+    crate::services::follow::watch(&app);
     links::take_pending(&app)
 }
 

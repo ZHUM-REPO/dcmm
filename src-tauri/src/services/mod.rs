@@ -1,4 +1,5 @@
 pub mod downloads;
+pub mod follow;
 pub mod game_process;
 pub mod hold;
 pub mod http;

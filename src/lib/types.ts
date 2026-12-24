@@ -1912,3 +1912,34 @@ export interface WrappedStory {
   medals: { first: number; second: number; third: number; matches: number };
   teammates: { accountId: number; name: string; avatar: string | null; matches: number; wins: number }[];
 }
+
+/** What is followed while a mod is made: a VPK, or a folder of compiled files. */
+export type FollowKind = "vpk" | "folder";
+
+/** A state that was taken into the library, or could not be. */
+export interface FollowBuild {
+  number: number;
+  at: number;
+  files: number;
+  bytes: number;
+  problem: string | null;
+}
+
+/** paused: not looked at. taken: the library has its last state. changing: it
+ *  may still be written to. waiting: a new state waits for Deadlock to close.
+ *  missing: there is nothing to take (see `why`). */
+export type FollowStands = "paused" | "taken" | "changing" | "waiting" | "missing";
+
+/** A mod that is being made, and what DCMM follows for it. */
+export interface Follow {
+  modId: string;
+  path: string;
+  kind: FollowKind;
+  on: boolean;
+  /** The state looked at last. */
+  taken: { files: number; bytes: number; leftOut: number } | null;
+  /** Newest first. */
+  builds: FollowBuild[];
+  stands: FollowStands;
+  why: string | null;
+}

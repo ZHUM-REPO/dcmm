@@ -23,6 +23,7 @@ const PAGES: Record<string, PageId> = {
   "page.servers": "servers",
   "page.stats": "stats",
   "page.performance": "performance",
+  "page.making": "making",
   "page.settings": "settings",
 };
 

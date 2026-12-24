@@ -29,6 +29,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Downloads } from "./pages/Downloads";
 import { Library } from "./pages/Library";
 import { PlayerPage } from "./pages/Player";
+import { MakingPage } from "./pages/Making";
 import { PerformancePage } from "./pages/Performance";
 import { Servers } from "./pages/Servers";
 import { SettingsShell } from "./pages/SettingsShell";
@@ -48,6 +49,7 @@ const PAGES: Record<PageId, () => React.JSX.Element> = {
   servers: Servers,
   stats: Stats,
   performance: PerformancePage,
+  making: MakingPage,
   player: PlayerPage,
   themes: SettingsShell,
   settings: SettingsShell,

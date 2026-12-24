@@ -1,17 +1,4 @@
-import {
-  ChartColumn,
-  Crosshair,
-  Download,
-  Gauge,
-  House,
-  Package,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  Server,
-  Settings,
-  Shirt,
-} from "lucide-react";
+import { ChartColumn, Crosshair, Download, Gauge, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
 import { activeDownloads, useApp, type PageId } from "../store/app";
 import { Logo } from "./Logo";
@@ -49,6 +36,7 @@ const GROUPS: { title: string; items: NavEntry[] }[] = [
       { id: "skins", label: "Hero Skins", icon: <Shirt size={17} /> },
       { id: "performance", label: "Performance", icon: <Gauge size={17} /> },
       { id: "stats", label: "Stats", icon: <ChartColumn size={17} /> },
+      { id: "making", label: "Making Mods", icon: <Hammer size={17} /> },
     ],
   },
 ];

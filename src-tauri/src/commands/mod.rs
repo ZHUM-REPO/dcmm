@@ -10,6 +10,7 @@ pub mod gamebanana;
 pub mod habits;
 pub mod library;
 pub mod linking;
+pub mod making;
 pub mod matches;
 pub mod network;
 pub mod online;

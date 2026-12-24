@@ -19,6 +19,7 @@ import type {
   AppUpdateStatus,
   CrashReport,
   DownloadItem,
+  Follow,
   DownloadRequest,
   FixChoice,
   GameStatus,
@@ -49,6 +50,7 @@ export type PageId =
   | "servers"
   | "stats"
   | "performance"
+  | "making"
   | "player"
   | "themes"
   | "settings";
@@ -689,6 +691,10 @@ interface AppStore {
   whatsNew: WhatsNewView | null;
   /** Deadlock crashed and the player has not answered yet. */
   crash: CrashReport | null;
+  /** Mods that are being made; null until asked for. */
+  follows: Follow[] | null;
+  /** The game was closed for a new build of this mod, and starts with it. */
+  restartFor: string | null;
   /** The search for a broken mod that is going on. */
   search: ModSearch | null;
   /** The window that starts one is open. */
@@ -776,6 +782,10 @@ interface AppStore {
   undoSearch: () => Promise<void>;
   /** Puts the mods back; `keepOff`: without the ones that were found. */
   endSearch: (keepOff: boolean) => Promise<void>;
+  loadFollows: () => Promise<void>;
+  setFollows: (follows: Follow[]) => void;
+  /** Closes Deadlock, and starts it again once the waiting build is in it. */
+  restartWith: (modId: string) => Promise<void>;
   /** Closes the crash window. `closedIt`: it was no crash after all. */
   answerCrash: (closedIt: boolean) => Promise<void>;
   /** Switches the selected mods on or off together; switching on asks
@@ -958,6 +968,8 @@ export const useApp = create<AppStore>((set, get) => ({
   welcomeOpen: false,
   whatsNew: null,
   crash: null,
+  follows: null,
+  restartFor: null,
   search: null,
   searchSetup: false,
   filePicks: [],
@@ -1038,6 +1050,7 @@ export const useApp = create<AppStore>((set, get) => ({
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
         on<null>(EVENTS.crash, () => void get().loadCrash()),
+        on<Follow[]>(EVENTS.follows, (follows) => get().setFollows(follows)),
       ]);
 
       // Whether Deadlock runs decides between "Launch" and "Stop game".
@@ -1728,6 +1741,47 @@ export const useApp = create<AppStore>((set, get) => ({
   dismissGameUpdate: async () => {
     set({ gameUpdate: { ...get().gameUpdate, updated: false } });
     await api.gameUpdateSeen().catch((e: unknown) => logger.warn("the game's new version could not be noted", e));
+  },
+
+  loadFollows: async () => {
+    try {
+      get().setFollows(await api.follows());
+    } catch (error) {
+      logger.warn("the mods that are being made could not be read", error);
+      set({ follows: [] });
+    }
+  },
+
+  setFollows: (follows) => {
+    const before = get().follows;
+    set({ follows });
+    const last = (f: Follow | undefined) => f?.builds.find((b) => !b.problem);
+    for (const f of follows) {
+      const [was, now] = [last(before?.find((o) => o.modId === f.modId)), last(f)];
+      if (!was || !now || now.number === was.number) continue;
+      const name = get().library.mods.find((m) => m.id === f.modId)?.name ?? "Your mod";
+      logger.info(`making mods: build ${now.number} of ${f.modId} was taken`);
+      if (get().restartFor === f.modId) {
+        set({ restartFor: null });
+        void get().launch(true);
+      } else get().toast("success", `Build ${now.number} of "${name}" is in your library`);
+    }
+  },
+
+  restartWith: async (modId) => {
+    const name = get().library.mods.find((m) => m.id === modId)?.name ?? "the mod";
+    const confirmed = await get().ask({
+      title: "Restart Deadlock with the new build?",
+      message: `The game is closed at once, and a match in progress is left. DCMM then puts the new build of "${name}" in and starts Deadlock with your mods.`,
+      confirmLabel: "Restart Deadlock",
+      danger: true,
+    });
+    if (!confirmed) return;
+    set({ restartFor: modId });
+    const ended = await get().run("stop-game", () => api.stopGame());
+    if (ended === undefined) set({ restartFor: null });
+    else logger.info(`making mods: ${ended} process(es) ended for a new build of ${modId}`);
+    await get().refreshGameRunning();
   },
 
   stopGame: async () => {

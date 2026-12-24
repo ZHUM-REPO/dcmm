@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.95.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.96.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 498 tests pass (497 without RAR support) |
+| `cargo test -p dcmm-core` | 502 tests pass (501 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 233 interface checks pass |
+| `npm run test:ui` | 236 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,34 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.96.0: making mods.** DMM has a page that watches the VPK an editor
+exports. Here it is one for everything that is being made: the page "Making
+Mods" follows a VPK, or a folder with compiled files as the game's tools fill
+one (`citadel_addons/<name>`), for a new mod or one that was added from a file.
+
+*What goes into the mod* (`follow::look`): of a folder what the game reads,
+which are compiled files (`*_c`), texts in `resource`, `scripts` and `cfg`,
+fonts, and maps. Sources, the tools' own files and hidden ones are left out and
+counted. The files are packed into a VPK in the temporary folder; a VPK that is
+followed is taken as it is, with its numbered parts.
+
+*When.* Every two seconds the names, sizes and times of the files are looked at
+(`follow::mark`), or less often when that takes long: at most a tenth of the
+time is spent on it. A state counts once two looks in a row have seen the same,
+because until then something may be writing. It is compared once more after
+packing. What cannot be read is told with its reason, and is tried again when
+it changes; the last good build stays in use. While Deadlock runs a new state
+waits, because the game has the files open that would change; "Restart Deadlock
+with it" closes the game, after a question, and starts it with the new build.
+
+*In the library* a build takes the place of the last one (`take_build`). The
+mod keeps its name, hero, notes, place and being on or off. Builds are not kept
+as versions to go back to, or a day of work would fill the disk. What is
+followed is in `store/follows.json`, with the last 20 builds.
+
+DMM can also swap a skin in the running game ("next-match skins"), and its live
+test builds on that. DCMM does not touch the running game.
 
 **0.95.0: files a mod needs.** A compiled model lists the materials it names, a
 material its textures, an effect its parts (`RERL` blocks). The game looks for

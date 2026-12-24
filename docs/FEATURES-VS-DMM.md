@@ -121,7 +121,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | since 0.77.0: paste or open a config, look at every setting next to the game's value, use one at a time; it survives game updates and comes out without a trace. Since 0.79.0 values can be changed, settings added, and a history undoes the last step or brings older versions back. Since 0.80.0 settings for `video.txt` as well, with the game's own names; what is changed in the game since is kept or taken back. Since 0.81.0 from archives and GameBanana pages, and downloads with a config in them say so. DMM's own presets are not taken over |
-| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. Since 0.83.0: pictures of your own for a hero's card, portrait, minimap and top bar icon and weapon, placed in the game's frames. Since 0.84.0: sounds of your own, or silence, for everything a hero is heard with. Since 0.85.0: hiding parts of a model, found by pointing at them. Since 0.86.0: colors of the effects of each ability and of the weapon. Since 0.87.0: any mod saved as one VPK. Since 0.90.0: twelve patterns in place of a color, shown on the model before they are saved. Since 0.91.0: the 3D preview shows a hero in all of the game's animations. VPK inspector. Not yet: a preview of moving effects, swinging cloth |
+| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. Since 0.83.0: pictures of your own for a hero's card, portrait, minimap and top bar icon and weapon, placed in the game's frames. Since 0.84.0: sounds of your own, or silence, for everything a hero is heard with. Since 0.85.0: hiding parts of a model, found by pointing at them. Since 0.86.0: colors of the effects of each ability and of the weapon. Since 0.87.0: any mod saved as one VPK. Since 0.90.0: twelve patterns in place of a color, shown on the model before they are saved. Since 0.91.0: the 3D preview shows a hero in all of the game's animations. VPK inspector. Since 0.96.0 the page **Making Mods** follows the VPK an editor writes, or a folder of compiled files, and takes each new state into the library and the game (not into a running game, as DMM's next-match skins do). Not yet: a preview of moving effects, swinging cloth |
 | Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates; since 0.50.0 a player profile, since 0.51.0 Deadlock Wrapped (not in DMM), since 0.73.0 match details with builds over time, since 0.74.0 tabs for heroes, items and people. No live match view |
 | Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
 | Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
@@ -178,9 +178,11 @@ the repairs for old mods: the game's tables, and 0.89.0 with several mods that
 change the same one. 0.90.0 added patterns to skins, 0.91.0 animations to the
 3D preview, 0.92.0 gave old skins the game's animations, 0.93.0 put skins for
 former models in the place of the present ones, 0.94.0 lets old copies of
-skeletons make way for the game's, and 0.95.0 names files a mod lacks. Next:
+skeletons make way for the game's, 0.95.0 names files a mod lacks, and 0.96.0
+follows a mod while it is made. Next:
 
-1. A page for making mods, with a folder that goes into the game on each change.
+1. Smaller things found missing: fonts that come with a mod, a check for HUD
+   mods, pictures of a local skin made from its 3D model.
 
 To be decided first: update channels, other interface languages, Discord
 presence, and whether the server picker belongs in DCMM.

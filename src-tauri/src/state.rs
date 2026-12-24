@@ -4,6 +4,7 @@ use crate::commands::linking::Comparisons;
 use crate::commands::perf::Seen;
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
+use crate::services::follow::FollowWatch;
 use crate::services::http::Http;
 use crate::services::sessions::SessionWatch;
 use crate::services::steam_login::SteamLogin;
@@ -65,6 +66,8 @@ pub struct AppState {
     pub release_watch: std::sync::atomic::AtomicBool,
     /// The watch over the running game, for the crash check.
     pub sessions: SessionWatch,
+    /// The mods that are being made.
+    pub follow: FollowWatch,
     /// "Cancel" was pressed for the launch in progress.
     pub launch_cancel: std::sync::atomic::AtomicBool,
     /// The console log of the session that was started with a map.
