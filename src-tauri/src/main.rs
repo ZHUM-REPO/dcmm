@@ -244,6 +244,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         proxy = Default::default();
         Http::new(&proxy, None)
     })?;
+    let (discord, discord_woken) = services::discord::Discord::new();
     let state = AppState {
         manager: Arc::new(Mutex::new(manager)),
         http,
@@ -260,6 +261,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         launch_cancel: Default::default(),
         map_log: Default::default(),
         steam_log: Default::default(),
+        discord,
         seen_configs: Default::default(),
         data_dir: data_dir.clone(),
         log_dir,
@@ -379,6 +381,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     updater::opened(&handle);
     services::game_watch::spawn(handle.clone());
+    services::discord::spawn(handle.clone(), discord_woken);
 
     log::info!("startup complete");
     Ok(())
@@ -477,6 +480,8 @@ fn main() {
             commands::app::read_log,
             commands::app::store_get,
             commands::app::store_set,
+            commands::app::discord_status,
+            commands::app::discord_texts,
             commands::app::app_update_status,
             commands::app::app_update_check,
             commands::app::app_update_install_now,

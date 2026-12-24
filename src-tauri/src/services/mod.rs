@@ -1,3 +1,4 @@
+pub mod discord;
 pub mod downloads;
 pub mod follow;
 pub mod game_process;

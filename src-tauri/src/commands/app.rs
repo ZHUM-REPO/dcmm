@@ -7,10 +7,12 @@ use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
+use dcmm_core::presence::{self, Lines, Phase, Shown};
 use dcmm_core::vpk::{self, Joined};
 use dcmm_core::util;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -78,7 +80,7 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
-    let (zoom_before, channel_before) = state.run(|m| Ok((m.settings().zoom, m.settings().update_channel))).await?;
+    let (zoom_before, channel_before, discord_before) = state.run(|m| Ok((m.settings().zoom, m.settings().update_channel, m.settings().discord.clone()))).await?;
     let saved = state
         .run(move |m| {
             let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods || m.settings().combine_tables != settings.combine_tables;
@@ -100,6 +102,9 @@ pub async fn save_settings(
         }
     }
     state.downloads.set_limit(saved.settings.concurrent_downloads);
+    if saved.settings.discord != discord_before {
+        state.discord.wake();
+    }
     // "Switch held mods on" may just have been turned on.
     crate::services::hold::watch_for_release(&app);
     if saved.settings.update_channel != channel_before {
@@ -520,4 +525,29 @@ mod tests {
         let preview: Vec<&str> = list.split(',').map(|s| s.trim().trim_matches('"')).filter(|s| !s.is_empty()).collect();
         assert_eq!(preview, STORES, "the preview backend's stores differ from the app's");
     }
+}
+
+/// What Discord shows right now, for Settings.
+#[tauri::command]
+pub fn discord_status(state: State<'_, AppState>) -> crate::services::discord::DiscordStatus {
+    state.discord.status()
+}
+
+/// The texts for Discord: the usual ones, and how these settings would look.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscordTexts {
+    usual: BTreeMap<Phase, Lines>,
+    examples: BTreeMap<Phase, Shown>,
+}
+
+#[tauri::command]
+pub async fn discord_texts(state: State<'_, AppState>, settings: presence::Settings) -> CmdResult<DiscordTexts> {
+    state
+        .run(move |m| {
+            let modded = m.game_status().gameinfo.is_some_and(|g| g.patched);
+            let mods_on = modded.then(|| m.profiles().active().enabled_count());
+            Ok(DiscordTexts { usual: presence::usual(), examples: presence::examples(&settings, mods_on) })
+        })
+        .await
 }

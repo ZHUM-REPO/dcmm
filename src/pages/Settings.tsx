@@ -5,6 +5,7 @@ import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../com
 import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
 import { About } from "../components/About";
+import { DiscordPart } from "../components/Discord";
 import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
@@ -716,6 +717,10 @@ export function SettingsPage() {
             What's new
           </Button>
         </div>
+      </Section>
+
+      <Section id="discord" title="Discord" sub="Shows your friends in Discord what you are playing.">
+        <DiscordPart />
       </Section>
 
       <Section id="network" title="Network" sub="How DCMM reaches GameBanana and the other services it uses.">

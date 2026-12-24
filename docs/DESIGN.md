@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.105.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.106.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 524 tests pass (523 without RAR support) |
-| `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 527 tests pass (526 without RAR support) |
+| `cargo test -p dcmm` | 77 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 252 interface checks pass |
+| `npm run test:ui` | 255 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,31 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.106.0: Discord.** DMM shows the game in Discord. DCMM does it with the
+player's own entry at Discord (Application ID 1585684090903072890, which is
+public). The Discord app opens a pipe for programs on the same PC
+(`\\.\pipe\discord-ipc-0` to `-9`; a socket elsewhere): each message is its
+kind, its length and JSON. `services/discord.rs` says who it is, then sends
+`SET_ACTIVITY` when something changed, at most every 5 seconds, and the same
+again every 45 to notice that Discord was closed. No account is signed in to,
+no key is needed, and nothing goes over the network from DCMM. Discord itself
+loads the two pictures from their addresses: DCMM's logo and the hero.
+
+*Where the player is* (`presence::Follower`) comes from the game's
+`console.log`, which `-condebug` makes it write: the map it opens, the start and
+the end of the queue, the address it connects to (a map of one's own has the
+server on this PC), a replay, and the hero whose camera the game sets up, which
+is the player's own. The game empties the file at its start; one that is older
+than the running game belongs to an earlier session and is left alone. Without
+the log only "Playing Deadlock" is known, and Settings offers to switch it on.
+
+*The two lines* are made of texts with `{hero}`, `{map}` and `{mods}`, a usual
+pair for each of nine phases or the player's own. What is not known goes with
+the word before it: "In a match as {hero}" becomes "In a match". Settings shows
+the result while typing; the program itself makes it, so both are the same.
+
+Off by default: other people see it.
 
 **0.105.0: layouts of HUD mods.** A mod for the HUD replaces whole layouts of the
 game's interface (`panorama/layout/*.vxml_c`). The game's program asks a layout

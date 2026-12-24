@@ -59,7 +59,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "discord" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
@@ -644,6 +644,7 @@ const DEFAULT_SETTINGS: Settings = {
   enableNewMods: true,
   makeCovers: true,
   heroConflictWarning: true,
+  discord: { enabled: false, manager: true, hero: true, mods: true, texts: {} },
   skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,

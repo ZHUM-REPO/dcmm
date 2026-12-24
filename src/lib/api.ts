@@ -5,6 +5,9 @@
 import { readPictures } from "./heroPictures";
 import type { Moves } from "./moves";
 import type {
+  DiscordSettings,
+  DiscordStatus,
+  DiscordTexts,
   SkinOverlap,
   SteamStep,
   AppUpdateStatus,
@@ -206,6 +209,7 @@ export const EVENTS = {
   linkProgress: "link://progress",
   launch: "launch://progress",
   crash: "game://crashed",
+  discord: "discord://status",
   storage: "storage://progress",
   painting: "preview://painting",
   networkCheck: "network://check",
@@ -244,6 +248,9 @@ export const api = {
   readLog: (lines = 400) => call<string>("read_log", { lines }),
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
+  discordStatus: () => call<DiscordStatus>("discord_status"),
+  /** The usual texts, and how these settings would look. */
+  discordTexts: (settings: DiscordSettings) => call<DiscordTexts>("discord_texts", { settings }),
   appUpdateStatus: () => call<AppUpdateStatus>("app_update_status"),
   appUpdateCheck: () => call<AppUpdateStatus>("app_update_check"),
   appUpdateInstallNow: () => call<void>("app_update_install_now"),

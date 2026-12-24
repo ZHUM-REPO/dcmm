@@ -637,6 +637,44 @@ export interface OwnLaunchOption {
   on: boolean;
 }
 
+/** What is going on, for Discord. manager: only DCMM is open; playing: the
+ *  game runs and writes no log that says more. */
+export type DiscordPhase = "manager" | "playing" | "menu" | "hideout" | "queue" | "practice" | "match" | "ownMap" | "watching";
+
+export interface DiscordLines {
+  top: string;
+  bottom: string;
+}
+
+export interface DiscordSettings {
+  enabled: boolean;
+  /** Also while only DCMM is open. */
+  manager: boolean;
+  hero: boolean;
+  mods: boolean;
+  /** The player's own texts; an empty line means the usual one. */
+  texts: Partial<Record<DiscordPhase, DiscordLines>>;
+}
+
+/** The two lines as Discord shows them. */
+export interface DiscordShown {
+  top: string | null;
+  bottom: string | null;
+}
+
+export interface DiscordStatus {
+  state: "off" | "waiting" | "connected";
+  /** The Discord account that shows it. */
+  user: string | null;
+  scene: { phase: DiscordPhase; hero: string | null; map: string | null } | null;
+  shown: DiscordShown | null;
+}
+
+export interface DiscordTexts {
+  usual: Record<DiscordPhase, DiscordLines>;
+  examples: Record<DiscordPhase, DiscordShown>;
+}
+
 export interface LaunchOptions {
   skipIntro: boolean;
   console: boolean;
@@ -658,6 +696,8 @@ export interface Settings {
   steamPath: string | null;
   /** What Deadlock is started with. */
   launch: LaunchOptions;
+  /** What friends see in Discord. */
+  discord: DiscordSettings;
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
   backupBeforeUpdate: boolean;

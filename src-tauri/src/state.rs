@@ -74,6 +74,8 @@ pub struct AppState {
     pub map_log: Mutex<Option<ConsoleLog>>,
     /// Steam's own log since the last launch.
     pub steam_log: Mutex<Option<dcmm_core::steamlog::LaunchLog>>,
+    /// What Discord shows, and whether it does.
+    pub discord: crate::services::discord::Discord,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
     pub data_dir: PathBuf,

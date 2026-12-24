@@ -2739,6 +2739,58 @@ try {
   });
   await page.context().close();
 
+  // ---- Discord ------------------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("discord: off until it is switched on; then it says who shows it and what, and offers the console log", async () => {
+    await settingsSection(page, "Discord");
+    const main = page.locator('.toggle[aria-label="Show what you play in Discord"]');
+    expect((await main.getAttribute("aria-checked")) === "false", "nobody is shown anything unasked");
+    expect((await page.locator(".discord-state").count()) === 0, "and nothing is said about it");
+    await main.click();
+    await page.locator('.discord-state:has-text("Connected as velvetfox.")').waitFor();
+    await page.locator('.discord-state:has-text(\'Right now it says "Choosing mods".\')').waitFor();
+    // Without the console log only "Playing Deadlock" is known.
+    const notice = page.locator('.notice:has-text("read from Deadlock\'s console log")');
+    await notice.locator('button:has-text("Switch it on")').click();
+    await notice.waitFor({ state: "detached" });
+    await settingsSection(page, "Launch options");
+    await page.locator('.toggle[aria-label="Write a console log"][aria-checked="true"]').waitFor();
+    // Only while the game runs.
+    await settingsSection(page, "Discord");
+    await page.locator('.toggle[aria-label="Also while only DCMM is open"]').click();
+    await page.locator('.discord-state:has-text("Nothing is shown right now.")').waitFor();
+  });
+  await check("discord: the lines of each phase can be the player's own, and are seen before they are saved", async () => {
+    const card = page.locator(".discord-card");
+    await card.filter({ hasText: "In a match as Haze" }).waitFor();
+    await page.locator('.toggle[aria-label="Say which hero you play"]').click();
+    await page.waitForFunction(() => /In a match(?! as)/.test(document.querySelector(".discord-card")?.textContent ?? ""));
+    await page.locator('.toggle[aria-label="Say which hero you play"]').click();
+    const top = page.locator('input[aria-label="Upper line, In a match"]');
+    expect((await top.getAttribute("placeholder")) === "In a match as {hero}", "the usual text is there in gray");
+    await top.fill("Carrying");
+    await page.locator('.discord-lines .chip:text-is("{hero}")').click();
+    await card.filter({ hasText: "Carrying Haze" }).waitFor();
+    expect((await top.inputValue()) === "Carrying {hero}", `a placeholder goes where the text was typed: ${await top.inputValue()}`);
+    await page.click('button:has-text("Save the texts")');
+    await page.locator('button:has-text("Save the texts")').waitFor({ state: "detached" });
+    await page.locator('.discord-lines option:has-text("In a match (your text)")').waitFor({ state: "attached" });
+    // Placeholders without a value in a phase are not offered there.
+    await page.selectOption('select[aria-label="When"]', "hideout");
+    expect((await page.locator(".discord-lines .chip").allInnerTexts()).join() === "{mods}", "no hero and no map in the hideout");
+    await page.click('button:has-text("Back to the usual texts")');
+    await page.selectOption('select[aria-label="When"]', "match");
+    await card.filter({ hasText: "In a match as Haze" }).waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?discord&nodiscord", problems);
+  await check("discord: without the Discord app it says that it waits for it", async () => {
+    await settingsSection(page, "Discord");
+    await page.locator('.discord-state:has-text("Waiting for the Discord app.")').waitFor();
+    await page.locator('.discord-card:has-text("Losing as Haze")').waitFor();
+  });
+  await page.context().close();
+
   // ---- the library by hero ----------------------------------------------------------------
   page = await openApp(browser, "?heronames", problems);
   await check("library: the hero filter goes by the category and by the name, so effects of a hero are found as well", async () => {

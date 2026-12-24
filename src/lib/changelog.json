@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.106.0",
+    "date": "2026-12-24",
+    "added": [
+      "DCMM can show your friends in Discord what you play: where you are in Deadlock, your hero with a picture, and how many mods are on. Switch it on in Settings > Discord; every line can be your own text.",
+      "For where you are and your hero, Deadlock has to write its console log: the page offers to switch that launch option on."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.105.0",
     "date": "2026-12-24",
     "added": [

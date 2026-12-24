@@ -145,6 +145,12 @@ impl HeroTable {
         best.map(|(_, name)| name)
     }
 
+    /// The hero whose models lie in a folder: `abrams`, `inferno_v4`.
+    pub fn hero_in(&self, folder: &str) -> Option<String> {
+        let known = HERO_PARENTS.iter().find_map(|parent| heromodels::hero_of_folder(parent, folder)).and_then(|code| self.name(code));
+        known.or_else(|| self.lookup(folder)).map(str::to_string)
+    }
+
     /// Guesses the hero a set of VPK paths belongs to. Returns `None` when no
     /// hero folder is referenced or the files are spread over several heroes.
     pub fn detect<'a>(&self, paths: impl IntoIterator<Item = &'a str>) -> Option<String> {

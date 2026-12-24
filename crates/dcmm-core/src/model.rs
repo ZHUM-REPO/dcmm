@@ -600,6 +600,8 @@ pub struct Settings {
     pub file_server: String,
     /// What Deadlock is started with.
     pub launch: crate::launch::LaunchOptions,
+    /// What friends see in Discord.
+    pub discord: crate::presence::Settings,
     /// The one line of text versions before 0.52.0 kept instead; taken over
     /// into `launch` when it is read, and never written again.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -695,6 +697,7 @@ impl Default for Settings {
             proxy: Proxy::default(),
             file_server: String::new(),
             launch: crate::launch::LaunchOptions::default(),
+            discord: Default::default(),
             launch_options: String::new(),
             auto_apply: true,
             check_updates_on_start: true,
@@ -762,6 +765,7 @@ impl Settings {
         }
         self.launch.take_over(&std::mem::take(&mut self.launch_options));
         self.launch = self.launch.sanitized();
+        self.discord = self.discord.sanitized();
         self
     }
 }

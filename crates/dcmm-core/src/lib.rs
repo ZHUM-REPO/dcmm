@@ -62,6 +62,7 @@ pub mod pattern;
 pub mod perf;
 pub mod perf_files;
 pub mod player;
+pub mod presence;
 pub mod preview;
 pub mod profiles;
 pub mod proxy;

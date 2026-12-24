@@ -10,6 +10,11 @@ import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
+  DiscordPhase,
+  DiscordSettings,
+  DiscordShown,
+  DiscordStatus,
+  DiscordTexts,
   SkinOverlap,
   SteamStep,
   AppUpdateStatus,
@@ -234,6 +239,8 @@ let settings: Settings = {
   enableNewMods: true,
   makeCovers: params.has("covers"),
   heroConflictWarning: true,
+  // ?discord: switched on, with texts of the player's own for matches.
+  discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, texts: params.has("discord") ? { match: { top: "Losing as {hero}", bottom: "" } } : {} },
   skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,
@@ -852,6 +859,37 @@ let crash: CrashReport | null = !params.has("crash")
         ],
         suspects: [marked(2)],
       };
+
+const DISCORD_USUAL: DiscordTexts["usual"] = {
+  manager: { top: "Choosing mods", bottom: "{mods}" },
+  playing: { top: "Playing Deadlock", bottom: "{mods}" },
+  menu: { top: "In the main menu", bottom: "{mods}" },
+  hideout: { top: "In the hideout", bottom: "{mods}" },
+  queue: { top: "Looking for a match", bottom: "{mods}" },
+  practice: { top: "Practicing as {hero}", bottom: "{mods}" },
+  match: { top: "In a match as {hero}", bottom: "{mods}" },
+  ownMap: { top: "On {map} as {hero}", bottom: "{mods}" },
+  watching: { top: "Watching a match", bottom: "{mods}" },
+};
+/** What the program would say, in short. */
+function discordLines(of: DiscordSettings, phase: DiscordPhase): DiscordShown {
+  const on = activeProfile().entries.filter((e) => e.enabled).length;
+  const fill = (text: string) =>
+    text
+      .replace(/( as| with)? ?\{hero\}/g, (_, word: string | undefined) => (of.hero && ["match", "practice", "ownMap"].includes(phase) ? `${word ?? ""} Haze` : ""))
+      .replace(/\{map\}/g, "Midtown")
+      .replace(/\{mods\}/g, of.mods ? `With ${on} mods` : "")
+      .trim() || null;
+  const own = of.texts[phase];
+  return { top: fill(own?.top || DISCORD_USUAL[phase].top), bottom: fill(own?.bottom || DISCORD_USUAL[phase].bottom) };
+}
+/** ?nodiscord: the Discord app does not run. */
+function discordStatus(): DiscordStatus {
+  const { discord } = settings;
+  if (!discord.enabled) return { state: "off", user: null, scene: null, shown: null };
+  if (params.has("nodiscord")) return { state: "waiting", user: null, scene: { phase: "manager", hero: null, map: null }, shown: discordLines(discord, "manager") };
+  return { state: "connected", user: "velvetfox", scene: discord.manager ? { phase: "manager", hero: null, map: null } : null, shown: discord.manager ? discordLines(discord, "manager") : null };
+}
 
 const activeProfile = () => profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
 
@@ -2109,6 +2147,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     document.documentElement.style.setProperty("zoom", String(settings.zoom / 100));
     Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
+    setTimeout(() => emit("discord://status", discordStatus()), 60);
     // Another channel is looked at right away.
     if (settings.updateChannel !== channelBefore) setTimeout(() => void commands.app_update_check!({}), 50);
     return { settings, game, library: library() };
@@ -3322,6 +3361,12 @@ const commands: Record<string, (args: Args) => unknown> = {
   show_bundle: (a: { path: string }) => {
     revealed.push(`bundle:${a.path}`);
     return null;
+  },
+  discord_status: () => discordStatus(),
+  discord_texts: async (a: { settings: DiscordSettings }): Promise<DiscordTexts> => {
+    await delay(40);
+    const phases = Object.keys(DISCORD_USUAL) as DiscordPhase[];
+    return { usual: DISCORD_USUAL, examples: Object.fromEntries(phases.map((phase) => [phase, discordLines(a.settings, phase)])) as DiscordTexts["examples"] };
   },
   network_state: () => ({ hasPassword: proxyPassword !== null, servers: ["filecache20", "filecache39", "filecache41"] }),
   network_save: (a: { proxy: Proxy; password: string | null }) => {
