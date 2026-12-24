@@ -1,4 +1,4 @@
-import { AudioLines, Check, Compass, Images, Paintbrush, Shirt, Shuffle } from "lucide-react";
+import { AudioLines, Check, Compass, Images, Paintbrush, Shirt, Shuffle, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PreviewButton, PreviewIcon } from "../components/ModelPreview";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
@@ -36,9 +36,10 @@ export function Skins() {
   const showPreview = useApp((s) => s.showPreview);
   const [open, setOpen] = useState<string | null>(null);
   /** Choosing the hero whose own look, pictures or sounds are changed. */
-  const [picking, setPicking] = useState<"colors" | "pictures" | "sounds" | null>(null);
+  const [picking, setPicking] = useState<"colors" | "effects" | "pictures" | "sounds" | null>(null);
   const showPictures = useApp((s) => s.showPictures);
   const showSounds = useApp((s) => s.showSounds);
+  const showEffects = useApp((s) => s.showEffects);
   const names = useApp((s) => s.boot?.heroNames);
 
   // Portraits are a nicety; the page works without the Deadlock API.
@@ -105,6 +106,9 @@ export function Skins() {
           <>
             <Button icon={<Paintbrush size={15} aria-hidden />} title="Change a hero's own look, without a skin: other colors, parts taken off" onClick={() => setPicking("colors")}>
               Hero look
+            </Button>
+            <Button icon={<Sparkles size={15} aria-hidden />} title="Give a hero's abilities and weapon other colors" onClick={() => setPicking("effects")}>
+              Hero effects
             </Button>
             <Button icon={<Images size={15} aria-hidden />} title="Card, portrait, minimap icon and more: pictures of your own for a hero" onClick={() => setPicking("pictures")}>
               Hero pictures
@@ -205,9 +209,11 @@ Skins and other mods made for one hero appear here, grouped by hero.
           <p className="faint small">
             {picking === "colors"
               ? 'Its own look is shown in 3D. The colors you change and the parts you hide become a skin. To change a skin you have, use "Change look" on that mod.'
-              : picking === "pictures"
-                ? "Choose pictures of your own for its card, its icons and the rest. They become a mod that stays on whichever skin you use."
-                : "Hear what the hero sounds like, and put your own sounds or silence in place of any of it. They become a mod."}
+              : picking === "effects"
+                ? "Give the hero's abilities and weapon other colors, all of them or each its own. They become a mod that works with any skin."
+                : picking === "pictures"
+                  ? "Choose pictures of your own for its card, its icons and the rest. They become a mod that stays on whichever skin you use."
+                  : "Hear what the hero sounds like, and put your own sounds or silence in place of any of it. They become a mod."}
           </p>
           <div className="chip-list">
             {(heroes.data?.length ? heroes.data.map((h) => ({ name: h.name, icon: h.icon })) : (names ?? []).map((name) => ({ name, icon: null })))
@@ -221,6 +227,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     setPicking(null);
                     if (picking === "colors") showPreview({ hero: hero.name, colors: true });
                     else if (picking === "pictures") showPictures({ hero: hero.name });
+                    else if (picking === "effects") showEffects({ hero: hero.name });
                     else showSounds({ hero: hero.name });
                   }}
                 >

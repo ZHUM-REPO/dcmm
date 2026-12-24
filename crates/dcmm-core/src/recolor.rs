@@ -32,23 +32,27 @@ pub struct Change {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Shift {
-    /// Around the color circle, in degrees.
+    /// Around the color circle, in degrees. With `one`: the place on it that
+    /// every color gets.
     pub hue: f32,
     /// 0 is gray, 1 as it is, 2 twice as strong.
     pub strength: f32,
     /// 1 as it is.
     pub light: f32,
+    /// One hue for everything, instead of turning each color by as much.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub one: bool,
 }
 
 impl Default for Shift {
     fn default() -> Self {
-        Shift { hue: 0.0, strength: 1.0, light: 1.0 }
+        Shift { hue: 0.0, strength: 1.0, light: 1.0, one: false }
     }
 }
 
 impl Shift {
     fn is_none(&self) -> bool {
-        self.hue.rem_euclid(360.0) < 0.01 && (self.strength - 1.0).abs() < 0.001 && (self.light - 1.0).abs() < 0.001
+        !self.one && self.hue.rem_euclid(360.0) < 0.01 && (self.strength - 1.0).abs() < 0.001 && (self.light - 1.0).abs() < 0.001
     }
 }
 
@@ -160,7 +164,8 @@ impl Ready {
 
 /// A [`Recolor`] made ready for one texture.
 pub struct Painter {
-    shift: Option<(f32, f32, f32, f32)>,
+    /// With the hue as its cosine and sine.
+    shift: Option<([f32; 2], Shift)>,
     changes: Vec<Ready>,
 }
 
@@ -178,7 +183,7 @@ impl Recolor {
         if let Some(bad) = self.changes.iter().find(|c| color(&c.from).is_none() || color(&c.to).is_none() || !c.reach.is_finite()) {
             return Err(format!("{} to {} is not a change of color.", bad.from, bad.to));
         }
-        let Shift { hue, strength, light } = self.all;
+        let Shift { hue, strength, light, .. } = self.all;
         if ![hue, strength, light].iter().all(|v| v.is_finite()) || !(0.0..=4.0).contains(&strength) || !(0.0..=4.0).contains(&light) {
             return Err("These values for all colors cannot be used.".into());
         }
@@ -190,7 +195,7 @@ impl Recolor {
         let changes: Vec<Ready> = self.changes.iter().filter(|c| c.only.as_deref().is_none_or(|o| o.eq_ignore_ascii_case(path))).filter_map(ready).collect();
         let shift = (!self.all.is_none()).then(|| {
             let turn = self.all.hue.to_radians();
-            (turn.cos(), turn.sin(), self.all.strength, self.all.light)
+            ([turn.cos(), turn.sin()], self.all)
         });
         (shift.is_some() || !changes.is_empty()).then_some(Painter { shift, changes })
     }
@@ -202,11 +207,13 @@ impl Painter {
         let lab = to_lab(rgb);
         let tone = tone(lab);
         let mut out = lab;
-        if let Some((cos, sin, strength, light)) = self.shift {
+        if let Some(([cos, sin], Shift { strength, light, one, .. })) = self.shift {
             let l = (lab[0] * light).clamp(0.0, 1.0);
             // As strong in relation to the new lightness as before.
             let k = strength * l / lab[0].max(1e-4);
-            out = [l, (lab[1] * cos - lab[2] * sin) * k, (lab[1] * sin + lab[2] * cos) * k];
+            // For one hue the color is first turned to where the circle begins.
+            let (a, b) = if one { (lab[1].hypot(lab[2]), 0.0) } else { (lab[1], lab[2]) };
+            out = [l, (a * cos - b * sin) * k, (a * sin + b * cos) * k];
         }
         let mut touched = self.shift.is_some();
         for change in &self.changes {
@@ -238,6 +245,46 @@ impl Painter {
         }
         any
     }
+}
+
+/// How far two colors are apart, measured the way a change's reach is.
+fn distance(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let (one, two) = (to_lab(a), to_lab(b));
+    let (s, t) = (tone(one), tone(two));
+    let by_light = 0.6 + (0.12 - 0.6) * smooth(0.03, 0.12, s[0].hypot(s[1]));
+    let (x, y, l) = (s[0] - t[0], s[1] - t[1], (one[0] - two[0]) * by_light);
+    (x * x + y * y + l * l).sqrt()
+}
+
+/// Light that was added up, and how much.
+type Sum = ([f32; 3], f32);
+
+/// The main colors of a picture, given with how much each pixel counts; the
+/// one with the largest part first.
+pub fn main_colors(pixels: impl Iterator<Item = ([u8; 3], f32)>, most: usize) -> Vec<[u8; 3]> {
+    let mut bins: std::collections::BTreeMap<[u8; 3], Sum> = std::collections::BTreeMap::new();
+    for (rgb, weight) in pixels.filter(|p| p.1 > 0.0) {
+        let bin = bins.entry(rgb.map(|v| v >> 4)).or_default();
+        (0..3).for_each(|i| bin.0[i] += to_light(rgb[i]) * weight);
+        bin.1 += weight;
+    }
+    let mut bins: Vec<Sum> = bins.into_values().collect();
+    bins.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let whole: f32 = bins.iter().map(|b| b.1).sum();
+    let shown = |(light, weight): &Sum| light.map(|v| to_screen(v / weight));
+    let mut groups: Vec<([u8; 3], Sum)> = Vec::new();
+    for bin in bins {
+        let rgb = shown(&bin);
+        match groups.iter_mut().find(|g| distance(g.0, rgb) < 0.1) {
+            Some((_, sum)) => {
+                (0..3).for_each(|i| sum.0[i] += bin.0[i]);
+                sum.1 += bin.1;
+            }
+            None => groups.push((rgb, bin)),
+        }
+    }
+    groups.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+    groups.iter().filter(|g| g.1 .1 > whole * 0.04).take(most).map(|g| shown(&g.1)).collect()
 }
 
 #[cfg(test)]
@@ -298,7 +345,7 @@ mod tests {
 
     #[test]
     fn everything_can_be_shifted_and_later_changes_win() {
-        let all = |hue: f32, strength: f32, light: f32| Recolor { all: Shift { hue, strength, light }, ..Recolor::default() };
+        let all = |hue: f32, strength: f32, light: f32| Recolor { all: Shift { hue, strength, light, one: false }, ..Recolor::default() };
         assert!(all(360.0, 1.0, 1.0).is_none() && all(0.0, 1.0, 1.0).for_texture("a").is_none());
         let [r, g, b] = paint(&all(0.0, 0.0, 1.0), [200, 60, 30]);
         assert!(r.abs_diff(g) <= 2 && g.abs_diff(b) <= 2, "gray: {r} {g} {b}");
@@ -309,6 +356,33 @@ mod tests {
         let mut r = all(180.0, 1.0, 1.0);
         r.changes = vec![change("#c83c1e", "#00ff00", 0.2), change("#c83c1e", "#1e3cc8", 0.2)];
         assert!(near(paint(&r, [0xc8, 0x3c, 0x1e]), [0x1e, 0x3c, 0xc8], 3), "the last one counts");
+    }
+
+    #[test]
+    fn everything_can_get_one_hue() {
+        let r = Recolor { all: Shift { hue: 140.0, one: true, ..Shift::default() }, ..Recolor::default() };
+        assert!(!r.is_none() && !Recolor { all: Shift { one: true, ..Shift::default() }, ..Recolor::default() }.is_none(), "one hue for all is a change, whichever it is");
+        for rgb in [[200, 60, 30], [40, 70, 190], [150, 40, 160]] {
+            let [r, g, b] = paint(&r, rgb);
+            assert!(g > r && g > b, "green: {rgb:?} becomes {:?}", [r, g, b]);
+        }
+        assert!(near(paint(&r, [120, 120, 120]), [120, 120, 120], 2), "gray has none");
+        let read: Recolor = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        assert_eq!(read, r);
+        assert!(!serde_json::to_string(&Recolor::default()).unwrap().contains("one"));
+    }
+
+    #[test]
+    fn the_main_colors_of_a_picture() {
+        let mut pixels = vec![([200u8, 60, 30], 1.0f32); 60];
+        pixels.extend([([196, 64, 34], 1.0); 20]);
+        pixels.extend([([40, 70, 190], 1.0); 30]);
+        pixels.extend([([10, 200, 10], 1.0); 2]);
+        pixels.push(([255, 255, 255], 0.0));
+        let found = main_colors(pixels.into_iter(), 4);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(near(found[0], [199, 61, 31], 2) && near(found[1], [40, 70, 190], 1), "{found:?}");
+        assert!(main_colors(std::iter::empty(), 4).is_empty());
     }
 
     /// The window's drawing program and its own copy of this file have to give
@@ -336,8 +410,9 @@ mod tests {
             Recolor { changes: vec![change("#d9822b", "#2b6fd9", 0.12)], ..Recolor::default() },
             Recolor { changes: vec![change("#d9822b", "#e8e8e8", 0.3), change("#5a5c58", "#803020", 0.2)], ..Recolor::default() },
             Recolor { changes: vec![change("#101010", "#4060ff", 0.4), change("#ffffff", "#101010", 0.25)], ..Recolor::default() },
-            Recolor { all: Shift { hue: 75.0, strength: 1.4, light: 0.8 }, changes: vec![change("#c8a02b", "#20c060", 0.5)] },
-            Recolor { all: Shift { hue: -120.0, strength: 0.3, light: 1.5 }, changes: vec![] },
+            Recolor { all: Shift { hue: 75.0, strength: 1.4, light: 0.8, one: false }, changes: vec![change("#c8a02b", "#20c060", 0.5)] },
+            Recolor { all: Shift { hue: -120.0, strength: 0.3, light: 1.5, one: false }, changes: vec![] },
+            Recolor { all: Shift { hue: 150.0, strength: 1.2, light: 0.9, one: true }, changes: vec![change("#2b2bc8", "#c02060", 0.3)] },
         ];
         let made: Vec<Example> = recolors.into_iter().map(|recolor| Example { painted: colors.iter().map(|c| paint(&recolor, *c)).collect(), colors: colors.clone(), recolor }).collect();
         if std::env::var_os("DCMM_WRITE_EXAMPLES").is_some() {

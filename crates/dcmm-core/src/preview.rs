@@ -100,7 +100,7 @@ const MAX_SHOWN: usize = 60;
 const MAX_REPAINTED: usize = 24;
 
 /// The files a compiled resource refers to (its `RERL` block).
-fn references(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn references(bytes: &[u8]) -> Vec<String> {
     let Ok(resource) = Resource::parse(bytes) else { return Vec::new() };
     let Some(block) = resource.block("RERL") else { return Vec::new() };
     let b = &block.data;

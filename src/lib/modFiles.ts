@@ -63,6 +63,6 @@ export function pendingFiles(mod: InstalledMod): ModFile[] {
 }
 
 /** What a mod that was made in DCMM consists of; null for any other. */
-export function madeHere(mod: InstalledMod): "Colors" | "Parts" | "Pictures" | "Sounds" | null {
-  return mod.recolored ? (mod.recolored.hidden?.length && isUnchanged(mod.recolored.recolor) ? "Parts" : "Colors") : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : null;
+export function madeHere(mod: InstalledMod): "Colors" | "Parts" | "Pictures" | "Sounds" | "Effects" | null {
+  return mod.recolored ? (mod.recolored.hidden?.length && isUnchanged(mod.recolored.recolor) ? "Parts" : "Colors") : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : mod.effects ? "Effects" : null;
 }

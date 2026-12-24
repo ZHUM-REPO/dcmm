@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.85.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.86.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 429 tests pass (428 without RAR support) |
+| `cargo test -p dcmm-core` | 435 tests pass (434 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 216 interface checks pass |
+| `npm run test:ui` | 220 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,40 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.86.0: colors of ability effects.** DMM's Mod Foundry paints all effects of
+a hero as one part. DCMM has a window for them, with the abilities apart.
+- **Which effects** (`core::herofx`): as with the sounds, the game says so. An
+  ability names its effects (`scripts/abilities.vdata_c`), an effect lists the
+  ones it starts. The folders `particles/abilities/x` and
+  `particles/weapon_fx/x` belong to the hero that can be played whose
+  abilities name most in them; only effects in the hero's own folders are
+  changed. What lies there and is named by nobody is started by the game's
+  code: it goes to the ability whose effects begin with the same words, else
+  to "Other". Folders of items and those every hero uses belong to nobody.
+- **Which colors**: an effect's file gives them as whole numbers in a few
+  fields: at the start, between two by chance, along its life, at its end, for
+  the drawing, and as a table that colors a gray picture. A color that is
+  given but not used is left out of the list. Two things are never painted: the
+  black of an effect that only adds light, because that means "nothing here",
+  and the grays of a color table. An effect that draws something without
+  naming a color is white; when white is changed, it gets a color.
+- **What they show**: materials and pictures that carry the hero's name are
+  painted along (tints of a material, and pictures that have a color at all).
+  Most pictures of effects are gray and shared by many, so they stay.
+- **One hue for everything** (`Shift.one`) is new in all three copies of the
+  color change, and there for skins, too. "Everything in one color" works out
+  hue, strength and brightness so that the main color becomes the chosen one.
+- **The window** (`HeroEffects.tsx`) shows each effect's colors before and
+  after, and an impression of all of them as lights in the dark. That is no
+  picture of the effect: how it moves is only seen in the game.
+- **Files as the compiler lays them out**: a file written by DCMM now starts
+  its list of other files where the game's own do. Over 6,000 files of 23
+  kinds are the same byte for byte when written again without a change.
+Tested: all 6,181 effects at hand painted and read again (only colors differ);
+the lists of 44 heroes; making, changing and refusing in the library; four
+interface checks; and the whole program on Linux with Haze's effects. **Not
+tested: such effects in the game.**
 
 **0.85.0: hiding parts of a model.** DMM's Mod Foundry has eyes beside a
 skin's materials; DCMM adds a third tab to the 3D preview.

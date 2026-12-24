@@ -523,6 +523,8 @@ fn main() {
             commands::sounds::hero_sounds,
             commands::sounds::hero_sound,
             commands::sounds::save_hero_sounds,
+            commands::effects::hero_effects,
+            commands::effects::save_hero_effects,
             commands::library::import_files,
             commands::library::import_unmanaged,
             commands::library::list_unmanaged,

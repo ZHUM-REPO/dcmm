@@ -32,6 +32,7 @@ pub mod gameinfo;
 pub mod habits;
 pub mod health;
 pub mod heroes;
+pub mod herofx;
 pub mod heropics;
 pub mod herosounds;
 pub mod hide;

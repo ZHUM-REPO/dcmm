@@ -70,8 +70,8 @@ pub enum New<'a> {
 
 impl New<'_> {
     /// How the value is stored where one of `kind` is. `text`: its place in
-    /// the table, if it is one.
-    fn stored(self, kind: u8, text: i32) -> (u8, What) {
+    /// the table, if it is one. `shared`: the kind has to stay if it can.
+    fn stored(self, kind: u8, text: i32, shared: bool) -> (u8, What) {
         let number = |bytes: &[u8]| What::Number(bytes.to_vec());
         match self {
             New::Text(_) => (TEXT, What::Text(text)),
@@ -83,6 +83,7 @@ impl New<'_> {
                 _ => (INT32, number(&v.to_le_bytes())),
             },
             New::Float(v) if kind == FLOAT => (kind, number(&v.to_le_bytes())),
+            New::Float(v) if kind == DOUBLE && shared => (kind, number(&f64::from(v).to_le_bytes())),
             New::Float(0.0) => (DOUBLE_ZERO, number(&[])),
             New::Float(1.0) => (DOUBLE_ONE, number(&[])),
             New::Float(v) => (DOUBLE, number(&f64::from(v).to_le_bytes())),
@@ -413,6 +414,27 @@ impl Doc {
         put(item, new, text, shared).map_err(|e| format!("{}: {e}", way.join(".")))
     }
 
+    /// Adds a list of whole numbers to an object, stored the way the game's
+    /// own files store a color.
+    pub fn add(&mut self, way: &[&str], name: &str, numbers: &[u8]) -> Result<(), String> {
+        let id = self.text(New::Text(name));
+        let Doc { root, strings, .. } = self;
+        let What::Object(members) = &mut place(root, strings, way)?.0.what else { return Err(format!("{} is no object", way.join("."))) };
+        let items = numbers.iter().map(|v| Item { tag: vec![INT32], what: What::Number(i32::from(*v).to_le_bytes().to_vec()) }).collect();
+        let list = Item { tag: vec![if self.split { TYPED_ASIDE } else { TYPED_SHORT }], what: What::List { sub: Some(vec![INT32]), items } };
+        // Members stand in the order of their names.
+        let called = |id: i32| usize::try_from(id).ok().and_then(|i| strings.get(i)).map_or(&[][..], Vec::as_slice);
+        let at = members.iter().position(|(other, _)| called(*other) >= name.as_bytes()).unwrap_or(members.len());
+        if members.get(at).is_some_and(|(other, _)| *other == id) {
+            return Err(format!("{name} is there already"));
+        }
+        members.insert(at, (id, list));
+        // Lists of this kind only count among all lists.
+        let lists = u16_at(&self.header, 46)?;
+        put_u16(&mut self.header, 46, lists.wrapping_add(1));
+        Ok(())
+    }
+
     /// Makes a list of objects `count` long. Each is like the list's first
     /// one, with the members changed that `with` gives for its number. An
     /// empty list stays empty: nothing says what its entries look like.
@@ -470,7 +492,7 @@ fn put(item: &mut Item, new: New<'_>, text: i32, shared: bool) -> Result<(), Str
     if matches!(item.what, What::List { .. } | What::Object(_) | What::Blob) {
         return Err("no single value is there".into());
     }
-    let (kind, what) = new.stored(old, text);
+    let (kind, what) = new.stored(old, text, shared);
     if shared && kind != old {
         return Err("the entries of this list are of another kind".into());
     }
@@ -570,6 +592,25 @@ mod tests {
         assert!(doc.set(&["points", "1"], New::Int(1)).is_err());
         doc.fill(&["points"], 256, |_| Vec::new()).unwrap();
         assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("points").list().len(), 256);
+    }
+
+    #[test]
+    fn a_color_is_added_where_it_belongs() {
+        let bytes = encode(&T::Obj(vec![("a", T::I(1)), ("c", T::Obj(vec![("x", T::I(1))]))]));
+        let mut doc = Doc::read(&bytes).unwrap();
+        doc.add(&[], "b", &[200, 0, 255, 255]).unwrap();
+        doc.add(&["c"], "y", &[1]).unwrap();
+        assert!(doc.add(&[], "b", &[1]).unwrap_err().contains("already") && doc.add(&["a"], "z", &[1]).is_err());
+        let out = doc.to_bytes();
+        assert_eq!(u16_at(&out, 46), Ok(u16_at(&bytes, 46).unwrap() + 2));
+        let root = kv3::read(&out).unwrap();
+        let crate::kv3::Node::Object(members) = &root else { panic!() };
+        assert_eq!(members.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(root.at("b").list().iter().map(|v| v.whole().unwrap()).collect::<Vec<_>>(), [200, 0, 255, 255]);
+        assert_eq!(root.at("c").at("y").list().len(), 1);
+        // One of the numbers can be changed like any other.
+        doc.set(&["b", "1"], New::Int(7)).unwrap();
+        assert_eq!(kv3::read(&doc.to_bytes()).unwrap().at("b").list()[1].whole(), Some(7));
     }
 
     #[test]

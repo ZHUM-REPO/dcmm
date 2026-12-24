@@ -73,7 +73,9 @@ impl Resource {
         let mut starts = Vec::with_capacity(self.blocks.len());
         let mut at = table_end;
         for block in &self.blocks {
-            at = at.div_ceil(BLOCK_ALIGN) * BLOCK_ALIGN;
+            // The compiler puts the list of other files closer than the rest.
+            let align = if block.is("RERL") { 4 } else { BLOCK_ALIGN };
+            at = at.div_ceil(align) * align;
             starts.push(at);
             at += block.data.len();
         }
@@ -112,7 +114,10 @@ mod tests {
         };
         let bytes = resource.to_bytes();
         assert_eq!(Resource::parse(&bytes).unwrap(), resource);
-        // Every block starts on a 16-byte boundary, as the compiler places them.
+        // Every block starts on a 16-byte boundary, as the compiler places
+        // them, but for the list of other files right behind the table.
+        let start = |i: usize| 16 + i * 12 + 4 + u32::from_le_bytes(bytes[16 + i * 12 + 4..16 + i * 12 + 8].try_into().unwrap()) as usize;
+        assert_eq!((start(0), start(1)), (52, 64));
         assert_eq!(bytes.len() as u32, u32::from_le_bytes(bytes[0..4].try_into().unwrap()));
         assert!(Resource::parse(&bytes[..20]).is_err());
         assert!(Resource::parse(b"short").is_err());

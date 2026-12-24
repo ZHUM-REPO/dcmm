@@ -14,7 +14,7 @@ use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth}
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::heropics::{self, PicturesRequest};
 use crate::model::{
-    DeployMethod, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
+    DeployMethod, HeroEffects, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
     UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
@@ -1240,6 +1240,7 @@ impl Manager {
             recolored: None,
             pictures: None,
             sounds: None,
+            effects: None,
         };
         installed.sync_files();
         match &plan {
@@ -2188,6 +2189,37 @@ impl Manager {
         self.get_mod_mut(&id)?.sounds = Some(HeroSounds { hero: request.hero.clone(), count });
         self.save_library()?;
         log::info!("\"{name}\" ({id}): {count} sound(s) of {}", request.hero);
+        self.get_mod(&id).cloned()
+    }
+
+    // -- colors of a hero's effects ------------------------------------------
+
+    /// Where the effects of a hero's abilities are found.
+    pub fn effects_place(&mut self, hero: &str) -> Result<crate::herofx::Place> {
+        let code = self.hero_code(hero).ok_or_else(|| Error::invalid(format!("{hero} is not a hero DCMM knows")))?;
+        let words = self.game()?.citadel().join("resource").join("localization");
+        Ok(crate::herofx::Place { game: self.preview_game(), words, heroes: self.heroes.clone(), code })
+    }
+
+    /// Puts effects in other colors into the library: as a new mod, or in
+    /// place of what one made this way had. `file` is the VPK with them.
+    pub fn add_hero_effects(&mut self, request: &crate::herofx::EffectsRequest, file: &Path, count: usize, enable_new: bool) -> Result<InstalledMod> {
+        check_cover(request.cover.as_deref())?;
+        let name = request.name.trim();
+        if name.is_empty() {
+            return Err(Error::invalid("the mod needs a name"));
+        }
+        if let Some(id) = &request.replace {
+            if self.get_mod(id)?.effects.as_ref().is_none_or(|e| e.hero != request.hero) {
+                return Err(Error::invalid(format!("this mod does not hold effects of {}", request.hero)));
+            }
+        }
+        let meta = made_for(&request.hero, name, request.cover.as_deref(), "The abilities of {} in other colors, made with DCMM.");
+        let id = self.add_own_file(crate::model::EFFECTS_LABEL, file, meta, request.replace.as_deref(), enable_new)?;
+        let colors = request.colors.iter().map(|(group, recolor)| (group.clone(), recolor.clone())).collect();
+        self.get_mod_mut(&id)?.effects = Some(HeroEffects { hero: request.hero.clone(), count, colors });
+        self.save_library()?;
+        log::info!("\"{name}\" ({id}): {count} effect file(s) of {} in other colors", request.hero);
         self.get_mod(&id).cloned()
     }
 

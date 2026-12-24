@@ -16,6 +16,8 @@ import type {
   Crosshair,
   DownloadItem,
   DownloadRequest,
+  EffectGroup,
+  EffectsRequest,
   ExportSummary,
   Finding,
   FixChoice,
@@ -502,6 +504,10 @@ export const api = {
   },
   /** `packed`: made by packSounds. */
   saveHeroSounds: (packed: Uint8Array) => call<MadeMod>("save_hero_sounds", packed),
+  /** The effects of a hero's abilities and weapon, with their colors. */
+  heroEffects: (hero: string) => call<EffectGroup[]>("hero_effects", { hero }),
+  /** Makes a mod with other colors for them; `EVENTS.painting` says how far it is. */
+  saveHeroEffects: (request: EffectsRequest) => call<MadeMod>("save_hero_effects", { request }),
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

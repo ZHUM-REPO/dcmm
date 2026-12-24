@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
 import { InstalledModal } from "./components/InstalledModal";
 import { HeroPictures } from "./components/HeroPictures";
+import { HeroEffects } from "./components/HeroEffects";
 import { HeroSounds } from "./components/HeroSounds";
 import { ModelPreview } from "./components/ModelPreview";
 import { LaunchModal } from "./components/LaunchModal";
@@ -139,6 +140,7 @@ export default function App() {
       <ModelPreview />
       <HeroPictures />
       <HeroSounds />
+      <HeroEffects />
       <LinkModal />
       <LaunchModal />
       <FilePick />

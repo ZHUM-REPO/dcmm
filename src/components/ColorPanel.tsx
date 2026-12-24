@@ -2,7 +2,7 @@
 // what it becomes. `SaveSkin.tsx` makes a skin out of it.
 
 import { ArrowRight, RotateCcw, X } from "lucide-react";
-import { isUnchanged, MAX_CHANGES, paintColor, rgbOf, UNCHANGED, USUAL_REACH, type ColorChange, type Recolor } from "../lib/recolor";
+import { allLike, hexOf, hueOf, isUnchanged, MAX_CHANGES, paintColor, rgbOf, UNCHANGED, USUAL_REACH, type ColorChange, type Recolor } from "../lib/recolor";
 import { Button } from "./ui";
 
 /** What is being changed. `parts` holds the texture each color was picked from, if it was. */
@@ -37,11 +37,16 @@ const SHIFTS = [
   { key: "light", label: "Brightness", min: 0.4, max: 1.6, step: 0.02, text: (v: number) => `${Math.round(v * 100)}%` },
 ] as const;
 
+/** What a color has become, as a color input wants it. */
+const likeness = (recolor: Recolor, rgb: [number, number, number]) => hexOf(paintColor({ ...recolor, changes: [] }, rgb).color);
+
 interface Props {
   draft: ColorDraft;
   onDraft: (draft: ColorDraft) => void;
   /** The colors most of the model has. */
   main: string[];
+  /** What to do here; left out: for a model that can be clicked. */
+  hint?: string;
   /** Something to say about the last click on the model. */
   note: string | null;
   lit: boolean;
@@ -50,7 +55,7 @@ interface Props {
   onPeek: (peek: boolean) => void;
 }
 
-export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek }: Props) {
+export function ColorPanel({ draft, onDraft, main, hint, note, lit, onLit, onPeek }: Props) {
   const { recolor, open } = draft;
   const set = (index: number, change: Partial<ColorChange>) => onDraft({ ...draft, recolor: { ...recolor, changes: recolor.changes.map((c, i) => (i === index ? { ...c, ...change } : c)) } });
   const remove = (index: number) =>
@@ -60,13 +65,19 @@ export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek }: P
     if (next) onDraft(next);
   };
   // Those that already become something else are in the list of changes.
+  const shift = recolor.all;
+  const all = (change: Partial<Recolor["all"]>) => {
+    const { one, ...rest } = { ...shift, ...change };
+    onDraft({ ...draft, recolor: { ...recolor, all: one ? { ...rest, one } : rest } });
+  };
+  const first = main[0] ? rgbOf(main[0]) : null;
   const left = main.filter((color) => !paintColor(recolor, rgbOf(color)).weights.some((w) => w > 0.5));
   const hold = { onPointerDown: () => onPeek(true), onPointerUp: () => onPeek(false), onPointerCancel: () => onPeek(false), onKeyDown: () => onPeek(true), onKeyUp: () => onPeek(false), onBlur: () => onPeek(false) };
 
   return (
     <div className="colors">
       <p className={note ? "small colors-note" : "faint small"} role={note ? "status" : undefined}>
-        {note ?? "Click a color on the model and choose what it becomes. Its shadows and folds change with it."}
+        {note ?? hint ?? "Click a color on the model and choose what it becomes. Its shadows and folds change with it."}
       </p>
       {left.length > 0 && (
         <div className="field">
@@ -127,16 +138,29 @@ export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek }: P
         </label>
       )}
       <div className="field">
+        <span className="field-label">Everything in one color</span>
+        <div className="swatches">
+          <input type="color" aria-label="Everything in this color" title="Any other color" value={shift.one && first ? likeness(recolor, first) : "#808080"} onChange={(e) => all(allLike(first, rgbOf(e.target.value)))} />
+          {READY.map((color) => (
+            <button key={color} type="button" className="swatch" style={{ background: color }} title={color} aria-label={`Everything in ${color}`} onClick={() => all(allLike(first, rgbOf(color)))} />
+          ))}
+        </div>
+      </div>
+      <div className="field">
         <span className="field-label">All colors</span>
         {SHIFTS.map(({ key, label, min, max, step, text }) => (
           <label key={key} className="color-slider">
             <span className="row small">
               <span className="grow">{label}</span>
-              <span className="faint">{text(recolor.all[key])}</span>
+              <span className="faint">{key === "hue" && shift.one ? `${Math.round(shift.hue)}°` : text(shift[key])}</span>
             </span>
-            <input type="range" aria-label={label} min={min} max={max} step={step} value={recolor.all[key]} onChange={(e) => onDraft({ ...draft, recolor: { ...recolor, all: { ...recolor.all, [key]: Number(e.target.value) } } })} />
+            <input type="range" aria-label={label} min={min} max={max} step={step} value={shift[key]} onChange={(e) => all({ [key]: Number(e.target.value) })} />
           </label>
         ))}
+        <label className="color-only small">
+          <input type="checkbox" checked={!!shift.one} onChange={(e) => all({ one: e.target.checked, hue: e.target.checked && first ? hueOf(first) : 0 })} />
+          One hue for all of them
+        </label>
       </div>
       {!isUnchanged(recolor) && (
         <Button size="sm" variant="ghost" icon={<RotateCcw size={14} aria-hidden />} onClick={() => onDraft(draftOf(UNCHANGED))}>

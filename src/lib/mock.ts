@@ -19,6 +19,8 @@ import type {
   Crosshair,
   DownloadItem,
   DownloadRequest,
+  EffectGroup,
+  EffectsRequest,
   ExportSummary,
   Finding,
   FixChoice,
@@ -42,6 +44,7 @@ import type {
   GbTopSub,
   GbUpdateNotes,
   Hero,
+  HeroEffect,
   HeroNumbers,
   HeroSoundList,
   HeroStat,
@@ -486,6 +489,9 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   },
   get soundRequests() {
     return soundRequests;
+  },
+  get effectRequests() {
+    return effectRequests;
   },
   get heardSounds() {
     return heardSounds;
@@ -1569,6 +1575,8 @@ const heroSounds = new Map<string, Uint8Array | null>();
 const soundRequests: (SoundsRequest & { sounds: { files: string[]; own: { channels: number; count: number; peak: number; mp3: number | null } | null }[] })[] = [];
 /** What was asked for to be played: "game sounds/..." or "mod sounds/...". */
 const heardSounds: string[] = [];
+/** The colors for effects it was asked to save. */
+const effectRequests: EffectsRequest[] = [];
 
 /** A sound file from a function that gives each sample. */
 function mockWav(channels: number, at: (i: number) => number, count: number): Uint8Array {
@@ -2390,6 +2398,35 @@ const commands: Record<string, (args: Args) => unknown> = {
     const count = [...heroSounds.keys()].filter((k) => k.startsWith(`${id} `)).length;
     if (count === 0) throw { code: "invalid", message: "no sound was chosen" };
     return addMade(mod, id, r, { kind: "sound", label: "Hero sounds.vpk", count, folder: "sounds", about: `Sounds of ${r.hero}, made with DCMM.`, set: { sounds: { hero: r.hero, count } } });
+  },
+  // A hero with an orange dagger, a gun and one effect of no ability; ?noeffects: none are found.
+  hero_effects: async (a: { hero: string }): Promise<EffectGroup[]> => {
+    await delay(80);
+    if (params.has("noeffects")) throw { code: "effects", message: "the game has no effects that belong to this hero alone" };
+    const code = heroKey(a.hero);
+    const effect = (name: string, kind: HeroEffect["kind"], ...colors: string[]): HeroEffect => ({
+      path: `particles/abilities/${code}/${code}_${name.toLowerCase().replace(/ /g, "_")}.vpcf_c`,
+      name,
+      kind,
+      colors: colors.map((strip) => strip.split(" ").map((c) => (c.endsWith("!") ? { color: c.slice(0, -1), stays: true } : { color: c }))),
+    });
+    return [
+      { id: "ability1", name: "Sleep Dagger", effects: [effect("Impact flash", "effect", "#f9ae75 #c36920 #9c3f10"), effect("Trail", "effect", "#f77e3d #613216 #000000!"), effect("Smoke", "effect", "#8a8a8a")] },
+      { id: "ability2", name: "Smoke Bomb", effects: [effect("Ring", "effect", "#2d6fd7", "#ffffff"), effect("Glow", "material", "#3d87ff")] },
+      { id: "weapon", name: "Weapon", effects: [effect("Tracer", "effect", "#ffb23e")] },
+      { id: "other", name: "Other", effects: [effect("Stalk", "effect", "#fd2100 #d74f26")] },
+    ];
+  },
+  // ?effectsfail: none of the colors is there.
+  save_hero_effects: async (a: { request: EffectsRequest }): Promise<MadeMod> => {
+    const r = a.request;
+    effectRequests.push(r);
+    emit("preview://painting", [2, 7]);
+    await delay(250);
+    if (params.has("effectsfail")) throw { code: "invalid", message: "None of these colors is in the hero's effects, so nothing would change." };
+    const mod = r.replace ? need(r.replace) : null;
+    const count = 7;
+    return addMade(mod, mod?.id ?? `local-effects-${mods.length}`, r, { kind: "other", label: "Effect colors.vpk", count, folder: "particles", about: `The abilities of ${r.hero} in other colors, made with DCMM.`, set: { effects: { hero: r.hero, count, colors: r.colors } } });
   },
   // ?paintfail: no color of the model would change.
   paint_skin: async (a: { request: PaintRequest }): Promise<MadeMod> => {

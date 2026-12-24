@@ -498,6 +498,12 @@ export interface PicturesTarget {
   image?: Blob;
 }
 
+/** Whose effects get other colors; `modId`: a mod with some that is changed. */
+export interface EffectsTarget {
+  hero: string;
+  modId?: string;
+}
+
 /** Whose sounds are chosen; `modId`: a mod with some of them that is changed. */
 export interface SoundsTarget {
   hero: string;
@@ -670,6 +676,8 @@ interface AppStore {
   picturing: PicturesTarget | null;
   /** The hero whose sounds are being chosen. */
   sounding: SoundsTarget | null;
+  /** The hero whose effects get other colors. */
+  shining: EffectsTarget | null;
   /** A download whose performance config is to be looked at. */
   configSource: ConfigSource | null;
   /** Local mod whose GameBanana page is being looked for. */
@@ -714,6 +722,7 @@ interface AppStore {
   showPreview: (target: PreviewTarget | null) => void;
   showPictures: (target: PicturesTarget | null) => void;
   showSounds: (target: SoundsTarget | null) => void;
+  showEffects: (target: EffectsTarget | null) => void;
   /** Opens the Performance page with the configs of a download; null: looked at. */
   showConfigIn: (source: ConfigSource | null) => void;
   showLink: (id: string | null) => void;
@@ -941,6 +950,7 @@ export const useApp = create<AppStore>((set, get) => ({
   previewing: null,
   picturing: null,
   sounding: null,
+  shining: null,
   configSource: null,
   openLink: null,
   welcomeOpen: false,
@@ -1348,6 +1358,10 @@ export const useApp = create<AppStore>((set, get) => ({
   showSounds: (sounding) => {
     if (sounding) logger.debug(`sounds: opened for ${sounding.hero}${sounding.modId ? ` (${sounding.modId})` : ""}`);
     set({ sounding });
+  },
+  showEffects: (shining) => {
+    if (shining) logger.debug(`effects: opened for ${shining.hero}${shining.modId ? ` (${shining.modId})` : ""}`);
+    set({ shining });
   },
   // The finder takes the place of the mod's own dialog and gives it back when closed.
   showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),

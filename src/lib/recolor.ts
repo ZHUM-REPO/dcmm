@@ -15,10 +15,11 @@ export interface ColorChange {
 }
 
 export interface Shift {
-  /** Around the color circle, in degrees. */
+  /** Around the color circle, in degrees; with `one` the place on it that every color gets. */
   hue: number;
   strength: number;
   light: number;
+  one?: boolean;
 }
 
 export interface Recolor {
@@ -110,7 +111,7 @@ function ready(change: ColorChange): Ready {
   };
 }
 
-const shifts = (all: Shift) => !(((all.hue % 360) + 360) % 360 < 0.01 && Math.abs(all.strength - 1) < 0.001 && Math.abs(all.light - 1) < 0.001);
+const shifts = (all: Shift) => !!all.one || !(((all.hue % 360) + 360) % 360 < 0.01 && Math.abs(all.strength - 1) < 0.001 && Math.abs(all.light - 1) < 0.001);
 
 /** Whether nothing would be painted. */
 export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && recolor.changes.every((c) => c.from === c.to);
@@ -129,7 +130,9 @@ export function paintColor(recolor: Recolor, rgb: Rgb, texture: string | null = 
     const turn = (recolor.all.hue * Math.PI) / 180;
     const l = clamp(lab[0] * recolor.all.light, 0, 1);
     const k = (recolor.all.strength * l) / Math.max(lab[0], 1e-4);
-    out = [l, (lab[1] * Math.cos(turn) - lab[2] * Math.sin(turn)) * k, (lab[1] * Math.sin(turn) + lab[2] * Math.cos(turn)) * k];
+    // For one hue the color is first turned to where the circle begins.
+    const [a, b] = recolor.all.one ? [Math.hypot(lab[1], lab[2]), 0] : [lab[1], lab[2]];
+    out = [l, (a * Math.cos(turn) - b * Math.sin(turn)) * k, (a * Math.sin(turn) + b * Math.cos(turn)) * k];
   }
   const weights = recolor.changes.map(() => 0);
   let touched = shifted;
@@ -155,6 +158,41 @@ export function distance(a: Rgb, b: Rgb): number {
   return Math.hypot(s[0] - t[0], s[1] - t[1], (one[0] - two[0]) * byLight);
 }
 
+/** The main colors among many, the one with the most weight first; what is like one of them counts for it. */
+export function mainOf(colors: { rgb: Rgb; weight: number }[], most: number, least = 0.004): Rgb[] {
+  const groups: { rgb: Rgb; weight: number; light: Rgb }[] = [];
+  let whole = 0;
+  for (const { rgb, weight } of [...colors].sort((a, b) => b.weight - a.weight)) {
+    whole += weight;
+    const light = rgb.map((v) => toLight(v) * weight) as Rgb;
+    const near = groups.find((g) => distance(g.rgb, rgb) < 0.1);
+    if (near) {
+      near.weight += weight;
+      light.forEach((v, c) => (near.light[c]! += v));
+    } else groups.push({ rgb, weight, light });
+  }
+  return groups
+    .filter((g) => g.weight > whole * least)
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, most)
+    .map((g) => g.light.map((v) => toScreen(v / g.weight)) as Rgb);
+}
+
+/** The place of a color on the color circle, in degrees. */
+export function hueOf(rgb: Rgb): number {
+  const [, a, b] = labOf(rgb);
+  return Math.round((Math.atan2(b, a) * 180) / Math.PI);
+}
+
+/** Everything in the hue of `to`, as strong and as bright as makes `main` become it. */
+export function allLike(main: Rgb | null, to: Rgb): Shift {
+  const [was, now] = [labOf(main ?? to), labOf(to)];
+  const [before, after] = [Math.hypot(...toneOf(was)), Math.hypot(...toneOf(now))];
+  const share = (v: number, low: number, high: number) => Math.round(clamp(v, low, high) * 50) / 50;
+  // A gray has no strength that could be compared.
+  return { hue: hueOf(to), strength: after < 0.02 ? 0 : before < 0.03 ? 1 : share(after / before, 0.2, 2), light: share(now[0] / Math.max(was[0], 0.02), 0.4, 1.6), one: true };
+}
+
 /** The numbers the drawing program needs for one texture. */
 export interface PainterValues {
   on: boolean;
@@ -164,6 +202,8 @@ export interface PainterValues {
   turn: Float32Array;
   shift: Float32Array;
   shifted: boolean;
+  /** One hue for everything. */
+  one: boolean;
   /** Which entry is the change that is shown alone, or -1. */
   shown: number;
 }
@@ -180,12 +220,12 @@ export function painterValues(recolor: Recolor | null, texture: string, shown: n
   const all = recolor?.all ?? UNCHANGED.all;
   const angle = (all.hue * Math.PI) / 180;
   const shifted = shifts(all);
-  return { on: shifted || list.length > 0, count: list.length, from, to, turn, shift: new Float32Array([Math.cos(angle), Math.sin(angle), all.strength, all.light]), shifted, shown: list.findIndex(({ index }) => index === shown) };
+  return { on: shifted || list.length > 0, count: list.length, from, to, turn, shift: new Float32Array([Math.cos(angle), Math.sin(angle), all.strength, all.light]), shifted, one: !!all.one, shown: list.findIndex(({ index }) => index === shown) };
 }
 
 /** The same work for the graphics card; `color` is light, not a screen's numbers. */
 export const PAINTER = `
-uniform bool uPainted, uShifted;
+uniform bool uPainted, uShifted, uOne;
 uniform int uChanges, uShown;
 uniform vec4 uFrom[${MAX_CHANGES}], uTo[${MAX_CHANGES}], uTurn[${MAX_CHANGES}], uShift;
 
@@ -210,7 +250,8 @@ vec3 painted(vec3 color, out float mark) {
   if (uShifted) {
     float l = clamp(lab.x * uShift.w, 0.0, 1.0);
     float k = uShift.z * l / max(lab.x, 1e-4);
-    result = vec3(l, (lab.y * uShift.x - lab.z * uShift.y) * k, (lab.y * uShift.y + lab.z * uShift.x) * k);
+    vec2 c = uOne ? vec2(length(lab.yz), 0.0) : lab.yz;
+    result = vec3(l, (c.x * uShift.x - c.y * uShift.y) * k, (c.x * uShift.y + c.y * uShift.x) * k);
   }
   for (int i = 0; i < uChanges; i++) {
     vec2 d = tone - uFrom[i].yz;

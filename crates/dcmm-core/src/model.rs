@@ -327,6 +327,20 @@ pub struct InstalledMod {
     /// Set for a mod DCMM made of sounds the player chose for a hero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sounds: Option<HeroSounds>,
+    /// Set for a mod DCMM made of colors the player chose for a hero's effects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects: Option<HeroEffects>,
+}
+
+/// The colors a mod made by DCMM gives a hero's abilities and weapon.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeroEffects {
+    pub hero: String,
+    /// How many of the game's files.
+    pub count: usize,
+    /// By ability (see `herofx.rs`), so that they can be changed again.
+    pub colors: BTreeMap<String, crate::recolor::Recolor>,
 }
 
 /// The sounds of a hero a mod made by DCMM replaces.
@@ -381,6 +395,8 @@ pub fn changes_label(colors: bool, parts: bool) -> &'static str {
 pub const PICTURES_LABEL: &str = "Hero pictures.vpk";
 /// The name of the VPK with sounds the player chose.
 pub const SOUNDS_LABEL: &str = "Hero sounds.vpk";
+/// The name of the VPK with effects in other colors.
+pub const EFFECTS_LABEL: &str = "Effect colors.vpk";
 
 impl InstalledMod {
     /// The number of the VPK with what DCMM changed on the skin.

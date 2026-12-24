@@ -99,6 +99,8 @@ export interface InstalledMod {
   pictures?: { hero: string; kinds: PictureKind[] } | null;
   /** Set for a mod DCMM made of sounds the player chose for a hero. */
   sounds?: { hero: string; count: number } | null;
+  /** Set for a mod DCMM made of colors the player chose for a hero's effects. */
+  effects?: { hero: string; count: number; colors: Record<string, Recolor> } | null;
 }
 
 export interface ProfileEntry {
@@ -1221,6 +1223,37 @@ export interface HeroSoundList {
   own: { path: string; seconds: number; muted: boolean }[];
 }
 
+/** A color in an effect; `stays`: it only says where something is dark. */
+export interface EffectShade {
+  color: string;
+  stays?: boolean;
+}
+
+export interface HeroEffect {
+  path: string;
+  name: string;
+  kind: "effect" | "material" | "picture";
+  /** Colors that belong together: what one becomes with time, or two between which chance decides. */
+  colors: EffectShade[][];
+}
+
+export interface EffectGroup {
+  /** An ability (`ability1` to `ability4`), `weapon`, `melee` or `other`. */
+  id: string;
+  name: string;
+  effects: HeroEffect[];
+}
+
+export interface EffectsRequest {
+  hero: string;
+  name: string;
+  /** By group; `all` counts for those that are not named. */
+  colors: Record<string, Recolor>;
+  cover: string | null;
+  /** A mod made this way before that gets these colors instead of its own. */
+  replace: string | null;
+}
+
 /** What a player chose for one of the game's sounds. */
 export type SoundChoice =
   | {
@@ -1249,7 +1282,7 @@ export interface SoundsRequest {
   drop: string[];
 }
 
-/** A mod that was made here (a skin, pictures, sounds), or changed again. */
+/** A mod that was made here (a skin, pictures, sounds, effects), or changed again. */
 export interface MadeMod {
   id: string;
   name: string;

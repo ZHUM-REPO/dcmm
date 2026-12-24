@@ -45,6 +45,7 @@ export function paintBoth(recolor: Recolor, colors: Rgb[]): { here: Rgb[]; card:
   const at = (name: string) => gl.getUniformLocation(program, name);
   gl.uniform1i(at("uPainted"), values.on ? 1 : 0);
   gl.uniform1i(at("uShifted"), values.shifted ? 1 : 0);
+  gl.uniform1i(at("uOne"), values.one ? 1 : 0);
   gl.uniform1i(at("uChanges"), values.count);
   gl.uniform1i(at("uShown"), -1);
   gl.uniform4fv(at("uShift"), values.shift);

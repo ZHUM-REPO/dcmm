@@ -1,4 +1,4 @@
-import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -28,6 +28,7 @@ function sourceLine(mod: InstalledMod): string {
   }
   if (mod.pictures) return `Made with DCMM: pictures of ${mod.pictures.hero} you chose`;
   if (mod.sounds) return `Made with DCMM: ${plural(mod.sounds.count, "sound")} of ${mod.sounds.hero}`;
+  if (mod.effects) return `Made with DCMM: the abilities of ${mod.effects.hero} in other colors`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
   const origin = localOrigin(mod);
   if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
@@ -182,6 +183,7 @@ export function InstalledModal() {
   const showLink = useApp((s) => s.showLink);
   const showPictures = useApp((s) => s.showPictures);
   const showSounds = useApp((s) => s.showSounds);
+  const showEffects = useApp((s) => s.showEffects);
   const ask = useApp((s) => s.ask);
 
   const mod = library.mods.find((m) => m.id === id) ?? null;
@@ -406,6 +408,11 @@ export function InstalledModal() {
             {mod.sounds && (
               <Button size="sm" icon={<AudioLines size={14} aria-hidden />} onClick={() => showSounds({ hero: mod.sounds!.hero, modId: mod.id })}>
                 Change sounds
+              </Button>
+            )}
+            {mod.effects && (
+              <Button size="sm" icon={<Sparkles size={14} aria-hidden />} onClick={() => showEffects({ hero: mod.effects!.hero, modId: mod.id })}>
+                Change colors
               </Button>
             )}
           </div>

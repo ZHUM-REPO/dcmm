@@ -5530,6 +5530,116 @@ try {
     await page.keyboard.press("Escape");
   });
   await page.context().close();
+  // ---- colors of a hero's effects --------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const effectRequests = () => page.evaluate(() => window.__dcmmPreview.effectRequests);
+  /** The effects of the group that is open: name, and what its colors become. */
+  const fxRows = async () => (await page.locator(".fx-list li").evaluateAll((rows) => rows.map((r) => `${r.firstElementChild.textContent.trim()} | ${[...r.querySelectorAll(".fx-strip")].map((s) => s.title).join(" / ")}`))).join("\n");
+  /** The colors in the picture of all effects: red, green and blue of its left and its right half. */
+  const impression = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector(".fx-impression canvas");
+      const pen = canvas.getContext("2d");
+      return [0, canvas.width / 2].map((left) => {
+        const { data } = pen.getImageData(left, 0, canvas.width / 2, canvas.height);
+        const sum = [0, 0, 0];
+        for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += data[i + c];
+        return sum;
+      });
+    });
+  await check("effects: all abilities in one color, one of them in another, saved as a mod", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero effects")');
+    await page.locator('.modal .chip:has-text("Haze")').click();
+    await page.locator('.modal h2:has-text("Colors of Haze\'s abilities")').waitFor();
+    await page.locator(".fx-list li").first().waitFor();
+    const groups = async () => (await page.locator(".snd-groups button").evaluateAll((all) => all.map((b) => b.innerText.replace(/\s+/g, " ") + (b.querySelector(".snd-changed") ? "*" : "")))).join(", ");
+    expect((await groups()) === "All of them 7, Sleep Dagger 3, Smoke Bomb 2, Weapon 1, Other 1", await groups());
+    const save = page.locator('.modal button[type="submit"]');
+    expect(await save.isDisabled(), "nothing to save yet");
+    expect((await fxRows()).startsWith("Sleep Dagger: Impact flash | #f9ae75, #c36920, #9c3f10\nSleep Dagger: Trail | #f77e3d, #613216, #000000\n"), await fxRows());
+    const before = await impression();
+    expect(Math.abs(before[0][0] / before[1][0] - 1) < 0.02, "both sides are the same");
+    // Everything green: grays stay, and so does the black an effect goes out with.
+    await page.click('button[aria-label="Everything in #2f9a63"]');
+    const rows = await fxRows();
+    const became = rows.split("\n").flatMap((r) => [...r.matchAll(/becomes ([#0-9a-f, ]+)/g)].flatMap((m) => m[1].split(", ")));
+    expect(became.length === 12 && became.every((hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return g >= r - 3 && g >= b - 3; }), rows);
+    expect(/Trail \| .* becomes .*, #000000$/m.test(rows), "black stays black");
+    const after = await impression();
+    expect(after[1][1] > after[1][0] * 1.1 && after[0][0] === before[0][0], `the right side is green now: ${after}`);
+    expect((await groups()).startsWith("All of them 7*, Sleep Dagger 3,"), await groups());
+    // One ability gets its own.
+    await page.click('.snd-groups button:has-text("Smoke Bomb")');
+    await page.locator("text=Colored like all of them.").waitFor();
+    await page.click('button:has-text("Give it colors of its own")');
+    await page.click('.modal button:has-text("All colors as they were")');
+    expect(!(await fxRows()).includes("becomes"), "as the game has it");
+    await page.click('.colors button[aria-label^="Change #2d6fd7"], .colors button[aria-label^="Change #3"]');
+    await page.click('.color-change-more button[aria-label="Make it #c8323c"]');
+    await page.getByLabel("Light up what the open color touches").check();
+    expect((await page.locator(".fx-strip.away").count()) === 1, "the white one is not touched");
+    expect((await groups()) === "All of them 7*, Sleep Dagger 3, Smoke Bomb 2*, Weapon 1, Other 1", await groups());
+    await page.click('.snd-groups button:has-text("All of them")');
+    await page.locator("text=1 ability with colors of its own is left alone.").waitFor();
+    await page.fill('input[aria-label="Name of the mod"]', "Green Haze");
+    await save.click();
+    await page.locator("text=Painting 3 of 7").waitFor();
+    await page.locator('.toast:has-text("Green Haze\\" was made and is switched on")').waitFor();
+    const [asked] = await effectRequests();
+    expect(asked.hero === "Haze" && Object.keys(asked.colors).sort().join() === "ability2,all" && asked.colors.all.all.one === true && asked.colors.all.changes.length === 0 && asked.colors.ability2.changes[0].to === "#c8323c" && asked.replace === null, JSON.stringify({ ...asked, cover: null }));
+    expect(asked.cover.startsWith("data:image/jpeg;base64,"), "with a picture of it");
+  });
+  await check("effects: a mod made here is changed again, and a question comes before colors are lost", async () => {
+    await page.click('.toast:has-text("Green Haze") button:has-text("Open")');
+    await page.locator("text=Made with DCMM: the abilities of Haze in other colors").waitFor();
+    await page.click('.installed-head button:has-text("Change colors")');
+    await page.locator(".fx-list li").first().waitFor();
+    const save = page.locator('.modal button[type="submit"]');
+    expect((await save.innerText()) === "Save the colors" && (await save.isDisabled()), "nothing new to save");
+    await page.click('.snd-groups button:has-text("Smoke Bomb")');
+    expect((await changed()).endsWith("becomes #c8323c"), "its own colors are there again");
+    await page.click('button:has-text("Color it like all of them")');
+    await page.locator("text=Colored like all of them.").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator('.modal h2:has-text("Close without saving?")').waitFor();
+    await page.click('.modal:has(h2:has-text("Close without saving?")) button:has-text("Cancel")');
+    await save.click();
+    await page.locator('.toast:has-text("Green Haze\\" has its new colors")').waitFor();
+    const again = (await effectRequests()).at(-1);
+    expect(Object.keys(again.colors).join() === "all" && again.replace !== null, JSON.stringify({ ...again, cover: null }));
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+    expect((await page.locator('.skin-options:has-text("Green Haze"), .hero-card:has-text("Haze"):has-text("other mod")').count()) > 0, "it is listed with the hero's other mods");
+  });
+  await check("colors: a whole skin in one color", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change look")');
+    await shown(0, "mod", 0);
+    await page.locator('.colors .field:has-text("Main colors") .swatch').first().waitFor();
+    await page.click('button[aria-label="Everything in #2f7bd0"]');
+    const blue = await colors();
+    expect(blue.main === "blue" && blue.gray > 0.01, `the body is blue, the gun stays gray: ${JSON.stringify(blue)}`);
+    expect(await page.getByLabel("One hue for all of them").isChecked(), "and the sliders say how");
+    await page.getByLabel("One hue for all of them").uncheck();
+    expect((await page.getByLabel("Hue", { exact: true }).inputValue()) === "0", "back to turning each");
+    await page.click('button:has-text("All colors as they were")');
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  const effectsLogged = [];
+  page = await openApp(browser, "?noeffects", effectsLogged);
+  await check("effects: a hero without effects of its own says so", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero effects")');
+    await page.locator('.modal .chip:has-text("Haze")').click();
+    await page.locator("text=The effects of Haze could not be found: the game has no effects that belong to this hero alone").waitFor();
+    expect(await page.locator('.modal button[type="submit"]').isDisabled(), "there is nothing to save");
+  });
+  await page.context().close();
+  problems.push(...effectsLogged.filter((line) => !line.includes("no effects that belong")));
+
   // ---- windows over windows ------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("windows: only the one on top can be reached, with the keyboard too, and each gives the focus back", async () => {

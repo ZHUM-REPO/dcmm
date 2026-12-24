@@ -4,6 +4,7 @@ pub mod app;
 pub mod appearance;
 pub mod backups;
 pub mod downloads;
+pub mod effects;
 pub mod game;
 pub mod gamebanana;
 pub mod habits;

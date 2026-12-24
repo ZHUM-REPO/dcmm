@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Other colors for a hero's abilities** (since 0.86.0): "Hero effects" on
+  the Hero Skins page lists the effects of every ability and of the weapon
+  with their colors. Give all of them one color with a click, or each ability
+  its own, or change single colors as on a skin. The result is a mod that
+  works with any skin of the hero and can be changed later. Effects that
+  other heroes or items use, too, stay as they are.
 - **Hiding parts of a model** (since 0.85.0): a backpack, a hat, a cape, or
   the smoke around a head. "Change look" shows the skin in 3D; on its "Parts"
   tab the part under the pointer lights up, and a click hides it. The list
@@ -227,7 +233,7 @@ compared with side by side on Windows:
   and in its right-click menu, "Colors" in the 3D preview, and for the game's
   own look of any hero "Hero look" on the Hero Skins page. Click a color on the model, say
   what it becomes, and its shadows and folds change with it; or shift the hue,
-  strength and brightness of everything. What you see is what is saved: a skin
+  strength and brightness of everything, or give it all one color. What you see is what is saved: a skin
   of its own, with a picture of it, that works without the one it was made
   from and can get other colors again later.
 - **Performance configs from GameBanana** (since 0.81.0): open an archive with
@@ -1091,9 +1097,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 429 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 435 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 216 interface checks in a real browser
+npm run test:ui             # 220 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1112,7 +1118,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.85.0. The test suites above pass, and the real application was run in
+Version 0.86.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

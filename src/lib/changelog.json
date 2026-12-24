@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.86.0",
+    "date": "2026-12-24",
+    "added": [
+      "Other colors for a hero's abilities and weapon: \"Hero effects\" on the Hero Skins page. Give all effects one color, or each ability its own, and see every color before and after.",
+      "The result is a mod of its own that works with any skin of the hero; \"Change colors\" on the mod's page changes it later.",
+      "\"Everything in one color\" for skins, too: a whole skin in blue with one click."
+    ],
+    "changed": [],
+    "fixed": [
+      "Files that DCMM changes are laid out exactly as the game's own."
+    ]
+  },
+  {
     "version": "0.85.0",
     "date": "2026-12-24",
     "added": [

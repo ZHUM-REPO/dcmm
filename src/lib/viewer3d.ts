@@ -3,7 +3,7 @@
 // the length of a JSON description, the description, then vertices,
 // triangles and pictures. Nothing is drawn while nothing changes.
 
-import { distance, hexOf, PAINTER, painterValues, rgbOf, toLight, toScreen, type Recolor } from "./recolor";
+import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, toLight, toScreen, type Recolor } from "./recolor";
 
 export interface SceneMesh {
   name: string;
@@ -779,23 +779,8 @@ export class ModelView {
         }
       }
     }
-    // The largest groups first; what is like one of them joins it.
-    const groups: { weight: number; light: [number, number, number]; rgb: [number, number, number] }[] = [];
-    let whole = 0;
-    for (const bin of [...bins.values()].sort((a, b) => b.weight - a.weight)) {
-      whole += bin.weight;
-      const rgb = bin.light.map((v) => toScreen(v / bin.weight)) as [number, number, number];
-      const near = groups.find((g) => distance(g.rgb, rgb) < 0.1);
-      if (near) {
-        near.weight += bin.weight;
-        near.light.forEach((_, c) => (near.light[c]! += bin.light[c]!));
-      } else groups.push({ weight: bin.weight, light: [...bin.light], rgb });
-    }
-    return groups
-      .filter((g) => g.weight > whole * 0.004)
-      .sort((a, b) => b.weight - a.weight)
-      .slice(0, most)
-      .map((g) => hexOf(g.light.map((v) => toScreen(v / g.weight))));
+    const colors = [...bins.values()].map(({ weight, light }) => ({ weight, rgb: light.map((v) => toScreen(v / weight)) as [number, number, number] }));
+    return mainOf(colors, most).map(hexOf);
   }
 
   private wear(m: SceneMaterial) {
@@ -814,6 +799,7 @@ export class ModelView {
     gl.uniform1i(this.place("uPainted"), values.on ? 1 : 0);
     if (values.on) {
       gl.uniform1i(this.place("uShifted"), values.shifted ? 1 : 0);
+      gl.uniform1i(this.place("uOne"), values.one ? 1 : 0);
       gl.uniform1i(this.place("uChanges"), values.count);
       gl.uniform1i(this.place("uShown"), values.shown);
       gl.uniform4fv(this.place("uShift"), values.shift);

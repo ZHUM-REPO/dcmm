@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-const HEROES: &str = "scripts/heroes.vdata_c";
-const ABILITIES: &str = "scripts/abilities.vdata_c";
+pub(crate) const HEROES: &str = "scripts/heroes.vdata_c";
+pub(crate) const ABILITIES: &str = "scripts/abilities.vdata_c";
 const VOICES: &str = "sounds/vo/";
 /// What stands where an event is to be heard by nobody.
 const NOTHING: &str = "sounds/common/null.vsnd_c";
@@ -71,7 +71,7 @@ impl Words {
         Words(words)
     }
 
-    fn get(&self, key: &str) -> Option<String> {
+    pub(crate) fn get(&self, key: &str) -> Option<String> {
         self.0.get(&key.to_lowercase()).filter(|t| !t.trim().is_empty()).cloned()
     }
 }
@@ -86,12 +86,12 @@ struct Scripted {
     files: Vec<String>,
 }
 
-fn data(bytes: &[u8]) -> Result<Node, String> {
+pub(crate) fn data(bytes: &[u8]) -> Result<Node, String> {
     kv3::read(&Resource::parse(bytes)?.block("DATA").ok_or("it has no DATA block")?.data)
 }
 
 /// Every text in a value, however deep.
-fn texts<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
+pub(crate) fn texts<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
     match node {
         Node::Text(text) => out.push(text),
         Node::List(items) => items.iter().for_each(|n| texts(n, out)),
@@ -100,7 +100,7 @@ fn texts<'a>(node: &'a Node, out: &mut Vec<&'a str>) {
     }
 }
 
-fn members(node: &Node) -> &[(String, Node)] {
+pub(crate) fn members(node: &Node) -> &[(String, Node)] {
     match node {
         Node::Object(members) => members,
         _ => &[],
@@ -141,13 +141,13 @@ fn events(script: &Node) -> Vec<Scripted> {
 }
 
 /// The names in heroes.vdata of the abilities a hero has in its slots.
-fn abilities(hero: &Node) -> Vec<(&str, &str)> {
+pub(crate) fn abilities(hero: &Node) -> Vec<(&str, &str)> {
     members(hero.at("m_mapBoundAbilities")).iter().map(|(slot, name)| (slot.as_str(), name.text())).filter(|(_, name)| !name.is_empty()).collect()
 }
 
 /// Which group an ability's events go to; the slots every hero has the same
 /// in (jumping, climbing) have none.
-fn group_of_slot(slot: &str) -> Option<&'static str> {
+pub(crate) fn group_of_slot(slot: &str) -> Option<&'static str> {
     Some(match slot {
         "ESlot_Signature_1" => "ability1",
         "ESlot_Signature_2" => "ability2",
@@ -171,7 +171,7 @@ fn about(name: &str) -> Option<String> {
 }
 
 /// `BulletWhizby` is "bullet whizby".
-fn word(part: &str) -> String {
+pub(crate) fn word(part: &str) -> String {
     match part.to_ascii_lowercase().as_str() {
         "lp" => "loop".into(),
         "wpn" => "weapon".into(),
@@ -194,7 +194,7 @@ fn word(part: &str) -> String {
     }
 }
 
-fn sentence(words: impl Iterator<Item = String>) -> String {
+pub(crate) fn sentence(words: impl Iterator<Item = String>) -> String {
     let text = words.collect::<Vec<_>>().join(" ");
     let mut letters = text.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()

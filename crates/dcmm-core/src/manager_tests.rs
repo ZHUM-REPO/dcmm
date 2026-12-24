@@ -1567,6 +1567,44 @@ fn sounds_of_a_hero_become_a_mod_that_can_be_changed() {
     }
 }
 
+#[test]
+fn a_heros_effects_get_other_colors_as_a_mod() {
+    use crate::herofx::{tests::game, EffectsRequest, ALL};
+    use crate::recolor::{Recolor, Shift};
+    let mut w = World::new();
+    let game = game();
+    let files: Vec<(&str, &[u8])> = game.iter().map(|(path, bytes)| (path.as_str(), bytes.as_slice())).collect();
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), build_vpk(&files)).unwrap();
+    // The way the app does it: find, build, add.
+    fn save(w: &mut World, request: &EffectsRequest) -> crate::error::Result<InstalledMod> {
+        let built = w.manager.effects_place(&request.hero)?.build(&request.colors, &|_, _| {}).map_err(crate::error::Error::invalid)?;
+        let file = w.dir.path().join("tmp").join("effects.vpk");
+        crate::vpk::write_vpk(&file, &built)?;
+        w.manager.add_hero_effects(request, &file, built.len(), true)
+    }
+    let turned = |hue: f32| Recolor { all: Shift { hue, one: true, ..Shift::default() }, ..Recolor::default() };
+    let mut request = EffectsRequest { hero: "Haze".into(), name: " Green Haze ".into(), colors: [("weapon".to_string(), turned(145.0))].into(), ..EffectsRequest::default() };
+    let made = save(&mut w, &request).unwrap();
+    assert_eq!((made.name.as_str(), made.hero.as_deref(), made.units.len(), made.units[0].label.as_str()), ("Green Haze", Some("Haze"), 1, "Effect colors.vpk"));
+    assert!(made.effects.as_ref().is_some_and(|e| e.hero == "Haze" && e.count == 3 && e.colors == request.colors));
+
+    // More of it, in the same mod.
+    request.colors.insert(ALL.into(), turned(260.0));
+    request.replace = Some(made.id.clone());
+    let again = save(&mut w, &request).unwrap();
+    assert!(again.id == made.id && again.effects.as_ref().is_some_and(|e| e.count > 3 && e.colors.len() == 2));
+    w.reopen();
+    assert_eq!(w.manager.get_mod(&made.id).unwrap().effects, again.effects);
+
+    let other = w.install("Other", &[("panorama/a.vtex_c", b"a")]);
+    request.replace = Some(other.id);
+    assert!(save(&mut w, &request).unwrap_err().to_string().contains("does not hold"));
+    request.replace = None;
+    request.name = " ".into();
+    assert!(save(&mut w, &request).unwrap_err().to_string().contains("name"));
+    assert!(w.manager.effects_place("Nobody").is_err());
+}
+
 /// Makes the changed skin the way the app does: collect, change, add.
 fn paint(w: &mut World, request: &PaintRequest, on: bool) -> crate::error::Result<InstalledMod> {
     let job = w.manager.paint_job(&request.from)?;
