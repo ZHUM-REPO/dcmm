@@ -22,6 +22,7 @@ const PAGES: Record<string, PageId> = {
   "page.crosshair": "crosshair",
   "page.servers": "servers",
   "page.stats": "stats",
+  "page.performance": "performance",
   "page.settings": "settings",
 };
 

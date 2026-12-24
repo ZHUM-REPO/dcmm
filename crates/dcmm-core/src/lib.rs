@@ -40,6 +40,7 @@ pub mod matches;
 pub mod model;
 pub mod modelfix;
 pub mod paths;
+pub mod perf;
 pub mod player;
 pub mod profiles;
 pub mod proxy;

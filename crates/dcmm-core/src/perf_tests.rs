@@ -1,0 +1,311 @@
+use super::*;
+use crate::testutil::{MODERN_GAMEINFO, STOCK_GAMEINFO};
+
+/// Laid out like the game's file: comments, blocks for limits, a variable
+/// that is there twice, engine sections, Windows line ends.
+fn game() -> String {
+    "\"GameInfo\"\r\n{\r\n\tgame\t\"citadel\"\r\n\r\n\tRenderSystem\r\n\t{\r\n\t\t\"LowLatency\"\t\"1\"\r\n\t\tVulkan\r\n\t\t{\r\n\t\t\t\"Mips\" \"4\" // of a texture\r\n\t\t}\r\n\t\tModes\r\n\t\t{\r\n\t\t\tgame A\r\n\t\t\tgame B\r\n\t\t}\r\n\t}\r\n\r\n\tConVars\r\n\t{ \r\n\t\t\"rate\"\r\n\t\t{\r\n\t\t\t\"min\"\t\t\"133120\"\r\n\t\t\t\"default\"\t\"786432\"\r\n\t\t\t\"max\"\t\t\"1000000\"\r\n\t\t}\r\n\t\t// Networking\r\n\t\t\"cl_interp_ratio\" \"0\"\r\n\t\t\"fps_max\"\t\t\"400\"\t\t// a comment\r\n\t\t\"snd_twice\" \"0\"\r\n\t\t\"snd_other\" \"3\"\r\n\t\t\"snd_twice\" \"0\"\r\n\t\t\"a_one\" \"1\" \"b_two\" \"2\"\r\n\t}\r\n\r\n\tMemory\r\n\t{\r\n\t\t\"X\" \"1\"\r\n\t}\r\n}\r\n".into()
+}
+
+fn set(name: &str, value: &str) -> Setting {
+    Setting { name: name.into(), value: value.into(), more: Vec::new() }
+}
+
+fn engine(path: &[&str], value: &str) -> EngineSetting {
+    EngineSetting { path: path.iter().map(|p| p.to_string()).collect(), value: value.into() }
+}
+
+fn config(settings: Vec<Setting>) -> Config {
+    Config { id: "c1".into(), name: "Fast".into(), settings, engine_on: true, ..Config::default() }
+}
+
+/// The value a variable has in a file, as the game would read it.
+fn value_in(text: &str, name: &str) -> Option<String> {
+    let nodes = parse(text).unwrap();
+    let convars = find(inside(&nodes), "ConVars").unwrap().block().unwrap().0;
+    find(convars, name).and_then(Node::setting).map(str::to_string)
+}
+
+#[test]
+fn a_config_goes_in_and_comes_out_without_a_trace() {
+    let game = game();
+    let c = config(vec![set("fps_max", "240"), set("r_shadows", "0"), set("snd_twice", "1"), set("cl_interp_ratio", "0"), set("rate", "500000")]);
+    let done = apply(&game, &c).unwrap();
+    assert_eq!((done.written, done.skipped.len()), (4, 0), "cl_interp_ratio has that value already");
+    for (name, value) in [("fps_max", "240"), ("r_shadows", "0"), ("snd_twice", "1"), ("cl_interp_ratio", "0"), ("rate", "500000"), ("snd_other", "3")] {
+        assert_eq!(value_in(&done.text, name).as_deref(), Some(value), "{name}");
+    }
+    // The variable's limits stay, and the comments and line ends do too.
+    assert!(done.text.contains("\t\t\"rate\"\r\n\t\t{\r\n\t\t\t\"default\"\t\"500000\"\r\n\t\t\t\"min\"\t\"133120\"\r\n\t\t\t\"max\"\t\"1000000\"\r\n\t\t}\r\n"), "{}", done.text);
+    assert!(done.text.contains("// DCMM-PERF-OFF \t\t\"fps_max\"\t\t\"400\"\t\t// a comment\r\n"));
+    assert!(!done.text.replace("\r\n", "").contains('\n'));
+    assert_eq!(applied(&done.text), Some("Fast"));
+    assert_eq!(applied(&game), None);
+    assert_eq!(remove(&done.text), game);
+    // Once more, and another one in its place: the first one leaves nothing.
+    assert_eq!(apply(&done.text, &c).unwrap(), done);
+    let other = apply(&done.text, &Config { name: "Slow".into(), ..config(vec![set("fps_max", "60")]) }).unwrap();
+    assert_eq!((applied(&other.text), value_in(&other.text, "r_shadows"), value_in(&other.text, "rate").as_deref()), (Some("Slow"), None, Some("786432")));
+    assert_eq!(remove(&other.text), game);
+}
+
+#[test]
+fn what_is_switched_off_or_cannot_be_written_stays_out() {
+    let game = game();
+    let mut c = config(vec![set("fps_max", "240"), set("r_shadows", "0"), set("a_one", "5"), set("bad\"name", "1"), set("r_x", "a\"b")]);
+    c.off = vec!["R_Shadows".into()];
+    let done = apply(&game, &c).unwrap();
+    assert_eq!(done.written, 1);
+    assert_eq!(done.skipped, ["a_one", "bad\"name", "r_x"], "a_one shares its line with another variable");
+    assert_eq!((value_in(&done.text, "r_shadows"), value_in(&done.text, "b_two").as_deref()), (None, Some("2")));
+    // A name that is there twice counts once.
+    let twice = apply(&game, &config(vec![set("fps_max", "1"), set("snd_other", "4"), set("FPS_max", "2")])).unwrap();
+    assert_eq!((twice.written, value_in(&twice.text, "fps_max").as_deref()), (2, Some("2")));
+    assert_eq!(remove(&twice.text), game);
+    // Nothing to write: the file is as it was.
+    let none = apply(&game, &config(vec![set("cl_interp_ratio", "0")])).unwrap();
+    assert_eq!((none.text, none.written), (game.clone(), 0));
+    // A name cannot break out of its comment.
+    let named = apply(&game, &Config { name: "x\n\"evil\" \"1\"".into(), ..config(vec![set("r_y", "1")]) }).unwrap();
+    assert_eq!(value_in(&named.text, "evil"), None);
+    assert_eq!(remove(&named.text), game);
+}
+
+#[test]
+fn engine_sections_are_changed_only_when_wanted() {
+    let game = game();
+    let mut c = config(vec![set("r_shadows", "0")]);
+    c.engine = vec![
+        engine(&["RenderSystem", "LowLatency"], "0"),
+        engine(&["RenderSystem", "Vulkan", "Mips"], "8"),
+        engine(&["RenderSystem", "New"], "1"),
+        engine(&["RenderSystem", "Modes", "game"], "C"),
+        engine(&["SceneSystem", "X"], "1"),
+        engine(&["FileSystem", "SearchPaths"], "evil"),
+        engine(&["Memory", "X"], "2"),
+    ];
+    let done = apply(&game, &c).unwrap();
+    assert_eq!(done.written, 4);
+    assert_eq!(done.skipped, ["RenderSystem/Modes/game", "SceneSystem/X", "FileSystem/SearchPaths", "Memory/X"]);
+    let nodes = parse(&done.text).unwrap();
+    let render = find(inside(&nodes), "RenderSystem").unwrap().block().unwrap().0;
+    let vulkan = find(render, "Vulkan").unwrap().block().unwrap().0;
+    assert_eq!((find(render, "LowLatency").unwrap().setting(), find(render, "New").unwrap().setting(), find(vulkan, "Mips").unwrap().setting()), (Some("0"), Some("1"), Some("8")));
+    assert_eq!(remove(&done.text), game);
+    c.engine_on = false;
+    assert_eq!(apply(&game, &c).unwrap().written, 1);
+    let rows = compare(&c, &done.text).unwrap();
+    assert_eq!(rows.engine[..3].iter().map(|r| r.game.as_deref()).collect::<Vec<_>>(), [Some("1"), Some("4"), None], "the game's own values, not the config's");
+}
+
+#[test]
+fn the_search_paths_patch_and_a_config_do_not_get_in_each_others_way() {
+    for stock in [STOCK_GAMEINFO, MODERN_GAMEINFO] {
+        let c = config(vec![set("rate", "5"), set("r_shadows", "0")]);
+        let Ok(tuned) = apply(stock, &c) else {
+            assert!(!stock.contains("ConVars"), "only a file without that block is refused");
+            continue;
+        };
+        let both = crate::gameinfo::patch(&tuned.text).unwrap().unwrap();
+        assert_eq!(applied(&both), Some("Fast"));
+        assert_eq!(apply(&both, &c).unwrap().text, both, "nothing to do when it is in already");
+        // Either order of taking them out ends at the stock file.
+        assert_eq!(remove(&crate::gameinfo::unpatch(&both).unwrap().unwrap()), stock);
+        assert_eq!(crate::gameinfo::unpatch(&remove(&both)).unwrap().unwrap(), stock);
+        assert!(crate::gameinfo::validate(&both).len() <= crate::gameinfo::validate(&crate::gameinfo::patch(stock).unwrap().unwrap()).len());
+    }
+}
+
+#[test]
+fn a_block_on_one_line_still_gets_its_lines() {
+    let text = "GameInfo { ConVars { \"a_b\" \"1\" } }";
+    let done = apply(text, &config(vec![set("c_d", "2")])).unwrap();
+    assert_eq!((value_in(&done.text, "c_d").as_deref(), value_in(&done.text, "a_b").as_deref()), (Some("2"), Some("1")));
+    let back = remove(&done.text);
+    assert_eq!(parse(&back).unwrap().len(), 1);
+    assert_eq!(value_in(&back, "c_d"), None);
+}
+
+#[test]
+fn damaged_markers_are_cleaned_up() {
+    let game = game();
+    let done = apply(&game, &config(vec![set("fps_max", "240")])).unwrap().text;
+    // Without its end marker only the first line can go: what follows may be the player's own.
+    let cut = done.replace(&format!("\t\t{END}\r\n"), "");
+    let left = remove(&cut);
+    assert!(!left.contains(BEGIN) && left.contains("\"fps_max\"\t\"240\"") && left.contains("\t\t\"fps_max\"\t\t\"400\"\t\t// a comment"));
+    assert_eq!(remove(&format!("{END}\n{game}")), game, "an end without a beginning");
+}
+
+#[test]
+fn a_whole_file_is_reduced_to_what_it_changes() {
+    let shared = game()
+        .replace("\"400\"", "\"0\"")
+        .replace("\t\t// Networking\r\n", "\t\t\"r_shadows\" \"0\"\r\n\t\t\"r_fancy\"\r\n\t\t{\r\n\t\t\t\"default\" \"2\"\r\n\t\t\t\"max\" \"9\"\r\n\t\t}\r\n")
+        .replace("\"LowLatency\"\t\"1\"", "\"LowLatency\"\t\"2\"\r\n\t\t\"Extra\" \"7\"")
+        .replace("\"X\" \"1\"", "\"X\" \"99\"");
+    let found = read(&shared, Some(&game())).unwrap();
+    assert!(found.whole_file);
+    assert_eq!(found.settings, [set("r_shadows", "0"), Setting { name: "r_fancy".into(), value: "2".into(), more: vec![("max".into(), "9".into())] }, set("fps_max", "0")]);
+    assert_eq!(found.engine, [engine(&["RenderSystem", "LowLatency"], "2"), engine(&["RenderSystem", "Extra"], "7")], "Memory is not one of the sections");
+    // The game's own file changes nothing.
+    let same = read(&game(), Some(&game())).unwrap_err().to_string();
+    assert!(same.contains("changes no settings"), "{same}");
+    // One that came out of DCMM is compared without DCMM's comments.
+    let ours = apply(&game(), &config(vec![set("fps_max", "240")])).unwrap().text;
+    assert!(read(&ours, Some(&game())).is_err());
+}
+
+#[test]
+fn blocks_and_lines_are_read_in_every_form() {
+    let names = |t: &str| read(t, Some(&game())).unwrap().settings.into_iter().map(|s| (s.name, s.value)).collect::<Vec<_>>();
+    let expected = vec![("fps_max".to_string(), "400".to_string()), ("r_shadows".to_string(), "0".to_string())];
+    assert_eq!(names("ConVars\n{\n\"fps_max\" \"400\"\n\"r_shadows\" \"0\"\n}"), expected, "a value like the game's is kept: it was meant");
+    assert_eq!(names("{\n\"fps_max\" \"400\"\n\"r_shadows\" \"0\"\n}"), expected);
+    assert_eq!(names("\"fps_max\" \"400\"\n\"r_shadows\"\n{\n\"default\" \"0\"\n}"), expected);
+    assert_eq!(names("// my config\nfps_max 400 // smooth\nr_shadows \"0\""), expected);
+    assert_eq!(names("r_shadows 1; fps_max 400;r_shadows 0"), expected, "the last value counts");
+    let found = read("bind \"F5\" \"jpeg\"\nexec more\nfps_max 240\nr_a b c\n+attack\nsay \"hi; there\"", None).unwrap();
+    assert_eq!(found.settings, [set("fps_max", "240")]);
+    assert_eq!(found.left_out, ["bind F5 jpeg", "exec more", "r_a b c", "+attack", "say hi; there"]);
+    assert_eq!(read("\"r_empty\" \"\"", None).unwrap().settings, [set("r_empty", "")]);
+}
+
+#[test]
+fn texts_that_are_no_config_are_refused_with_a_reason() {
+    for (text, reason) in [("", "No settings"), ("hello", "No settings"), ("ConVars { \"a_b\" }", "has no value"), ("ConVars { \"a_b\" \"1\"", "never closed"), ("a { b \"x\n\" }", "line 1"), ("ConVars\n{\n}\n}", "too many")] {
+        let error = read(text, None).unwrap_err().to_string();
+        assert!(error.contains(reason), "{text:?}: {error}");
+    }
+    assert!(read(&"{ a ".repeat(100), None).is_err());
+    assert!(read(&"x".repeat(MAX_TEXT + 1), None).is_err());
+    assert!(is_name("@panorama_x") && is_name("r_a.b") && !is_name("-novid") && !is_name("12") && !is_name("a b") && !is_name("a"));
+}
+
+#[test]
+fn an_export_reads_back_as_the_same_config() {
+    let mut c = config(vec![set("fps_max", "240"), Setting { name: "rate".into(), value: "5".into(), more: vec![("min".into(), "1".into())] }, set("r_off", "1")]);
+    c.author = Some("somebody".into());
+    c.off = vec!["r_off".into()];
+    c.engine = vec![engine(&["SceneSystem", "A", "B", "x"], "1"), engine(&["RenderSystem", "y"], "2"), engine(&["SceneSystem", "z"], "3"), engine(&["SceneSystem", "A", "w"], "4")];
+    let text = export(&c);
+    let found = read(&text, None).unwrap();
+    assert_eq!(found.settings, c.settings[..2]);
+    let sorted = |mut list: Vec<EngineSetting>| {
+        list.sort_by_key(EngineSetting::name);
+        list
+    };
+    assert_eq!(sorted(found.engine), sorted(c.engine.clone()), "{text}");
+    c.engine_on = false;
+    assert!(read(&export(&c), None).unwrap().engine.is_empty());
+}
+
+/// Run by hand with the path of a real gameinfo.gi in DCMM_GAMEINFO.
+#[test]
+#[ignore = "needs a real gameinfo.gi"]
+fn a_real_file_takes_every_kind_of_change() {
+    let text = std::fs::read_to_string(std::env::var("DCMM_GAMEINFO").unwrap()).unwrap();
+    let base = remove(&text);
+    let nodes = parse(&base).unwrap();
+    let convars = find(inside(&nodes), "ConVars").unwrap().block().unwrap().0;
+    // Every variable of the file gets another value, and some new ones come.
+    let mut settings: Vec<Setting> = convars.iter().map(|n| set(&n.key, "77")).collect();
+    settings.dedup_by(|a, b| a.name == b.name);
+    settings.push(set("r_brand_new", "1"));
+    let mut c = config(settings.clone());
+    for section in ENGINE_SECTIONS {
+        fn walk(node: &Node, path: &mut Vec<String>, out: &mut Vec<EngineSetting>) {
+            for inner in node.block().map_or(&[][..], |(n, _)| n) {
+                path.push(inner.key.clone());
+                match inner.value {
+                    Value::Text(_) => out.push(EngineSetting { path: path.clone(), value: "78".into() }),
+                    Value::Block { .. } => walk(inner, path, out),
+                }
+                path.pop();
+            }
+        }
+        walk(find(inside(&nodes), section).unwrap(), &mut vec![section.to_string()], &mut c.engine);
+    }
+    let done = apply(&text, &c).unwrap();
+    println!("{} variables, {} engine values, {} written, skipped: {:?}", settings.len(), c.engine.len(), done.written, done.skipped);
+    assert_eq!(remove(&done.text), base);
+    assert!(value_in(&done.text, "fps_max").as_deref() == Some("77") && value_in(&done.text, "r_brand_new").as_deref() == Some("1"));
+    // The shared file is reduced to exactly these changes.
+    let found = read(&done.text, Some(&text)).map(|f| f.settings.len()).unwrap_or(0);
+    assert_eq!(found, 0, "DCMM's own lines are not taken for the author's");
+}
+
+/// A manager with a game whose gameinfo.gi can be tuned.
+fn world() -> (tempfile::TempDir, crate::game::GamePaths, Manager) {
+    let dir = tempfile::tempdir().unwrap();
+    let game = crate::testutil::fake_game_at(&dir.path().join("Deadlock"), STOCK_GAMEINFO);
+    let mut manager = Manager::open(dir.path().join("data")).unwrap();
+    let path = Some(game.root().display().to_string());
+    manager.update_settings(crate::model::Settings { game_path: path, ..Default::default() }).unwrap();
+    (dir, game, manager)
+}
+
+#[test]
+fn the_chosen_config_is_kept_in_the_game_through_updates_and_mod_switches() {
+    let (_dir, game, mut m) = world();
+    let text = || std::fs::read_to_string(game.gameinfo()).unwrap();
+    assert_eq!(m.perf_view().in_game, InGame::None);
+    let fast = m.perf_add(config(vec![set("r_shadows", "0"), set("rate", "500000")])).unwrap();
+    let slow = m.perf_add(Config { name: "  ".into(), ..config(vec![set("fps_max", "30")]) }).unwrap();
+    assert_eq!(slow.name, "unnamed");
+    assert!(m.perf_add(Config::default()).is_err());
+    assert_eq!(m.perf_view().configs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["unnamed", "Fast"], "newest first");
+    assert!(!m.perf_sync().unwrap() && text() == STOCK_GAMEINFO, "keeping one changes nothing");
+
+    m.perf_choose(Some(&fast.id)).unwrap();
+    assert_eq!((m.perf_view().in_game, m.perf_view().written), (InGame::No, 2), "chosen, not written yet");
+    assert!(m.perf_sync().unwrap());
+    assert_eq!(m.perf_view().in_game, InGame::Yes);
+    assert!(!m.perf_sync().unwrap(), "nothing more to do");
+    // The crash check sees it, and sees when its settings change.
+    let mark = m.setup().unwrap().performance.unwrap();
+    assert_eq!(mark.0, "Fast");
+    // Switching mods on and off leaves it in.
+    m.enable_mods().unwrap();
+    assert_eq!(m.setup().unwrap().performance, Some(mark.clone()));
+    assert_eq!(m.perf_view().in_game, InGame::Yes);
+    m.disable_mods().unwrap();
+    assert_eq!((m.perf_view().in_game, applied(&text())), (InGame::Yes, Some("Fast")));
+
+    // An update of the game replaces the file: the config goes in again.
+    std::fs::write(game.gameinfo(), STOCK_GAMEINFO.replace("786432", "900000")).unwrap();
+    assert_eq!(m.perf_view().in_game, InGame::No);
+    assert!(m.perf_sync().unwrap());
+    assert_eq!(value_in(&text(), "rate").as_deref(), Some("500000"));
+
+    // A setting switched off, and another config: always from the game's own values.
+    m.perf_change(&fast.id, Change { off: Some(vec!["rate".into()]), name: Some("Faster\n".into()), ..Change::default() }).unwrap();
+    assert!(m.perf_sync().unwrap());
+    assert_eq!((value_in(&text(), "rate").as_deref(), applied(&text())), (Some("900000"), Some("Faster")));
+    assert_ne!(m.setup().unwrap().performance.unwrap().1, mark.1);
+    m.perf_choose(Some(&slow.id)).unwrap();
+    m.perf_sync().unwrap();
+    assert_eq!((value_in(&text(), "r_shadows"), value_in(&text(), "fps_max").as_deref()), (None, Some("30")));
+
+    // Removing the one in use, or choosing none, gives the game's file back.
+    m.perf_remove(&slow.id).unwrap();
+    assert!(m.perf_sync().unwrap());
+    assert_eq!(text(), STOCK_GAMEINFO.replace("786432", "900000"));
+    assert_eq!((m.perf_view().in_game, m.perf_view().active, m.setup().unwrap().performance), (InGame::None, None, None));
+    assert!(m.perf_choose(Some("gone")).is_err() && m.perf_change("gone", Change::default()).is_err());
+    let bad = Change { settings: Some(vec![set("r_x", "a\"b")]), ..Change::default() };
+    assert!(m.perf_change(&fast.id, bad).unwrap_err().to_string().contains("r_x"));
+}
+
+#[test]
+fn without_a_game_configs_can_still_be_kept() {
+    let (_dir, game, mut m) = world();
+    // The drive it is on is gone.
+    std::fs::remove_dir_all(game.root()).unwrap();
+    let kept = m.perf_add(config(vec![set("fps_max", "240")])).unwrap();
+    assert!(!m.perf_sync().unwrap());
+    m.perf_choose(Some(&kept.id)).unwrap();
+    let view = m.perf_view();
+    assert!(view.in_game == InGame::No && view.problem.is_some());
+    assert!(m.perf_sync().is_err());
+}

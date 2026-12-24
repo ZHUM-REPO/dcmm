@@ -2,6 +2,7 @@ import {
   ChartColumn,
   Crosshair,
   Download,
+  Gauge,
   House,
   Package,
   PanelLeftClose,
@@ -46,6 +47,7 @@ const GROUPS: { title: string; items: NavEntry[] }[] = [
     items: [
       { id: "crosshair", label: "Crosshairs", icon: <Crosshair size={17} /> },
       { id: "skins", label: "Hero Skins", icon: <Shirt size={17} /> },
+      { id: "performance", label: "Performance", icon: <Gauge size={17} /> },
       { id: "stats", label: "Stats", icon: <ChartColumn size={17} /> },
     ],
   },

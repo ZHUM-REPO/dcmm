@@ -12,6 +12,7 @@ pub mod linking;
 pub mod matches;
 pub mod network;
 pub mod online;
+pub mod perf;
 pub mod player;
 pub mod reinstall;
 pub mod search;

@@ -1172,6 +1172,7 @@ export type CrashChange =
   | { type: "modsUpdated"; mods: ModMark[] }
   | { type: "modOrder" }
   | { type: "autoexec" }
+  | { type: "performance"; name: string }
   | { type: "launchOptions"; added: string[]; removed: string[] }
   | { type: "otherFiles"; names: string[] }
   | { type: "gameUpdated" };
@@ -1348,6 +1349,69 @@ export interface PlayerOverview {
   /** Matches per day of the last 13 weeks, oldest first; the last one is today. */
   activity: number[];
   notes: string[];
+}
+
+// -- performance configs -----------------------------------------------------------
+
+export interface PerfSetting {
+  name: string;
+  value: string;
+  /** What stands in its block besides the value, such as `min`. */
+  more?: [string, string][];
+}
+
+export interface PerfEngineSetting {
+  path: string[];
+  value: string;
+}
+
+export interface PerfConfig {
+  id: string;
+  name: string;
+  author: string | null;
+  page: string | null;
+  addedAt: number;
+  settings: PerfSetting[];
+  engine: PerfEngineSetting[];
+  engineOn: boolean;
+  /** Names of the settings that are left out. */
+  off: string[];
+}
+
+export interface PerfRow {
+  name: string;
+  value: string;
+  /** What the game's own file says; null: it does not mention it. */
+  game: string | null;
+  on: boolean;
+}
+
+export interface PerfRows {
+  settings: PerfRow[];
+  engine: PerfRow[];
+}
+
+export interface PerfReview {
+  found: { settings: PerfSetting[]; engine: PerfEngineSetting[]; leftOut: string[]; wholeFile: boolean };
+  rows: PerfRows;
+}
+
+export interface PerfView {
+  configs: PerfConfig[];
+  active: string | null;
+  /** Whether the chosen config is in gameinfo.gi as it should be. */
+  inGame: "none" | "yes" | "no";
+  written: number;
+  skipped: string[];
+  problem: string | null;
+}
+
+export interface PerfChange {
+  name?: string;
+  author?: string;
+  engineOn?: boolean;
+  off?: string[];
+  settings?: PerfSetting[];
 }
 
 // -- the tabs of the player page --------------------------------------------------

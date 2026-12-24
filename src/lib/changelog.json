@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.77.0",
+    "date": "2026-12-24",
+    "added": [
+      "Performance page: use configs other players share to trade looks for frame rate. Paste a gameinfo.gi, its ConVars block or lines from a .cfg, or open a file; every setting is shown next to the game's own value before anything is written.",
+      "DCMM writes one config at a time into gameinfo.gi, writes it again after a game update and before every launch, and takes it out without a trace. Your mods are not touched.",
+      "Settings your version of the game does not know are marked. Settings that change what you see of a match, and parts of the file Valve's matchmaking can object to, are off until you switch them on."
+    ],
+    "changed": [
+      "The crash check also says when the performance config is new or was changed, and can turn it off."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.76.0",
     "date": "2026-12-24",
     "added": [

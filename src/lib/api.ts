@@ -58,8 +58,13 @@ import type {
   NetworkState,
   OneClick,
   Patch,
-  Player,
+  PerfChange,
+  PerfConfig,
+  PerfReview,
+  PerfRows,
+  PerfView,
   PlayableMaps,
+  Player,
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
@@ -414,6 +419,18 @@ export const api = {
   backgroundFetch: (url: string) => call<string>("background_fetch", { url }),
   /** Which of these console names the installed game's files contain. */
   consoleKnown: (names: string[]) => call<ConsoleKnown>("console_known", { names }),
+  perfState: () => call<PerfView>("perf_state"),
+  /** Reads a shared text; nothing is kept or written. */
+  perfRead: (text: string) => call<PerfReview>("perf_read", { text }),
+  perfReadFile: (path: string) => call<PerfReview>("perf_read_file", { path }),
+  perfAdd: (config: Partial<PerfConfig>) => call<PerfConfig>("perf_add", { config }),
+  perfChange: (id: string, change: PerfChange) => call<PerfView>("perf_change", { id, change }),
+  perfRemove: (id: string) => call<PerfView>("perf_remove", { id }),
+  /** null: none, the game's own settings. */
+  perfUse: (id: string | null) => call<PerfView>("perf_use", { id }),
+  perfAgain: () => call<PerfView>("perf_again"),
+  perfRows: (id: string) => call<PerfRows>("perf_rows", { id }),
+  perfText: (id: string) => call<string>("perf_text", { id }),
   autoexecMaps: () => call<string[]>("autoexec_maps"),
   autoexecMapsOff: () => call<Autoexec>("autoexec_maps_off"),
   applyCrosshair: (crosshair: Crosshair) => call<Autoexec>("apply_crosshair", { crosshair }),
@@ -476,6 +493,14 @@ export async function pickProfileFile(): Promise<string | null> {
   if (!isTauri) return previewPick()?.[0] ?? null;
   const { open } = await import("@tauri-apps/plugin-dialog");
   const picked = await open({ multiple: false, title: "Choose a shared profile", filters: [{ name: "Shared DCMM profile", extensions: ["json"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** File picker for a performance config; `null` when cancelled. */
+export async function pickConfigFile(): Promise<string | null> {
+  if (!isTauri) return previewPick()?.[0] ?? null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, title: "Choose a performance config", filters: [{ name: "gameinfo.gi, .cfg or .txt", extensions: ["gi", "cfg", "txt", "vcfg"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

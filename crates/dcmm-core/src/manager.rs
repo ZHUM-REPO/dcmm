@@ -742,7 +742,7 @@ impl Manager {
         }
     }
 
-    fn gameinfo_backup_dir(&self) -> PathBuf {
+    pub(crate) fn gameinfo_backup_dir(&self) -> PathBuf {
         self.paths.backups_dir().join("gameinfo")
     }
 
@@ -2518,6 +2518,7 @@ impl Manager {
             modded,
             mods,
             autoexec,
+            performance: self.perf_mark(),
             launch: None,
             others,
         })

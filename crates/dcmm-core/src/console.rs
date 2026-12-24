@@ -47,8 +47,9 @@ const MODULES: [&str; 20] = [
 const NEEDED: usize = 2;
 /// A program file larger than this is not one of the game's.
 const MAX_FILE: u64 = 512 * 1024 * 1024;
-/// More names than this are not asked about in one go.
-pub const MAX_NAMES: usize = 600;
+/// More names than this are not asked about in one go (a performance config
+/// can have hundreds).
+pub const MAX_NAMES: usize = 4000;
 const MAX_NAME: usize = 80;
 
 /// What the installed game knows of the names it was asked about.
@@ -82,9 +83,10 @@ struct Cache {
     found: BTreeSet<String>,
 }
 
-/// A name that can be a console command: letters, digits, `_`, `.`, `+`, `-`.
+/// A name that can be a console command: letters, digits, `_`, `.`, `+`, `-`,
+/// and `@`, which some of the interface's settings start with.
 pub fn is_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= MAX_NAME && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
+    !name.is_empty() && name.len() <= MAX_NAME && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-' | b'@'))
 }
 
 /// Adds to `found` every wanted name that `bytes` holds as text between two

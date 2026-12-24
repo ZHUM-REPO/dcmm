@@ -66,6 +66,11 @@ import type {
   ModSearch,
   OwnLaunchOption,
   Patch,
+  PerfChange,
+  PerfConfig,
+  PerfReview,
+  PerfRows,
+  PerfView,
   Player,
   PlayerItems,
   PlayerMatch,
@@ -235,6 +240,80 @@ if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs
 if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000 });
 /** The map the pretend game was started with, and when its server is ready. */
 let openedMap: { name: string; readyAt: number } | null = null;
+// -- performance configs --
+/** What the pretend game's own gameinfo.gi says. */
+const GAME_CONVARS: Record<string, string> = { rate: "786432", fps_max: "400", fps_max_ui: "120", cl_interp_ratio: "0", cl_updaterate: "128", snd_steamaudio_enable_reverb: "0", cl_aggregate_particles: "true", panorama_js_minidumps: "1", r_particle_batch_collections: "1" };
+const GAME_ENGINE: Record<string, string> = { "SceneSystem/MaxAutoPartitions": "8", "RenderSystem/LowLatency": "1" };
+let perfConfigs: PerfConfig[] = params.has("perf")
+  ? [
+      {
+        id: "perf-1",
+        name: "Smooth and plain",
+        author: "nightowl",
+        page: null,
+        addedAt: now() - 3 * DAY,
+        settings: [
+          { name: "fps_max", value: "240" },
+          { name: "r_citadel_shadow_quality", value: "0" },
+          { name: "lb_enable_shadow_casting", value: "0" },
+          { name: "cl_ragdoll_limit", value: "0" },
+          { name: "cl_interp_ratio", value: "0" },
+          { name: "citadel_camera_fov", value: "110" },
+          { name: "r_gone_with_an_update", value: "1" },
+        ],
+        engine: [{ path: ["SceneSystem", "MaxAutoPartitions"], value: "2" }],
+        engineOn: false,
+        off: ["citadel_camera_fov"],
+      },
+      { id: "perf-2", name: "Potato", author: null, page: null, addedAt: now() - 20 * DAY, settings: [{ name: "fps_max", value: "0" }, { name: "r_shadows", value: "0" }], engine: [], engineOn: false, off: [] },
+    ]
+  : [];
+/** The config the player chose, and the one that is in the pretend file. */
+let perfActive: string | null = params.has("perfupdated") ? "perf-1" : null;
+let perfInFile: string | null = null;
+const perfOn = (c: PerfConfig) => c.settings.filter((s) => !c.off.some((o) => o.toLowerCase() === s.name.toLowerCase()) && GAME_CONVARS[s.name] !== s.value);
+const perfRowsOf = (c: Pick<PerfConfig, "settings" | "engine" | "off">): PerfRows => ({
+  settings: c.settings.map((s) => ({ name: s.name, value: s.value, game: GAME_CONVARS[s.name] ?? null, on: !c.off.includes(s.name) })),
+  engine: c.engine.map((s) => ({ name: s.path.join("/"), value: s.value, game: GAME_ENGINE[s.path.join("/")] ?? null, on: true })),
+});
+function perfView(): PerfView {
+  const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
+  const want = chosen ? JSON.stringify([chosen.id, chosen.off, chosen.engineOn]) : null;
+  return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null };
+}
+let perfWaits = false;
+function perfSync(): PerfView {
+  const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
+  perfWaits = gameRunning;
+  if (!gameRunning) perfInFile = chosen ? JSON.stringify([chosen.id, chosen.off, chosen.engineOn]) : null;
+  return perfView();
+}
+/** A much simpler reader than the real one: one setting a line. */
+function perfReview(text: string): PerfReview {
+  const found: PerfReview["found"] = { settings: [], engine: [], leftOut: [], wholeFile: /^\s*"?GameInfo"?/i.test(text) };
+  let section = "";
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\/\/.*$/, "").trim();
+    if (!line || line === "{") continue;
+    if (line === "}") {
+      section = "";
+      continue;
+    }
+    const [name, value, more] = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+    if (value === undefined) section = name;
+    else if (more !== undefined || /^(bind|exec|echo|alias)$/.test(name)) found.leftOut.push(line);
+    else if (/^(SceneSystem|RenderSystem)$/.test(section)) found.engine.push({ path: [section, name], value });
+    else if (!found.wholeFile || GAME_CONVARS[name] !== value) found.settings.push({ name, value });
+  }
+  if (found.settings.length + found.engine.length === 0) throw { code: "invalid", message: 'No settings were found. Paste a gameinfo.gi, its ConVars block, or lines such as "fps_max 240".' };
+  return { found, rows: perfRowsOf({ settings: found.settings, engine: found.engine, off: [] }) };
+}
+const perfNeed = (id: string): PerfConfig => {
+  const c = perfConfigs.find((p) => p.id === id);
+  if (!c) throw { code: "invalid", message: "This performance config is no longer there." };
+  return c;
+};
+
 /** The servers that were joined. */
 const joined: string[] = [];
 /** The maps Deadlock was asked to open. */
@@ -600,6 +679,7 @@ let crash: CrashReport | null = !params.has("crash")
           { type: "modsAdded", mods: [marked(2), marked(8)] },
           { type: "modsUpdated", mods: [marked(0)] },
           { type: "autoexec" },
+          { type: "performance", name: "Potato" },
           { type: "launchOptions", added: ["-dx11"], removed: ["-vulkan"] },
           { type: "gameUpdated" },
         ],
@@ -2717,7 +2797,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     consoleQueries.push([...a.names]);
     if (params.has("nodlls")) return { checked: false, build: null, buildDate: null, missing: [] };
     const gone = params.has("oldgame") ? ["zoom_sensitivity_ratio", "citadel_shop_hide_empty_tiers"] : [];
-    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n)) };
+    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n) || n.startsWith("r_gone")) };
   },
   autoexec_maps: () => [...autoexec.userContent.matchAll(/^map (\S+)/gm)].map((m) => m[1]),
   autoexec_maps_off: () => {
@@ -2749,6 +2829,40 @@ const commands: Record<string, (args: Args) => unknown> = {
       return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map, folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
     });
   },
+  perf_state: async () => {
+    await delay(100);
+    // Closing the pretend game writes what waited, as the real watch does.
+    return perfWaits && !gameRunning ? perfSync() : perfView();
+  },
+  perf_read: (a: { text: string }) => perfReview(a.text),
+  perf_read_file: (a: { path: string }) => {
+    if (!/\.(gi|cfg|txt|vcfg)$/i.test(a.path)) throw { code: "invalid", message: "Choose a gameinfo.gi, a .cfg or a .txt file." };
+    return perfReview('ConVars\n{\n"r_shadows" "0"\n"fps_max" "165"\n}\n');
+  },
+  perf_add: (a: { config: Partial<PerfConfig> }) => {
+    const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, off: [], ...a.config, id: `perf-${Date.now().toString(36)}`, addedAt: now() };
+    perfConfigs = [config, ...perfConfigs];
+    return config;
+  },
+  perf_change: (a: { id: string; change: PerfChange }) => {
+    const c = perfNeed(a.id);
+    Object.assign(c, a.change, a.change.author !== undefined ? { author: a.change.author.trim() || null } : {});
+    return perfSync();
+  },
+  perf_remove: (a: { id: string }) => {
+    perfConfigs = perfConfigs.filter((c) => c.id !== a.id);
+    if (perfActive === a.id) perfActive = null;
+    return perfSync();
+  },
+  perf_use: async (a: { id: string | null }) => {
+    if (a.id) perfNeed(a.id);
+    perfActive = a.id;
+    await delay(150);
+    return perfSync();
+  },
+  perf_again: () => perfSync(),
+  perf_rows: (a: { id: string }) => perfRowsOf(perfNeed(a.id)),
+  perf_text: (a: { id: string }) => `// ${perfNeed(a.id).name}\nConVars\n{\n${perfOn(perfNeed(a.id)).map((s) => `\t"${s.name}"\t"${s.value}"\n`).join("")}}\n`,
   connect_server: (a: { address: string; withMods: boolean }) => {
     joined.push(`${a.address}${a.withMods ? " with mods" : ""}`);
     return null;

@@ -4278,7 +4278,7 @@ try {
     const dialog = page.locator('.modal:has(h2:has-text("Deadlock closed unexpectedly"))');
     await dialog.locator("text=3 minutes after it started and left a crash report").waitFor();
     await dialog.locator('.notice:has-text("names a file of this mod"):has-text("Brass Automaton Abrams")').waitFor();
-    for (const text of ["2 mods were switched on", "Clean Minimap", "Neon Infernus", "autoexec.cfg is different", "-dx11", "Deadlock itself was updated"]) {
+    for (const text of ["2 mods were switched on", "Clean Minimap", "Neon Infernus", "autoexec.cfg is different", "The performance config Potato is new or was changed", "-dx11", "Deadlock itself was updated"]) {
       expect((await dialog.innerText()).includes(text), `the window does not say "${text}"`);
     }
     // One mod off, then the other through "all".
@@ -4344,6 +4344,97 @@ try {
     await bar.locator('button:has-text("Switch mods on")').click();
     await bar.waitFor({ state: "detached" });
     expect((await page.locator('.notice:has-text("Mods are switched off.")').count()) === 0, "the mods are on");
+  });
+  await page.context().close();
+
+  // ---- performance configs --------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const perfRow = (name) => page.locator(`.perf-list > li:has-text("${name}")`);
+  await check("performance: a pasted config is reviewed, kept, used and turned off again", async () => {
+    await nav(page, "Performance");
+    await page.locator('.empty:has-text("No configs yet")').waitFor();
+    await page.locator("text=No performance config is in use").waitFor();
+    await page.click('.page-head button:has-text("Import config")');
+    const dialog = page.locator(".modal");
+    await page.fill('textarea[aria-label="Config text"]', "hello");
+    await dialog.locator('button:has-text("Review")').click();
+    await dialog.locator("text=No settings were found").waitFor();
+    await page.fill('textarea[aria-label="Config text"]', 'ConVars\n{\n"fps_max" "240"\n"r_shadows" "0"\n"citadel_camera_fov" "110"\nbind "F5" "jpeg"\n}\nSceneSystem\n{\n"MaxAutoPartitions" "2"\n}');
+    await dialog.locator('button:has-text("Review")').click();
+    await dialog.locator('h2:has-text("What this config changes")').waitFor();
+    // Next to the game's own values, in groups; what changes the view of a match starts unticked.
+    const line = (name) => dialog.locator(`.perf-rows li:has-text("${name}")`);
+    expect((await line("fps_max").locator(".perf-values").innerText()).replace(/\s+/g, " ") === "400 → 240", "the game's value and the new one");
+    expect((await line("r_shadows").locator(".perf-values").innerText()) === "0", "the game's file does not mention this one");
+    expect((await dialog.locator('section[data-group="shadows"] li').count()) === 1 && (await dialog.locator('section[data-group="frames"] li').count()) === 1, "settings stand in their groups");
+    expect(!(await line("citadel_camera_fov").locator("input").isChecked()) && (await line("r_shadows").locator("input").isChecked()), "the camera is off until it is ticked");
+    expect(await line("SceneSystem/MaxAutoPartitions").locator("input").isDisabled(), "engine sections are off at first");
+    await dialog.locator('summary:has-text("1 line is no setting")').click();
+    await dialog.locator('.perf-left-out li:has-text("bind")').waitFor();
+    await dialog.locator('input[placeholder="My config"]').fill("Night config");
+    await dialog.locator('button:has-text("Keep and use")').click();
+    await dialog.waitFor({ state: "detached" });
+    await perfRow("Night config").locator("text=In the game").waitFor();
+    await page.locator(".notice:has-text('Night config is in the game: 2 settings changed')").waitFor();
+    await perfRow("Night config").locator('button:has-text("Turn off")').click();
+    await page.locator("text=No performance config is in use").waitFor();
+    expect((await perfRow("Night config").locator('button:has-text("Use")').count()) === 1, "it is kept for the next time");
+  });
+  await check("performance: a file is read, and deleting the config in use takes it out", async () => {
+    await nextPickGlobal(["C:\\Downloads\\Potato PC.cfg"]);
+    await page.click('.page-head button:has-text("Import config")');
+    await page.click('.modal button:has-text("Open a file")');
+    await page.locator('.modal h2:has-text("What this config changes")').waitFor();
+    expect((await page.locator('.modal input[placeholder="My config"]').inputValue()) === "Potato PC", "named after its file");
+    await page.click('.modal button:has-text("Keep for later")');
+    await perfRow("Potato PC").waitFor();
+    await page.locator("text=No performance config is in use").waitFor();
+    await perfRow("Potato PC").locator('button:has-text("Use")').click();
+    await perfRow("Potato PC").locator("text=In the game").waitFor();
+    await perfRow("Potato PC").locator('button[aria-label="Copy Potato PC as text"]').click();
+    await page.locator('.toast:has-text("Copied as text")').waitFor();
+    await perfRow("Potato PC").locator('button[aria-label="Delete Potato PC"]').click();
+    await page.locator('.modal:has-text("It is taken out of the game")').locator('button:has-text("Delete")').click();
+    await perfRow("Potato PC").waitFor({ state: "detached" });
+    await page.locator("text=No performance config is in use").waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?perf&perfupdated", problems);
+  await check("performance: after a game update the config is written again; its settings can be ticked off", async () => {
+    await nav(page, "Performance");
+    const notice = page.locator('.notice:has-text("is not in the game\'s gameinfo.gi")');
+    await notice.waitFor();
+    await perfRow("Smooth and plain").locator("text=Not in the game yet").waitFor();
+    await notice.locator('button:has-text("Write it again")').click();
+    await perfRow("Smooth and plain").locator("text=In the game").waitFor();
+    await perfRow("Smooth and plain").locator('button:has-text("Details")').click();
+    const dialog = page.locator(".modal");
+    const line = (name) => dialog.locator(`.perf-rows li:has-text("${name}")`);
+    await line("r_gone_with_an_update").locator("text=not in your game").waitFor();
+    await dialog.locator("text=1 setting is not known to your version of the game").waitFor();
+    expect((await line("cl_interp_ratio").locator(".perf-values").innerText()).includes("as in the game"), "a value the game has already");
+    expect(await dialog.locator('button:has-text("Save")').isDisabled(), "nothing to save yet");
+    await dialog.locator('input[aria-label="Filter settings"]').fill("shadow");
+    expect((await dialog.locator(".perf-rows li").count()) === 2, "the filter leaves the two shadow settings");
+    await dialog.locator('section[data-group="shadows"] button:has-text("Untick all")').click();
+    await dialog.locator('input[aria-label="Filter settings"]').fill("");
+    await dialog.locator('.toggle[aria-label="Change engine sections as well"]').click();
+    await dialog.locator('button:has-text("Save")').click();
+    await dialog.waitFor({ state: "detached" });
+    // Four are left of seven, one of them as in the game; and one engine setting.
+    await page.locator(".notice:has-text('Smooth and plain is in the game: 4 settings changed')").waitFor();
+    expect((await perfRow("Smooth and plain").innerText()).includes("4 settings (3 left out)"), await perfRow("Smooth and plain").innerText());
+  });
+  await page.context().close();
+  page = await openApp(browser, "?perf&gamerunning", problems);
+  await check("performance: while Deadlock runs the change waits until it is closed", async () => {
+    await nav(page, "Performance");
+    await perfRow("Potato").locator('button:has-text("Use")').click();
+    await page.locator('.toast:has-text("goes into the game when Deadlock is closed")').waitFor();
+    await perfRow("Potato").locator("text=Not in the game yet").waitFor();
+    expect(await page.locator('.notice button:has-text("Write it again")').isDisabled(), "not while the game reads the file");
+    await page.evaluate(() => window.__dcmmPreview.closeGame());
+    await perfRow("Potato").locator("text=In the game").waitFor({ timeout: 15_000 });
   });
   await page.context().close();
 

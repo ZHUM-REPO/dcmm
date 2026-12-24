@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Performance configs** (since 0.77.0): the Performance page keeps
+  `gameinfo.gi` tunings other players share. Paste a whole file, its ConVars
+  block or lines from a `.cfg`, see every setting next to the game's own
+  value, untick what you do not want, and use it. DCMM writes one config at
+  a time into the game's file next to your mods, writes it again after a
+  game update and before every launch, and takes it out without a trace.
 - **Servers and their maps** (since 0.76.0): the Server Browser says when you
   do not have the map a server plays, looks for it in the store, or switches
   on the mod it comes from before you join. A server's player count opens
@@ -1038,9 +1044,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 346 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 73 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 178 interface checks in a real browser
+cargo test -p dcmm-core     # 358 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 182 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1059,7 +1065,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.76.0. The test suites above pass, and the real application was run in
+Version 0.77.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

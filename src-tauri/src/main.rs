@@ -347,6 +347,18 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // A game update since the last run took the performance config out of
+    // gameinfo.gi with the file.
+    let perf_handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = perf_handle.state::<AppState>();
+        if services::hold::game_process_async(&state.manager).await.is_none() {
+            if let Err(e) = state.run(|m| m.perf_sync()).await {
+                log::warn!("the performance config could not be put into gameinfo.gi: {}", e.message);
+            }
+        }
+    });
+
     updater::spawn_background(handle.clone());
 
     log::info!("startup complete");
@@ -578,6 +590,16 @@ fn main() {
             commands::tweaks::crosshair_code,
             commands::tweaks::parse_crosshair,
             commands::online::query_servers,
+            commands::perf::perf_state,
+            commands::perf::perf_read,
+            commands::perf::perf_read_file,
+            commands::perf::perf_add,
+            commands::perf::perf_change,
+            commands::perf::perf_remove,
+            commands::perf::perf_use,
+            commands::perf::perf_again,
+            commands::perf::perf_rows,
+            commands::perf::perf_text,
             commands::online::connect_server,
             commands::online::server_players,
             commands::online::playable_maps,

@@ -32,6 +32,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "page.crosshair", group: "pages", label: "Crosshairs", keys: "Ctrl+6" },
   { id: "page.servers", group: "pages", label: "Server Browser", keys: "Ctrl+7" },
   { id: "page.stats", group: "pages", label: "Stats", keys: "Ctrl+8" },
+  { id: "page.performance", group: "pages", label: "Performance", keys: "Ctrl+9" },
   { id: "page.settings", group: "pages", label: "Settings", keys: "Ctrl+," },
   { id: "page.shortcuts", group: "pages", label: "Keyboard shortcuts", keys: "Ctrl+/" },
   { id: "game.modded", group: "game", label: "Launch modded", keys: "Ctrl+Shift+L" },

@@ -487,6 +487,23 @@ fn read_text(path: &Path) -> Result<String> {
         .map_err(|_| Error::GameInfo("the file is not valid UTF-8; verify the game files".into()))
 }
 
+/// The file as text, for the performance configs.
+pub(crate) fn text_of(game: &GamePaths) -> Result<String> {
+    read_text(&game.gameinfo())
+}
+
+/// Writes an edited file: the one before is kept, and nothing is written that
+/// a check finds more wrong with than before.
+pub(crate) fn replace_text(game: &GamePaths, before: &str, after: &str, backup_dir: &Path) -> Result<()> {
+    let problems = |text: &str| validate(text).iter().filter(|f| f.level == "problem").count();
+    if problems(after) > problems(before) {
+        return Err(Error::GameInfo("the edited file would not be valid; it was left untouched".into()));
+    }
+    let path = game.gameinfo();
+    backup(&path, before, backup_dir);
+    write_file(&path, after)
+}
+
 /// Reads the current status of the game's `gameinfo.gi`.
 pub fn read_status(game: &GamePaths) -> Result<GameInfoStatus> {
     inspect(&read_text(&game.gameinfo())?)

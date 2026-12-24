@@ -441,6 +441,11 @@ pub async fn launch_game(
             } else {
                 m.disable_mods()?;
             }
+            // A game update takes the performance config out with the file.
+            // A config that no longer fits is no reason not to play.
+            if let Err(e) = m.perf_sync() {
+                log::warn!("the performance config could not be put into gameinfo.gi: {e}");
+            }
             Ok(())
         })
         .await

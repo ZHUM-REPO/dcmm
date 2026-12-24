@@ -3885,6 +3885,124 @@ button.mod-name:hover {
   display: block;
 }
 
+/* ---- performance configs ---- */
+
+.perf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perf-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.perf-list > li.active {
+  border-color: var(--accent);
+}
+
+.perf-list .grow {
+  min-width: 0;
+}
+
+.perf-paste {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+}
+
+.perf-left-out ul {
+  max-height: 140px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow: auto;
+  color: var(--text-muted);
+}
+
+.perf-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.perf-rows p {
+  margin: 0 0 6px;
+}
+
+.perf-rows section > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.perf-rows h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.perf-rows section > header > :last-child {
+  margin-left: auto;
+}
+
+.perf-rows ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.perf-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.perf-rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.perf-rows li > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.perf-rows li.off .mono,
+.perf-rows li.off .perf-values {
+  opacity: 0.5;
+}
+
+.perf-values {
+  max-width: 45%;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- opening a map ---- */
 
 .play-map {

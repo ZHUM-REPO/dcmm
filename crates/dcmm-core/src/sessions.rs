@@ -49,6 +49,9 @@ pub struct Setup {
     pub mods: Vec<ModMark>,
     /// A fingerprint of autoexec.cfg; empty without the file.
     pub autoexec: String,
+    /// The performance config in gameinfo.gi: its name, and a fingerprint of
+    /// what it writes.
+    pub performance: Option<(String, String)>,
     /// What DCMM started the game with; `None` when it was started elsewhere.
     pub launch: Option<Vec<String>>,
     /// VPKs in the addons folder that are not DCMM's.
@@ -73,6 +76,8 @@ pub enum Change {
     /// The same mods in another order: other files win now.
     ModOrder,
     Autoexec,
+    /// Another performance config, or other settings of it.
+    Performance { name: String },
     LaunchOptions { added: Vec<String>, removed: Vec<String> },
     OtherFiles { names: Vec<String> },
     GameUpdated,
@@ -216,6 +221,10 @@ pub fn changes(good: &Setup, now: &Setup) -> Vec<Change> {
     }
     if good.autoexec != now.autoexec {
         out.push(Change::Autoexec);
+    }
+    // Without a config the game has its own settings, which are no suspect.
+    if let Some((name, _)) = now.performance.as_ref().filter(|_| now.performance != good.performance) {
+        out.push(Change::Performance { name: name.clone() });
     }
     if let (Some(before), Some(after)) = (&good.launch, &now.launch) {
         let without = |a: &[String], b: &[String]| -> Vec<String> { a.iter().filter(|x| !b.contains(x)).cloned().collect() };
@@ -403,6 +412,7 @@ mod tests {
             autoexec: "aa".into(),
             launch: Some(vec!["-novid".into()]),
             others: vec!["pak90_dir.vpk (12 KB)".into()],
+            performance: None,
         }
     }
 
@@ -418,6 +428,7 @@ mod tests {
         let mut now = setup(&[("b", "2"), ("new", "1"), ("a", "1")]);
         now.build = Some(2);
         now.autoexec = "bb".into();
+        now.performance = Some(("Potato".into(), "1f".into()));
         now.launch = Some(vec!["-dx11".into()]);
         now.others.push("pak91_dir.vpk (1 MB)".into());
         assert_eq!(
@@ -428,10 +439,15 @@ mod tests {
                 Change::ModOrder,
                 Change::OtherFiles { names: vec!["pak91_dir.vpk (1 MB)".into()] },
                 Change::Autoexec,
+                Change::Performance { name: "Potato".into() },
                 Change::LaunchOptions { added: vec!["-dx11".into()], removed: vec!["-novid".into()] },
                 Change::GameUpdated,
             ]
         );
+        // The same config with other settings counts; none at all does not.
+        let config = |print: Option<&str>| Setup { performance: print.map(|p| ("Potato".into(), p.into())), ..setup(&[]) };
+        assert_eq!(changes(&config(Some("1f")), &config(Some("2e"))), [Change::Performance { name: "Potato".into() }]);
+        assert!(changes(&config(Some("1f")), &config(None)).is_empty() && changes(&config(Some("1f")), &config(Some("1f"))).is_empty());
         // A mod that was switched off is no reason for a crash.
         assert!(changes(&good, &setup(&[("a", "1"), ("b", "1")])).is_empty());
     }

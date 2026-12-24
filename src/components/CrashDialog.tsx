@@ -74,6 +74,7 @@ function ModRows({ mods, children }: { mods: ModMark[]; children: ReactNode }) {
 function ChangeRow({ change, leave }: { change: CrashChange; leave: (then: () => void) => void }) {
   const navigate = useApp((s) => s.navigate);
   const openSettings = useApp((s) => s.openSettings);
+  const run = useApp((s) => s.run);
   const row = (text: ReactNode, action?: string, act?: () => void) => (
     <li className="crash-row">
       <span className="grow">{text}</span>
@@ -93,6 +94,14 @@ function ChangeRow({ change, leave }: { change: CrashChange; leave: (then: () =>
       return row("The load order of your mods is different", "Open", () => navigate("library"));
     case "autoexec":
       return row("autoexec.cfg is different", "Open", () => navigate("autoexec"));
+    case "performance":
+      return row(
+        <>
+          The performance config <strong>{change.name}</strong> is new or was changed
+        </>,
+        "Turn it off",
+        () => void run("perf:none", () => api.perfUse(null), "The performance config is off"),
+      );
     case "launchOptions":
       return row(
         <>

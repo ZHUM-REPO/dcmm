@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.76.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.77.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 346 tests pass (345 without RAR support) |
-| `cargo test -p dcmm` | 72 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 358 tests pass (357 without RAR support) |
+| `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 178 interface checks pass |
+| `npm run test:ui` | 182 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,43 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.77.0: performance configs.** DMM (as an experimental feature) keeps
+community `gameinfo.gi` tunings, with curated presets, an editor, `video.txt`
+handling and a history. This version has the core of it: read, review, keep,
+use, keep in place, take out.
+- **Reading** (`core::perf::read`): a whole `gameinfo.gi`, a `ConVars` block
+  with or without its name, or `name value` lines. Of a whole file only the
+  values that differ from the game's own file are taken, because the rest is
+  Valve's of the day it was shared. Key binds and other commands are listed as
+  left out. Values of seven engine sections (the ones Valve's matchmaking
+  error names) are read as well; search paths and everything else are not.
+- **Writing** (`apply`): the game's file is edited in place. A line whose value
+  changes becomes a comment (`// DCMM-PERF-OFF `), and the new values stand
+  between two markers at the end of their block; a variable with limits keeps
+  them. `remove` gives the file back byte for byte, whatever happened to the
+  search paths in between. After an edit the text is read back, and nothing
+  is written that a check of the file finds more wrong with than before.
+  A copy of the file before is kept, as for every other edit.
+- **Keeping it there**: a game update or Steam's file check replaces the file.
+  `perf_sync` compares and writes at DCMM's start, before every launch (with
+  and without mods) and when Deadlock closes. While the game runs nothing is
+  written; a change made then waits.
+- **What starts unticked**: settings about the camera, outlines, fog and
+  visibility (others can take them for cheating) and the engine sections
+  (matchmaking can refuse them). A setting whose name the game's program files
+  do not contain is marked, as in the command library (0.69.0).
+- **No presets of DCMM's own**: DMM's are made by named authors for DMM, and
+  one written here could not be measured. GameBanana has many.
+- The crash check (0.55.0) lists a new or changed config with a button that
+  turns it off.
+Tested: reading every form and refusing what is none, writing and taking out
+with comments, Windows line ends, limits, variables that are there twice or
+share a line, damaged markers, together with the mod switch in either order,
+a game update, and (by hand) every one of the 83 variables and 79 engine
+values of the real file of build 6942 changed and restored; four interface
+checks. **Not tested: in the game**, whether a config makes it faster, and
+what matchmaking says.
 
 **0.76.0: servers and their maps.** DMM's server browser has a public
 directory on its own server, with the maps and addons each server needs, and

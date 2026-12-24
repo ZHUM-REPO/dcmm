@@ -47,6 +47,7 @@ export type PageId =
   | "autoexec"
   | "servers"
   | "stats"
+  | "performance"
   | "player"
   | "themes"
   | "settings";
