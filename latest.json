@@ -1,12 +1,12 @@
 {
-  "version": "0.69.0",
-  "notes": "A command library below the autoexec editor (Settings > Autoexec.cfg): 80 console commands in ten groups, each with what it does. Set a value and press Add, and it becomes a line of your text. Commands your version of the game does not know are marked.",
+  "version": "0.70.0",
+  "notes": "A background picture of your own (Settings > Themes): choose a file, or give a link that DCMM fetches once. It shows behind the pages with any theme; strength and blur can be set, and the sidebar and the bars can let it show through too.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.69.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.69.0-setup.exe",
-    "size": 4330500,
-    "sha256": "f21d6bd1067b4d276b70faad95063b000a8a54d00d031798a597d1ef966ef9be"
+    "name": "DCMM-0.70.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.70.0-setup.exe",
+    "size": 4347061,
+    "sha256": "3cf2e305889cc71681da3b7e6ddfeeb56947b2abdbb3479ac7b8dbfbb9ec8571"
   },
-  "signature": "EbHbh29dItGHPCzx9atHQjfXXShNUbez+NjXZdL05AzCA5J2st38meIqC+3sV0d68zk6IoQrGO49FtNKKPNmBQ=="
+  "signature": "HofVaAZYqK6HwxAmnXIGZtGuOu0oxs1TUUh/J9XMiACR5rXceoM1X7E3kOq17Z9qlkt3mnHi5v0Jh1J1rnagBA=="
 }
