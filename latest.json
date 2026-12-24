@@ -1,12 +1,12 @@
 {
-  "version": "0.70.0",
-  "notes": "A background picture of your own (Settings > Themes): choose a file, or give a link that DCMM fetches once. It shows behind the pages with any theme; strength and blur can be set, and the sidebar and the bars can let it show through too.",
+  "version": "0.71.0",
+  "notes": "Keyboard shortcuts for the pages, the settings, launching and the window, which can be changed in Settings > Shortcuts. Zoom makes everything in the window larger or smaller.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.70.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.70.0-setup.exe",
-    "size": 4347061,
-    "sha256": "3cf2e305889cc71681da3b7e6ddfeeb56947b2abdbb3479ac7b8dbfbb9ec8571"
+    "name": "DCMM-0.71.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.71.0-setup.exe",
+    "size": 4350225,
+    "sha256": "58bf8e280963cb6e961edb8b542864c77b2f565a18115a742f9c8a021cc9221e"
   },
-  "signature": "HofVaAZYqK6HwxAmnXIGZtGuOu0oxs1TUUh/J9XMiACR5rXceoM1X7E3kOq17Z9qlkt3mnHi5v0Jh1J1rnagBA=="
+  "signature": "5eO1aHW1eD1cZL24dUbjm341t4ZHV1WvZrGJ5rJ9+cJCWadFyYthl3iQXhZqrObYjf3Yl89HhnQNm0Llyc+VDA=="
 }
