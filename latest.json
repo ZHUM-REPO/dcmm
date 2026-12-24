@@ -1,12 +1,12 @@
 {
-  "version": "0.77.0",
-  "notes": "A Performance page for configs other players share: look at every setting before anything is written, use one at a time, and take it out without a trace.",
+  "version": "0.78.0",
+  "notes": "Look at a mod's models in 3D before you play with them: turn them, compare them with the game's own and with all mods that are on, and see each variant.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.77.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.77.0-setup.exe",
-    "size": 4508859,
-    "sha256": "f021f478ebc5b352264a8eeb4724d2dbb7ed357d931d812b0fc2a069673343e8"
+    "name": "DCMM-0.78.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.78.0-setup.exe",
+    "size": 4594742,
+    "sha256": "43e602a68cffc864e222f54bde2652254475582f04d216a96b3151f5c9d28dc5"
   },
-  "signature": "Ya3zMn4VciEAX9i9ID5FM2liKsXl3mEvJ3Eu1oOXwdZV0SotH6InhIkO4Gepsjiir2iJ9b31ysekGSxVPbx3Aw=="
+  "signature": "8CfRtWEqy9gEO0vaGS3QPuK1CFnbupvf8fIshubzDgEPgkdamBGHG1QARoa38x/qxDPYKX7Go5w4l5Fj3rgCAw=="
 }
