@@ -9,6 +9,7 @@ import { itemKey, veilOf } from "../lib/mature";
 import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
+import { PreviewButton } from "./ModelPreview";
 import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
@@ -278,6 +279,7 @@ export function InstalledModal() {
               {formatBytes(unit.size)} · {plural(unit.entryCount, "file")}
             </span>
             <span className="unit-order">
+              {mod.units.length > 1 && <PreviewButton mod={mod} unit={index} name={unitName(index)} small />}
               <button
                 type="button"
                 className="mini"
@@ -384,6 +386,9 @@ export function InstalledModal() {
             <Toggle checked={enabled} label={enabled ? "Disable mod" : "Enable mod"} disabled={busy[key]} onChange={(on) => void toggleMod(mod.id, on)} />
             <span>{enabled ? "Enabled in this profile" : "Disabled in this profile"}</span>
           </label>
+          <div className="row">
+            <PreviewButton mod={mod} />
+          </div>
         </div>
       </div>
 

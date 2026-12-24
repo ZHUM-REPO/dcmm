@@ -72,30 +72,30 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| Sounds and other hero mods listed separately from skins | skins only |
-| Setting to allow several skins per hero | one skin per hero |
-| Skin randomizer: shuffle chosen skins at every launch | no |
-| 3D preview of supported models (**L**) | no |
-| Next-match skins and hero portraits (**R**: "a penalty can't be ruled out", Windows only) | no |
+| Sounds and other hero mods listed separately from skins | since 0.64.0: a hero's other mods (voice lines, effects) are counted on its card and listed below its skins, each with its own switch |
+| Setting to allow several skins per hero | since 0.65.0: **Settings > Mods > Allow several skins per hero**; each skin is then switched by itself |
+| Skin randomizer: shuffle chosen skins at every launch | since 0.66.0: **Shuffle** in a hero's window; "Launch modded" puts another of the ticked skins on every time |
+| 3D preview of supported models (**L**) | since 0.78.0: a mod's models in 3D (its page, the right-click menu, Hero Skins), each variant, compared with the game's own and with all mods that are on, weapon positions and other looks, save as a picture. The model stands in the pose it was made in. Not there: animations, cloth, effects |
+| Next-match skins and hero portraits (**R**: "a penalty can't be ruled out", Windows only) | no, on purpose: it touches the running game |
 
 ## 5. Profiles
 
 | DMM | DCMM today |
 |---|---|
-| A description per profile | name only |
-| Share a profile as a Profile ID, preview and import one (**S**) | no; server-less form: export a profile as a code or file that lists GameBanana items, import it elsewhere |
-| Cloud backup of profiles (**S**, account) | no |
+| A description per profile | since 0.67.0 |
+| Share a profile as a Profile ID, preview and import one (**S**) | since 0.68.0, without a server: a code or file with the GameBanana mods that are on, in order; importing one shows what it holds, makes a new profile and downloads what is missing |
+| Cloud backup of profiles (**S**, account) | no (needs a server) |
 
 ## 6. Customization
 
 | DMM | DCMM today |
 |---|---|
-| Community crosshair library; publish your own (**S**, account) | editor, presets, share codes |
-| Autoexec command library to pick commands from | plain editor |
-| Background image behind the app (URL or file, opacity, blur) | themes and theme builder |
+| Community crosshair library; publish your own (**S**, account) | editor, presets, share codes (a community library needs a server) |
+| Autoexec command library to pick commands from | since 0.69.0: 80 commands in ten groups with what each does, checked against the installed game |
+| Background image behind the app (URL or file, opacity, blur) | since 0.70.0: from a file or a link, with strength and blur; themes and the theme builder were there before |
 | 18 interface languages | English |
-| Customizable keyboard shortcuts (**2.4**), menu bar, zoom | only Ctrl+S in the autoexec editor and Escape in dialogs |
-| Volume for audio previews; reduced-motion and decoration switches | no |
+| Customizable keyboard shortcuts (**2.4**), menu bar, zoom | since 0.71.0: shortcuts for pages, settings, launching and the window, each can be changed; zoom from 70 to 160 %. No menu bar |
+| Volume for audio previews; reduced-motion and decoration switches | since 0.72.0: the volume previews start at, and Movement (as in Windows, reduced, full); the background pattern has a switch of its own |
 
 ## 7. Game setup, launch and recovery
 
@@ -104,27 +104,27 @@ Marks used below:
 | "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused. Since 0.46.0 **Launch modded** turns into **Stop game** while the game runs (asks first, then ends the game's processes), and with **Settings > Mods > Wait for Deadlock to close before changing its files** (on by default) every other change is saved and goes into the game folder by itself when the game closes; **Apply** asks first (Apply anyway / Cancel, DMM's "Change anyway"), and taking or deleting unrecognized files waits. DMM refuses the change instead of keeping it for later |
 | `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths. Since 0.47.0 **Settings > Game** checks the file (SearchPaths block, braces, stock paths, DCMM's lines, addons listed once and with Mod/Write when first, other tools' lines), lists the kept copies (mods on/off) with **Restore** (asks; the current file is kept first; unreadable copies refused) and **Back up now**, **Open in editor** (Notepad on Windows) and **Reset with Steam** (Steam's Verify integrity of game files; DMM downloads a stock file from its server, **S**) |
 | Custom Steam path | game folder can be chosen. Since 0.48.0 **Settings > Game > Steam folder** shows the Steam folder in use (found automatically, or the one the game was found through) and takes one chosen by hand: it must have a `steamapps` folder, its libraries are looked at first when the game is detected, and **Find it automatically** gives it up. DCMM starts the game through Steam's own `steam://` links, so the folder is not needed for launching |
-| Launch options as a list of switches plus your own; vanilla-mode option | one text field |
-| Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; Cancel since 0.5.0; no map warnings |
-| Notice while Steam is updating Deadlock; patch notes from the notice | patch notes on the dashboard |
-| Crash check after launch with what changed since the last good session; names the mod when the crash log points at one | no |
-| "Find a broken mod": turns mods off in rounds and narrows down the culprit | no |
-| Automatic `addons` backups with retention | manual snapshots, backup before update |
-| Tools: clear catalogue or download cache, clear mod data, "Nuke & Reinstall" everything in order | "Remove all mods" |
-| Network: proxy, download-server choice, connection test and diagnostics | system proxy only |
-| Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings: NSFW mods hidden, blurred or shown, plus a switch in the store; no likely-NSFW guess, blur strength or per-item choices |
-| Logging: bundle for troubleshooting, game crash dumps | log viewer and folder |
-| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window after an update (every version since the one you had, added / changed / fixed) and in Settings > Application; no channels, no About page |
+| Launch options as a list of switches plus your own; vanilla-mode option | since 0.52.0: a page of its own with switches, your own options with a name each, and leaving all out for "Launch without mods" |
+| Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; Cancel since 0.5.0; since 0.53.0 it asks when autoexec.cfg loads a map or map mods are on |
+| Notice while Steam is updating Deadlock; patch notes from the notice | since 0.54.0: a bar with Steam's progress, a question before launching, and after the update "mods on again" and the patch notes |
+| Crash check after launch with what changed since the last good session; names the mod when the crash log points at one | since 0.55.0: what is different from the last good session, each with a way back, and the mod whose file the crash report names |
+| "Find a broken mod": turns mods off in rounds and narrows down the culprit | since 0.56.0: in rounds, also mods that only break together |
+| Automatic `addons` backups with retention | since 0.57.0: a snapshot before several updates (or every one), how many are kept is a setting |
+| Tools: clear catalogue or download cache, clear mod data, "Nuke & Reinstall" everything in order | since 0.58.0 **Settings > Storage**: what takes how much space, clearing each kind, mods on another drive, "Place again"; since 0.59.0 **Reinstall your mods** downloads all or ticked ones again in order |
+| Network: proxy, download-server choice, connection test and diagnostics | since 0.60.0: connection check for every service, file servers compared and one chosen, a proxy of your own |
+| Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings (hidden, blurred or shown, plus a switch in the store); since 0.61.0 also mods whose name says NSFW, blur strength, and Show / Hide remembered per mod |
+| Logging: bundle for troubleshooting, game crash dumps | log viewer and folder; since 0.62.0 a troubleshooting bundle without personal data, and the game's crash reports |
+| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window; since 0.63.0 an About page with third-party notices; no channels |
 
 ## 8. Separate features
 
 | DMM | DCMM today |
 |---|---|
-| Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | no |
-| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | VPK inspector only |
-| Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates |
+| Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | since 0.77.0: paste or open a config, look at every setting next to the game's value, use one at a time; it survives game updates and comes out without a trace. Not there yet: editing values, `video.txt`, history, DMM's own presets |
+| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | VPK inspector, and the 3D preview of 0.78.0; no editing |
+| Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates; since 0.50.0 a player profile, since 0.51.0 Deadlock Wrapped (not in DMM), since 0.73.0 match details with builds over time, since 0.74.0 tabs for heroes, items and people. No live match view |
 | Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
-| Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status |
+| Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
 | Server Picker: block relay locations to steer matchmaking | no (there is a separate "Deadlock Server Blocker" project) |
 | Discord game presence | no |
 | Squads and friends (**S**, account) | no |
@@ -165,10 +165,16 @@ is left there needs DMM's servers (**S**) or is the rest of DMM's model
 repairs (**L**). Group 7 started with 0.46.0 (Stop game, and changes that
 wait for the game to close), 0.47.0 (the gameinfo.gi tools) and 0.48.0 (a
 Steam folder chosen by hand). 0.49.0 made a GameBanana page one library
-entry with its files as variants, as in DMM. Next:
+entry with its files as variants, as in DMM. 0.50.0 and 0.51.0 were asked for
+in between (player profile, Deadlock Wrapped). Group 7 went on from 0.52.0 to
+0.63.0, group 4 from 0.64.0 to 0.66.0, group 5 with 0.67.0 and 0.68.0 and
+group 6 from 0.69.0 to 0.72.0. Group 8 has match details (0.73.0), the player
+page's tabs (0.74.0), playing maps and server checks (0.75.0 and 0.76.0),
+performance configs (0.77.0) and the 3D preview (0.78.0). Next:
 
-1. **Game setup and recovery** (group 7): builds on the running-game detection
-   added in 0.4.0.
-2. **Hero Skins, profiles and customization** (groups 4 to 6), server-less
-   forms where needed.
-3. The separate features (group 8), one at a time.
+1. The rest of the performance configs: editing values, `video.txt`, history.
+2. Recoloring a skin, on top of the 3D preview.
+3. What is left of DMM's repairs for old mods.
+
+To be decided first: update channels, other interface languages, Discord
+presence, and whether the server picker belongs in DCMM.

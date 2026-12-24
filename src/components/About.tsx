@@ -21,7 +21,7 @@ const CREDITS: { name: string; what: string; url: string }[] = [
 ];
 
 interface Notices {
-  packages: { name: string; version: string; kind: "rust" | "js"; license: string; url: string; texts: number[] }[];
+  packages: { name: string; version: string; kind: "rust" | "js" | "code"; license: string; url: string; texts: number[] }[];
   texts: string[];
 }
 

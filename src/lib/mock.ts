@@ -95,7 +95,7 @@ import type {
   UnmanagedFile,
   Verdict,
   VpkReport,
-  WrappedStory,
+  WrappedStory, PreviewModel, PreviewWith,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -396,6 +396,9 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   exports,
   imports,
   /** Pictures the interface asked to save. */
+  get previews() {
+    return previews;
+  },
   get pictures() {
     return pictures;
   },
@@ -1454,7 +1457,9 @@ function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
 }
 
 /** What the interface asked to save as a picture. */
-const pictures: { path: string; bytes: number; png: boolean }[] = [];
+/** What the 3D preview asked for, for the checks. */
+const previews: { unit: number; path: string; look: number; with: PreviewWith }[] = [];
+const pictures: { path: string; bytes: number; png: boolean; data: number[] }[] = [];
 /** ?notype: too few matches for a player type; ?unranked, ?alone: no rank, no teammates. */
 function wrapped(wanted: number | null): WrappedStory {
   if (!player) throw { code: "invalid", message: "no Steam account is connected" };
@@ -1953,7 +1958,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     return wrapped(a.year);
   },
   save_picture: (a: { path: string; data: number[] }) => {
-    pictures.push({ path: a.path, bytes: a.data.length, png: a.data.slice(1, 4).map((b) => String.fromCharCode(b)).join("") === "PNG" });
+    pictures.push({ path: a.path, bytes: a.data.length, png: a.data.slice(1, 4).map((b) => String.fromCharCode(b)).join("") === "PNG", data: a.data });
     return a.path;
   },
   player_overview: async () => {
@@ -2082,6 +2087,25 @@ const commands: Record<string, (args: Args) => unknown> = {
     return changed();
   },
   // ?mapunnamed: no map file is found in the preview's map mod; ?maptwo: it has two.
+  // ?nomodel: nothing to see in 3D; ?manymodels: a second, repainted model;
+  // ?previewfail: a model that cannot be read; ?previewmissing: a file is missing.
+  preview_models: async (a: { id: string }): Promise<PreviewModel[]> => {
+    await delay(80);
+    const mod = need(a.id);
+    const units = mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
+    if (units.length === 0 || params.has("nomodel")) return [];
+    const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own, inGame, hero: true, size: 4_000_000 });
+    const main = model((mod.hero ?? "statue").toLowerCase(), true, mod.hero !== null, units);
+    return params.has("manymodels") ? [main, model("lamp", false, true, [units[0]!])] : [main];
+  },
+  preview_scene: async (a: { id: string; unit: number; path: string; look: number; with: PreviewWith }): Promise<ArrayBuffer> => {
+    previews.push({ unit: a.unit, path: a.path, look: a.look, with: a.with });
+    await delay(150);
+    if (params.has("previewfail")) throw { code: "preview", message: "the model has no shape to show" };
+    const { mockScene } = await import("./mockScene");
+    const colors = { mod: a.unit === 0 ? [215, 45, 40] : [45, 180, 70], all: [160, 60, 205], game: [45, 85, 215] } as Record<PreviewWith, [number, number, number]>;
+    return mockScene({ name: a.path, body: colors[a.with], own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [] });
+  },
   mod_maps: (a: { id: string }): string[] => (need(a.id).kind !== "map" || params.has("mapunnamed") ? [] : params.has("maptwo") ? ["rooftop_arena", "rooftop_night"] : ["rooftop_arena"]),
   mod_files: (a: { id: string }): UnitFiles[] => need(a.id).units.map((u) => ({ label: u.label, enabled: u.enabled, total: SAMPLE_FILES.length, files: SAMPLE_FILES })),
   import_files: async (a: { paths: string[] }) => {

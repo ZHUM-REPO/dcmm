@@ -1864,6 +1864,74 @@ impl Manager {
         Ok(crate::maps::names(files.map(|e| e.0.as_str())))
     }
 
+    /// The VPKs of a mod with the files the 3D preview can show something of.
+    pub fn preview_units(&mut self, id: &str) -> Result<Vec<crate::preview::Unit>> {
+        let archives = self.preview_archives(id)?;
+        let index = self.index(id)?;
+        let visual = |path: &str| path.starts_with("models/") || path.starts_with("materials/");
+        Ok(archives
+            .into_iter()
+            .zip(&index.units)
+            .enumerate()
+            .map(|(number, (archive, entries))| crate::preview::Unit { number, archive, files: entries.iter().map(|e| e.0.clone()).filter(|p| visual(p)).collect() })
+            .collect())
+    }
+
+    fn preview_archives(&self, id: &str) -> Result<Vec<crate::preview::Archive>> {
+        let dir = self.paths.mod_dir(id);
+        let units = &self.get_mod(id)?.units;
+        Ok(units.iter().map(|u| crate::preview::Archive { dir: dir.join(&u.file), chunks: u.chunks.iter().map(|c| dir.join(c)).collect() }).collect())
+    }
+
+    /// The game's own archives.
+    pub fn preview_game(&mut self) -> crate::preview::Sources {
+        let archives = match self.game() {
+            Ok(game) => {
+                let citadel = game.citadel();
+                let core = citadel.parent().map(|g| g.join("core"));
+                let files = std::iter::once(citadel).chain(core).map(|folder| folder.join("pak01_dir.vpk"));
+                files.filter(|f| f.is_file()).map(|dir| crate::preview::Archive { dir, chunks: Vec::new() }).collect()
+            }
+            Err(_) => Vec::new(),
+        };
+        crate::preview::Sources { archives }
+    }
+
+    /// Where the files of a preview come from, and how many of these
+    /// archives belong to mods. For one mod: the VPK asked for, then those of
+    /// its other VPKs that are on and do not replace the same files, then
+    /// the game.
+    pub fn preview_sources(&mut self, id: &str, unit: usize, with: crate::preview::With) -> Result<(crate::preview::Sources, usize)> {
+        use crate::preview::With;
+        let mut archives = Vec::new();
+        match with {
+            With::Game => {}
+            With::Mod => {
+                let own = self.preview_archives(id)?;
+                let on: Vec<bool> = self.get_mod(id)?.units.iter().map(|u| u.enabled).collect();
+                let index = self.index(id)?;
+                let paths = |i: usize| index.units.get(i).into_iter().flatten().map(|e| e.0.as_str());
+                let first: HashSet<&str> = paths(unit).collect();
+                let Some(chosen) = own.get(unit) else {
+                    return Err(Error::invalid("this mod has no such VPK"));
+                };
+                archives.push(chosen.clone());
+                let beside = (0..own.len()).filter(|i| *i != unit && on[*i] && !paths(*i).any(|p| first.contains(p)));
+                archives.extend(beside.map(|i| own[i].clone()));
+            }
+            With::All => {
+                let ids: Vec<String> = self.profiles.active().entries.iter().filter(|e| e.enabled).map(|e| e.mod_id.clone()).collect();
+                for id in ids {
+                    let on: Vec<bool> = self.get_mod(&id)?.units.iter().map(|u| u.enabled).collect();
+                    archives.extend(self.preview_archives(&id)?.into_iter().zip(on).filter(|(_, on)| *on).map(|(a, _)| a));
+                }
+            }
+        }
+        let own = archives.len();
+        archives.extend(self.preview_game().archives);
+        Ok((crate::preview::Sources { archives }, own))
+    }
+
     /// Every map that can be played here: the game's own ones, and those of
     /// the map mods in the library with whether the mod is on.
     pub fn playable_maps(&mut self) -> Result<PlayableMaps> {

@@ -63,7 +63,7 @@ import type {
   PerfReview,
   PerfRows,
   PerfView,
-  PlayableMaps,
+  PlayableMaps, PreviewModel, PreviewWith,
   Player,
   PlayerItems,
   PlayerOverview,
@@ -445,6 +445,13 @@ export const api = {
     call<void>("connect_server", { address, password, withMods }),
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
+  previewModels: (id: string) => call<PreviewModel[]>("preview_models", { id }),
+  /** A model with everything on it, as the bytes `readScene` takes apart. */
+  previewScene: async (id: string, unit: number, path: string, look: number, shownWith: PreviewWith): Promise<ArrayBuffer> => {
+    const bytes = await call<ArrayBuffer | number[]>("preview_scene", { id, unit, path, look, with: shownWith });
+    // Where Windows blocks the fast way, the bytes arrive as a list of numbers.
+    return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
+  },
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

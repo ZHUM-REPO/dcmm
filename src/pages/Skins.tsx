@@ -1,5 +1,6 @@
 import { Check, Compass, Shirt, Shuffle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { PreviewButton } from "../components/ModelPreview";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
 import { api } from "../lib/api";
 import { heroKey, plural } from "../lib/format";
@@ -230,6 +231,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     </span>
                     {selected && <Check size={18} aria-hidden />}
                   </button>
+                  <PreviewButton mod={skin} small />
                   {turns.length > 0 && (
                     <label className="shuffle-tick" title="Takes part in the shuffle">
                       <input
@@ -275,6 +277,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                         {mod.author ? ` · by ${mod.author}` : " · local mod"}
                       </span>
                     </span>
+                    <PreviewButton mod={mod} small />
                     <Toggle checked={isOn(mod)} label={`Use ${mod.name}`} onChange={(enabled) => void toggleMod(mod.id, enabled)} />
                   </li>
                 ))}

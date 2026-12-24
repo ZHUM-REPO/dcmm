@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collects the licenses of everything DCMM ships: the Rust crates of the
-Windows and Linux builds and the JavaScript packages in the bundle.
+Windows and Linux builds, the JavaScript packages in the bundle, and the
+projects whose file formats DCMM reads with code written after theirs.
 
     python3 scripts/third-party.py          writes src/assets/third-party.json
     python3 scripts/third-party.py --check  fails if that file is out of date
@@ -105,9 +106,23 @@ def js_packages():
         }
 
 
+# Not packages: code in DCMM that follows theirs (see the file named here).
+WRITTEN_AFTER = [
+    # crates/dcmm-core/src/meshopt.rs
+    {"name": "meshoptimizer", "version": "vertex and index codec", "kind": "code", "license": "MIT", "url": "https://github.com/zeux/meshoptimizer"},
+    # crates/dcmm-core/src/kv3.rs, mesh.rs, texture.rs, material.rs
+    {"name": "ValveResourceFormat", "version": "models, materials and textures", "kind": "code", "license": "MIT", "url": "https://github.com/ValveResourceFormat/ValveResourceFormat"},
+]
+
+
+def written_after():
+    for entry in WRITTEN_AFTER:
+        yield {**entry, "files": [os.path.join(ROOT, "licenses", entry["name"] + ".txt")]}
+
+
 def collect():
     texts, index, packages = [], {}, []
-    for package in list(rust_packages()) + list(js_packages()):
+    for package in list(rust_packages()) + list(js_packages()) + list(written_after()):
         numbers = []
         for path in package.pop("files"):
             text = read(path)

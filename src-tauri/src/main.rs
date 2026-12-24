@@ -513,6 +513,8 @@ fn main() {
             commands::library::select_hero_skin,
             commands::library::mod_files,
             commands::library::mod_maps,
+            commands::preview::preview_models,
+            commands::preview::preview_scene,
             commands::library::import_files,
             commands::library::import_unmanaged,
             commands::library::list_unmanaged,

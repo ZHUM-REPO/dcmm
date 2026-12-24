@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.77.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.78.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 358 tests pass (357 without RAR support) |
+| `cargo test -p dcmm-core` | 376 tests pass (375 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 182 interface checks pass |
+| `npm run test:ui` | 188 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,46 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.78.0: 3D preview.** DMM shows skins in 3D with animations, cloth and
+effects, by converting the model to glTF for three.js. DCMM reads the game's
+files itself and draws them with a small WebGL 2 program of its own; the
+model stands still, in the pose it was made in.
+- **Reading a model** (`core::mesh`): the vertex and index buffers of a
+  `vmdl_c`, in both layouts found in mods (`MVTX`/`MIDX` blocks described by
+  `CTRL`, and the older `MBUF`/`VBIB`, also in a `vmesh_c` of its own). They
+  are packed with meshoptimizer's codec (`core::meshopt`, versions 0 and 1)
+  and sometimes Zstandard. Of several levels of detail the finest is taken.
+  Mesh groups ("gun: in the hand, on the hip") and material groups become
+  choices in the window.
+- **Materials** (`core::material`): color texture with its tint, mask,
+  contrast, saturation and brightness; normal map, occlusion, glow, cut-out,
+  see-through and additive surfaces, painted colors. Values that a formula
+  changes while the game runs stay at their written value.
+- **Textures** (`core::texture`): BC1 to BC7 and plain formats, unpacked with
+  the `bcdec_rs` crate from the stored size that fits (2048 pixels for color,
+  1024 for the rest, less when a model has many).
+- **Where files come from** (`core::preview`): for "This mod", the VPK asked
+  for, then the mod's other VPKs that are on and do not replace the same
+  files, then the game's `pak01`. For "All mods that are on", every VPK in
+  load order: the first that has a file wins, as in the game. A mod without a
+  model is shown on the game's models that wear its textures; they are found
+  through the lists of references in models and materials.
+- **To the window** the scene goes as one block of bytes (`DCM3`, a JSON
+  description, then the data), some 30 MB for a hero. The last three stay in
+  memory for switching back and forth, and nothing is drawn while nothing
+  changes.
+- `kv3::read` accepts blocks with binary data (materials with formulas have
+  them); writing still refuses them. A damaged count in a KV3 block could ask
+  for any amount of memory and close DCMM; sizes are checked first now. The
+  health check reads the same blocks, so it is safer for that too.
+- Left out: animation and an idle pose (a gun that the game attaches to the
+  hand can lie at the model's feet), cloth, effects, outlines, and the
+  game's own light.
+Tested: eleven models of the game in both layouts and all 2,321 materials of
+seven of its archives read here, two heroes drawn and looked at; the codecs
+with meshoptimizer's own samples; every reader with each byte of a file
+changed in turn; six interface checks that look at the colors drawn.
+
 **0.77.0: performance configs.** DMM (as an experimental feature) keeps
 community `gameinfo.gi` tunings, with curated presets, an editor, `video.txt`
 handling and a history. This version has the core of it: read, review, keep,
@@ -2190,21 +2230,29 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). The Mods Store and mod pages
-group was added in 0.6.0 to 0.20.0, apart from what needs DMM's servers. Still
-missing, in short: Manage Files, bulk actions, reinstall, batch update review, import/export for other
-managers, mod health's repairs for models and VData tables; skin randomizer, 3D preview; profile
-sharing and cloud backup; community crosshairs, autoexec command library,
-languages, shortcuts; the `gameinfo.gi` panel, crash check,
-"Find a broken mod", automatic backups, recovery tools, network settings;
-Performance configs, Mod Foundry, full Stats, hosted server directory, server
-picker, Discord presence, squads, plugins and mod sources.
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: editing
+performance configs with `video.txt` and a history, recoloring skins (DMM's Mod
+Foundry), animations in the 3D preview, a live match view, repairs for old
+VData tables, other languages, Discord presence, the server picker, update
+channels, plugins and other mod sources; and what needs a server: community
+crosshairs, cloud backup, a server directory, squads, broken-mod reports.
+Left out on purpose: next-match skins and match data sharing.
+
+## Not tried yet with the real thing
+
+Each of these is covered by automatic checks, but has not been seen working
+with Deadlock itself or on more than one PC:
+
+- a start with launch options (0.52.0), the bar after a real game update
+  (0.54.0), a real crash (0.55.0), a search for a broken mod (0.56.0) and the
+  skin shuffle (0.66.0);
+- opening a map with `+map` and joining a friend (0.75.0), a performance
+  config in the game (0.77.0);
+- moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
+  profile between two PCs (0.68.0);
+- the uninstaller, and an update that fails half way.
 
 ## Possible next steps
 
-1. Run the uninstaller once; force a failing update to see the fallback.
-2. Download one small mod from GameBanana through the app on Windows, start
-   Deadlock with it and confirm it loads; then "Launch without mods".
-3. Start the MSVC build from CI on Windows.
-4. The remaining groups in [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md), in the
-   order suggested there (library and downloads first).
+The remaining groups in [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md), in the order
+suggested there.

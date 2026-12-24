@@ -1,7 +1,7 @@
 {
   "name": "dcmm",
   "private": true,
-  "version": "0.77.0",
+  "version": "0.78.0",
   "description": "Deadlock Custom Mod Manager (DCMM) - an unofficial mod manager for Valve's Deadlock",
   "type": "module",
   "scripts": {

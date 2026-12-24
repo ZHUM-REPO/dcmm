@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.78.0",
+    "date": "2026-12-24",
+    "added": [
+      "3D preview: look at the models in a mod before you play with them. The button is on the mod's page in your library, in its right-click menu and in Hero Skins. Drag to turn, use the wheel to zoom, save what you see as a picture.",
+      "Compare: the same model with this mod, with all your mods that are on, or as the game has it.",
+      "A mod with several variants: each one can be looked at, also one that is off, so you know which is which. Weapons in the hand or on the back and other looks of a model can be chosen."
+    ],
+    "changed": [],
+    "fixed": [
+      "A damaged model file in a mod could make DCMM run out of memory and close while it checked your mods. Such a file is reported now."
+    ]
+  },
+  {
     "version": "0.77.0",
     "date": "2026-12-24",
     "added": [

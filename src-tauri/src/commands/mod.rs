@@ -14,6 +14,7 @@ pub mod network;
 pub mod online;
 pub mod perf;
 pub mod player;
+pub mod preview;
 pub mod reinstall;
 pub mod search;
 pub mod storage;

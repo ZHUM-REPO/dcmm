@@ -2,12 +2,13 @@
 // copy its GameBanana link, show its files in the game folder or DCMM's
 // storage, select it, update, reinstall or remove it.
 
-import { ArrowUpCircle, CheckSquare, Copy, FolderOpen, FolderSearch, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, copyText } from "../lib/api";
 import { logger } from "../lib/log";
 import type { InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
+import { hasModels } from "./ModelPreview";
 
 export interface ModMenuAt {
   mod: InstalledMod;
@@ -28,6 +29,7 @@ interface Item {
 export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () => void; onSelect: (id: string) => void }) {
   const { mod, enabled } = at;
   const showInstalled = useApp((s) => s.showInstalled);
+  const showPreview = useApp((s) => s.showPreview);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const updateMods = useApp((s) => s.updateMods);
@@ -41,6 +43,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
   const items: (Item | "line")[] = [
     { label: "Open", icon: <PanelTopOpen size={14} aria-hidden />, run: () => showInstalled(mod.id) },
     { label: enabled ? "Disable" : "Enable", icon: <Power size={14} aria-hidden />, run: () => toggleMod(mod.id, !enabled) },
+    ...(hasModels(mod) ? [{ label: "3D preview", icon: <Box size={14} aria-hidden />, title: "Look at its models in 3D", run: () => showPreview({ modId: mod.id }) } as Item] : []),
     { label: "Select", icon: <CheckSquare size={14} aria-hidden />, title: "Select this mod to change several together", run: () => onSelect(mod.id) },
     "line",
     {

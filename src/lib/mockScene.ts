@@ -1,0 +1,155 @@
+// A small made-up model for the preview in the browser: a figure of boxes
+// with a "gun" that can be in the hand or on the hip. Its color says where it
+// comes from, so a check can tell the mod's from the game's.
+
+import type { SceneInfo } from "./viewer3d";
+
+interface MockLook {
+  name: string;
+  body: [number, number, number];
+  own: boolean;
+  look: number;
+  choices: boolean;
+  missing: string[];
+}
+
+export function mockScene({ name, body, own, look, choices, missing }: MockLook): ArrayBuffer {
+  const parts: number[][] = [];
+  let length = 0;
+  const place = (bytes: Uint8Array) => {
+    const at = length;
+    const padded = Math.ceil(bytes.length / 4) * 4;
+    const block = new Uint8Array(padded);
+    block.set(bytes);
+    parts.push(Array.from(block));
+    length += padded;
+    return at;
+  };
+  /** A box: the middle of its floor, and its size. */
+  const box = (x: number, y: number, z: number, w: number, d: number, h: number) => {
+    const vertices = new DataView(new ArrayBuffer(24 * 28));
+    const indices: number[] = [];
+    const sides: [number, number][] = [
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [2, 1],
+      [2, -1],
+    ];
+    const size = [w / 2, d / 2, h / 2];
+    const middle = [x, y, z + h / 2];
+    sides.forEach(([axis, sign], side) => {
+      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].forEach(([a, b], corner) => {
+        const at = (side * 4 + corner) * 28;
+        const p = [0, 0, 0];
+        p[axis] = sign * size[axis]!;
+        p[u] = a! * size[u]!;
+        p[v] = b! * size[v]!;
+        for (let i = 0; i < 3; i++) {
+          vertices.setFloat32(at + i * 4, middle[i]! + p[i]!, true);
+          vertices.setInt8(at + 12 + i, i === axis ? sign * 127 : 0);
+        }
+        vertices.setFloat32(at + 16, (a! + 1) / 2, true);
+        vertices.setFloat32(at + 20, (b! + 1) / 2, true);
+        vertices.setUint32(at + 24, 0xffffffff, true);
+      });
+      const first = side * 4;
+      indices.push(...(sign > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((i) => first + i));
+    });
+    return { vertices: new Uint8Array(vertices.buffer), indices: new Uint8Array(new Uint32Array(indices).buffer) };
+  };
+  const mesh = (label: string, options: number[] | null, material: number, boxes: ReturnType<typeof box>[]) => {
+    const vertices = new Uint8Array(boxes.length * 24 * 28);
+    const indices = new Uint32Array(boxes.length * 36);
+    boxes.forEach((b, i) => {
+      vertices.set(b.vertices, i * 24 * 28);
+      new Uint32Array(b.indices.buffer).forEach((n, k) => (indices[i * 36 + k] = n + i * 24));
+    });
+    return {
+      name: label,
+      options,
+      vertices: boxes.length * 24,
+      verticesAt: place(vertices),
+      indices: indices.length,
+      indicesAt: place(new Uint8Array(indices.buffer)),
+      parts: [{ material, first: 0, count: indices.length, tint: [1, 1, 1, 1] as [number, number, number, number] }],
+    };
+  };
+  const plain = {
+    normal: null,
+    occlusion: null,
+    glow: null,
+    tintMask: null,
+    tint: [1, 1, 1] as [number, number, number],
+    adjust: [1, 1, 1] as [number, number, number],
+    average: [0.2, 0.2, 0.2] as [number, number, number],
+    glowTint: [1, 1, 1] as [number, number, number],
+    glowScale: 0,
+    glowColor: 1,
+    cut: null,
+    blend: "solid" as const,
+    opacity: 1,
+    twoSided: false,
+    unlit: false,
+    paint: 0,
+  };
+  const skin: [number, number, number] = look === 1 ? [235, 190, 60] : body;
+  const picture = (label: string, color: number[]) => ({ name: label, own, width: 2, height: 2, channels: 4, at: place(new Uint8Array([...color, 255, ...color, 255, ...color, 255, ...color, 255])) });
+  const pictures = [picture("skin.vtex_c", skin), picture("gun.vtex_c", [90, 90, 95])];
+  const meshes = [
+    mesh("body", null, 0, [box(0, -8, 0, 11, 11, 42), box(0, 8, 0, 11, 11, 42), box(0, 0, 42, 16, 30, 32), box(0, 0, 76, 14, 14, 16)]),
+    mesh("gun", choices ? [1] : null, 1, [box(16, 22, 44, 26, 5, 8)]),
+    ...(choices ? [mesh("hip", [2], 1, [box(0, 18, 26, 6, 5, 24)])] : []),
+  ];
+  const info: SceneInfo = {
+    name,
+    own,
+    triangles: meshes.reduce((n, m) => n + m.indices / 3, 0),
+    meshes,
+    choices: choices
+      ? [
+          {
+            name: "gun",
+            options: [
+              { name: "in_hand", number: 1, on: true },
+              { name: "on_hip", number: 2, on: false },
+            ],
+          },
+        ]
+      : [],
+    looks: choices
+      ? [
+          [0, "default"],
+          [1, "gold"],
+        ]
+      : [[0, "default"]],
+    look,
+    materials: [
+      { ...plain, name: "skin.vmat", own, color: 0 },
+      { ...plain, name: "gun.vmat", own, color: 1 },
+    ],
+    pictures,
+    missing,
+  };
+  let json = new TextEncoder().encode(JSON.stringify(info));
+  const padded = new Uint8Array(Math.ceil(json.length / 4) * 4).fill(32);
+  padded.set(json);
+  json = padded;
+  const out = new Uint8Array(8 + json.length + length);
+  out.set(new TextEncoder().encode("DCM3"));
+  new DataView(out.buffer).setUint32(4, json.length, true);
+  out.set(json, 8);
+  let at = 8 + json.length;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out.buffer;
+}

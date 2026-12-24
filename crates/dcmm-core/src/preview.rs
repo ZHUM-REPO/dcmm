@@ -1,0 +1,717 @@
+//! Puts together what the 3D preview shows: a model from a mod or from the
+//! game, with its materials and textures. Files come from the mod first and
+//! from the game's own archive where the mod has none, which is how the game
+//! itself looks for them.
+//!
+//! The result is one block of bytes for the window: `DCM3`, the length of a
+//! JSON description, the description, and then the vertices, triangles and
+//! pictures it points into.
+
+use crate::material::{self, Material};
+use crate::mesh::{self, Model};
+use crate::resource::Resource;
+use crate::texture::{self, Keep, Picture};
+use crate::vpk;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
+
+/// Larger files are not looked at; the largest hero model has 12 MB, the
+/// largest texture 90 MB.
+const MAX_FILE: u64 = 256 * 1024 * 1024;
+/// Bytes of pictures one preview may hold; they are made smaller until they fit.
+const MAX_PICTURES: usize = 96 * 1024 * 1024;
+
+/// A VPK the files are looked for in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Archive {
+    pub dir: PathBuf,
+    /// Its numbered parts; empty when they lie beside it under the usual names.
+    pub chunks: Vec<PathBuf>,
+}
+
+/// Where the files of a preview come from, the first that has one wins.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sources {
+    pub archives: Vec<Archive>,
+}
+
+impl Sources {
+    /// Reads files by path, each with the number of the archive it was in.
+    fn get(&self, names: &BTreeSet<String>) -> HashMap<String, (usize, Vec<u8>)> {
+        let mut found: HashMap<String, (usize, Vec<u8>)> = HashMap::new();
+        for (number, archive) in self.archives.iter().enumerate() {
+            let open: Vec<String> = names.iter().filter(|n| !found.contains_key(*n)).cloned().collect();
+            if open.is_empty() {
+                break;
+            }
+            let part = |i: u16| if archive.chunks.is_empty() { vpk::chunk_beside(&archive.dir, i) } else { archive.chunks.get(i as usize).cloned() };
+            match vpk::read_named(&archive.dir, part, &open, MAX_FILE) {
+                Ok(files) => found.extend(files.into_iter().map(|(path, bytes)| (path, (number, bytes)))),
+                Err(e) => log::warn!("preview: {} could not be read: {e}", archive.dir.display()),
+            }
+        }
+        found
+    }
+}
+
+/// What the model is shown with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum With {
+    /// The mod alone, on top of the game.
+    Mod,
+    /// Every mod that is on in the active profile, in load order.
+    All,
+    /// The game without mods.
+    Game,
+}
+
+/// One VPK of a mod, as far as models are concerned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub number: usize,
+    pub archive: Archive,
+    /// Its files below `models/` and `materials/`.
+    pub files: Vec<String>,
+}
+
+/// A model there is something to see of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown {
+    /// `models/heroes_staging/haze/haze.vmdl`
+    pub path: String,
+    pub name: String,
+    /// The VPKs of the mod that change it, by number.
+    pub units: Vec<usize>,
+    /// The mod brings the model. Otherwise it is the game's, and the mod
+    /// changes what is painted on it.
+    pub own: bool,
+    /// The game has a model of this name, to compare with.
+    pub in_game: bool,
+    pub hero: bool,
+    pub size: u64,
+}
+
+/// More are not listed; a pack of props can hold hundreds.
+const MAX_SHOWN: usize = 60;
+/// Game models looked at to find those a mod without models repaints.
+const MAX_REPAINTED: usize = 24;
+
+/// The files a compiled resource refers to (its `RERL` block).
+fn references(bytes: &[u8]) -> Vec<String> {
+    let Ok(resource) = Resource::parse(bytes) else { return Vec::new() };
+    let Some(block) = resource.block("RERL") else { return Vec::new() };
+    let b = &block.data;
+    let word = |at: usize| b.get(at..at + 4).map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as usize);
+    let (Some(start), Some(count)) = (word(0), word(4)) else { return Vec::new() };
+    (0..count.min(4096))
+        .filter_map(|i| {
+            // An id of eight bytes, then how far on the name is.
+            let at = start + i * 16 + 8;
+            let from = at + word(at)?;
+            let text = b.get(from..)?;
+            let end = text.iter().position(|c| *c == 0)?;
+            Some(String::from_utf8_lossy(&text[..end]).replace('\\', "/").to_ascii_lowercase())
+        })
+        .collect()
+}
+
+/// `models/heroes_staging/haze/` for a file anywhere below it.
+fn folder_of(path: &str) -> Option<&str> {
+    let mut ends = path.match_indices('/').map(|(i, _)| i + 1);
+    path.starts_with("models/").then(|| ends.nth(2)).flatten().map(|end| &path[..end])
+}
+
+fn note(out: &mut Vec<Shown>, path: &str, unit: usize, own: bool) {
+    let path = path.trim_end_matches("_c").to_string();
+    if let Some(shown) = out.iter_mut().find(|m| m.path == path) {
+        shown.own |= own;
+        if !shown.units.contains(&unit) {
+            shown.units.push(unit);
+        }
+        return;
+    }
+    let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vmdl").to_string();
+    let hero = crate::modelfix::is_hero_model(&format!("{path}_c"));
+    out.push(Shown { path, name, units: vec![unit], own, in_game: false, hero, size: 0 });
+}
+
+/// The models a mod changes: those it brings, and for the folders it has only
+/// materials or textures for, the game's models that wear them.
+pub fn models(units: &[Unit], game: &Sources) -> Vec<Shown> {
+    let mut out: Vec<Shown> = Vec::new();
+    let mut painted: Vec<(usize, HashSet<&str>, HashSet<&str>)> = Vec::new();
+    for unit in units {
+        let models: Vec<&String> = unit.files.iter().filter(|f| f.ends_with(".vmdl_c")).collect();
+        let with_models: HashSet<&str> = models.iter().filter_map(|m| folder_of(m)).collect();
+        for model in models {
+            note(&mut out, model, unit.number, true);
+        }
+        let paint = || unit.files.iter().filter(|f| f.ends_with(".vmat_c") || f.ends_with(".vtex_c")).map(String::as_str);
+        let folders: HashSet<&str> = paint().filter_map(folder_of).filter(|f| !with_models.contains(f)).collect();
+        if !folders.is_empty() {
+            painted.push((unit.number, folders, paint().collect()));
+        }
+    }
+
+    // What the game has in the folders in question.
+    let own: Vec<String> = out.iter().map(|m| format!("{}_c", m.path)).collect();
+    let folders: HashSet<&str> = own.iter().filter_map(|m| folder_of(m)).chain(painted.iter().flat_map(|p| p.1.iter().copied())).collect();
+    let mut stock: HashMap<String, u64> = HashMap::new();
+    if let (Some(archive), false) = (game.archives.first(), folders.is_empty()) {
+        let below = |folder: &str, ext: &str| ext == "vmdl_c" && folder_of(&format!("{folder}/")).is_some_and(|f| folders.contains(f));
+        match vpk::list_in(&archive.dir, below) {
+            Ok(list) => stock = list.into_iter().map(|e| (e.path, e.size)).collect(),
+            Err(e) => log::warn!("preview: the game's files could not be listed: {e}"),
+        }
+    }
+    if !painted.is_empty() {
+        let mut candidates: Vec<(&String, u64)> = stock.iter().filter(|(p, _)| folder_of(p).is_some_and(|f| painted.iter().any(|u| u.1.contains(f)))).map(|(p, s)| (p, *s)).collect();
+        candidates.sort_by_key(|(path, size)| (std::cmp::Reverse(*size), path.to_string()));
+        candidates.truncate(MAX_REPAINTED);
+        let models = game.get(&candidates.iter().map(|c| c.0.clone()).collect());
+        let worn: HashMap<&String, Vec<String>> = models.iter().map(|(p, (_, b))| (p, references(b).into_iter().filter(|r| r.ends_with(".vmat")).map(|r| compiled(&r)).collect())).collect();
+        let materials = game.get(&worn.values().flatten().cloned().collect());
+        let pictures: HashMap<&String, Vec<String>> = materials.iter().map(|(p, (_, b))| (p, references(b).iter().map(|r| compiled(r)).collect())).collect();
+        for (path, _) in &candidates {
+            let Some(materials) = worn.get(path) else { continue };
+            for (unit, _, files) in &painted {
+                let wears = materials.iter().any(|m| files.contains(m.as_str()) || pictures.get(m).is_some_and(|p| p.iter().any(|t| files.contains(t.as_str()))));
+                if wears {
+                    note(&mut out, path, *unit, false);
+                }
+            }
+        }
+    }
+    for shown in &mut out {
+        if let Some(size) = stock.get(&format!("{}_c", shown.path)) {
+            shown.in_game = true;
+            shown.size = *size;
+        }
+    }
+    // Heroes first, the largest models before small props.
+    out.sort_by(|a, b| b.hero.cmp(&a.hero).then(b.own.cmp(&a.own)).then(b.size.cmp(&a.size)).then(a.path.cmp(&b.path)));
+    if out.len() > MAX_SHOWN {
+        log::info!("preview: {} models, the first {MAX_SHOWN} are listed", out.len());
+        out.truncate(MAX_SHOWN);
+    }
+    out
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneMesh {
+    name: String,
+    /// Options (by number) that show it; `None`: it is always shown.
+    options: Option<Vec<u32>>,
+    vertices: usize,
+    vertices_at: usize,
+    indices: usize,
+    indices_at: usize,
+    parts: Vec<ScenePart>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScenePart {
+    material: usize,
+    first: u32,
+    count: u32,
+    tint: [f32; 4],
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneChoice {
+    name: String,
+    options: Vec<SceneOption>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneOption {
+    name: String,
+    number: u32,
+    on: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneMaterial {
+    name: String,
+    /// The material's file is in the mod, not in the game.
+    own: bool,
+    color: Option<usize>,
+    normal: Option<usize>,
+    occlusion: Option<usize>,
+    glow: Option<usize>,
+    tint_mask: Option<usize>,
+    tint: [f32; 3],
+    adjust: [f32; 3],
+    /// The color texture's average, which the contrast works around.
+    average: [f32; 3],
+    glow_tint: [f32; 3],
+    glow_scale: f32,
+    glow_color: f32,
+    cut: Option<f32>,
+    blend: material::Blend,
+    opacity: f32,
+    two_sided: bool,
+    unlit: bool,
+    paint: f32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScenePicture {
+    name: String,
+    own: bool,
+    width: u32,
+    height: u32,
+    channels: usize,
+    at: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Scene {
+    name: String,
+    /// The model's file is in the mod.
+    own: bool,
+    triangles: usize,
+    meshes: Vec<SceneMesh>,
+    choices: Vec<SceneChoice>,
+    /// Sets of materials that look different, by number.
+    looks: Vec<(usize, String)>,
+    look: usize,
+    materials: Vec<SceneMaterial>,
+    pictures: Vec<ScenePicture>,
+    /// Files neither the mod nor the game has.
+    missing: Vec<String>,
+}
+
+/// `models/x.vmdl` is stored as `models/x.vmdl_c`.
+fn compiled(path: &str) -> String {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    if path.ends_with("_c") {
+        path
+    } else {
+        format!("{path}_c")
+    }
+}
+
+/// The looks worth offering: the first, and those with other materials.
+fn looks(model: &Model) -> Vec<(usize, String)> {
+    let mut seen: Vec<&Vec<String>> = Vec::new();
+    let mut out = Vec::new();
+    for (i, look) in model.looks.iter().enumerate() {
+        if !seen.contains(&&look.materials) {
+            seen.push(&look.materials);
+            out.push((i, look.name.clone()));
+        }
+    }
+    out
+}
+
+/// Loads a model with everything on it. `own` is how many of the sources
+/// belong to the mod (they come first).
+pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<Vec<u8>, String> {
+    let begun = std::time::Instant::now();
+    let path = compiled(path);
+    let mut files = sources.get(&BTreeSet::from([path.clone()]));
+    let (from, bytes) = files.remove(&path).ok_or_else(|| format!("{path} is not there"))?;
+    let model = mesh::read(&bytes, |name| {
+        let name = compiled(name);
+        sources.get(&BTreeSet::from([name.clone()])).remove(&name).map(|f| f.1)
+    })?;
+    drop(bytes);
+
+    // The material of a part in the look asked for.
+    let base = model.looks.first().map(|l| l.materials.as_slice()).unwrap_or_default();
+    let worn = model.looks.get(look).map(|l| l.materials.as_slice()).unwrap_or_default();
+    let dressed = |name: &str| -> String {
+        let place = base.iter().position(|m| m == name);
+        compiled(place.and_then(|i| worn.get(i)).map_or(name, String::as_str))
+    };
+    let mut names: Vec<String> = Vec::new();
+    for part in model.meshes.iter().flat_map(|m| &m.parts) {
+        let name = dressed(&part.material);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let files = sources.get(&names.iter().cloned().collect());
+    let mut missing: Vec<String> = Vec::new();
+    let materials: Vec<(Option<usize>, Material)> = names
+        .iter()
+        .map(|name| match files.get(name) {
+            Some((from, bytes)) => match material::read(bytes) {
+                Ok(m) => (Some(*from), m),
+                Err(e) => {
+                    log::warn!("preview: {name} could not be read: {e}");
+                    (Some(*from), Material { tint: [1.0; 3], adjust: [1.0; 3], opacity: 1.0, ..Material::default() })
+                }
+            },
+            None => {
+                missing.push(name.clone());
+                (None, Material { tint: [1.0; 3], adjust: [1.0; 3], opacity: 1.0, ..Material::default() })
+            }
+        })
+        .collect();
+    drop(files);
+
+    // Every texture once for each way it is used.
+    let mut wanted: BTreeMap<(String, usize), Keep> = BTreeMap::new();
+    let uses = |m: &Material| {
+        let glow = if m.glow_scale > 0.0 { m.glow.as_str() } else { "" };
+        let mask = if m.tint == [1.0; 3] { "" } else { m.tint_mask.as_str() };
+        [(m.color.clone(), Keep::Color), (m.normal.clone(), Keep::Two), (m.occlusion.clone(), Keep::One(0)), (glow.to_string(), Keep::One(0)), (mask.to_string(), Keep::One(0))]
+    };
+    let key = |path: &str, keep: Keep| (compiled(path), keep.channels());
+    for (_, m) in &materials {
+        for (path, keep) in uses(m) {
+            if !path.is_empty() {
+                wanted.insert(key(&path, keep), keep);
+            }
+        }
+    }
+    let files = sources.get(&wanted.keys().map(|k| k.0.clone()).collect());
+    let read = begun.elapsed();
+
+    // Colors matter most and get twice the size of the others.
+    let mut side = 2048;
+    let need = |side: u32| -> usize {
+        wanted
+            .iter()
+            .filter_map(|((path, _), keep)| {
+                let (w, h) = texture::size(&files.get(path)?.1)?;
+                let most = if *keep == Keep::Color { side } else { side / 2 };
+                let shrink = w.max(h).div_ceil(most).next_power_of_two();
+                Some((w / shrink).max(1) as usize * (h / shrink).max(1) as usize * keep.channels())
+            })
+            .sum()
+    };
+    while side > 256 && need(side) > MAX_PICTURES {
+        side /= 2;
+    }
+    let jobs: Vec<(&(String, usize), Keep)> = wanted.iter().map(|(k, keep)| (k, *keep)).collect();
+    let decoded = decode(&jobs, &files, side);
+
+    let mut data: Vec<u8> = Vec::new();
+    let mut place = |bytes: &[u8]| {
+        data.resize(data.len().div_ceil(4) * 4, 0);
+        let at = data.len();
+        data.extend_from_slice(bytes);
+        at
+    };
+    let mut pictures: Vec<ScenePicture> = Vec::new();
+    let mut number: HashMap<&(String, usize), (usize, [f32; 3])> = HashMap::new();
+    for ((job, _), result) in jobs.iter().zip(decoded) {
+        match result {
+            Ok((picture, average)) => {
+                number.insert(job, (pictures.len(), average));
+                pictures.push(ScenePicture {
+                    name: job.0.clone(),
+                    own: files.get(&job.0).is_some_and(|f| f.0 < own),
+                    width: picture.width,
+                    height: picture.height,
+                    channels: picture.channels,
+                    at: place(&picture.pixels),
+                });
+            }
+            Err(e) if e.is_empty() => missing.push(job.0.clone()),
+            Err(e) => log::warn!("preview: {} could not be read: {e}", job.0),
+        }
+    }
+
+    let scene_materials = names
+        .iter()
+        .zip(&materials)
+        .map(|(name, (from, m))| {
+            let get = |(path, keep): (String, Keep)| if path.is_empty() { None } else { number.get(&key(&path, keep)).copied() };
+            let [color, normal, occlusion, glow, mask] = uses(m).map(get);
+            SceneMaterial {
+                name: name.trim_end_matches("_c").to_string(),
+                own: from.is_some_and(|f| f < own),
+                color: color.map(|c| c.0),
+                normal: normal.map(|c| c.0),
+                occlusion: occlusion.map(|c| c.0),
+                glow: glow.map(|c| c.0),
+                tint_mask: mask.map(|c| c.0),
+                tint: m.tint,
+                adjust: m.adjust,
+                average: color.map_or([0.2; 3], |c| c.1),
+                glow_tint: m.glow_tint,
+                glow_scale: m.glow_scale,
+                glow_color: m.glow_color,
+                cut: m.cut,
+                blend: m.blend,
+                opacity: m.opacity,
+                two_sided: m.two_sided,
+                unlit: m.unlit,
+                paint: m.paint,
+            }
+        })
+        .collect();
+    let options: Vec<u32> = model.choices.iter().flat_map(|c| c.options.iter().map(|o| o.1)).collect();
+    let meshes = model
+        .meshes
+        .iter()
+        .map(|m| SceneMesh {
+            name: m.name.clone(),
+            options: (!options.is_empty() && m.mask != u64::MAX).then(|| options.iter().copied().filter(|o| m.mask >> o & 1 == 1).collect()),
+            vertices: m.vertices.len() / mesh::VERTEX_BYTES,
+            vertices_at: place(&m.vertices),
+            indices: m.indices.len(),
+            indices_at: place(&m.indices.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>()),
+            parts: m
+                .parts
+                .iter()
+                .map(|p| ScenePart { material: names.iter().position(|n| *n == dressed(&p.material)).unwrap_or(0), first: p.first, count: p.count, tint: p.tint })
+                .collect(),
+        })
+        .collect();
+    let scene = Scene {
+        name: path.trim_end_matches("_c").to_string(),
+        own: from < own,
+        triangles: model.triangles(),
+        meshes,
+        choices: model
+            .choices
+            .iter()
+            .filter(|c| c.options.len() > 1)
+            .map(|c| SceneChoice { name: c.name.clone(), options: c.options.iter().map(|(name, number)| SceneOption { name: name.clone(), number: *number, on: model.shown >> number & 1 == 1 }).collect() })
+            .collect(),
+        looks: looks(&model),
+        look,
+        materials: scene_materials,
+        pictures,
+        missing,
+    };
+    let mut json = serde_json::to_vec(&scene).map_err(|e| e.to_string())?;
+    json.resize(json.len().div_ceil(4) * 4, b' ');
+    let mut out = Vec::with_capacity(8 + json.len() + data.len());
+    out.extend_from_slice(b"DCM3");
+    out.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    out.extend_from_slice(&json);
+    out.extend_from_slice(&data);
+    log::info!(
+        "preview: {path}: {} vertices, {} triangles, {} material(s), {} picture(s) of at most {side} pixels, {} missing file(s), {} bytes in {} ms ({} ms reading)",
+        model.vertices(),
+        scene.triangles,
+        scene.materials.len(),
+        scene.pictures.len(),
+        scene.missing.len(),
+        out.len(),
+        begun.elapsed().as_millis(),
+        read.as_millis()
+    );
+    for file in &scene.missing {
+        log::debug!("preview: neither the mod nor the game has {file}");
+    }
+    Ok(out)
+}
+
+type Decoded = Result<(Picture, [f32; 3]), String>;
+
+/// Unpacks the textures on all processor cores. An empty error: the file is missing.
+fn decode(jobs: &[(&(String, usize), Keep)], files: &HashMap<String, (usize, Vec<u8>)>, side: u32) -> Vec<Decoded> {
+    let one = |(key, keep): &(&(String, usize), Keep)| -> Decoded {
+        let (_, bytes) = files.get(&key.0).ok_or_else(String::new)?;
+        let resource = Resource::parse(bytes)?;
+        let average = texture::average(&resource).unwrap_or([0.2; 3]);
+        let most = if *keep == Keep::Color { side } else { side / 2 };
+        Ok((texture::read_from(bytes, &resource, most, *keep)?, average))
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new((0..jobs.len()).map(|_| None).collect::<Vec<Option<Decoded>>>());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(2, usize::from).min(8) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(job) = jobs.get(i) else { break };
+                let result = one(job);
+                if let Ok(mut done) = done.lock() {
+                    done[i] = Some(result);
+                }
+            });
+        }
+    });
+    done.into_inner().unwrap_or_default().into_iter().map(|d| d.unwrap_or_else(|| Err("the picture was not unpacked".into()))).collect()
+}
+
+/// Reads a finished scene again, for tests here and in the manager.
+#[cfg(test)]
+pub(crate) mod testing {
+    use crate::kv3::testing::{encode, T};
+    use crate::resource::{Resource, ResourceBlock};
+
+    /// A material with a color texture; `glow` makes it shine with a second one.
+    pub fn material(color: &str, glow: &str) -> Vec<u8> {
+        let named = |name, key, value| T::Obj(vec![("m_name", T::S(name)), (key, value)]);
+        let mut textures = vec![named("g_tColor", "m_pValue", T::S(color))];
+        let (mut flags, mut numbers) = (vec![named("F_USE_NPR_LIGHTING", "m_nValue", T::I(1))], Vec::new());
+        if !glow.is_empty() {
+            textures.push(named("g_tSelfIllumMask", "m_pValue", T::S(glow)));
+            flags.push(named("F_SELF_ILLUM", "m_nValue", T::I(1)));
+            numbers.push(named("g_flSelfIllumScale1", "m_flValue", T::F(2.0)));
+        }
+        let data = encode(&T::Obj(vec![("m_intParams", T::List(flags)), ("m_floatParams", T::List(numbers)), ("m_textureParams", T::List(textures))]));
+        let list: Vec<&str> = [color, glow].into_iter().filter(|t| !t.is_empty()).collect();
+        file(&list, vec![ResourceBlock { kind: *b"DATA", data }])
+    }
+
+    /// Adds the list of files a resource refers to.
+    pub fn file(references: &[&str], mut blocks: Vec<ResourceBlock>) -> Vec<u8> {
+        let mut list: Vec<u8> = Vec::new();
+        list.extend(8u32.to_le_bytes());
+        list.extend((references.len() as u32).to_le_bytes());
+        let mut text = Vec::new();
+        for (i, name) in references.iter().enumerate() {
+            list.extend((i as u64 + 1).to_le_bytes());
+            let from = (references.len() - i) * 16 - 8 + text.len();
+            list.extend((from as u64).to_le_bytes());
+            text.extend(name.as_bytes());
+            text.push(0);
+        }
+        list.extend(text);
+        // At the end: the other blocks are referred to by their place.
+        blocks.push(ResourceBlock { kind: *b"RERL", data: list });
+        Resource { header_version: 12, type_version: 1, blocks }.to_bytes()
+    }
+
+    pub fn picture(value: u8) -> Vec<u8> {
+        crate::texture::testing::file(4, 4, 4, &[[value, value, value, 255].repeat(16)], false)
+    }
+
+    /// The description at the start of a scene, and what follows it.
+    pub fn open(scene: &[u8]) -> (serde_json::Value, &[u8]) {
+        assert_eq!(&scene[..4], b"DCM3");
+        let length = u32::from_le_bytes(scene[4..8].try_into().unwrap()) as usize;
+        (serde_json::from_slice(&scene[8..8 + length]).unwrap(), &scene[8 + length..])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{file, material, open, picture};
+    use super::*;
+    use crate::mesh::testing::{model, Sheet};
+    use crate::resource::Resource;
+
+    const HAZE: &str = "models/heroes_staging/haze/haze.vmdl_c";
+    const SKIN: &str = "models/heroes_staging/haze/materials/skin.vmat";
+    const GUN: &str = "models/heroes_staging/haze/materials/gun.vmat";
+
+    fn haze(height: f32) -> Vec<u8> {
+        let sheets = [Sheet { name: "body", mask: 1, detail: 1, material: SKIN, height }, Sheet { name: "gun", mask: 2, detail: 1, material: GUN, height }, Sheet { name: "hip", mask: 4, detail: 1, material: GUN, height }];
+        let bytes = model(&sheets, &["default_@0_#&body", "gun_@0_#&hand", "gun_@1_#&hip"], 3, &[("default", &[SKIN, GUN]), ("same", &[SKIN, GUN]), ("gold", &["m/gold.vmat", GUN])]);
+        file(&[SKIN, GUN, "m/gold.vmat"], Resource::parse(&bytes).unwrap().blocks)
+    }
+
+    struct World {
+        _dir: tempfile::TempDir,
+        archives: Vec<Archive>,
+    }
+
+    impl World {
+        fn new(archives: &[&[(&str, Vec<u8>)]]) -> World {
+            let dir = tempfile::tempdir().unwrap();
+            let archives = archives
+                .iter()
+                .enumerate()
+                .map(|(i, files)| {
+                    let path = dir.path().join(format!("{i}")).join("pak01_dir.vpk");
+                    vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
+                    Archive { dir: path, chunks: Vec::new() }
+                })
+                .collect();
+            World { _dir: dir, archives }
+        }
+
+        fn sources(&self, which: &[usize]) -> Sources {
+            Sources { archives: which.iter().map(|i| self.archives[*i].clone()).collect() }
+        }
+
+        fn unit(&self, number: usize, archive: usize) -> Unit {
+            let archive = self.archives[archive].clone();
+            let files = vpk::read_directory(&archive.dir).unwrap().entries.into_iter().map(|e| e.path).collect();
+            Unit { number, archive, files }
+        }
+    }
+
+    fn world() -> World {
+        World::new(&[
+            // The game.
+            &[
+                (HAZE, haze(1.0)),
+                ("models/heroes_staging/haze/knife.vmdl_c", file(&["m/knife.vmat"], vec![])),
+                ("models/heroes_staging/haze/materials/skin.vmat_c", material("t/skin.vtex", "")),
+                ("models/heroes_staging/haze/materials/gun.vmat_c", material("t/gun.vtex", "t/shine.vtex")),
+                ("t/skin.vtex_c", picture(10)),
+                ("t/gun.vtex_c", picture(20)),
+                ("t/shine.vtex_c", picture(30)),
+            ],
+            // A mod that repaints the gun's shine and nothing else.
+            &[("t/shine.vtex_c", picture(99)), ("models/heroes_staging/haze/materials/other.vtex_c", picture(1))],
+            // One with a model and a skin of its own.
+            &[(HAZE, haze(7.0)), ("t/skin.vtex_c", picture(77)), ("models/props/lamp.vmdl_c", haze(1.0))],
+        ])
+    }
+
+    #[test]
+    fn a_scene_takes_the_mods_files_first() {
+        let w = world();
+        let bytes = scene(&w.sources(&[2, 0]), 1, "models/heroes_staging/haze/haze.vmdl", 0).unwrap();
+        let (info, data) = open(&bytes);
+        assert_eq!((info["own"].as_bool(), info["triangles"].as_u64(), info["name"].as_str()), (Some(true), Some(6), Some("models/heroes_staging/haze/haze.vmdl")));
+        // The place of the first corner of the mod's model: 7 high.
+        let at = info["meshes"][0]["verticesAt"].as_u64().unwrap() as usize;
+        assert_eq!(f32::from_le_bytes(data[at + 8..at + 12].try_into().unwrap()), 7.0);
+        assert_eq!(info["meshes"][1]["options"], serde_json::json!([1]));
+        assert_eq!(info["choices"], serde_json::json!([{ "name": "gun", "options": [{ "name": "hand", "number": 1, "on": true }, { "name": "hip", "number": 2, "on": false }] }]));
+        assert_eq!(info["looks"], serde_json::json!([[0, "default"], [2, "gold"]]), "the second look is the first again");
+        let value = |material: usize, kind: &str| {
+            let picture = &info["pictures"][info["materials"][material][kind].as_u64().unwrap() as usize];
+            (data[picture["at"].as_u64().unwrap() as usize], picture["own"].as_bool().unwrap(), picture["channels"].as_u64().unwrap())
+        };
+        // The skin's picture is the mod's, the gun's are the game's.
+        assert_eq!((value(0, "color"), value(1, "color"), value(1, "glow")), ((77, true, 4), (20, false, 4), (30, false, 1)));
+        assert_eq!((info["materials"][1]["glowScale"].as_f64(), info["materials"][0]["glowScale"].as_f64(), info["materials"][0]["average"][0].as_f64()), (Some(2.0), Some(0.0), Some(0.5)));
+        assert_eq!(info["missing"], serde_json::json!([]));
+        // The game alone.
+        let bytes = scene(&w.sources(&[0]), 0, HAZE, 0).unwrap();
+        let (info, data) = open(&bytes);
+        let at = info["meshes"][0]["verticesAt"].as_u64().unwrap() as usize;
+        assert_eq!((info["own"].as_bool(), f32::from_le_bytes(data[at + 8..at + 12].try_into().unwrap())), (Some(false), 1.0));
+    }
+
+    #[test]
+    fn another_look_wears_other_materials() {
+        let w = world();
+        let bytes = scene(&w.sources(&[0]), 0, HAZE, 2).unwrap();
+        let (info, _) = open(&bytes);
+        assert_eq!((info["look"].as_u64(), info["materials"][0]["name"].as_str(), info["materials"][1]["name"].as_str()), (Some(2), Some("m/gold.vmat"), Some("models/heroes_staging/haze/materials/gun.vmat")));
+        assert_eq!(info["missing"], serde_json::json!(["m/gold.vmat_c"]), "it is shown without it");
+        assert!(info["materials"][0]["color"].is_null());
+        assert!(scene(&w.sources(&[0]), 0, "models/none.vmdl", 0).unwrap_err().contains("not there"));
+    }
+
+    #[test]
+    fn the_models_a_mod_changes() {
+        let w = world();
+        let shown = models(&[w.unit(0, 1), w.unit(1, 2)], &w.sources(&[0]));
+        let list: Vec<_> = shown.iter().map(|m| (m.name.as_str(), m.units.as_slice(), m.own, m.in_game, m.hero)).collect();
+        // The first VPK has no model, but the game's Haze wears one of its
+        // textures; the knife does not. The lamp is no hero, so it comes last.
+        assert_eq!(list, [("haze", &[1, 0][..], true, true, true), ("lamp", &[1][..], true, false, false)]);
+        assert_eq!(shown[0].path, "models/heroes_staging/haze/haze.vmdl");
+        // Without the game there is still what the mod brings.
+        assert_eq!(models(&[w.unit(0, 2)], &Sources::default()).len(), 2);
+        assert!(models(&[w.unit(0, 1)], &Sources::default()).is_empty());
+        assert_eq!(references(&haze(1.0)), [SKIN, GUN, "m/gold.vmat"]);
+        assert_eq!((folder_of("models/a/b/c/d.vtex_c"), folder_of("models/a/b.vmdl_c"), folder_of("sounds/a/b/c")), (Some("models/a/b/"), None, None));
+    }
+}

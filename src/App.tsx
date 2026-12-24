@@ -2,6 +2,7 @@ import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
 import { InstalledModal } from "./components/InstalledModal";
+import { ModelPreview } from "./components/ModelPreview";
 import { LaunchModal } from "./components/LaunchModal";
 import { LinkModal } from "./components/LinkModal";
 import { Logo } from "./components/Logo";
@@ -133,6 +134,7 @@ export default function App() {
       <Wrapped />
       <GbModModal />
       <InstalledModal />
+      <ModelPreview />
       <LinkModal />
       <LaunchModal />
       <FilePick />

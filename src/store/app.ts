@@ -630,6 +630,8 @@ interface AppStore {
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
   openInstalled: string | null;
+  /** Installed mod (or one of its VPKs) shown in 3D. */
+  previewing: { modId: string; unit?: number } | null;
   /** Local mod whose GameBanana page is being looked for. */
   openLink: string | null;
   welcomeOpen: boolean;
@@ -669,6 +671,7 @@ interface AppStore {
   browseHero: (hero: string) => Promise<void>;
   showMod: (target: { model: string; id: number; fileId?: number | null } | null) => void;
   showInstalled: (id: string | null) => void;
+  showPreview: (target: { modId: string; unit?: number } | null) => void;
   showLink: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
 
@@ -891,6 +894,7 @@ export const useApp = create<AppStore>((set, get) => ({
   downloadCounts: {},
   openMod: null,
   openInstalled: null,
+  previewing: null,
   openLink: null,
   welcomeOpen: false,
   whatsNew: null,
@@ -1281,6 +1285,10 @@ export const useApp = create<AppStore>((set, get) => ({
     }),
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
+  showPreview: (previewing) => {
+    if (previewing) logger.debug(`preview: opened for ${previewing.modId}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}`);
+    set({ previewing });
+  },
   // The finder takes the place of the mod's own dialog and gives it back when closed.
   showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),
   setWelcome: (welcomeOpen) => set({ welcomeOpen }),

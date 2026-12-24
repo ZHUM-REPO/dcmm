@@ -1407,6 +1407,50 @@ fn a_mods_maps_come_from_the_vpks_that_are_on() {
 }
 
 #[test]
+fn a_preview_takes_its_files_from_the_vpks_that_belong_together() {
+    use crate::preview::With;
+    let mut w = World::new();
+    let red = build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"red"), ("sounds/a.vsnd_c", b"s")]);
+    let blue = build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"blue")]);
+    let extra = build_vpk(&[("materials/extra.vtex_c", b"e")]);
+    let zip = w.downloads().join("haze.zip");
+    write_zip(&zip, &[("Red/pak01_dir.vpk", &red), ("Blue/pak02_dir.vpk", &blue), ("Extra/pak03_dir.vpk", &extra)]);
+    let m = w.manager.install(&zip, ModMeta::default(), None).unwrap();
+    let other = w.install("Other", &[("models/heroes_staging/haze/haze.vmdl_c", b"other")]);
+    w.manager.set_units(&m.id, &[true, false, true]).unwrap();
+
+    let units = w.manager.preview_units(&m.id).unwrap();
+    assert_eq!(units.iter().map(|u| (u.number, u.files.join(" "))).collect::<Vec<_>>(), [
+        (0, "models/heroes_staging/haze/haze.vmdl_c".to_string()),
+        (1, "models/heroes_staging/haze/haze.vmdl_c".to_string()),
+        (2, "materials/extra.vtex_c".to_string()),
+    ]);
+    // The world's game has no archives of its own yet.
+    assert!(w.manager.preview_game().archives.is_empty());
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    fs::write(&pak, build_vpk(&[("a.txt", b"a")])).unwrap();
+
+    let mut from = |unit: usize, with: With| {
+        let (sources, own) = w.manager.preview_sources(&m.id, unit, with).unwrap();
+        let dirs: Vec<PathBuf> = sources.archives.into_iter().map(|a| a.dir).collect();
+        assert_eq!(dirs.last(), Some(&pak), "the game comes last");
+        assert_eq!(own + 1, dirs.len());
+        dirs[..own].to_vec()
+    };
+    let archive = |i: usize| units[i].archive.dir.clone();
+    // Blue is off and can be looked at all the same: with the extra, without red.
+    assert_eq!(from(0, With::Mod), [archive(0), archive(2)]);
+    assert_eq!(from(1, With::Mod), [archive(1), archive(2)]);
+    assert!(from(0, With::Game).is_empty());
+    // Everything that is on, in load order.
+    let all = from(1, With::All);
+    assert_eq!((all.len(), all.contains(&archive(0)), all.contains(&archive(1)), all.contains(&archive(2))), (3, true, false, true));
+    assert!(w.manager.preview_sources(&m.id, 9, With::Mod).is_err() && w.manager.preview_units("no-such-mod").is_err());
+    w.manager.set_enabled(&other.id, false).unwrap();
+    assert_eq!(w.manager.preview_sources(&m.id, 0, With::All).unwrap().1, 2);
+}
+
+#[test]
 fn rebuilt_index_matches_after_index_file_is_lost() {
     let mut w = World::new();
     let m = w.install("A", &[("models/a.vmdl_c", b"AAA"), ("models/b.vmdl_c", b"B")]);

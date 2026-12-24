@@ -589,7 +589,7 @@ try {
     await page.click('.hero-card:has-text("Haze")');
     await page.waitForSelector(".skin-options");
     const active = (await page.locator(".skin-options button.active").innerText()).trim();
-    const other = page.locator(".skin-options button:not(.active)").filter({ hasNotText: "Default look" }).first();
+    const other = page.locator(".skin-options button:not(.active, .preview-open)").filter({ hasNotText: "Default look" }).first();
     const otherName = (await other.locator("strong").innerText()).trim();
     await other.click();
     await page.waitForFunction((n) => document.querySelector(".skin-options button.active")?.textContent?.includes(n), otherName);
@@ -2570,7 +2570,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Use Haze Noir Voice Lines"]')?.getAttribute("aria-checked") === "false");
     expect((await modal.locator(".skin-options button.active").innerText()).trim() === before, "the skin stays as it was");
     // Picking another skin leaves the voice lines alone.
-    await modal.locator(".skin-options button:not(.active)").filter({ hasNotText: "Default look" }).first().click();
+    await modal.locator(".skin-options button:not(.active, .preview-open)").filter({ hasNotText: "Default look" }).first().click();
     await page.waitForFunction((b) => document.querySelector(".skin-options button.active")?.textContent?.trim() !== b, before);
     expect((await voice.locator(".toggle").getAttribute("aria-checked")) === "false", "still off");
     await modal.locator('button:has-text("Done")').click();
@@ -3930,7 +3930,7 @@ try {
     await row("Noir Detective Haze").click({ button: "right" });
     await menu.waitFor();
     const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
-    expect(labels.join() === "Open,Disable,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(labels.join() === "Open,Disable,3D preview,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
     expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
     await page.keyboard.press("ArrowDown");
     expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
@@ -4540,6 +4540,165 @@ try {
   await check("launch: without mods, a map mod is not in the way and not asked about", async () => {
     await page.click('.titlebar button:has-text("Launch without mods")');
     await page.waitForSelector(".launch-steps");
+  });
+  await page.context().close();
+
+  // ---- the 3D preview ------------------------------------------------------------------
+  const openMod = async (name) => {
+    await nav(page, "Mods Library");
+    await page.locator(`.mod-row:has-text("${name}") .row-title, .mod-row:has-text("${name}") .truncate, .mod-card:has-text("${name}") .mod-name`).first().click();
+    await page.locator(".installed-head").waitFor();
+  };
+  const stage = () => page.locator(".preview-stage canvas");
+  /** Waits until this is drawn: path ends with, VPK, shown with, look. */
+  const shown = async (...parts) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.shown ?? "").endsWith(want), `.vmdl|${parts.join("|")}`, { timeout: 15_000 });
+  /** Saves the picture through the button and looks at its colors: the share of each main one among the pixels that are not see-through. */
+  const colors = async () => {
+    const before = await page.evaluate(() => window.__dcmmPreview.pictures.length);
+    await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Pictures\\skin.png"]));
+    await page.click('.preview-tools button[aria-label="Save as a picture"]');
+    await page.waitForFunction((n) => window.__dcmmPreview.pictures.length > n, before, { timeout: 30_000 });
+    return page.evaluate(async () => {
+      const saved = window.__dcmmPreview.pictures.at(-1);
+      const image = await createImageBitmap(new Blob([Uint8Array.from(saved.data)], { type: "image/png" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      const count = { red: 0, green: 0, blue: 0, purple: 0, gold: 0, gray: 0, none: 0 };
+      let widest = 0;
+      for (let y = 0, i = 0; y < image.height; y++) {
+        let row = 0;
+        for (let x = 0; x < image.width; x++, i += 4) {
+          const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+          if (a < 128) {
+            count.none++;
+            continue;
+          }
+          row++;
+          const high = Math.max(r, g, b);
+          if (high - Math.min(r, g, b) < 40) count.gray++;
+          else if (r === high && b > g * 1.4 && b > r * 0.6) count.purple++;
+          else if (b === high) count[r > g * 1.4 ? "purple" : "blue"]++;
+          else if (g === high) count.green++;
+          else count[g > r * 0.6 ? "gold" : "red"]++;
+        }
+        widest = Math.max(widest, row);
+      }
+      const solid = image.width * image.height - count.none;
+      const main = Object.entries(count).filter(([k]) => k !== "none").sort((a, b) => b[1] - a[1])[0][0];
+      return { main, share: solid / (image.width * image.height), gray: count.gray / solid, widest: widest / image.width, name: saved.path };
+    });
+  };
+  page = await openApp(browser, "", problems);
+  await check("3D preview: a skin's model is drawn, and compared with the game's own and with everything that is on", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await page.locator('.modal h2:has-text("Midnight Haze in 3D")').waitFor();
+    await shown(0, "mod", 0);
+    const mine = await colors();
+    expect(mine.main === "red" && mine.share > 0.05 && mine.share < 0.6 && mine.gray > 0.01, `the mod's own skin, all of it in view: ${JSON.stringify(mine)}`);
+    expect(mine.name === "C:\\Pictures\\skin.png", mine.name);
+    await page.click('.preview-with button:has-text("No mods")');
+    await shown("", "game", 0);
+    expect((await colors()).main === "blue", "the game's");
+    await page.click('.preview-with button:has-text("All mods that are on")');
+    await shown("", "all", 0);
+    expect((await colors()).main === "purple", "what the game shows now");
+    // Going back does not load it again.
+    await page.click('.preview-with button:has-text("This mod")');
+    await shown(0, "mod", 0);
+    expect((await colors()).main === "red" && (await page.evaluate(() => window.__dcmmPreview.previews.map((p) => p.with))).join() === "mod,game,all", "each was loaded once");
+  });
+  await check("3D preview: another look, the gun on the hip, turning, zooming and showing all of it again", async () => {
+    const far = await colors();
+    await page.locator(".preview-side label:has-text('Gun') select").selectOption({ label: "on hip" });
+    const hip = await colors();
+    expect(Math.abs(hip.gray - far.gray) > 0.004, `the gun is somewhere else: ${far.gray} -> ${hip.gray}`);
+    await page.locator(".preview-side label:has-text('Look') select").selectOption({ label: "gold" });
+    await shown(0, "mod", 1);
+    expect((await colors()).main === "gold", "the golden look");
+    expect((await page.locator(".preview-side label:has-text('Gun') select").evaluate((s) => s.selectedOptions[0].textContent)) === "on hip", "the gun stays on the hip");
+    const box = await stage().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
+    const near = await colors();
+    expect(near.share > far.share * 1.5, `closer: ${far.share} -> ${near.share}`);
+    // A quarter turn: the figure is thinner from the side.
+    await page.click('.preview-tools button[aria-label="Show all of it"]');
+    const front = await colors();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const side = await colors();
+    expect(Math.abs(side.widest - front.widest) > 0.02, `turned: ${front.widest} -> ${side.widest}`);
+    await stage().focus();
+    await page.keyboard.press("Home");
+    expect(Math.abs((await colors()).widest - front.widest) < 0.01, "all of it, from the front");
+    await page.click('.preview-tools button[aria-label="Turn slowly"]');
+    await page.locator('.preview-tools button[aria-label="Stop turning"]').click();
+    await page.locator('.preview-tools button[aria-label="Turn slowly"]').waitFor();
+    // Escape closes the preview and leaves the mod's window open.
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    expect((await page.locator(".installed-head").count()) === 1, "the mod's window is still there");
+  });
+  await check("3D preview: each variant can be looked at before it is used, from the mod's window and from Hero Skins", async () => {
+    await page.keyboard.press("Escape");
+    await openMod("Seven: Storm Chaser");
+    await page.click('.unit-list button[aria-label="Look at Gold/pak01_dir.vpk in 3D"]');
+    await shown(1, "mod", 0);
+    expect((await colors()).main === "green", "the variant that is off");
+    const variant = page.locator(".preview-side label:has-text('Variant') select");
+    expect((await variant.locator("option").allInnerTexts()).join("|") === "Blue/pak01_dir.vpk (in use)|Gold/pak01_dir.vpk", "the one in use is named");
+    await variant.selectOption({ index: 0 });
+    await shown(0, "mod", 0);
+    expect((await colors()).main === "red", "the variant in use");
+    await page.click('.modal:has(.preview3d) button[aria-label="Close"]');
+    await page.keyboard.press("Escape");
+    await nav(page, "Hero Skins");
+    await page.locator('.hero-card:has-text("Haze")').click();
+    await page.click('.skin-options button[aria-label="Look at Midnight Haze in 3D"]');
+    await shown(0, "mod", 0);
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    expect((await page.locator(".skin-options").count()) === 1, "the hero's window is still there");
+    // A mod of sounds has nothing to see.
+    await page.keyboard.press("Escape");
+    await openMod("hit_sounds");
+    expect((await page.locator('.modal button:has-text("3D preview")').count()) === 0, "no button without a model");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?manymodels&previewmissing", problems);
+  await check("3D preview: a mod with several models; missing files are named", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await page.locator("text=1 file it refers to is neither in the mod nor in the game").waitFor();
+    const model = page.locator(".preview-side label:has-text('Model') select");
+    expect((await model.locator("option").allInnerTexts()).join("|") === "haze|lamp (repainted)", (await model.locator("option").allInnerTexts()).join("|"));
+    await model.selectOption({ label: "lamp (repainted)" });
+    await page.waitForFunction(() => document.querySelector(".preview-stage canvas")?.dataset.shown?.includes("lamp"));
+    await page.locator("text=The game's model with this mod's materials and textures.").waitFor();
+    expect((await page.locator(".preview-side label:has-text('Gun')").count()) === 0, "it has no gun");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?previewfail", problems);
+  await check("3D preview: a model that cannot be read says so", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await page.locator("text=This model cannot be shown: the model has no shape to show").waitFor();
+    expect(await page.locator('.preview-tools button[aria-label="Save as a picture"]').isDisabled(), "nothing to save");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?nomodel", problems);
+  await check("3D preview: a mod whose files no model wears says that there is nothing to see", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await page.locator("text=Nothing to look at in 3D").waitFor();
   });
   await page.context().close();
 

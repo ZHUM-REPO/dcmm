@@ -267,6 +267,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bcdec_rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
+
+[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -813,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "base64 0.22.1",
  "dcmm-core",
@@ -839,9 +845,10 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "base64 0.22.1",
+ "bcdec_rs",
  "chrono",
  "crc32fast",
  "dunce",

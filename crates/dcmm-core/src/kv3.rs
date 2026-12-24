@@ -92,6 +92,96 @@ pub struct Block {
     buffer2: Vec<u8>,
     /// Byte range of every string in `buffer1`.
     strings: Vec<(usize, usize)>,
+    /// How many binary blobs follow the values. Only [`read`] accepts them.
+    blobs: usize,
+}
+
+/// A value with its text beside it, for reading a block without changing it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Null,
+    Bool(bool),
+    Int(i64),
+    UInt(u64),
+    Float(f64),
+    Text(String),
+    /// Binary data; its bytes are not read.
+    Blob,
+    List(Vec<Node>),
+    Object(Vec<(String, Node)>),
+}
+
+static NOTHING: Node = Node::Null;
+
+impl Node {
+    fn from(block: &Block, value: &Value) -> Node {
+        match value {
+            Value::Null => Node::Null,
+            Value::Bool(b) => Node::Bool(*b),
+            Value::Int(i) => Node::Int(*i),
+            Value::UInt(u) => Node::UInt(*u),
+            Value::Float(f) => Node::Float(*f),
+            Value::F32 { value, .. } => Node::Float(f64::from(*value)),
+            Value::Str(_) => Node::Text(block.text(value).unwrap_or_default().to_string()),
+            Value::Blob => Node::Blob,
+            Value::Array(items) => Node::List(items.iter().map(|v| Node::from(block, v)).collect()),
+            Value::Object(members) => Node::Object(members.iter().map(|(k, v)| (k.clone(), Node::from(block, v))).collect()),
+        }
+    }
+
+    /// The member with this name; nothing (`Null`) when there is none.
+    pub fn at(&self, name: &str) -> &Node {
+        match self {
+            Node::Object(members) => members.iter().rev().find(|(k, _)| k == name).map_or(&NOTHING, |(_, v)| v),
+            _ => &NOTHING,
+        }
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        matches!(self, Node::Object(members) if members.iter().any(|(k, _)| k == name))
+    }
+
+    /// The items of a list, none for anything else.
+    pub fn list(&self) -> &[Node] {
+        match self {
+            Node::List(items) => items,
+            _ => &[],
+        }
+    }
+
+    pub fn text(&self) -> &str {
+        match self {
+            Node::Text(text) => text,
+            _ => "",
+        }
+    }
+
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Node::Float(f) => Some(*f),
+            Node::Int(i) => Some(*i as f64),
+            Node::UInt(u) => Some(*u as f64),
+            Node::Bool(b) => Some(f64::from(u8::from(*b))),
+            _ => None,
+        }
+    }
+
+    /// A whole number that can be a count, an index or a mask.
+    pub fn whole(&self) -> Option<u64> {
+        match self {
+            Node::Int(i) => u64::try_from(*i).ok(),
+            Node::UInt(u) => Some(*u),
+            Node::Bool(b) => Some(u64::from(*b)),
+            _ => None,
+        }
+    }
+}
+
+/// Reads a block's values, for looking only: blocks with binary blobs are
+/// accepted (the blobs themselves are passed over).
+pub fn read(bytes: &[u8]) -> Result<Node, String> {
+    let (block, root) = Block::open(bytes, true)?;
+    Ok(Node::from(&block, &root))
 }
 
 fn u32_at(b: &[u8], at: usize) -> Result<u32, String> {
@@ -117,6 +207,12 @@ fn put_u16(b: &mut [u8], at: usize, v: u16) {
 fn align(offset: usize, to: usize) -> usize {
     offset.div_ceil(to) * to
 }
+
+/// Lists in lists: real files go about ten deep.
+const MAX_DEPTH: usize = 100;
+
+/// The largest block (or picture) unpacked in one go.
+const MAX_UNPACKED: usize = 1024 * 1024 * 1024;
 
 /// Values of one size, read front to back.
 #[derive(Clone, Copy, Default)]
@@ -178,7 +274,11 @@ fn lanes(buf: &[u8], mut offset: usize, counts: [usize; 4], version: u8) -> Resu
     Ok((Lanes { b1, b2, b4, b8 }, offset))
 }
 
-fn decompress(method: u32, input: &[u8], size: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn decompress(method: u32, input: &[u8], size: usize) -> Result<Vec<u8>, String> {
+    // The size stands in the file and may be wrong; nothing real is this large.
+    if size > MAX_UNPACKED || (method == 1 && size / 256 > input.len()) {
+        return Err(format!("{size} bytes are too many for this block"));
+    }
     match method {
         0 => {
             if input.len() < size {
@@ -195,8 +295,8 @@ fn decompress(method: u32, input: &[u8], size: usize) -> Result<Vec<u8>, String>
         }
         2 => {
             let mut decoder = ruzstd::decoding::StreamingDecoder::new(input).map_err(|e| format!("Zstandard: {e}"))?;
-            let mut out = Vec::with_capacity(size);
-            decoder.read_to_end(&mut out).map_err(|e| format!("Zstandard: {e}"))?;
+            let mut out = Vec::with_capacity(size.min(16 * 1024 * 1024));
+            (&mut decoder).take(size as u64 + 1).read_to_end(&mut out).map_err(|e| format!("Zstandard: {e}"))?;
             if out.len() != size {
                 return Err(format!("Zstandard gave {} bytes, {size} expected", out.len()));
             }
@@ -206,8 +306,23 @@ fn decompress(method: u32, input: &[u8], size: usize) -> Result<Vec<u8>, String>
     }
 }
 
+/// Unpacks Zstandard data of at most `most` bytes.
+pub(crate) fn unzstd(input: &[u8], most: usize) -> Result<Vec<u8>, String> {
+    let decoder = ruzstd::decoding::StreamingDecoder::new(input).map_err(|e| format!("Zstandard: {e}"))?;
+    let mut out = Vec::new();
+    decoder.take(most as u64 + 1).read_to_end(&mut out).map_err(|e| format!("Zstandard: {e}"))?;
+    if out.len() > most {
+        return Err("Zstandard gave more bytes than expected".into());
+    }
+    Ok(out)
+}
+
 /// Strings: zero-terminated, one after another, from the start of `lane`.
 fn string_ranges(buf: &[u8], start: usize, count: usize) -> Result<(Vec<(usize, usize)>, usize), String> {
+    // Every string takes a byte at least; a damaged count must not fill the memory.
+    if count > buf.len().saturating_sub(start) {
+        return Err("more strings than there is room for".into());
+    }
     let mut ranges = Vec::with_capacity(count);
     let mut at = start;
     for _ in 0..count {
@@ -225,8 +340,13 @@ fn string_ranges(buf: &[u8], start: usize, count: usize) -> Result<(Vec<(usize, 
 impl Block {
     /// Reads a block and decodes its values. Versions 4 and 5, without
     /// binary blobs (which DCMM has no use for and would have to keep as
-    /// they are); anything else is an error saying why.
+    /// they are when it writes the block); anything else is an error saying
+    /// why. [`read`] is for looking only and takes blobs too.
     pub fn decode(bytes: &[u8]) -> Result<(Block, Value), String> {
+        Block::open(bytes, false)
+    }
+
+    fn open(bytes: &[u8], with_blobs: bool) -> Result<(Block, Value), String> {
         let magic = u32_at(bytes, 0)?;
         if magic & 0xFFFF_FF00 != SIGNATURE {
             return Err("not a binary KV3 block".into());
@@ -249,7 +369,8 @@ impl Block {
         let count_types = u32_at(bytes, 40)? as usize;
         let size_total = u32_at(bytes, 48)? as usize;
         let size_compressed_total = u32_at(bytes, 52)? as usize;
-        if u32_at(bytes, 56)? != 0 || u32_at(bytes, 60)? != 0 {
+        let blobs = u32_at(bytes, 56)? as usize;
+        if !with_blobs && (blobs != 0 || u32_at(bytes, 60)? != 0) {
             return Err("blocks with binary blobs are not supported".into());
         }
         let count2 = u32_at(bytes, 64)? as usize;
@@ -273,7 +394,7 @@ impl Block {
             }
             let string_count = u32_at(&buffer1, align(align(count1, 2) + count2 * 2, 4))? as usize;
             let (strings, _) = string_ranges(&buffer1, 0, string_count)?;
-            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2, strings }
+            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2, strings, blobs }
         } else {
             let compressed = if compression == 0 { size_total } else { size_compressed_total };
             let buffer1 = take(compressed, size_total)?;
@@ -281,7 +402,7 @@ impl Block {
             let string_count = u32_at(&buffer1, align(align(count1, 2) + count2 * 2, 4))? as usize;
             let (strings, _) = string_ranges(&buffer1, end, string_count)?;
             let _ = count_types;
-            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2: Vec::new(), strings }
+            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2: Vec::new(), strings, blobs }
         };
         let root = block.values()?;
         Ok((block, root))
@@ -398,10 +519,10 @@ impl Block {
             let types = Lane {
                 data: self.buffer2.get(end..end + count_types).ok_or("the types lie outside the buffer")?,
             };
-            if u32_at(&self.buffer2, end + count_types)? != TRAILER {
+            if u32_at(&self.buffer2, end + count_types + self.blobs * 4)? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 5, buffers: self.bases(), strings: &strings, types, object_sizes, main, aux }
+            Reader { version: 5, blobs: self.blobs, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes, main, aux }
         } else {
             let (mut main, end) = lanes(&self.buffer1, 0, [count1, count2, count4, count8], 4)?;
             main.b4.take(4)?;
@@ -411,10 +532,10 @@ impl Block {
             let types = Lane {
                 data: self.buffer1.get(strings_end..strings_end + types_len).ok_or("the types lie outside the buffer")?,
             };
-            if u32_at(&self.buffer1, strings_end + types_len)? != TRAILER {
+            if u32_at(&self.buffer1, strings_end + types_len + self.blobs * 4)? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 4, buffers: self.bases(), strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
+            Reader { version: 4, blobs: self.blobs, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
         };
         let (kind, _) = reader.kind()?;
         let root = reader.value(kind, Which::Main)?;
@@ -440,6 +561,10 @@ enum Which {
 
 struct Reader<'a> {
     version: u8,
+    /// Binary blobs not yet come across.
+    blobs: usize,
+    /// How many lists and objects the value being read is inside of.
+    depth: usize,
     /// Address and length of each buffer, to say where a value was read.
     buffers: [(usize, usize); 2],
     strings: &'a [&'a str],
@@ -490,6 +615,16 @@ impl<'a> Reader<'a> {
     /// ones for elements of an auxiliary typed array); strings, sizes and
     /// nested values always come from the main lanes.
     fn value(&mut self, kind: u8, which: Which) -> Result<Value, String> {
+        if self.depth > MAX_DEPTH {
+            return Err("the values are nested too deeply".into());
+        }
+        self.depth += 1;
+        let value = self.one(kind, which);
+        self.depth -= 1;
+        value
+    }
+
+    fn one(&mut self, kind: u8, which: Which) -> Result<Value, String> {
         let f4 = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64;
         Ok(match kind {
             1 => Value::Null,
@@ -531,7 +666,10 @@ impl<'a> Reader<'a> {
                 }
             }
             6 => Value::Str(self.string_index()?),
-            7 => return Err("binary blobs are not supported".into()),
+            7 => {
+                self.blobs = self.blobs.checked_sub(1).ok_or("a binary blob is missing")?;
+                Value::Blob
+            }
             8 => {
                 let len = self.main.b4.i32()?;
                 let mut items = Vec::with_capacity(len.clamp(0, 1 << 16) as usize);
@@ -566,17 +704,35 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Writes small blocks for tests: objects of strings, version 5,
-/// uncompressed, laid out as the game's compiler lays them out.
+/// Writes small blocks for tests: version 5, uncompressed, laid out as the
+/// game's compiler lays them out.
 #[cfg(test)]
 pub(crate) mod testing {
     pub enum T<'a> {
         Obj(Vec<(&'a str, T<'a>)>),
+        List(Vec<T<'a>>),
         S(&'a str),
+        I(i32),
+        F(f32),
+        /// Binary data of this many bytes (its contents are zeros).
+        Blob(u32),
+    }
+
+    impl T<'_> {
+        fn kind(&self) -> u8 {
+            match self {
+                T::S(_) => 6,
+                T::Blob(_) => 7,
+                T::List(_) => 8,
+                T::Obj(_) => 9,
+                T::I(_) => 11,
+                T::F(_) => 19,
+            }
+        }
     }
 
     pub fn encode(root: &T) -> Vec<u8> {
-        fn walk<'a>(t: &T<'a>, strings: &mut Vec<&'a str>, sizes: &mut Vec<i32>, b4: &mut Vec<i32>, types: &mut Vec<u8>) {
+        fn walk<'a>(t: &T<'a>, strings: &mut Vec<&'a str>, sizes: &mut Vec<i32>, b4: &mut Vec<i32>, types: &mut Vec<u8>, blobs: &mut Vec<u32>) {
             let index = |s: &'a str, strings: &mut Vec<&'a str>| -> i32 {
                 let i = strings.iter().position(|x| *x == s).unwrap_or_else(|| {
                     strings.push(s);
@@ -589,22 +745,29 @@ pub(crate) mod testing {
                     let i = index(text, strings);
                     b4.push(i);
                 }
+                T::I(number) => b4.push(*number),
+                T::F(number) => b4.push(number.to_bits() as i32),
+                T::Blob(length) => blobs.push(*length),
+                T::List(items) => {
+                    b4.push(items.len() as i32);
+                    for item in items {
+                        types.push(item.kind());
+                        walk(item, strings, sizes, b4, types, blobs);
+                    }
+                }
                 T::Obj(members) => {
                     sizes.push(members.len() as i32);
                     for (name, value) in members {
-                        types.push(match value {
-                            T::S(_) => 6,
-                            T::Obj(_) => 9,
-                        });
+                        types.push(value.kind());
                         let i = index(name, strings);
                         b4.push(i);
-                        walk(value, strings, sizes, b4, types);
+                        walk(value, strings, sizes, b4, types, blobs);
                     }
                 }
             }
         }
-        let (mut strings, mut sizes, mut b4, mut types) = (Vec::new(), Vec::new(), Vec::new(), vec![9u8]);
-        walk(root, &mut strings, &mut sizes, &mut b4, &mut types);
+        let (mut strings, mut sizes, mut b4, mut types, mut blobs) = (Vec::new(), Vec::new(), Vec::new(), vec![9u8], Vec::new());
+        walk(root, &mut strings, &mut sizes, &mut b4, &mut types, &mut blobs);
         let mut buffer1: Vec<u8> = Vec::new();
         for s in &strings {
             buffer1.extend_from_slice(s.as_bytes());
@@ -618,8 +781,11 @@ pub(crate) mod testing {
         let mut buffer2: Vec<u8> = sizes.iter().flat_map(|v| v.to_le_bytes()).collect();
         buffer2.extend(b4.iter().flat_map(|v| v.to_le_bytes()));
         buffer2.extend_from_slice(&types);
+        buffer2.extend(blobs.iter().flat_map(|v| v.to_le_bytes()));
         buffer2.extend_from_slice(&0xFFEE_DD00u32.to_le_bytes());
-        let fields: [(usize, u32); 18] = [
+        let fields: [(usize, u32); 20] = [
+            (56, blobs.len() as u32),
+            (60, blobs.iter().sum()),
             (0, 0x4B56_3305),
             (28, count1 as u32),
             (32, 1),
@@ -645,6 +811,7 @@ pub(crate) mod testing {
         }
         out.extend_from_slice(&buffer1);
         out.extend_from_slice(&buffer2);
+        out.resize(out.len() + blobs.iter().sum::<u32>() as usize, 0);
         out
     }
 }
@@ -670,6 +837,27 @@ mod tests {
         assert_eq!(again.text(root.get("m_modelInfo").unwrap().get("m_keyValueText").unwrap()), Some("{ b = 2 }"));
         // A truncated block is refused, not misread.
         assert!(Block::decode(&bytes[..bytes.len() - 6]).is_err());
+    }
+
+    #[test]
+    fn a_block_with_blobs_can_be_read_but_not_changed() {
+        use testing::T;
+        let bytes = testing::encode(&T::Obj(vec![
+            ("name", T::S("glow")),
+            ("numbers", T::List(vec![T::I(-3), T::F(0.5), T::S("")])),
+            ("formula", T::Blob(5)),
+            ("inner", T::Obj(vec![("more", T::Blob(2)), ("last", T::I(7))])),
+        ]));
+        assert!(Block::decode(&bytes).unwrap_err().contains("binary blobs"));
+        let root = read(&bytes).unwrap();
+        assert_eq!(root.at("name").text(), "glow");
+        assert_eq!(root.at("numbers").list(), [Node::Int(-3), Node::Float(0.5), Node::Text(String::new())]);
+        assert_eq!((root.at("formula"), root.at("inner").at("last").whole()), (&Node::Blob, Some(7)));
+        // What is not there is nothing, however deep one looks.
+        assert_eq!((root.at("inner").at("no").at("such").number(), root.at("name").list().len(), root.has("formula"), root.has("x")), (None, 0, true, false));
+        assert_eq!((Node::Int(-1).whole(), Node::Bool(true).whole(), Node::UInt(u64::MAX).whole()), (None, Some(1), Some(u64::MAX)));
+        // One that is cut short is refused.
+        assert!(read(&bytes[..bytes.len() - 12]).is_err());
     }
 
     #[test]

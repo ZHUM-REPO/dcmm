@@ -58,6 +58,8 @@ export async function launchBrowser() {
     "--disable-component-update",
     "--disable-sync",
     "--no-first-run",
+    // The 3D preview: without a graphics card, Chromium draws WebGL on the processor only when told so.
+    "--enable-unsafe-swiftshader",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
   ];
   // Containers and CI runners usually run as root, where Chromium refuses its sandbox.

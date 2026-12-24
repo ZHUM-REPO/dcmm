@@ -20,7 +20,7 @@
 
 use crate::error::{Error, IoContext, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -152,10 +152,25 @@ pub fn read_files(
         reason,
     };
     let (_, data_start, tree) = read_tree(dir)?;
-    let locations = parse_tree(&tree).map_err(bad)?;
+    let mut locations = parse_tree(&tree).map_err(bad)?;
+    locations.retain(|l| wanted(&l.entry.path));
+    read_locations(dir, data_start, locations, |i| chunks.get(i as usize).cloned(), max_file_bytes)
+}
+
+fn read_locations(
+    dir: &Path,
+    data_start: u64,
+    locations: Vec<Location>,
+    chunk: impl Fn(u16) -> Option<PathBuf>,
+    max_file_bytes: u64,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let bad = |reason: String| Error::Vpk {
+        path: dir.to_path_buf(),
+        reason,
+    };
     let mut out = Vec::new();
     let mut open: BTreeMap<u16, (PathBuf, File)> = BTreeMap::new();
-    for location in locations.into_iter().filter(|l| wanted(&l.entry.path)) {
+    for location in locations {
         let total = location.preload.len() as u64 + location.length as u64;
         if total > max_file_bytes {
             return Err(bad(format!(
@@ -163,16 +178,16 @@ pub fn read_files(
                 location.entry.path
             )));
         }
-        let mut data = location.preload.clone();
+        let mut data = location.preload;
         if location.length > 0 {
             let index = location.entry.archive_index;
             let (source, start) = if index == EMBEDDED_ARCHIVE {
                 (dir.to_path_buf(), data_start + location.offset as u64)
             } else {
-                let chunk = chunks.get(index as usize).ok_or_else(|| {
+                let chunk = chunk(index).ok_or_else(|| {
                     bad(format!("{} is in chunk {index}, which is missing", location.entry.path))
                 })?;
-                (chunk.clone(), location.offset as u64)
+                (chunk, location.offset as u64)
             };
             if let std::collections::btree_map::Entry::Vacant(slot) = open.entry(index) {
                 let file = File::open(&source).ctx("open", &source)?;
@@ -185,9 +200,9 @@ pub fn read_files(
                 return Err(bad(format!("{} runs past the end of {}", location.entry.path, source.display())));
             }
             file.seek(SeekFrom::Start(start)).ctx("read", source)?;
-            let mut rest = vec![0u8; location.length as usize];
-            file.read_exact(&mut rest).ctx("read", source)?;
-            data.extend_from_slice(&rest);
+            let at = data.len();
+            data.resize(at + location.length as usize, 0);
+            file.read_exact(&mut data[at..]).ctx("read", source)?;
         }
         out.push((location.entry.path, data));
     }
@@ -312,14 +327,29 @@ fn component(bytes: &[u8]) -> String {
     }
 }
 
-fn parse_tree(data: &[u8]) -> std::result::Result<Vec<Location>, String> {
-    let mut cur = Cursor { data, pos: 0 };
-    let mut entries = Vec::new();
+/// One file's entry in the tree, not copied.
+struct Record<'a> {
+    name: &'a [u8],
+    crc: u32,
+    archive_index: u16,
+    offset: u32,
+    length: u32,
+    preload: &'a [u8],
+}
 
+/// Goes through the tree. `folder` is asked for every folder of every
+/// extension, with both in lower case, and says whether `each` gets its files.
+fn walk<'a>(
+    data: &'a [u8],
+    mut folder: impl FnMut(&str, &str) -> bool,
+    mut each: impl FnMut(&str, &str, Record<'a>),
+) -> std::result::Result<(), String> {
+    let mut cur = Cursor { data, pos: 0 };
+    let mut count = 0;
     loop {
         let ext = cur.string()?;
         if ext.is_empty() {
-            break;
+            return Ok(());
         }
         let ext = component(ext);
         loop {
@@ -328,53 +358,122 @@ fn parse_tree(data: &[u8]) -> std::result::Result<Vec<Location>, String> {
                 break;
             }
             let dir = component(dir);
+            let wanted = folder(&dir, &ext);
             loop {
                 let name = cur.string()?;
                 if name.is_empty() {
                     break;
                 }
-                let name = component(name);
-
                 let crc = cur.u32()?;
                 let preload = cur.u16()?;
                 let archive_index = cur.u16()?;
                 let offset = cur.u32()?;
                 let length = cur.u32()?;
-                let terminator = cur.u16()?;
-                if terminator != 0xffff {
+                if cur.u16()? != 0xffff {
                     return Err("corrupt directory entry (bad terminator)".into());
                 }
-                let preload_bytes = cur.take(preload as usize)?;
-
-                let mut path = String::with_capacity(dir.len() + name.len() + ext.len() + 2);
-                if !dir.is_empty() {
-                    path.push_str(&dir);
-                    path.push('/');
-                }
-                path.push_str(&name);
-                if !ext.is_empty() {
-                    path.push('.');
-                    path.push_str(&ext);
-                }
-                entries.push(Location {
-                    entry: VpkEntry {
-                        path,
-                        crc,
-                        size: length as u64 + preload as u64,
-                        archive_index,
-                    },
-                    // Only kept for the files read later; most trees have none.
-                    preload: preload_bytes.to_vec(),
-                    offset,
-                    length,
-                });
-                if entries.len() > MAX_ENTRIES {
+                let preload = cur.take(preload as usize)?;
+                count += 1;
+                if count > MAX_ENTRIES {
                     return Err("too many files in directory tree".into());
+                }
+                if wanted {
+                    each(&dir, &ext, Record { name, crc, archive_index, offset, length, preload });
                 }
             }
         }
     }
+}
+
+fn joined(dir: &str, name: &str, ext: &str) -> String {
+    let mut path = String::with_capacity(dir.len() + name.len() + ext.len() + 2);
+    if !dir.is_empty() {
+        path.push_str(dir);
+        path.push('/');
+    }
+    path.push_str(name);
+    if !ext.is_empty() {
+        path.push('.');
+        path.push_str(ext);
+    }
+    path
+}
+
+fn location(dir: &str, ext: &str, r: Record) -> Location {
+    Location {
+        entry: VpkEntry {
+            path: joined(dir, &component(r.name), ext),
+            crc: r.crc,
+            size: r.length as u64 + r.preload.len() as u64,
+            archive_index: r.archive_index,
+        },
+        // Only kept for the files read later; most trees have none.
+        preload: r.preload.to_vec(),
+        offset: r.offset,
+        length: r.length,
+    }
+}
+
+fn parse_tree(data: &[u8]) -> std::result::Result<Vec<Location>, String> {
+    let mut entries = Vec::new();
+    walk(data, |_, _| true, |dir, ext, record| entries.push(location(dir, ext, record)))?;
     Ok(entries)
+}
+
+/// The files of a VPK in folders that `folder` accepts (folder, extension),
+/// without going over the names of all others: the game's own archive lists
+/// 160,000 files.
+pub fn list_in(path: &Path, folder: impl Fn(&str, &str) -> bool) -> Result<Vec<VpkEntry>> {
+    let (_, _, tree) = read_tree(path)?;
+    let mut entries = Vec::new();
+    walk(&tree, folder, |dir, ext, record| entries.push(location(dir, ext, record).entry))
+        .map_err(|reason| Error::Vpk { path: path.to_path_buf(), reason })?;
+    Ok(entries)
+}
+
+/// The chunk archives beside a directory file of the usual name:
+/// `pak01_dir.vpk` has `pak01_000.vpk`, `pak01_001.vpk`, ...
+pub fn chunk_beside(dir: &Path, index: u16) -> Option<PathBuf> {
+    let name = dir.file_name()?.to_str()?;
+    let stem = name.to_ascii_lowercase().strip_suffix("_dir.vpk")?.len();
+    Some(dir.with_file_name(format!("{}_{index:03}.vpk", &name[..stem])))
+}
+
+/// Reads these files (lower case, forward slashes) out of a VPK. Those it
+/// does not have, and those that cannot be read (a missing part of the
+/// archive), are left out of the answer; the others come in its order.
+pub fn read_named(
+    dir: &Path,
+    chunk: impl Fn(u16) -> Option<PathBuf>,
+    names: &[String],
+    max_file_bytes: u64,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut wanted: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+    for name in names {
+        let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
+        let (stem, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+        wanted.entry((folder, ext)).or_default().push(stem);
+    }
+    let (_, data_start, tree) = read_tree(dir)?;
+    let mut found = Vec::new();
+    walk(
+        &tree,
+        |folder, ext| wanted.contains_key(&(folder, ext)),
+        |folder, ext, record| {
+            if wanted[&(folder, ext)].iter().any(|stem| stem.as_bytes().eq_ignore_ascii_case(record.name)) {
+                found.push(location(folder, ext, record));
+            }
+        },
+    )
+    .map_err(|reason| Error::Vpk { path: dir.to_path_buf(), reason })?;
+    let mut out = Vec::with_capacity(found.len());
+    for file in found {
+        match read_locations(dir, data_start, vec![file], &chunk, max_file_bytes) {
+            Ok(read) => out.extend(read),
+            Err(e) => log::warn!("a file was passed over: {e}"),
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -414,6 +513,26 @@ mod tests {
         let texts = read_files(&path, &[], |p| p.ends_with(".txt"), 1 << 20).unwrap();
         assert_eq!(texts.len(), 2);
         assert!(read_files(&path, &[], |p| p.ends_with(".vmdl_c"), 1000).is_err());
+    }
+
+    #[test]
+    fn a_few_named_files_are_fetched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pak01_dir.vpk");
+        let file = |p: &str, d: &[u8]| (p.to_string(), d.to_vec());
+        write_vpk(&path, &[file("models/heroes/Haze/haze.vmdl_c", b"model"), file("models/heroes/haze/gun.vmdl_c", b"gun"), file("models/heroes/haze/haze.vtex_c", b"picture"), file("readme", b"top")]).unwrap();
+        let names = ["models/heroes/haze/haze.vmdl_c", "readme", "models/heroes/haze/none.vmdl_c", "x/haze.vmdl_c"].map(String::from);
+        let mut read = read_named(&path, |_| None, &names, 1 << 20).unwrap();
+        read.sort();
+        assert_eq!(read, [file("models/heroes/haze/haze.vmdl_c", b"model"), file("readme", b"top")]);
+        // One that is too large is passed over, the others still come.
+        assert_eq!(read_named(&path, |_| None, &names, 4).unwrap(), [file("readme", b"top")]);
+        let mut listed: Vec<String> = list_in(&path, |folder, ext| folder.starts_with("models/") && ext == "vmdl_c").unwrap().into_iter().map(|e| e.path).collect();
+        listed.sort();
+        assert_eq!(listed, ["models/heroes/haze/gun.vmdl_c", "models/heroes/haze/haze.vmdl_c"]);
+        assert_eq!(chunk_beside(Path::new("/g/pak01_dir.vpk"), 7), Some(PathBuf::from("/g/pak01_007.vpk")));
+        assert_eq!(chunk_beside(Path::new("/g/pak01_DIR.vpk"), 312), Some(PathBuf::from("/g/pak01_312.vpk")));
+        assert_eq!(chunk_beside(Path::new("/g/skin.vpk"), 0), None);
     }
 
     #[test]

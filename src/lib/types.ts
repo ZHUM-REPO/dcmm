@@ -1120,6 +1120,24 @@ export interface ServerPlayer {
 }
 
 /** The maps that can be played on this PC: Deadlock's own and the mods'. */
+/** A model there is something to see of in a mod. */
+export interface PreviewModel {
+  /** `models/heroes_staging/haze/haze.vmdl` */
+  path: string;
+  name: string;
+  /** The mod's VPKs that change it, by number. */
+  units: number[];
+  /** The mod brings the model; otherwise it only repaints the game's. */
+  own: boolean;
+  /** The game has a model of this name to compare with. */
+  inGame: boolean;
+  hero: boolean;
+  size: number;
+}
+
+/** What a model is shown with: this mod, every mod that is on, or none. */
+export type PreviewWith = "mod" | "all" | "game";
+
 export interface PlayableMaps {
   stock: string[];
   mods: { map: string; modId: string }[];
