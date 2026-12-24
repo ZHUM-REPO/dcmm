@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.65.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.66.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 322 tests pass (321 without RAR support) |
+| `cargo test -p dcmm-core` | 325 tests pass (324 without RAR support) |
 | `cargo test -p dcmm` | 66 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 152 interface checks pass |
+| `npm run test:ui` | 153 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,24 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.66.0: skin shuffle.** DMM's skin randomizer shuffles chosen skins at
+every launch.
+- `shuffle.rs` keeps, by hero, the skins that take part (`store/
+  shuffle.json`); a shuffle needs two skins of that hero that are still
+  installed with their files.
+- "Launch modded" calls `shuffle_now` before the mods are placed: each such
+  hero gets another skin than the one that is on, and the hero's other skins
+  go off (with several skins per hero allowed, only the others of the
+  shuffle). The launch window names what was put on in its "apply" step.
+- Nothing is shuffled by "Launch without mods", nor while a search for a
+  broken mod is going on, whose rounds decide what is on.
+- The random number comes from the standard library's randomly seeded
+  hasher, so no dependency was added.
+Tested: what can be in a shuffle, that every launch brings another skin, the
+other heroes and mods staying as they are, several skins per hero, a search
+going on; the switch, the ticks and a launch in the preview. Not tested: with
+the real game.
 
 **0.65.0: several skins per hero.** DMM has a setting for it. With
 `several_skins` on, a skin in the hero's window is a switch of its own

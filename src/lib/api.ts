@@ -253,6 +253,9 @@ export const api = {
     call<LibraryState>("patch_mod", { id, patch }),
   selectHeroSkin: (hero: string, modId: string | null) =>
     call<LibraryState>("select_hero_skin", { hero, modId }),
+  /** The skins shuffled at every modded launch, by hero key. */
+  shuffleGet: () => call<{ heroes: Record<string, string[]> }>("shuffle_get"),
+  shuffleSet: (hero: string, mods: string[]) => call<{ heroes: Record<string, string[]> }>("shuffle_set", { hero, mods }),
   modFiles: (id: string) => call<UnitFiles[]>("mod_files", { id }),
   importFiles: (paths: string[]) => call<ImportOutcome>("import_files", { paths }),
   /** "Add local mod": what the chosen files and folders hold. */

@@ -450,6 +450,8 @@ fn main() {
             commands::network::network_test,
             commands::network::network_check,
             commands::network::network_servers,
+            commands::library::shuffle_get,
+            commands::library::shuffle_set,
             commands::reinstall::reinstall_plan,
             commands::reinstall::reinstall_mods,
             commands::search::search_state,

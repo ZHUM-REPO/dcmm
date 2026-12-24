@@ -45,6 +45,7 @@ pub mod kv3;
 pub mod langfile;
 pub mod search;
 pub mod selfupdate;
+pub mod shuffle;
 pub mod sessions;
 pub mod steam;
 pub mod storage;

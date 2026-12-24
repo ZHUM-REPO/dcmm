@@ -2565,6 +2565,35 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "", problems);
+  await check("hero skins: a shuffle puts another of the ticked skins on at every modded launch, and ends when one skin is left", async () => {
+    await nav(page, "Hero Skins");
+    const card = page.locator('.hero-card:has-text("Haze")');
+    await card.click();
+    const modal = page.locator(".modal");
+    const before = (await modal.locator(".skin-options button.active strong").innerText()).trim();
+    await modal.locator('.toggle[aria-label="Shuffle the skins of Haze at every launch"]').click();
+    await page.waitForFunction(() => document.querySelectorAll(".shuffle-tick input:checked").length === 2);
+    await modal.locator('button:has-text("Done")').click();
+    expect((await card.innerText()).includes("shuffle"), "the card says so");
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.launch-step[data-step="apply"][data-state="done"]');
+    const detail = await page.locator('.launch-step[data-step="apply"] .launch-detail').innerText();
+    expect(detail.includes("shuffled Haze: ") && !detail.includes(before), `the apply step says "${detail}"`);
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 20_000 });
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector('.titlebar button:has-text("Launch modded")');
+    await card.click();
+    const after = (await modal.locator(".skin-options button.active strong").innerText()).trim();
+    expect(after !== before, `another skin is on: ${after}`);
+    // One skin is no shuffle.
+    await modal.locator(".shuffle-tick input").first().click();
+    await page.waitForSelector('.toast:has-text("A shuffle needs two skins")');
+    await page.waitForFunction(() => document.querySelectorAll(".shuffle-tick").length === 0);
+    expect((await modal.locator('.toggle[aria-label="Shuffle the skins of Haze at every launch"]').getAttribute("aria-checked")) === "false", "the switch is off again");
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

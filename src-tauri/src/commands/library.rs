@@ -316,3 +316,15 @@ pub async fn delete_profile(state: State<'_, AppState>, id: String) -> CmdResult
 pub async fn set_active_profile(state: State<'_, AppState>, id: String) -> CmdResult<LibraryState> {
     state.change(move |m| m.set_active_profile(&id)).await
 }
+
+/// The skins that are shuffled at every modded launch, by hero.
+#[tauri::command]
+pub async fn shuffle_get(state: State<'_, AppState>) -> CmdResult<dcmm_core::shuffle::Shuffle> {
+    state.run(|m| Ok(m.shuffle())).await
+}
+
+/// Sets which skins of a hero take part in the shuffle; fewer than two ends it.
+#[tauri::command]
+pub async fn shuffle_set(state: State<'_, AppState>, hero: String, mods: Vec<String>) -> CmdResult<dcmm_core::shuffle::Shuffle> {
+    state.run(move |m| m.set_shuffle(&hero, mods)).await
+}

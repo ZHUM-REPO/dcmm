@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.66.0",
+    "date": "2026-12-24",
+    "added": [
+      "Skin shuffle: in a hero's window on the Hero Skins page, switch Shuffle on and tick the skins that take part. \"Launch modded\" then puts another one of them on every time, and its window says which."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.65.0",
     "date": "2026-12-24",
     "added": [

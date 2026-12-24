@@ -3745,3 +3745,28 @@ button.mod-name:hover {
   align-items: flex-start;
   min-width: 0;
 }
+
+/* Hero Skins: the shuffle's switch, and a tick per skin that takes part. */
+.skin-options li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skin-options li > button {
+  flex: 1;
+  min-width: 0;
+}
+
+.shuffle-tick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.shuffle-field {
+  margin-top: 10px;
+}

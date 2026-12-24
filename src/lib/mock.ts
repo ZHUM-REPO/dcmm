@@ -648,6 +648,7 @@ const missingNames = new Set(params.has("missing") ? ["Neon Infernus", "hit_soun
 const DATA_FOLDER = "C:\\Users\\preview\\AppData\\Roaming\\gg.zhum.dcmm";
 let place: StoragePlace = params.has("unplugged") ? { folder: "E:\\Mods\\DCMM files", standard: false, ready: false } : { folder: DATA_FOLDER, standard: true, ready: true };
 let cacheWaits = false;
+let shuffles: Record<string, string[]> = {};
 let proxyPassword: string | null = null;
 let moveStopped = false;
 let usage: StorageUsage[] = [
@@ -1570,8 +1571,18 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.modded, managed: a.modded });
     if (a.modded) {
       stopIfCancelled("apply");
+      // Like the real shuffle: another skin than the one that is on.
+      const picks: string[] = [];
+      for (const ids of Object.values(shuffles)) {
+        const entries = activeProfile().entries.filter((e) => ids.includes(e.modId));
+        const next = entries.find((e) => !e.enabled) ?? entries[0];
+        if (!next) continue;
+        for (const e of entries) e.enabled = e === next;
+        const mod = mods.find((m) => m.id === next.modId);
+        if (mod) picks.push(`${mod.hero}: ${mod.name}`);
+      }
       const count = activeProfile().entries.filter((e) => e.enabled).length;
-      await step("apply", count === 0 ? "no mods are switched on" : `${count} mod file${count === 1 ? "" : "s"} in place`);
+      await step("apply", (count === 0 ? "no mods are switched on" : `${count} mod file${count === 1 ? "" : "s"} in place`) + (picks.length > 0 ? `; shuffled ${picks.join(", ")}` : ""));
       pendingChanges = 0;
     }
     stopIfCancelled("steam");
@@ -1734,6 +1745,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (a.patch.hero !== undefined) mod.hero = a.patch.hero || null;
     if (a.patch.notes !== undefined) mod.notes = a.patch.notes.trim() || null;
     return library();
+  },
+  shuffle_get: () => ({ heroes: shuffles }),
+  shuffle_set: (a: { hero: string; mods: string[] }) => {
+    const key = a.hero.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const { [key]: _before, ...rest } = shuffles;
+    shuffles = a.mods.length >= 2 ? { ...rest, [key]: a.mods } : rest;
+    return { heroes: shuffles };
   },
   select_hero_skin: (a: { hero: string; modId: string | null }) => {
     for (const entry of activeProfile().entries) {

@@ -366,6 +366,13 @@ fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String])
     })
 }
 
+/// A number nobody can foresee, without a dependency for it: the standard
+/// library seeds each hasher state at random.
+fn random() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new().build_hasher().finish()
+}
+
 /// Starts Deadlock through Steam and reports each step as `launch://progress`.
 ///
 /// * If Deadlock is already running nothing is changed and the launch is
@@ -436,15 +443,23 @@ pub async fn launch_game(
     if modded {
         cancelled("apply")?;
         report(&app, "apply", "active", None);
-        let deployed = state
-            .run(|m| Ok(m.deploy()?.deployed))
+        // Heroes with a skin shuffle get another skin first.
+        let (deployed, picks) = state
+            .run(|m| {
+                let picks = m.shuffle_now(&mut |n| (random() % n.max(1) as u64) as usize)?;
+                Ok((m.deploy()?.deployed, picks))
+            })
             .await
             .map_err(|e| fail("apply", e))?;
-        let detail = match deployed {
+        let mut detail = match deployed {
             0 => "no mods are switched on".to_string(),
             1 => "1 mod file in place".to_string(),
             n => format!("{n} mod files in place"),
         };
+        if !picks.is_empty() {
+            let named: Vec<String> = picks.iter().take(4).map(|p| format!("{}: {}", p.hero, p.name)).collect();
+            detail.push_str(&format!("; shuffled {}{}", named.join(", "), if picks.len() > 4 { " and more" } else { "" }));
+        }
         report(&app, "apply", "done", Some(detail));
     }
 

@@ -1,4 +1,4 @@
-import { Check, Compass, Shirt } from "lucide-react";
+import { Check, Compass, Shirt, Shuffle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
 import { api } from "../lib/api";
@@ -69,6 +69,16 @@ export function Skins() {
 
   const toggleMod = useApp((s) => s.toggleMod);
   const several = useApp((s) => s.settings.severalSkins);
+  const toast = useApp((s) => s.toast);
+  // The skins that take turns at every modded launch, by hero.
+  const shuffle = useAsync(() => api.shuffleGet(), [], "skin shuffle");
+  const shuffled = (group: HeroGroup) => (shuffle.data?.heroes[group.key] ?? []).filter((id) => group.skins.some((s) => s.id === id));
+  const setShuffle = async (group: HeroGroup, ids: string[]) => {
+    const saved = await run("shuffle", () => api.shuffleSet(group.name, ids));
+    if (!saved) return;
+    shuffle.setData(saved);
+    if (ids.length === 1) toast("info", `A shuffle needs two skins, so ${group.name}'s is off.`);
+  };
   const isOn = (mod: InstalledMod) => activeProfile(library).entries.some((e) => e.modId === mod.id && e.enabled);
   const select = async (hero: string, modId: string | null) => {
     const updated = await run("skin", () => api.selectHeroSkin(hero, modId));
@@ -140,6 +150,11 @@ Skins and other mods made for one hero appear here, grouped by hero.
                         {plural(group.others.length, "other mod")}
                       </Badge>
                     )}
+                    {shuffled(group).length > 0 && (
+                      <Badge tone="info" title={`Another of ${shuffled(group).length} skins at every modded launch`}>
+                        <Shuffle size={11} aria-hidden /> shuffle
+                      </Badge>
+                    )}
                     {group.active.length > 1 && !several && (
                       <Badge tone="warning" title="More than one skin is enabled; the top one in the Mods Library is used">
                         {group.active.length} enabled
@@ -198,6 +213,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
             </li>
             {current.skins.map((skin) => {
               const selected = several ? current.active.some((m) => m.id === skin.id) : current.active[0]?.id === skin.id;
+              const turns = shuffled(current);
               return (
                 <li key={skin.id}>
                   <button
@@ -214,10 +230,34 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     </span>
                     {selected && <Check size={18} aria-hidden />}
                   </button>
+                  {turns.length > 0 && (
+                    <label className="shuffle-tick" title="Takes part in the shuffle">
+                      <input
+                        type="checkbox"
+                        aria-label={`${skin.name} takes part in the shuffle`}
+                        checked={turns.includes(skin.id)}
+                        onChange={(e) => void setShuffle(current, e.target.checked ? [...turns, skin.id] : turns.filter((id) => id !== skin.id))}
+                      />
+                      <Shuffle size={13} aria-hidden />
+                    </label>
+                  )}
                 </li>
               );
             })}
           </ul>
+          {current.skins.length >= 2 && (
+            <div className="field field-inline shuffle-field">
+              <span className="field-text">
+                <span className="field-label">Shuffle</span>
+                <span className="field-hint">"Launch modded" puts another of the ticked skins on every time.</span>
+              </span>
+              <Toggle
+                checked={shuffled(current).length > 0}
+                label={`Shuffle the skins of ${current.name} at every launch`}
+                onChange={(on) => void setShuffle(current, on ? current.skins.map((s) => s.id) : [])}
+              />
+            </div>
+          )}
           {current.others.length > 0 && (
             <>
               <h3>Other mods for {current.name}</h3>
