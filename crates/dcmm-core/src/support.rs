@@ -66,7 +66,7 @@ pub fn dumps(game_root: &Path) -> (PathBuf, Vec<Dump>) {
 
 /// Replaces the home folder in a text by `~`, however it is written there:
 /// as it is, with forward slashes, or escaped as in JSON, in any case.
-pub fn without_home(text: &str, home: Option<&Path>) -> String {
+pub(crate) fn without_home(text: &str, home: Option<&Path>) -> String {
     let Some(home) = home.map(|h| h.display().to_string()).filter(|h| h.trim_matches(['/', '\\']).len() > 2) else {
         return text.to_string();
     };

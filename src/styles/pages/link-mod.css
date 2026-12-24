@@ -1,0 +1,109 @@
+/* Finding a local mod's GameBanana page. */
+
+.link-intro {
+  margin: 0 0 8px;
+}
+
+.link-local {
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.link-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.link-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.link-terms .pill {
+  border: 1px solid var(--border);
+}
+
+.link-terms .pill.active {
+  border-color: var(--accent);
+}
+
+.link-results-head {
+  margin: 16px 0 0;
+}
+
+.link-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.link-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg);
+  min-width: 0;
+}
+
+.link-row + .link-row {
+  border-top: 1px solid var(--border);
+}
+
+.link-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.link-row .row-thumb {
+  width: 72px;
+}
+
+.link-running {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.link-running .progress {
+  margin-top: 6px;
+}
+
+.link-verdict-details {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.source-line {
+  overflow-wrap: anywhere;
+}
+
+/* A note on a download that is not an error (why it waits, why it is off). */
+.dl-main .dl-note {
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+/* A running download that is slow, or whose server has gone silent. */
+.dl-main .dl-note.dl-warn {
+  color: var(--warning);
+  align-items: flex-start;
+}
+
+.dl-main .dl-note.dl-warn svg {
+  flex: none;
+  margin-top: 2px;
+}

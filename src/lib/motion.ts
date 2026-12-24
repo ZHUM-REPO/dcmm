@@ -6,7 +6,7 @@
 
 import { readPref, writePref } from "./prefs";
 
-export type MotionPref = "system" | "reduced" | "full";
+type MotionPref = "system" | "reduced" | "full";
 
 export function readMotion(): MotionPref {
   const value = readPref("motion");

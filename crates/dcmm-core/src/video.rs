@@ -44,7 +44,7 @@ const OF_THE_PC: [&str; 18] = [
 ];
 
 /// The name can stand in the file and is about the picture, not the PC.
-pub fn is_shared(name: &str) -> bool {
+pub(crate) fn is_shared(name: &str) -> bool {
     !OF_THE_PC.iter().any(|o| o.eq_ignore_ascii_case(name))
 }
 

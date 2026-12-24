@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 /// The `format` of every interchange document.
 pub const FORMAT: &str = "deadlock-mod-interchange";
 /// The major version DCMM writes and reads.
-pub const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 1;
 /// The document's file name inside a bundle.
 pub const MANIFEST: &str = "mod-interchange.json";
 /// DCMM's own id in `source.manager` and `extensions`.
@@ -701,7 +701,7 @@ pub struct Ledger {
 }
 
 /// The ledger's file in DCMM's data folder.
-pub fn ledger_path(manager: &Manager) -> PathBuf {
+pub(crate) fn ledger_path(manager: &Manager) -> PathBuf {
     manager.paths().root().join("interchange-ledger.json")
 }
 
@@ -1172,7 +1172,7 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
 /// byte for byte the same as one of `files`. Sizes are compared first, so
 /// only likely matches are read. Nothing is found when the game has not been
 /// located.
-pub fn unmanaged_copies(manager: &mut Manager, files: &[PathBuf]) -> Vec<String> {
+pub(crate) fn unmanaged_copies(manager: &mut Manager, files: &[PathBuf]) -> Vec<String> {
     if files.is_empty() {
         return Vec::new();
     }

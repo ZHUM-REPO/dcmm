@@ -7,7 +7,8 @@ import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../l
 import { isUnchanged } from "../lib/recolor";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
 import { itemKey, veilOf } from "../lib/mature";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
 import { PreviewButton } from "./ModelPreview";
@@ -181,7 +182,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   const fixes: string[] = [];
   if (health.outdatedText.length > 0) fixes.push("the missing text");
   if (health.outdatedModels.some((m) => m.animations && !m.misfit)) fixes.push("the animations, camera and footstep sounds");
-  if (health.outdatedSkeletons.some(canReplace)) fixes.push("the skeleton");
+  if (health.outdatedSkeletons.some(canReplace)) fixes.push(health.outdatedSkeletons.some((s) => canReplace(s) && s.clips > 0) ? "the skeleton and the mod's own animations" : "the skeleton");
   if (health.outdatedModels.some((m) => m.footsteps)) fixes.push("the footstep sounds");
   if (health.outdatedModels.some((m) => m.camera && m.cameraFixable)) fixes.push("the camera and aim points");
   fixes.push(...health.outdatedTables.map((t) => `the ${listWords(t.path)}`));
@@ -193,7 +194,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   const misfits = health.outdatedModels.filter((m) => m.misfit);
   const reasons = [...new Set(misfits.map((m) => m.misfit))].join("; ");
   const misfit = misfits.length > 0 && `DCMM cannot ${misfits.some((m) => m.former) ? "put it in the place of the hero's present model" : "give it the present ones"}: ${reasons}.`;
-  const ownClips = health.outdatedSkeletons.some((s) => s.clips > 0) && "DCMM cannot carry the mod's own animations over to the present skeleton.";
+  const ownClips = health.outdatedSkeletons.some((s) => s.stuck > 0) && "DCMM cannot carry the mod's own animations over to the present skeleton.";
   const oldLayouts = health.outdatedLayouts.length > 0 && "DCMM cannot put new parts into the mod's layouts.";
   const left = `${cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : ""}${[misfit, ownClips, oldLayouts].map((why) => (why ? ` ${why}` : "")).join("")}`;
   return (
@@ -267,7 +268,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
               {fileName(s.path)}
             </span>
             <span className="faint small nowrap">
-              {[s.copy && (s.lacks > 0 ? `old copy, ${plural(s.lacks, "bone")} missing` : "old copy with other bones"), s.clips > 0 && `${plural(s.clips, "animation")} for other bones (not fixable)`].filter(Boolean).join(", ")}
+              {[s.copy && (s.lacks > 0 ? `old copy, ${plural(s.lacks, "bone")} missing` : "old copy with other bones"), s.clips > 0 && `${plural(s.clips, "animation")} for other bones${s.stuck === 0 ? "" : s.stuck === s.clips ? " (not fixable)" : ` (${s.stuck} of them not fixable)`}`].filter(Boolean).join(", ")}
             </span>
           </li>
         ))}

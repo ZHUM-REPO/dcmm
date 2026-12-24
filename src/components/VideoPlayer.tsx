@@ -5,7 +5,7 @@ import { logger } from "../lib/log";
 import type { GbVideo } from "../lib/types";
 
 /** The player's address. Only ids the core accepted (`parse_video`) get here. */
-export function playerUrl(video: GbVideo): string {
+function playerUrl(video: GbVideo): string {
   if (video.provider === "youtube") return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
   const params = new URLSearchParams();
   // Vimeo wants the key of an unlisted video before anything else.

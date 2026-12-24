@@ -141,14 +141,8 @@ pub fn fix_model(bytes: &[u8], report: &ModelReport, present: Option<&Present>) 
     revive::revive(&fixed, &report.lack, present.ok_or("the game's own model is not there to take from")?)
 }
 
-/// The model with its footstep block renamed. An error says why it was not
-/// done (nothing to rename, or a block DCMM does not recognise).
-pub fn fix_footsteps(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut resource = Resource::parse(bytes)?;
-    rename_footsteps(&mut resource)?;
-    Ok(resource.to_bytes())
-}
-
+/// Renames the model's footstep block. An error says why it was not done
+/// (nothing to rename, or a block DCMM does not recognise).
 fn rename_footsteps(resource: &mut Resource) -> Result<(), String> {
     let index = resource.blocks.iter().position(|b| b.is("DATA")).ok_or("the model has no DATA block")?;
     let (mut block, root) = Block::decode(&resource.blocks[index].data)?;

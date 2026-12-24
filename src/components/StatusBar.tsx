@@ -2,7 +2,8 @@ import { ArrowUpCircle, CircleAlert, CircleCheck, Download, Gamepad2, Layers, Re
 import type { ReactNode } from "react";
 import { plural } from "../lib/format";
 import { isResolved } from "../lib/tables";
-import { activeProfile, updateCount, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile, updateCount } from "../store/selectors";
 
 type Tone = "ok" | "warn" | "bad" | "plain";
 

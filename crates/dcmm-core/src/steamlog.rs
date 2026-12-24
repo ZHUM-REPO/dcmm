@@ -67,7 +67,7 @@ impl LaunchLog {
 }
 
 /// The last step of a launch of `app_id` in a piece of the log.
-pub fn step_in(text: &str, app_id: u32) -> Option<Step> {
+pub(crate) fn step_in(text: &str, app_id: u32) -> Option<Step> {
     let app = format!("[AppID {app_id},");
     let mut now = None;
     let mut before_question = None;

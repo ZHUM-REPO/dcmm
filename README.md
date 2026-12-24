@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **A mod's own animations go along** (since 0.110.0): a skin that brings an
+  old copy of a skeleton together with animations of its own needed an update
+  from its author until now. DCMM makes those animations fit the game's
+  present bones, so such a skin is fixed like the others. Inside, the code was
+  tidied up on the way to 1.0; nothing else works differently.
 - **Live match** (since 0.109.0): Stats > Live match shows your match while you
   play, for example on a second screen: souls, levels, kills and damage of all
   twelve players, how the lead went, and your own pace. A small script in the
@@ -1234,7 +1239,7 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 542 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 545 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
 npm run test:ui             # 267 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
@@ -1255,7 +1260,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.109.0. The test suites above pass, and the real application was run in
+Version 0.110.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

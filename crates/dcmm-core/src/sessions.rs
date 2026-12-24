@@ -17,10 +17,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Sessions shorter than this prove nothing about a setup.
-pub const GOOD_AFTER_S: i64 = 60;
+pub(crate) const GOOD_AFTER_S: i64 = 60;
 /// Crashes later than this are not brought up: a setup that ran this long is
 /// rarely what crashed it.
-pub const ASK_WITHIN_S: i64 = 10 * 60;
+pub(crate) const ASK_WITHIN_S: i64 = 10 * 60;
 /// Crash reports are a few megabytes; more than this is not read.
 const MAX_DUMP: u64 = 256 * 1024 * 1024;
 /// Only the end of Steam's log is read.
@@ -131,7 +131,7 @@ impl End {
 
     /// Whether the setup ran well. One that somebody ended through the Task
     /// Manager may have been frozen, so it does not count.
-    pub fn is_good(&self) -> bool {
+    pub(crate) fn is_good(&self) -> bool {
         !self.is_crash() && (self.stopped || matches!(self.exit, None | Some(0))) && self.seconds.is_some_and(|s| s >= GOOD_AFTER_S)
     }
 
@@ -164,7 +164,7 @@ impl Sessions {
     }
 
     /// What a session with this setup is compared with.
-    pub fn baseline(&self, setup: &Setup) -> Option<&Setup> {
+    pub(crate) fn baseline(&self, setup: &Setup) -> Option<&Setup> {
         if setup.modded {
             self.good.as_ref().or(self.good_plain.as_ref())
         } else {
@@ -252,7 +252,7 @@ pub struct Exit {
 /// What Steam wrote down when the process `pid` of Deadlock ended, at or
 /// after `since` (written like the times in the log). Process numbers are
 /// used again and again, so the time matters.
-pub fn exit_code(log: &str, pid: u32, since: &str) -> Option<Exit> {
+pub(crate) fn exit_code(log: &str, pid: u32, since: &str) -> Option<Exit> {
     let wanted = format!("AppID {DEADLOCK_APP_ID} no longer tracking PID {pid}, exit code ");
     log.lines().rev().find_map(|line| {
         let (stamp, rest) = line.strip_prefix('[')?.split_once(']')?;
@@ -330,7 +330,7 @@ fn path_in(text: &str, found: &mut HashSet<String>) {
 
 /// Every path of a model, texture, sound and so on that a crash report
 /// mentions, in lower case and without the `_c` of compiled files.
-pub fn paths_in_dump(bytes: &[u8]) -> HashSet<String> {
+pub(crate) fn paths_in_dump(bytes: &[u8]) -> HashSet<String> {
     let mut found = HashSet::new();
     let printable = |b: u8| (0x20..0x7f).contains(&b);
     // Plain text.

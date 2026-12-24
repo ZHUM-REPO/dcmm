@@ -9,7 +9,8 @@ import { plural } from "../lib/format";
 import { compose, coverOf, KINDS, pixelsOf, place, trimmed, ZOOM, zoomAt, type Placed } from "../lib/heroPictures";
 import { logger } from "../lib/log";
 import type { HeroPicture, InstalledMod, PictureKind } from "../lib/types";
-import { useApp, type PicturesTarget } from "../store/app";
+import { useApp } from "../store/app";
+import type { PicturesTarget } from "../store/state";
 import { Badge, Button, Modal, Notice, Spinner } from "./ui";
 
 /** Larger files are refused before they fill the memory. */

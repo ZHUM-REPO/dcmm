@@ -5,7 +5,8 @@
 import { ArrowRight, Bug, Play, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { plural } from "../lib/format";
-import { orderedMods, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { orderedMods } from "../store/selectors";
 import { Button, Modal, Notice } from "./ui";
 
 /** Launches it takes when one mod of `count` is to blame: at least, at most. */

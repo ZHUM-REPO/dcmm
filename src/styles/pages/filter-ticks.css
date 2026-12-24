@@ -1,0 +1,29 @@
+/* Filters panel: what the ticks do. */
+
+.pick-mode {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.pick-mode button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+}
+
+.pick-mode button:hover {
+  color: var(--text);
+}
+
+.pick-mode button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}

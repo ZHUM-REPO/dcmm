@@ -4,7 +4,8 @@
 import { Plus, RefreshCw, Sparkles, Wrench } from "lucide-react";
 import { useState } from "react";
 import { releasesUpTo, type Release } from "../lib/changelog";
-import { useApp, type WhatsNewView } from "../store/app";
+import { useApp } from "../store/app";
+import type { WhatsNewView } from "../store/state";
 import { Button, Modal } from "./ui";
 
 const GROUPS = [

@@ -4,7 +4,8 @@ import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
 import type { DownloadItem } from "../lib/types";
 import { useState } from "react";
-import { configOf, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { configOf } from "../store/state";
 
 type Filter = "all" | "active" | "completed" | "failed";
 

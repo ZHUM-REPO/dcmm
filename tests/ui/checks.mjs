@@ -7152,7 +7152,7 @@ try {
   await page.context().close();
 
   page = await openApp(browser, "?oldskeletons", problems);
-  await check("health: an old copy of a skeleton makes way for the game's; animations of a mod's own need an update", async () => {
+  await check("health: an old copy of a skeleton makes way for the game's, and the mod's own animations go along; without the copy they need an update", async () => {
     await toLibraryList(page);
     const badge = page.locator('.mod-row:has-text("Noir Detective Haze") .badge:has-text("Outdated")');
     await badge.waitFor();
@@ -7170,6 +7170,18 @@ try {
     expect(line.includes("haze.vnmskel_c") && line.includes("old copy, 2 bones missing"), `the line says: ${line}`);
     await page.click('.game-version button:has-text("Fix")');
     await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    // Animations of the mod's own for its old copy are carried over with it.
+    await page.locator('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")').waitFor();
+    await page.click('.mod-row:has-text("Neon Infernus") .row-open');
+    await page.waitForSelector(".game-version");
+    const both = await page.locator(".game-version .notice").innerText();
+    expect(both.includes("2 animations of its own are for an older skeleton"), `the page says: ${both}`);
+    expect(both.includes("DCMM can fix the skeleton and the mod's own animations without changing the mod files."), `the page says: ${both}`);
+    const moved = await page.locator(".game-version-list li").first().innerText();
+    expect(moved.includes("old copy, 1 bone missing, 2 animations for other bones") && !moved.includes("not fixable"), `the line says: ${moved}`);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
 

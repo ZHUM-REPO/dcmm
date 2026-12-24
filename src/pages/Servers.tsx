@@ -6,7 +6,8 @@ import { matchLength, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { InstalledMod, PlayableMaps, ServerStatus } from "../lib/types";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 
 interface SavedServer {
   id: string;

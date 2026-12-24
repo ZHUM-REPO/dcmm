@@ -19,7 +19,8 @@ import { SORTS } from "../lib/storeSorts";
 import type { DeployMethod, GbSort, LogLevel, NsfwMode, UpdateChannel } from "../lib/types";
 import { PREVIEW_VOLUME, readMotion, readPreviewVolume, saveMotion, savePreviewVolume } from "../lib/motion";
 import { readPref, writePref } from "../lib/prefs";
-import { useApp, type SettingsSection } from "../store/app";
+import { useApp } from "../store/app";
+import type { SettingsSection } from "../store/state";
 
 /** One part of the settings. Only the part chosen in the list on the left is drawn. */
 function Section({ id, title, sub, children }: { id: SettingsSection; title: string; sub?: string; children: ReactNode }) {

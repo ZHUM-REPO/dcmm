@@ -366,6 +366,8 @@ export interface OutdatedSkeleton {
   lacks: number;
   /** Animations of the mod's own that are not for the game's bones. */
   clips: number;
+  /** How many of those cannot be carried over to them. */
+  stuck: number;
 }
 
 /** A layout of the game's interface in a mod that lacks what came to the

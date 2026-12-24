@@ -1,5 +1,6 @@
 import { Check, Circle, Loader2, X } from "lucide-react";
-import { useApp, type Launching, type LaunchStep } from "../store/app";
+import { useApp } from "../store/app";
+import type { Launching, LaunchStep } from "../store/state";
 import { ConsoleCommand, InviteFriends } from "./PlayMap";
 import { Button, Modal, Notice, Progress } from "./ui";
 

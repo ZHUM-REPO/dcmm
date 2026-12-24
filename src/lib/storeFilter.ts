@@ -16,7 +16,7 @@ export interface DateFilter {
   to: string;
 }
 
-export const ANY_DATE: DateFilter = { period: "any", from: "", to: "" };
+const ANY_DATE: DateFilter = { period: "any", from: "", to: "" };
 
 export const DATE_PERIODS: { value: DatePeriod; label: string }[] = [
   { value: "any", label: "Any time" },
@@ -29,7 +29,7 @@ export const DATE_PERIODS: { value: DatePeriod; label: string }[] = [
 ];
 
 /** What the ticked categories and heroes do: leave them out, or show only them. */
-export type PickMode = "exclude" | "include";
+type PickMode = "exclude" | "include";
 
 export interface Narrowing {
   /** Top-level categories, by name: left out, or the only ones shown (`mode`). */

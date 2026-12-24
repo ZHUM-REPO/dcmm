@@ -671,7 +671,7 @@ export async function pickVpk(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
-export type DropHandler = (event: { type: "enter" | "leave" | "drop"; paths: string[] }) => void;
+type DropHandler = (event: { type: "enter" | "leave" | "drop"; paths: string[] }) => void;
 
 /** Reports files dragged onto the window (Tauri only). */
 export async function onFileDrop(handler: DropHandler): Promise<() => void> {
@@ -731,4 +731,11 @@ export async function copyText(text: string): Promise<boolean> {
     area.remove();
     return ok;
   }
+}
+
+/** What to say about something that went wrong. */
+export function describeError(error: unknown): string {
+  if (error instanceof AppError) return error.message;
+  if (error instanceof Error) return error.message;
+  return String(error);
 }

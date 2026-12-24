@@ -1,0 +1,231 @@
+/* Installed mod dialog. */
+
+.installed-head {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.installed-thumb {
+  width: 260px;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.unit-list,
+.mod-file-list,
+.conflict-list,
+.game-version-list,
+.other-file-list,
+.backup-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.unit-list li,
+.mod-file-list li,
+.conflict-list li,
+.game-version-list li,
+.other-file-list li,
+.backup-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--bg);
+  min-width: 0;
+}
+
+/* A list of the game that two mods change, on a line of its own. */
+.conflict-list li:has(.conflict-lists) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.conflict-lists {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* An old list: its file and what is wrong with it, then what the mod changes. */
+.game-version-list .game-version-table {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.game-version-table .mono {
+  flex: 1 1 auto;
+}
+
+.game-version-table > :last-child {
+  flex: 1 0 100%;
+}
+
+.unit-list li + li,
+.mod-file-list li + li,
+.conflict-list li + li,
+.game-version-list li + li,
+.other-file-list li + li,
+.backup-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* Manage files on a library mod's page: its VPKs, then the mod's other
+   files on GameBanana. */
+.manage-files-head,
+.other-files-head {
+  justify-content: space-between;
+  align-self: stretch;
+  margin-top: 6px;
+}
+
+.other-files {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.other-files .other-file-list {
+  align-self: stretch;
+}
+
+.other-file-list li.archived {
+  opacity: 0.75;
+}
+
+.other-file-list .file-name {
+  font-size: 13px;
+}
+
+/* The files a mod holds from its page: the ones in use stand out. */
+.mod-file-list + p {
+  margin-bottom: 14px;
+}
+
+.mod-file-list li.in-use {
+  background: var(--accent-soft);
+}
+
+.mod-file-text {
+  min-width: 0;
+}
+
+.vpk-details > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vpk-details > summary .faint {
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+/* The file a VPK came with, in front of its name. */
+.unit-file {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+/* Up and down for a VPK inside its mod. */
+.unit-list .unit-order {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+.conflict-list li {
+  flex-wrap: wrap;
+}
+
+.game-version-list li {
+  justify-content: space-between;
+}
+
+/* The fonts a mod brings, each with a line in it. */
+.mod-fonts-head {
+  justify-content: space-between;
+}
+
+.mod-fonts-head h3 {
+  margin: 0;
+}
+
+.game-version-list .mod-font {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.mod-font-sample {
+  min-height: 30px;
+  font-size: 22px;
+  line-height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mod-font-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.file-tree {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  max-height: 320px;
+  overflow: auto;
+}
+
+.file-tree-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.file-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.file-tree li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: text;
+}
+
+.file-tree li:hover {
+  background: var(--surface-2);
+}
+
+.file-tree > .faint {
+  padding: 6px 10px;
+}

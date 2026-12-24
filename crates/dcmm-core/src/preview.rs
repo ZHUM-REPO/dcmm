@@ -740,7 +740,7 @@ pub(crate) mod testing {
 
     pub const HAZE: &str = "models/heroes_staging/haze/haze.vmdl_c";
     pub const SKIN: &str = "models/heroes_staging/haze/materials/skin.vmat";
-    pub const GUN: &str = "models/heroes_staging/haze/materials/gun.vmat";
+    pub(crate) const GUN: &str = "models/heroes_staging/haze/materials/gun.vmat";
 
     /// A model with a body and a gun, and a second look with other materials.
     pub fn haze(height: f32) -> Vec<u8> {

@@ -4,7 +4,7 @@
 import { formatCount, percent } from "../lib/format";
 import type { PlayTrait } from "../lib/types";
 
-export interface PlayerType {
+interface PlayerType {
   name: string;
   /** One line about it. */
   line: string;

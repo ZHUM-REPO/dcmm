@@ -1,7 +1,8 @@
 import { AppWindow, DatabaseBackup, EyeOff, Gamepad2, HardDrive, Info, Keyboard, MessageSquare, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logger } from "../lib/log";
-import { useApp, type PageId, type SettingsSection } from "../store/app";
+import { useApp } from "../store/app";
+import type { PageId, SettingsSection } from "../store/state";
 import { Autoexec } from "./Autoexec";
 import { SettingsPage } from "./Settings";
 import { Themes } from "./Themes";

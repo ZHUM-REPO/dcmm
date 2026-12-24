@@ -663,7 +663,7 @@ pub(crate) mod testing {
 
     pub const GRAPH: &str = "animgraphs/hero.vnmgraph+haze.vnmgraph";
     pub const SKELETON: &str = "models/heroes_staging/haze/haze.vnmskel";
-    pub const SOUNDS: &str = "scripts/tagged_sounds/haze_anim_sounds.vdata";
+    pub(crate) const SOUNDS: &str = "scripts/tagged_sounds/haze_anim_sounds.vdata";
     /// Name, the one it hangs on, where it is on that one.
     pub const BONES: [Boned; 5] = [("root_motion", -1, [0.0; 3]), ("pelvis", 0, [0.0, 0.0, 40.0]), ("head", 1, [0.0, 0.0, 30.0]), ("attachWorld", 0, [0.0, 0.0, 2.0]), ("hand_R", 1, [10.0, 0.0, 0.0])];
 
@@ -671,7 +671,7 @@ pub(crate) mod testing {
     pub type Hung<'a> = (&'a str, &'a str, [f32; 3], [f32; 4]);
     pub const STRAIGHT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
     /// How the points on the first bone were turned before.
-    pub const BEFORE: [f32; 4] = [-0.5, -0.5, -0.5, 0.5];
+    pub(crate) const BEFORE: [f32; 4] = [-0.5, -0.5, -0.5, 0.5];
 
     fn numbers<'a>(all: &[f32]) -> T<'a> {
         T::List(all.iter().map(|v| T::F(*v)).collect())

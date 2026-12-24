@@ -1,0 +1,51 @@
+/* Stats. */
+
+.hero-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.hero-cell img,
+.hero-blank {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--surface-3);
+}
+
+.stats-table .bar {
+  display: inline-block;
+  width: 70px;
+  height: 5px;
+  margin-left: 10px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.stats-table .bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+.stats-table .bar > .up {
+  background: var(--success);
+}
+
+.stats-table .bar > .down {
+  background: var(--danger);
+}
+
+.rate.up {
+  color: var(--success);
+}
+
+.rate.down {
+  color: var(--danger);
+}

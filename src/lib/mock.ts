@@ -1034,12 +1034,13 @@ const OLD_LAYOUTS: Record<string, OutdatedLayout[]> = params.has("oldlayouts")
       ],
     }
   : {};
-// ?oldskeletons: a skin with an old copy of a skeleton, and one with
-// animations of its own for an older one.
+// ?oldskeletons: a skin with an old copy of a skeleton, one that has animations
+// of its own for that copy, and one that has them without it.
 const OLD_SKELETONS: Record<string, OutdatedSkeleton> = params.has("oldskeletons")
   ? {
-      "Noir Detective Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: true, lacks: 2, clips: 0 },
-      "Midnight Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: false, lacks: 0, clips: 3 },
+      "Noir Detective Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: true, lacks: 2, clips: 0, stuck: 0 },
+      "Neon Infernus": { path: "models/heroes_wip/inferno/inferno.vnmskel_c", copy: true, lacks: 1, clips: 2, stuck: 0 },
+      "Midnight Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: false, lacks: 0, clips: 3, stuck: 3 },
     }
   : {};
 // ?oldtables: a mod with an old list of heroes, and one with an old list of

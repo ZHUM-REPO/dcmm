@@ -2,7 +2,7 @@
 // is. What has been used is not pointed at any more. What was shown and used is
 // a preference of this window.
 import { create } from "zustand";
-import type { AppStore } from "../store/app";
+import type { AppStore } from "../store/state";
 import { logger } from "./log";
 import { readPref, writePref } from "./prefs";
 

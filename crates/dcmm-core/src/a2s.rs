@@ -13,7 +13,7 @@ use serde::Serialize;
 
 const PREFIX: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
 const REQUEST_PAYLOAD: &[u8] = b"Source Engine Query\0";
-pub const DEFAULT_PORT: u16 = 27015;
+pub(crate) const DEFAULT_PORT: u16 = 27015;
 
 /// Builds an A2S_INFO request, optionally answering a challenge.
 pub fn info_request(challenge: Option<[u8; 4]>) -> Vec<u8> {

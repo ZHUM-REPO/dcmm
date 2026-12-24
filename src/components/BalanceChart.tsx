@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-export interface BalancePoint {
+interface BalancePoint {
   /** Where on the way the value was, ascending. */
   at: number;
   value: number;
@@ -32,7 +32,7 @@ const TOP = 10;
 const BOTTOM = 22;
 
 /** A round number at or above `n` for the end of an axis. */
-export function niceTop(n: number): number {
+function niceTop(n: number): number {
   if (n <= 0) return 1000;
   const unit = 10 ** Math.floor(Math.log10(n));
   return [1, 2, 2.5, 5, 10].map((k) => k * unit).find((k) => k >= n) ?? 10 * unit;

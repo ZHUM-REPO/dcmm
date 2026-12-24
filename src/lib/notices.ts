@@ -2,9 +2,9 @@ import { formatDate, plural } from "./format";
 import { updatedAt } from "./storeFilter";
 import type { GbSummary } from "./types";
 
-export type NoticeKind = "withheld" | "removed" | "obsolete" | "outdated" | "recent";
+type NoticeKind = "withheld" | "removed" | "obsolete" | "outdated" | "recent";
 
-export interface ModNotice {
+interface ModNotice {
   kind: NoticeKind;
   /** Short form, for a card. */
   label: string;
@@ -14,7 +14,7 @@ export interface ModNotice {
 }
 
 /** A mod counts as updated recently for this many days. */
-export const RECENT_DAYS = 7;
+const RECENT_DAYS = 7;
 const DAY = 86_400;
 
 /** What a user should know about a mod before installing it, most serious

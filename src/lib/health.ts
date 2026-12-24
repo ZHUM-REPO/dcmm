@@ -10,8 +10,9 @@ export function needsWhat(h: ModHealth | undefined): string | null {
   return h.lostFiles.every((f) => f.heldBy === h.modId) ? "Needs another file" : "Needs another mod";
 }
 
-/** The game's own file can take the place of the mod's old copy. */
-export const canReplace = (s: OutdatedSkeleton) => s.copy && s.clips === 0;
+/** The game's own file can take the place of the mod's old copy, and the
+ *  mod's own animations go along to its bones. */
+export const canReplace = (s: OutdatedSkeleton) => s.copy && s.stuck === 0;
 
 /** A part of a layout, as its page names it. */
 export function partName(part: string): string {

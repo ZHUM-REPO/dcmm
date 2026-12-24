@@ -30,7 +30,8 @@ import { formatCount, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { GbSummary, GbTopSub, Hero } from "../lib/types";
-import { activeDownloads, activeProfile, updateCount, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeDownloads, activeProfile, updateCount } from "../store/selectors";
 
 /** How many categories put their most liked mod into the large banner. */
 const FEATURED = 6;

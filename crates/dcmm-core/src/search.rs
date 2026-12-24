@@ -71,7 +71,7 @@ fn sorted(a: &[usize], b: &[usize]) -> Vec<usize> {
 
 /// How many launches it takes when one mod of `count` is to blame: at least
 /// and at most. The window that starts a search uses the same formula.
-pub fn launches(count: usize) -> (usize, usize) {
+pub(crate) fn launches(count: usize) -> (usize, usize) {
     match count {
         0 | 1 => (count, count),
         _ => (count.ilog2() as usize + 1, (count - 1).ilog2() as usize + 3),

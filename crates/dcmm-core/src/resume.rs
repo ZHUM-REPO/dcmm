@@ -240,7 +240,7 @@ pub struct ContentRange {
 
 /// Reads `bytes 100-199/200`. An unknown total (`*`), a reversed or
 /// out-of-file range and anything else is refused.
-pub fn parse_content_range(value: &str) -> Option<ContentRange> {
+pub(crate) fn parse_content_range(value: &str) -> Option<ContentRange> {
     let rest = value.trim().strip_prefix("bytes")?;
     // A separator is required: "bytes100-199/200" is not a range.
     if !rest.starts_with([' ', '\t']) {

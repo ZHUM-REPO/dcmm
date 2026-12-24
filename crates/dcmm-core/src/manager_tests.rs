@@ -3169,12 +3169,14 @@ fn an_old_copy_of_a_skeleton_makes_way_for_the_games_own() {
     }
     let found = health(&mut w, &bent.id);
     assert_eq!(found.status, HealthStatus::Fixable);
-    let outdated = |copy: bool, lacks: usize, clips: usize| OutdatedSkeleton { path: skeleton.clone(), copy, lacks, clips };
-    assert_eq!(found.outdated_skeletons, [outdated(true, 1, 0)]);
+    let outdated = |copy: bool, lacks: usize, stuck: usize, own: &[&str]| OutdatedSkeleton { path: skeleton.clone(), copy, lacks, clips: own.len(), stuck, own: own.iter().map(|p| (0, p.to_string())).collect() };
+    assert_eq!(found.outdated_skeletons, [outdated(true, 1, 0, &[])]);
     assert!(found.outdated_models.len() == 1 && found.outdated_models[0].bones && !found.outdated_models[0].animations, "{found:?}");
-    for (id, want) in [(&dances.id, outdated(true, 4, 1)), (&dances_alone.id, outdated(false, 0, 2))] {
+    // Only with the old copy it is known which bones the animations are for.
+    let wave = "models/heroes_staging/haze/clips/wave.vnmclip_c";
+    for (id, status, want) in [(&dances.id, HealthStatus::Fixable, outdated(true, 4, 0, &[dance])), (&dances_alone.id, HealthStatus::NeedsUpdate, outdated(false, 0, 2, &[dance, wave]))] {
         let found = health(&mut w, id);
-        assert_eq!((found.status, &found.outdated_skeletons[..]), (HealthStatus::NeedsUpdate, &[want][..]));
+        assert_eq!((found.status, &found.outdated_skeletons[..]), (status, &[want][..]));
     }
 
     // Fixed, the game reads its own skeleton, and the skin's bones hang where that says.
@@ -3197,7 +3199,11 @@ fn an_old_copy_of_a_skeleton_makes_way_for_the_games_own() {
     w.manager.reorder(&[dances.id.clone(), bent.id.clone()]).unwrap();
     w.manager.deploy().unwrap();
     let left = crate::vpk::read_files(&w.manager.paths.fixes_vpk(), &[], |_| true, 1 << 20).unwrap();
-    assert_eq!(left.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), [path]);
+    let names: std::collections::BTreeSet<&str> = left.iter().map(|f| f.0.as_str()).collect();
+    assert_eq!(names, [path, &skeleton, dance].into());
+    // Its animation goes along: a track for each of the game's bones, which are one more than the model's.
+    let carried = crate::anim::clip(&left.iter().find(|f| f.0 == dance).unwrap().1).unwrap();
+    assert_eq!((carried.bones(), carried.frames), (hero::BONES.len() + 1, 2));
 }
 
 #[test]

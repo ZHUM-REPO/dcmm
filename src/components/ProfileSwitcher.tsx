@@ -1,7 +1,8 @@
 import { Check, ChevronsUpDown, Copy, Download, Pencil, Plus, Share2, Trash2, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { ImportShareDialog, ShareDialog } from "./ShareProfile";
 import { Button, Modal } from "./ui";
 

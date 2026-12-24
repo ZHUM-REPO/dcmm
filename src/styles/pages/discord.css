@@ -1,0 +1,70 @@
+/* Discord. */
+
+.discord-state .dot-ok {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.discord-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 18px;
+  align-items: start;
+  margin: 10px 0;
+}
+
+.discord-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.discord-line {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+/* How a friend sees it: a picture, a name, two lines and a clock. */
+.discord-card {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.discord-picture {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 60px;
+  height: 60px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.discord-said {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.discord-time {
+  color: var(--success);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .discord-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

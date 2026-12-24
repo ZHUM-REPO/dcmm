@@ -10,7 +10,8 @@ import { sanitizeHtml } from "../lib/sanitize";
 import { dayStart, updatedAt } from "../lib/storeFilter";
 import type { GbCollection, GbCollectionPage, GbSort, GbSummary, NsfwMode } from "../lib/types";
 import { useVeil } from "../lib/useMature";
-import { useApp, type CollectionDownload } from "../store/app";
+import { useApp } from "../store/app";
+import type { CollectionDownload } from "../store/state";
 
 const PER_PAGE = 24;
 /** With a size filter the list is read 50 at a time and what is too small is dropped. */

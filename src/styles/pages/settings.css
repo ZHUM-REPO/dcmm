@@ -1,0 +1,48 @@
+/* Settings. */
+
+.settings {
+  max-width: 900px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section > h2 {
+  margin-bottom: 2px;
+}
+
+.settings-section h3 {
+  margin: 10px 0 0;
+}
+
+.settings-section .field-inline:first-of-type {
+  border-top: 0;
+}
+
+.settings-section .field-inline select.input {
+  min-width: 190px;
+}
+
+.log-view {
+  max-height: 360px;
+  margin: 0;
+}
+
+@media (max-width: 1050px) {
+  .gb-details,
+  .xhair-layout,
+  .builder {
+    grid-template-columns: 1fr;
+  }
+
+  .gb-media {
+    position: static;
+  }
+
+  .row-badges {
+    display: none;
+  }
+}

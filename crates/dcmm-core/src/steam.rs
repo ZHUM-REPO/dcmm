@@ -24,12 +24,8 @@ pub fn is_steam_root(path: &Path) -> bool {
     path.join("steamapps").is_dir() || path.join("SteamApps").is_dir()
 }
 
-/// Finds Deadlock by walking every Steam library we can discover.
-pub fn detect_deadlock() -> Option<DetectedGame> {
-    detect_deadlock_with(None)
-}
-
-/// [`detect_deadlock`], looking at a Steam folder chosen by hand first.
+/// Finds Deadlock by walking every Steam library we can discover, first those
+/// of a Steam folder chosen by hand.
 pub fn detect_deadlock_with(custom: Option<&Path>) -> Option<DetectedGame> {
     let mut roots = candidate_steam_roots();
     if let Some(custom) = custom.filter(|p| p.is_dir()) {
@@ -55,8 +51,8 @@ pub fn detect_deadlock_with(custom: Option<&Path>) -> Option<DetectedGame> {
     found
 }
 
-/// Testable core of [`detect_deadlock`].
-pub fn detect_deadlock_in(steam_roots: &[PathBuf]) -> Option<DetectedGame> {
+/// Testable core of [`detect_deadlock_with`].
+pub(crate) fn detect_deadlock_in(steam_roots: &[PathBuf]) -> Option<DetectedGame> {
     for root in steam_roots {
         for library in library_folders(root) {
             if let Some(game) = deadlock_in_library(&library) {
@@ -123,7 +119,7 @@ pub fn candidate_steam_roots() -> Vec<PathBuf> {
 /// Conventional Steam library folders on every drive (Windows only). Used
 /// when Steam's own records (registry, `libraryfolders.vdf`) did not lead to
 /// the game, for example after Windows was reinstalled.
-pub fn fallback_steam_roots() -> Vec<PathBuf> {
+pub(crate) fn fallback_steam_roots() -> Vec<PathBuf> {
     #[allow(unused_mut)]
     let mut out: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
@@ -174,7 +170,7 @@ fn windows_registry_roots() -> Vec<PathBuf> {
 
 /// Steam libraries known to a Steam root: the root itself plus everything
 /// listed in `steamapps/libraryfolders.vdf`.
-pub fn library_folders(steam_root: &Path) -> Vec<PathBuf> {
+pub(crate) fn library_folders(steam_root: &Path) -> Vec<PathBuf> {
     let steam_root = util::real_path(steam_root);
     let steam_root = steam_root.as_path();
     let mut libs = vec![steam_root.to_path_buf()];
@@ -220,7 +216,7 @@ pub fn library_folders(steam_root: &Path) -> Vec<PathBuf> {
 }
 
 /// Looks for Deadlock inside one Steam library.
-pub fn deadlock_in_library(library: &Path) -> Option<GamePaths> {
+pub(crate) fn deadlock_in_library(library: &Path) -> Option<GamePaths> {
     for apps in ["steamapps", "SteamApps"] {
         let steamapps = library.join(apps);
         if !steamapps.is_dir() {
@@ -285,16 +281,16 @@ pub struct GameManifest {
 
 /// Bits of `StateFlags` that matter here.
 mod app_state {
-    pub const UPDATE_REQUIRED: u64 = 2;
-    pub const UPDATE_PAUSED: u64 = 512;
-    pub const UPDATE_STARTED: u64 = 1024;
+    pub(crate) const UPDATE_REQUIRED: u64 = 2;
+    pub(crate) const UPDATE_PAUSED: u64 = 512;
+    pub(crate) const UPDATE_STARTED: u64 = 1024;
     /// Running, reconfiguring, validating, adding files, preallocating,
     /// downloading, staging, committing.
-    pub const AT_WORK: u64 = 256 | 65_536 | 131_072 | 262_144 | 524_288 | 1_048_576 | 2_097_152 | 4_194_304;
+    pub(crate) const AT_WORK: u64 = 256 | 65_536 | 131_072 | 262_144 | 524_288 | 1_048_576 | 2_097_152 | 4_194_304;
 }
 
 /// Reads the manifest's text; `None` if it is not one.
-pub fn parse_manifest(text: &str) -> Option<GameManifest> {
+pub(crate) fn parse_manifest(text: &str) -> Option<GameManifest> {
     let root = vdf::parse_root(text).ok()?;
     let app = root.get("AppState")?;
     let number = |key: &str| app.get_str(key).and_then(|v| v.trim().parse::<u64>().ok());
@@ -462,7 +458,7 @@ mod tests {
         assert_eq!(found.steam_root, util::real_path(&steam));
         assert!(found.game.root().ends_with("steamapps/common/Deadlock"));
         // A chosen folder that is gone is simply skipped.
-        assert_eq!(detect_deadlock_with(Some(&dir.path().join("gone"))).map(|d| d.steam_root), detect_deadlock().map(|d| d.steam_root));
+        assert_eq!(detect_deadlock_with(Some(&dir.path().join("gone"))).map(|d| d.steam_root), detect_deadlock_with(None).map(|d| d.steam_root));
     }
 
     #[test]

@@ -6,7 +6,7 @@
 // variable wins, because the game runs the file from top to bottom.
 
 /** One statement of the file. */
-export interface Statement {
+interface Statement {
   /** Zero-based line. */
   line: number;
   /** The command or variable, in lower case. */
@@ -46,7 +46,7 @@ function unquote(value: string): string {
 }
 
 /** Every statement of the text, in the order the game runs them. */
-export function statements(text: string): Statement[] {
+function statements(text: string): Statement[] {
   const out: Statement[] = [];
   text.split(/\r?\n/).forEach((raw, line) => {
     const found = parts(raw)

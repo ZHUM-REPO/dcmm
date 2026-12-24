@@ -1,0 +1,54 @@
+/* Servers. */
+
+.server-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.server-map {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.server-map.warn {
+  color: var(--warning);
+}
+
+.server-more {
+  padding: 10px 12px 4px 44px;
+}
+
+.server-more .table {
+  max-width: 520px;
+}
+
+.server-state {
+  display: flex;
+  color: var(--text-faint);
+}
+
+.server-row.online .server-state {
+  color: var(--success);
+}
+
+.server-players,
+.server-ping {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.server-ping {
+  color: var(--text-muted);
+  min-width: 56px;
+  text-align: right;
+}

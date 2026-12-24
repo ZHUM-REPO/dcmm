@@ -752,8 +752,8 @@ impl Default for Settings {
 }
 
 /// The smallest and largest size the window's content can be drawn at, in percent.
-pub const ZOOM_MIN: u32 = 70;
-pub const ZOOM_MAX: u32 = 160;
+pub(crate) const ZOOM_MIN: u32 = 70;
+pub(crate) const ZOOM_MAX: u32 = 160;
 
 impl Settings {
     /// Clamps values that came from a hand-edited file or the UI.

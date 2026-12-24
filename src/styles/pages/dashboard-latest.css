@@ -1,0 +1,70 @@
+/* Dashboard: latest mods, random hero. */
+
+.latest-mods .card-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.latest-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.latest-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.latest-item:hover {
+  background: var(--surface-2);
+}
+
+.latest-thumb {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.latest-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.latest-thumb.veiled img {
+  filter: blur(calc(var(--nsfw-blur, 18px) * 0.55));
+}
+
+.latest-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.latest-name {
+  font-weight: 600;
+}
+
+.hero-chip-dice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}

@@ -8,7 +8,7 @@ use crate::resource::Resource;
 use crate::{kv3, mp3};
 
 /// The rate every sound of the game has, and the ones made here get.
-pub const RATE: u32 = 44100;
+pub(crate) const RATE: u32 = 44100;
 const MP3: &str = "MP3";
 const PCM: &str = "PCM16";
 

@@ -1,0 +1,284 @@
+/* Autoexec. */
+
+.editor {
+  min-height: 300px;
+  width: 100%;
+  tab-size: 4;
+  white-space: pre;
+}
+
+.managed-block {
+  margin-bottom: 10px;
+}
+
+.unsaved {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* Settings > Shortcuts. */
+.zoom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zoom-value {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcut-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.shortcut-head p {
+  margin: 0;
+  max-width: 640px;
+}
+
+.shortcut-group h3 {
+  margin: 16px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.shortcut-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcut-row.editing {
+  background: var(--accent-soft);
+}
+
+.shortcut-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.shortcut-keys {
+  min-width: 132px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.shortcut-keys:hover,
+.shortcut-row.editing .shortcut-keys {
+  border-color: var(--accent);
+}
+
+.shortcut-keys.none {
+  color: var(--text-faint);
+}
+
+/* Settings > Themes > Background picture. */
+.backdrop-settings {
+  margin-top: 28px;
+}
+
+.backdrop-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 6px;
+}
+
+.backdrop-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 256px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.backdrop-actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 260px;
+}
+
+.backdrop-actions p {
+  margin: 0;
+}
+
+.backdrop-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.backdrop-link p {
+  grid-column: 1 / -1;
+}
+
+.backdrop-slider input[type="range"] {
+  width: 220px;
+}
+
+.backdrop-slider span {
+  min-width: 44px;
+  text-align: right;
+}
+
+/* The command library below the editor. */
+.command-library {
+  margin: 22px 0 26px;
+}
+
+.command-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.command-head h2 {
+  margin: 0;
+}
+
+.command-library > .search-box {
+  margin: 10px 0;
+  max-width: 420px;
+}
+
+.command-cats .chip {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.command-cats .chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.command-list {
+  display: grid;
+  gap: 0;
+  max-height: 460px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.command-none {
+  margin-top: 12px;
+}
+
+.command-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.command-row:last-child {
+  border-bottom: 0;
+}
+
+.command-row.in-file {
+  background: var(--surface-2);
+}
+
+.command-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.command-text p {
+  margin: 2px 0 0;
+}
+
+.command-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.command-control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.command-control select.input {
+  max-width: 230px;
+  height: 32px;
+  padding-block: 0;
+}
+
+.command-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.command-number .input {
+  width: 104px;
+  height: 32px;
+}
+
+.command-there {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--success);
+  white-space: nowrap;
+}
+
+.managed-head {
+  font-weight: 600;
+  font-size: 13px;
+}

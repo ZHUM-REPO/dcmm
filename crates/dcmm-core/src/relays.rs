@@ -22,9 +22,9 @@ use std::net::{IpAddr, Ipv4Addr};
 /// Deadlock's list first; the one of CS2 names the same relays.
 pub const APPS: [u32; 2] = [crate::DEADLOCK_APP_ID, 730];
 /// How DCMM's rules begin. Nothing else is ever changed or deleted.
-pub const RULE_PREFIX: &str = "DCMM Server Picker - ";
+pub(crate) const RULE_PREFIX: &str = "DCMM Server Picker - ";
 /// The rules of the Deadlock Server Blocker, for all programs.
-pub const BLOCKER_PREFIX: &str = "Deadlock Server Blocker - ";
+pub(crate) const BLOCKER_PREFIX: &str = "Deadlock Server Blocker - ";
 /// No city has anywhere near as many relays.
 const MAX_RELAYS: usize = 400;
 

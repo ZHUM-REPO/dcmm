@@ -270,7 +270,7 @@ fn kits<'a>(list: &'a Node, known: &Node, home: &HashMap<String, String>, heroes
 }
 
 /// The sounds of a hero. `code` is the name the game has for the hero.
-pub fn catalog(game: &Sources, words: &Words, heroes: &HeroTable, code: &str) -> Result<Vec<Group>, String> {
+pub(crate) fn catalog(game: &Sources, words: &Words, heroes: &HeroTable, code: &str) -> Result<Vec<Group>, String> {
     // Every script but those of the voices, which are large and name no other hero's sounds.
     let mut names = BTreeSet::from([HEROES.to_string(), ABILITIES.to_string()]);
     for archive in &game.archives {
@@ -449,7 +449,7 @@ pub fn catalog(game: &Sources, words: &Words, heroes: &HeroTable, code: &str) ->
 }
 
 /// Whether a path can be one of the game's sounds.
-pub fn is_sound(path: &str) -> bool {
+pub(crate) fn is_sound(path: &str) -> bool {
     path.starts_with("sounds/") && path.ends_with(".vsnd_c") && !path.split('/').any(|p| p.is_empty() || p == "." || p == "..") && !path.contains('\\')
 }
 

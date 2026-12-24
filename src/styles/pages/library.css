@@ -1,0 +1,539 @@
+/* Library. */
+
+.mod-list,
+.dl-list,
+.server-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mod-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.mod-row:hover {
+  border-color: var(--border-strong);
+}
+
+.mod-row.off .row-open,
+.mod-row.off .slot {
+  opacity: 0.55;
+}
+
+.mod-row.dragging {
+  position: relative;
+  z-index: 5;
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  background: var(--surface-2);
+}
+
+.drag-handle {
+  display: flex;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.drag-handle:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.dragging .drag-handle {
+  cursor: grabbing;
+}
+
+.slot {
+  width: 34px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.row-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.row-thumb {
+  width: 84px;
+  flex-shrink: 0;
+}
+
+.row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.row-name {
+  font-weight: 600;
+}
+
+.row-open:hover .row-name {
+  color: var(--accent);
+}
+
+.row-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.row-badges {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.row-actions .toggle {
+  margin-left: 8px;
+}
+
+.bulk {
+  padding-top: 4px;
+}
+
+/* Export for other mod managers. */
+.export-options {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+/* The Steam folder in Settings > Game. */
+.steam-folder {
+  align-items: center;
+  gap: 8px;
+}
+
+/* Settings > Launch options. */
+.launch-options .field-control {
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-section .launch-options div.field-inline {
+  border-top: 1px solid var(--border);
+}
+
+.launch-options h3 {
+  margin: 20px 0 2px;
+}
+
+.launch-flag {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.own-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-options:empty {
+  display: none;
+}
+
+.own-options > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.own-options > li.off .own-option-text {
+  opacity: 0.55;
+}
+
+.own-option-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.own-option-form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.own-option-form .input:first-child {
+  width: 170px;
+}
+
+.launch-options > .btn {
+  margin-bottom: 16px;
+}
+
+.launch-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 14px 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.launch-line code {
+  overflow-wrap: anywhere;
+}
+
+/* gameinfo.gi tools in Settings > Game. */
+.gameinfo-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.gameinfo-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gameinfo-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gameinfo-backups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gameinfo-backup {
+  align-items: center;
+  gap: 10px;
+}
+
+/* Import from other mod managers. */
+.import-choose {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.import-notes {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.import-head {
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 6px;
+}
+
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.import-row.off .import-main {
+  opacity: 0.55;
+}
+
+.import-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The update dialog. */
+.update-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.update-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.update-row.off .update-main {
+  opacity: 0.55;
+}
+
+.update-head {
+  align-items: center;
+  gap: 10px;
+}
+
+.update-thumb {
+  width: 64px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.update-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-notes {
+  margin: 10px 0 0 27px;
+}
+
+/* Replace files on a mod added from files. */
+.replace-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 6px 0 8px;
+}
+
+.replace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replace-new {
+  gap: 4px;
+}
+
+/* Add local mod. */
+.local-choose {
+  align-items: center;
+  gap: 8px;
+}
+
+.local-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.local-part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.local-part.off .local-part-main {
+  opacity: 0.7;
+}
+
+.local-part-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.local-part-actions {
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.local-details {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.local-cover {
+  align-items: center;
+  gap: 8px;
+}
+
+.local-cover-preview {
+  width: 160px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+/* Reviewing the VPKs in the addons folder that DCMM did not put there. */
+.unmanaged-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unmanaged-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.unmanaged-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.unmanaged-name {
+  font-weight: 600;
+}
+
+.unmanaged-actions {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.warning-text {
+  color: var(--warning);
+}
+
+/* Selection mode: several mods chosen to be changed together. */
+.select-box {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.row-select {
+  margin: 0 3px 0 6px;
+}
+
+.card-select {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 19px;
+  height: 19px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+}
+
+.mod-row.selected,
+.mod-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+}
+
+.selection-count {
+  font-weight: 600;
+}

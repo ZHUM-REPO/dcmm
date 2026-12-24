@@ -1,6 +1,8 @@
 import { ChartColumn, Crosshair, Download, Gauge, Globe, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
-import { activeDownloads, useApp, type PageId } from "../store/app";
+import { useApp } from "../store/app";
+import { activeDownloads } from "../store/selectors";
+import type { PageId } from "../store/state";
 import { Logo } from "./Logo";
 
 interface NavEntry {

@@ -1,0 +1,35 @@
+/* Downloads. */
+
+.dl-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.dl-main {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The row itself also carries dl-<status>, so the status lines are scoped. */
+.dl-main .dl-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--danger);
+}
+
+.dl-main .dl-done {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--success);
+}
+
+.dl-row.dl-failed {
+  border-color: var(--danger-soft);
+}

@@ -13,7 +13,7 @@ export interface BackdropOptions {
   bars: boolean;
 }
 
-export const BACKDROP_DEFAULTS: BackdropOptions = { strength: 35, blur: 4, bars: false };
+const BACKDROP_DEFAULTS: BackdropOptions = { strength: 35, blur: 4, bars: false };
 export const STRENGTH = { min: 5, max: 100, step: 5 } as const;
 export const BLUR = { min: 0, max: 30, step: 1 } as const;
 

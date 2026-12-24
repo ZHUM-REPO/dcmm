@@ -4,7 +4,8 @@
 
 import { Download } from "lucide-react";
 import { plural } from "../lib/format";
-import { activeDownloads, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeDownloads } from "../store/selectors";
 import { Button } from "./ui";
 
 export function AppUpdateBar() {

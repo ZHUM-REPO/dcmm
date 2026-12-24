@@ -10,7 +10,8 @@ import { logger } from "../lib/log";
 import { allValues, countOn, draftOf, lower, NOTHING, offNames, type PerfDraft, writable } from "../lib/perfDraft";
 import { groupOf } from "../lib/perfGroups";
 import type { PerfChoice, PerfConfig, PerfReview, RemoteFile } from "../lib/types";
-import { type ConfigSource, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import type { ConfigSource } from "../store/state";
 import { PerfSettings } from "./PerfSettings";
 import { Button, Modal, Notice, Spinner } from "./ui";
 

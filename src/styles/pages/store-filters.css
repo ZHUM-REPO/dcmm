@@ -1,0 +1,60 @@
+/* Store: the panel with DCMM's own filters. */
+
+.narrow-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.narrow-group h3 {
+  margin: 0 0 6px;
+}
+
+.pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pick-scroll {
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.pick.on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.narrow-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.date-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-choice .input {
+  width: auto;
+}

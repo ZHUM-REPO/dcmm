@@ -16,7 +16,7 @@ export interface Moves {
   lent: boolean;
 }
 
-export interface MoveGroup {
+interface MoveGroup {
   label: string;
   moves: { move: Move; label: string }[];
 }
@@ -123,7 +123,7 @@ function words(name: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function moveLabel(name: string): string {
+function moveLabel(name: string): string {
   return POSES[name] ?? MOVING[name] ?? FIGHTING[name] ?? words(name.replace(/^ability_/, ""));
 }
 

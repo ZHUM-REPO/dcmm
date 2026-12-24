@@ -25,6 +25,8 @@ const TYPED: u8 = 10;
 const TYPED_SHORT: u8 = 24;
 const TYPED_ASIDE: u8 = 25;
 const INT32: u8 = 11;
+const TRUE: u8 = 13;
+const FALSE: u8 = 14;
 const FLOAT: u8 = 19;
 const DOUBLE_ZERO: u8 = 17;
 const DOUBLE_ONE: u8 = 18;
@@ -66,6 +68,7 @@ enum What {
 /// A value to put into a block.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum New<'a> {
+    Bool(bool),
     Int(i32),
     Float(f32),
     Text(&'a str),
@@ -77,6 +80,7 @@ impl New<'_> {
     fn stored(self, kind: u8, text: i32, shared: bool) -> (u8, What) {
         let number = |bytes: &[u8]| What::Number(bytes.to_vec());
         match self {
+            New::Bool(v) => (if v { TRUE } else { FALSE }, number(&[])),
             New::Text(_) => (TEXT, What::Text(text)),
             New::Int(v) => match kind {
                 20 if i16::try_from(v).is_ok() => (kind, number(&(v as i16).to_le_bytes())),
@@ -295,6 +299,18 @@ impl Writer {
     }
 }
 
+/// Binary data as the game packs it: how long each packed piece is, and the
+/// pieces, of a frame each.
+fn pack(data: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let (mut sizes, mut out) = (Vec::new(), Vec::new());
+    for piece in data.chunks(usize::from(LZ4_FRAME)) {
+        let packed = lz4_flex::block::compress(piece);
+        sizes.extend_from_slice(&(packed.len() as u16).to_le_bytes());
+        out.extend(packed);
+    }
+    (sizes, out)
+}
+
 impl Doc {
     pub fn read(bytes: &[u8]) -> Result<Doc, String> {
         let split = match u32_at(bytes, 0)? {
@@ -303,14 +319,14 @@ impl Doc {
             _ => return Err("only KV3 blocks of version 4 and 5 can be changed".into()),
         };
         let long = if split { 120 } else { 72 };
-        let header = bytes.get(..long).ok_or("the block ends inside its header")?.to_vec();
+        let mut header = bytes.get(..long).ok_or("the block ends inside its header")?.to_vec();
         if u16_at(bytes, 24)? != 0 {
             return Err("a compression dictionary is not supported".into());
         }
         let word = |at: usize| u32_at(bytes, at).map(|v| v as usize);
         let method = u32_at(bytes, 20)?;
-        if method != LZ4 && word(60)? != 0 {
-            return Err("binary data can only be kept in a block packed with LZ4".into());
+        if !matches!(method, 0 | LZ4) && word(60)? != 0 {
+            return Err("binary data can only be kept in a block packed with LZ4, or not packed".into());
         }
         let mut at = long;
         let mut take = |packed: usize, size: usize| -> Result<Vec<u8>, String> {
@@ -349,7 +365,14 @@ impl Doc {
         if u32_at(&two, types_end + blobs.len())? != TRAILER {
             return Err("the types are not followed by the end mark".into());
         }
-        let pieces = two[types_end + blobs.len() + 4..].to_vec();
+        let (mut pieces, mut rest) = (two[types_end + blobs.len() + 4..].to_vec(), rest);
+        if method == 0 && word(60)? > 0 {
+            let (data, tail) = rest.split_at_checked(word(60)?).ok_or("the binary data is shorter than the block says")?;
+            // It is written packed, as the game's own files have it.
+            let (sizes, packed) = pack(data);
+            put_u32(&mut header, 68, sizes.len() as u32);
+            (pieces, rest) = (sizes, [packed, tail.to_vec()].concat());
+        }
         let mut reader = Reader { types, sizes, main, aux, depth: 0 };
         let tag = reader.tag()?;
         let root = reader.item(tag, false)?;
@@ -557,6 +580,22 @@ impl Doc {
     /// Whether binary data belongs to some of the values.
     pub fn has_blobs(&self) -> bool {
         !self.blobs.is_empty() || !self.rest.is_empty()
+    }
+
+    /// Puts other binary data in the place of the only one there is.
+    pub fn replace_blob(&mut self, data: &[u8]) -> Result<(), String> {
+        if self.blobs.len() != 4 {
+            return Err("the block does not have exactly one piece of binary data".into());
+        }
+        let packed = self.pieces.as_chunks::<2>().0.iter().map(|p| usize::from(u16::from_le_bytes(*p))).sum();
+        let tail = self.rest.get(packed..).ok_or("the binary data is shorter than the block says")?.to_vec();
+        let (pieces, packed) = pack(data);
+        self.blobs = (data.len() as u32).to_le_bytes().to_vec();
+        self.rest = [packed, tail].concat();
+        self.pieces = pieces;
+        put_u32(&mut self.header, 60, data.len() as u32);
+        put_u32(&mut self.header, 68, self.pieces.len() as u32);
+        Ok(())
     }
 
     /// Puts a value of another document into a list of this one: in place of
@@ -779,6 +818,25 @@ mod tests {
         let mut other = bytes.clone();
         put_u32(&mut other, 20, 2);
         assert!(Doc::read(&other).unwrap_err().contains("LZ4"));
+    }
+
+    #[test]
+    fn binary_data_can_be_another() {
+        let blobs = |bytes: &[u8]| kv3::read_whole(bytes).unwrap().1;
+        let old = kv3::testing::encode(&kv3::testing::T::Obj(vec![("data", kv3::testing::T::Blob(b"some bytes")), ("on", kv3::testing::T::I(1))]));
+        // Not packed at first, then as the game does it, in pieces.
+        assert_eq!(blobs(&Doc::read(&old).unwrap().to_bytes()), [b"some bytes".to_vec()]);
+        let long: Vec<u8> = (0..40_000u32).map(|i| (i * i % 251) as u8).collect();
+        for new in [&long[..], &long[..5], &[]] {
+            let mut doc = Doc::read(&old).unwrap();
+            doc.replace_blob(new).unwrap();
+            doc.set(&["on"], New::Bool(true)).unwrap();
+            let bytes = Doc::read(&doc.to_bytes()).unwrap().to_bytes();
+            assert_eq!(blobs(&bytes), [new.to_vec()]);
+            assert_eq!(kv3::read_whole(&bytes).unwrap().0.at("on").whole(), Some(1));
+        }
+        let none = kv3::testing::encode(&kv3::testing::T::Obj(vec![("on", kv3::testing::T::I(1))]));
+        assert!(Doc::read(&none).unwrap().replace_blob(b"x").is_err(), "there is none to replace");
     }
 
     #[test]

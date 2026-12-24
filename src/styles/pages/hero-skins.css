@@ -1,0 +1,125 @@
+/* Hero skins. */
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.hero-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  text-align: left;
+  transition:
+    border-color 0.12s,
+    transform 0.12s;
+}
+
+.hero-card:hover {
+  border-color: var(--accent-line);
+  transform: translateY(-2px);
+}
+
+.hero-card.has-skin {
+  border-color: var(--accent-line);
+}
+
+.hero-art {
+  border-radius: 0;
+}
+
+.hero-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+
+.hero-name {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.skin-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skin-options[hidden] {
+  display: none;
+}
+
+.skin-options button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  text-align: left;
+}
+
+.skin-options button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.skin-options button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.skin-options .grow {
+  display: flex;
+  flex-direction: column;
+}
+
+.skin-options svg {
+  color: var(--accent);
+}
+
+.skin-options svg.faint {
+  color: var(--text-faint);
+}
+
+.skin-thumb {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+/* Two skins for one hero: which one counts, and what of the other is left. */
+.skin-ask {
+  margin: 14px 0 8px;
+  font-weight: 600;
+}
+
+.skin-covered {
+  margin: 10px 0 0;
+  color: var(--warning);
+}
+
+.skin-options + .notice {
+  margin-top: 10px;
+}
+
+.notice details {
+  margin-top: 6px;
+}
+
+.notice details ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}

@@ -9,7 +9,7 @@ use crate::deadlock_api::API_BASE;
 use crate::player::MatchKind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 /// The record of a match. `disable_steam`: the API may otherwise ask Steam
 /// for a match it does not have, which it can do only a few times an hour
@@ -333,24 +333,6 @@ pub fn parse_details(v: &Value, items: &[ShopItem]) -> Option<MatchDetails> {
     })
 }
 
-/// What a shop's price list says these purchases cost, by kind of item. An
-/// item that became part of a bigger one is not counted: the bigger one's
-/// price includes it.
-pub fn spent(purchases: &[Purchase], items: &[ShopItem]) -> BTreeMap<&'static str, u64> {
-    let mut out = BTreeMap::from([("weapon", 0), ("vitality", 0), ("spirit", 0)]);
-    for bought in purchases.iter().filter(|b| b.gone != Some(Gone::UsedUp)) {
-        if let Some(item) = items.iter().find(|i| i.id == bought.item) {
-            let key = match item.slot {
-                Slot::Weapon => "weapon",
-                Slot::Vitality => "vitality",
-                Slot::Spirit => "spirit",
-            };
-            *out.entry(key).or_default() += u64::from(item.cost);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,7 +420,6 @@ mod tests {
                 Purchase { item: 2, at: 390, until: None, gone: None },
             ]
         );
-        assert_eq!(spent(&me.purchases, &shop()), BTreeMap::from([("weapon", 3200), ("vitality", 1600), ("spirit", 0)]), "a used-up item is part of the bigger one's price");
     }
 
     #[test]

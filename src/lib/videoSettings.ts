@@ -7,7 +7,7 @@
 
 import type { CommandChoice } from "./commandLibrary";
 
-export interface VideoSetting {
+interface VideoSetting {
   name: string;
   /** What the game's menu calls it. */
   label: string;
@@ -22,7 +22,7 @@ const choices = (...list: [value: string, label: string][]): CommandChoice[] => 
 const LOW_TO_ULTRA = choices(["0", "Low"], ["1", "Med"], ["2", "High"], ["3", "Ultra"]);
 
 /** In the order of the menu. */
-export const VIDEO_SETTINGS: VideoSetting[] = [
+const VIDEO_SETTINGS: VideoSetting[] = [
   { name: "r_citadel_upscaling", label: "Upscaling technology", choices: choices(["0", "Stretch"], ["1", "FSR"], ["2", "FSR2 (TAA)"], ["3", "FSR3 (TAA)"], ["4", "NVIDIA DLSS"]) },
   { name: "mat_viewportscale", label: "Render quality", hint: "1 is the full resolution, 0.5 half of it" },
   { name: "r_citadel_dlss_settings_mode", label: "Scaling mode (DLSS)", choices: choices(["4", "1x (DLAA)"], ["3", "1.5x"], ["2", "1.7x"], ["1", "2x"], ["0", "Auto"]) },

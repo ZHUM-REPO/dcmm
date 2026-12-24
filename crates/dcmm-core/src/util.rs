@@ -91,7 +91,7 @@ pub fn real_path(path: &Path) -> PathBuf {
 
 /// Converts Unix seconds to a UTC calendar date/time
 /// (Howard Hinnant's `civil_from_days` algorithm).
-pub fn civil_from_unix(unix: i64) -> (i64, u32, u32, u32, u32, u32) {
+pub(crate) fn civil_from_unix(unix: i64) -> (i64, u32, u32, u32, u32, u32) {
     let days = unix.div_euclid(86_400);
     let secs = unix.rem_euclid(86_400);
     let z = days + 719_468;

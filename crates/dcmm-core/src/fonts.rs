@@ -25,7 +25,7 @@ const MOST_FONTS: usize = 64;
 /// Where the game looks for them, in a VPK and on the disk.
 const FOLDER: &str = "panorama/fonts/";
 /// The folder of a mod for those that lay beside its VPKs.
-pub const LOOSE_DIR: &str = "fonts";
+pub(crate) const LOOSE_DIR: &str = "fonts";
 const LIST: &str = "fonts.conf";
 /// Beside the game's folder of fonts: what was put there, and the game's own
 /// fonts that had to make way.
@@ -635,7 +635,7 @@ impl Manager {
 #[cfg(test)]
 pub mod testing {
     /// A font with nothing but names: `(platform, language, id, text)`.
-    pub fn font_of(names: &[(u16, u16, u16, &str)]) -> Vec<u8> {
+    pub(crate) fn font_of(names: &[(u16, u16, u16, &str)]) -> Vec<u8> {
         let mut table: Vec<u8> = Vec::new();
         let mut texts: Vec<u8> = Vec::new();
         for n in [0, names.len() as u16, 6 + 12 * names.len() as u16] {

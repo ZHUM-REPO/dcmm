@@ -3,7 +3,7 @@
 
 import type { LaunchOptions, LaunchRenderer, LaunchWindow } from "./types";
 
-export type LaunchSwitch = "skipIntro" | "console" | "consoleLog" | "highPriority" | "noController" | "noVsync" | "autoexec";
+type LaunchSwitch = "skipIntro" | "console" | "consoleLog" | "highPriority" | "noController" | "noVsync" | "autoexec";
 
 export const LAUNCH_SWITCHES: { id: LaunchSwitch; flag: string; name: string; hint: string }[] = [
   { id: "skipIntro", flag: "-novid", name: "Skip the intro", hint: "Deadlock opens without its intro video." },

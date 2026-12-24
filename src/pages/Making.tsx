@@ -5,7 +5,8 @@ import { api, pickFolder, pickVpk } from "../lib/api";
 import { formatBytes, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
 import type { Follow, FollowKind, FollowStands, InstalledMod } from "../lib/types";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { ModThumb } from "../components/ModThumb";
 
 /** What was picked to be followed, before it is said for which mod. */

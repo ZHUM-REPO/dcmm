@@ -19,11 +19,11 @@ use crate::deadlock_api::API_BASE;
 const STEAM_ID_BASE: u64 = 76_561_197_960_265_728;
 
 /// The account id (SteamID3) in a SteamID64, if it is a person's account.
-pub fn account_of(steam_id: u64) -> Option<u32> {
+pub(crate) fn account_of(steam_id: u64) -> Option<u32> {
     steam_id.checked_sub(STEAM_ID_BASE).and_then(|id| u32::try_from(id).ok()).filter(|id| *id != 0)
 }
 
-pub fn steam_id_of(account_id: u32) -> u64 {
+pub(crate) fn steam_id_of(account_id: u32) -> u64 {
     STEAM_ID_BASE + u64::from(account_id)
 }
 
@@ -78,7 +78,7 @@ pub struct LocalAccount {
 }
 
 /// Reads Steam's `config/loginusers.vdf`, the account used last first.
-pub fn parse_login_users(text: &str) -> Vec<LocalAccount> {
+pub(crate) fn parse_login_users(text: &str) -> Vec<LocalAccount> {
     let Ok(root) = vdf::parse_root(text) else { return Vec::new() };
     let mut out: Vec<LocalAccount> = root
         .get("users")
@@ -207,7 +207,7 @@ pub mod openid {
     }
 
     /// `a=1&b=2` as pairs; `None` when it is not valid.
-    pub fn parse_pairs(query: &str) -> Option<Vec<(String, String)>> {
+    pub(crate) fn parse_pairs(query: &str) -> Option<Vec<(String, String)>> {
         query
             .split('&')
             .filter(|p| !p.is_empty())

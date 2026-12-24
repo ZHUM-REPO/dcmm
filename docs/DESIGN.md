@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.109.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.110.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,7 +76,7 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 542 tests pass (541 without RAR support) |
+| `cargo test -p dcmm-core` | 545 tests pass (544 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
@@ -1251,6 +1251,49 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.110.0: a mod's own animations go along.** 0.94.0 puts the game's own
+skeleton in the place of a mod's old copy, and stopped where the mod has
+animations of its own: a clip goes by the numbers of the bones, so on the
+game's skeleton it would move the wrong ones. DMM carries such clips over; so
+does DCMM now (`anim::carry`).
+
+*How.* The old copy says which bone each track of the clip is for. Every track
+moves to the place of the bone of the same name in the game's skeleton. A bone
+that hangs on the same one as before keeps its numbers bit for bit. One that
+hangs on another now (a bone was put in between, or one is gone) is worked out
+for every frame from where it stood, and stored the way the game stores it: a
+turn in three numbers of 15 bits, a place in 16 bits between the least and the
+most of the clip. A bone the clip knows nothing of gets a track that says how
+it stands when nothing moves; in a clip that is only added to another one, a
+track that adds nothing. The clip keeps its path, and goes into DCMM's VPK
+ahead of every mod, next to the game's skeleton.
+
+*Where it stops.* Without the old copy in the mod nothing says which bones a
+clip is for: such a mod still needs an update. A clip that is added to another
+cannot follow a bone to another place, and clips that sample bones in model
+space or have secondary animations are refused (none of the game's own at hand
+has either). The health check tries every clip once and keeps the result, so
+"fixable" is only said when all of a skeleton's clips can go along.
+
+*The KV3 writer* (`kv3doc`) learned to put other binary data into a block
+(`replace_blob`): packed in pieces of 16 KB, each on its own, with the table
+of their sizes and its length in the header, as in the game's files.
+
+*The clean-up for 1.0, first part.* No behaviour changes. The manager (3,800
+lines) is ten files by topic under `manager/`, the interface's store (2,400
+lines) eight under `store/`, and the page styles (6,200 lines) one file per
+page under `styles/pages/`; the built style sheet is the same byte for byte.
+About 50 exports that no other file used are private, and five functions and
+nine style rules that nothing used are gone.
+
+Tested: 521 of the game's own clips (Haze, Abrams, Mo & Krill) carried to a
+changed skeleton and back. With the same bones in another order all come back
+the same bit for bit. With a bone taken out of the middle, the bones are at
+most 0.009 units from where they were after both ways, and the 70 clips that
+are added to others are refused, as said above. Unit tests for the three kinds
+of change, the turn in three numbers, the binary data, and a mod with a clip of
+its own from the check to the VPK; one interface check.
 
 **0.109.0: the live match.** What a match is like right now, only the game
 knows, and the bar at its top shows it. DMM reads it there with a script in a

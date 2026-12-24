@@ -1,0 +1,87 @@
+/* Store and downloads headers. */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pill:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.pill.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.toolbar .toolbar-end {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* A centred message for an empty page, as tall as the page allows. */
+.empty-tall {
+  min-height: min(52vh, 460px);
+  justify-content: center;
+  border: 0;
+  background: none;
+}
+
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    position: static;
+  }
+}
+
+.shelf-track::-webkit-scrollbar {
+  display: none;
+}

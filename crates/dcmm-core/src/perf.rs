@@ -212,7 +212,7 @@ pub struct Setting {
 impl Setting {
     /// Its name as a video setting of a config, where a setting for
     /// `gameinfo.gi` can have the same one: `video/fps_max`.
-    pub fn video_name(&self) -> String {
+    pub(crate) fn video_name(&self) -> String {
         format!("video/{}", self.name)
     }
 }

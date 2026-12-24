@@ -1,7 +1,7 @@
 // Performance configs hold console names like "r_citadel_shadow_quality".
 // They are shown in groups, so a list of two hundred can be read.
 
-export interface PerfGroup {
+interface PerfGroup {
   id: string;
   label: string;
   test: RegExp;
@@ -10,7 +10,7 @@ export interface PerfGroup {
 }
 
 /** The first group whose words are in the name takes it. */
-export const PERF_GROUPS: PerfGroup[] = [
+const PERF_GROUPS: PerfGroup[] = [
   {
     id: "view",
     label: "Camera and what you see",

@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { api, windowAction } from "../lib/api";
 import { logger } from "../lib/log";
 import { actionFor, assign, comboOf, currentKeys, refusal, reset, SHORTCUT_ACTIONS, SHORTCUT_GROUPS, ZOOM, zoomStep, type ShortcutAction } from "../lib/shortcuts";
-import { useApp, type PageId } from "../store/app";
+import { useApp } from "../store/app";
+import type { PageId } from "../store/state";
 import { Button } from "./ui";
 
 /** True while the settings page waits for the keys of a new shortcut. */

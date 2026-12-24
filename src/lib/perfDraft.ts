@@ -7,7 +7,7 @@ import type { PerfConfig, PerfEngineSetting, PerfSetting } from "./types";
 import { videoSetting } from "./videoSettings";
 
 /** What a config holds. */
-export type PerfSource = Pick<PerfConfig, "settings" | "engine" | "engineOn" | "video" | "videoOn" | "off">;
+type PerfSource = Pick<PerfConfig, "settings" | "engine" | "engineOn" | "video" | "videoOn" | "off">;
 
 export interface PerfDraft extends Omit<PerfSource, "off"> {
   /** Lower-case names of what is left out. */
@@ -89,7 +89,7 @@ export const aboutSetting = (name: string): string | undefined => inVideo(name)?
 /** What the game's own menu calls a video setting. */
 export const menuLabel = (name: string): string | undefined => inVideo(name)?.label;
 
-export type ValueKind = { kind: "switch"; on: boolean; values: [off: string, on: string] } | { kind: "choice"; choices: CommandChoice[] } | { kind: "text"; number: boolean };
+type ValueKind = { kind: "switch"; on: boolean; values: [off: string, on: string] } | { kind: "choice"; choices: CommandChoice[] } | { kind: "text"; number: boolean };
 
 /** A value in the words of the game's menu, where it has some: "Ultra" for 3. */
 export function valueWords(name: string, value: string): string {

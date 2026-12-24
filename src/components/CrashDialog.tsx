@@ -7,7 +7,8 @@ import { useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { plural } from "../lib/format";
 import type { CrashChange, ModMark } from "../lib/types";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { Button, Modal, Notice } from "./ui";
 
 const SHOWN = 5;

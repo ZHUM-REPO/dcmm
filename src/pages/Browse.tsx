@@ -13,7 +13,8 @@ import { SORTS } from "../lib/storeSorts";
 import { DATE_PERIODS, NO_NARROWING, dateActive, dateRange, dayStart, effectiveNarrowing, includedCategory, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
 import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
 import { useVeil } from "../lib/useMature";
-import { useApp, type Favorite } from "../store/app";
+import { useApp } from "../store/app";
+import type { Favorite } from "../store/state";
 
 const PER_PAGE = 24;
 

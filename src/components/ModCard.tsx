@@ -5,7 +5,8 @@ import { flipped, isMature, veilOf } from "../lib/mature";
 import { modNotices } from "../lib/notices";
 import { dayStart } from "../lib/storeFilter";
 import type { GbSummary, NsfwMode } from "../lib/types";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { Thumb, Toggle } from "./ui";
 
 const ACTIVE = ["queued", "downloading", "waiting", "installing"];

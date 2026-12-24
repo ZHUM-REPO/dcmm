@@ -29,7 +29,7 @@ pub struct Need {
     pub by: String,
 }
 
-pub fn names_others(path: &str) -> bool {
+pub(crate) fn names_others(path: &str) -> bool {
     NAMING.iter().any(|kind| path.ends_with(kind))
 }
 

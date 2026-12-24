@@ -7,7 +7,7 @@ import { STAR, chance } from "./shapes";
 import { ALL_ROUNDER, TYPES, traitPhrase } from "./traits";
 
 export type PictureShape = "wide" | "tall";
-export const PICTURE_SIZES: Record<PictureShape, [number, number]> = { wide: [1200, 630], tall: [1080, 1920] };
+const PICTURE_SIZES: Record<PictureShape, [number, number]> = { wide: [1200, 630], tall: [1080, 1920] };
 
 const DISPLAY = '"Fraunces Variable", Georgia, serif';
 const TEXT = '"Geist Variable", system-ui, sans-serif';

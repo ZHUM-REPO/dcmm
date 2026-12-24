@@ -11,7 +11,8 @@ import { decode, gainOf, loudness, louder, outline, packSounds, Player, secondsO
 import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import type { HeroSoundList, InstalledMod, SoundChoice, SoundEvent } from "../lib/types";
-import { useApp, type SoundsTarget } from "../store/app";
+import { useApp } from "../store/app";
+import type { SoundsTarget } from "../store/state";
 import { Badge, Button, Modal, Notice, Spinner } from "./ui";
 
 /** Larger files are refused before they fill the memory. */

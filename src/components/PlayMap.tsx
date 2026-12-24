@@ -5,12 +5,13 @@ import { useState } from "react";
 import { api, copyText } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import type { InstalledMod } from "../lib/types";
-import { activeProfile, useApp } from "../store/app";
-import type { LaunchMap } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
+import type { LaunchMap } from "../store/state";
 import { Button, Field, Notice } from "./ui";
 
 /** What the console's `map` command takes; the shell checks it again. */
-export const MAP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+const MAP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** A command for the game's console, with a button that copies it. */
 export function ConsoleCommand({ command, label = "Copy command" }: { command: string; label?: string }) {

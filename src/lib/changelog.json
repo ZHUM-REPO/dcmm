@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.110.0",
+    "date": "2026-12-24",
+    "added": [
+      "A skin that brings an old copy of a skeleton and animations of its own is fixed now: DCMM makes those animations fit the game's present bones. Until now such a mod needed an update from its author."
+    ],
+    "changed": [
+      "Inside, the code was tidied up on the way to 1.0. Nothing looks or works differently."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.109.0",
     "date": "2026-12-24",
     "added": [

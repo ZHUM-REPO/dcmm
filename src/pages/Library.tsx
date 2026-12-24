@@ -60,7 +60,8 @@ import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
 import { isResolved, listWords } from "../lib/tables";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
-import { orderedMods, updateCount, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { orderedMods, updateCount } from "../store/selectors";
 import { ModThumb } from "../components/ModThumb";
 
 const HELD_TITLE =
@@ -103,7 +104,7 @@ function problemsText(health: ModHealth): string {
 function cannot(health: ModHealth): string {
   const { outdatedModels: models, outdatedSkeletons: skeletons } = health;
   if (!isOld(health)) return "bring those back";
-  if (skeletons.length > 0) return "carry its animations over";
+  if (skeletons.some((s) => s.stuck > 0)) return "carry its animations over";
   if (models.some((m) => m.misfit && m.former)) return "put it in the place of the present model";
   if (models.length === 0 && health.outdatedLayouts.length > 0) return "put the new parts into its layouts";
   return models.some((m) => m.misfit) ? "give it the game's animations" : "convert its camera points";

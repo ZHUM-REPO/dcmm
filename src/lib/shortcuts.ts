@@ -6,7 +6,7 @@
 // on a US keyboard, so a shortcut works whatever language the keyboard is
 // set to: with an Arabic or Russian layout Ctrl+L still is the same key.
 
-export type ShortcutGroup = "pages" | "game" | "folders" | "window";
+type ShortcutGroup = "pages" | "game" | "folders" | "window";
 
 export interface ShortcutAction {
   id: string;
@@ -88,7 +88,7 @@ const PUNCTUATION: Record<string, string> = {
 };
 
 /** The name of a physical key, or null for one that cannot be bound (a modifier, Tab, Escape, an unknown key). */
-export function keyName(code: string): string | null {
+function keyName(code: string): string | null {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (/^Numpad[0-9]$/.test(code)) return `Num${code.slice(6)}`;

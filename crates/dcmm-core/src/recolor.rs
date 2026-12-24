@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 /// More are not needed, and the drawing program has room for as many.
-pub const MAX_CHANGES: usize = 12;
+pub(crate) const MAX_CHANGES: usize = 12;
 
 /// One color that becomes another.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -5,7 +5,8 @@ import { AlertTriangle, Check } from "lucide-react";
 import { useState } from "react";
 import { plural } from "../lib/format";
 import type { InstalledMod, SkinOverlap } from "../lib/types";
-import { useApp, type SkinQuestion } from "../store/app";
+import { useApp } from "../store/app";
+import type { SkinQuestion } from "../store/state";
 import { ModThumb } from "./ModThumb";
 import { Button, Modal, Notice } from "./ui";
 

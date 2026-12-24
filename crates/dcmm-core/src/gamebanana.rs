@@ -15,7 +15,7 @@ pub const API_BASE: &str = "https://gamebanana.com/apiv11";
 
 /// Sections of GameBanana that hold installable Deadlock content.
 /// GameBanana's sections DCMM lists: mods, sounds and works in progress.
-pub const MODELS: [&str; 3] = ["Mod", "Sound", "Wip"];
+pub(crate) const MODELS: [&str; 3] = ["Mod", "Sound", "Wip"];
 
 /// Fields requested for list views.
 const LIST_FIELDS: &str = "_idRow,_sName,_sProfileUrl,_tsDateAdded,_tsDateModified,_tsDateUpdated,\
@@ -266,10 +266,10 @@ pub fn top_subs_url() -> String {
 }
 
 /// How many collections one page of the Collections tab holds.
-pub const COLLECTIONS_PER_PAGE: u32 = 24;
+pub(crate) const COLLECTIONS_PER_PAGE: u32 = 24;
 /// A collection's items come 15 to a page whatever is asked for (checked
 /// against the live API, 17 December 2026).
-pub const COLLECTION_ITEMS_PER_PAGE: u32 = 15;
+pub(crate) const COLLECTION_ITEMS_PER_PAGE: u32 = 15;
 
 /// What the Collections tab asks for.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
@@ -322,7 +322,7 @@ pub fn member_url(id: u64) -> String {
 
 /// How many comments one request returns. GameBanana answers with 15 per
 /// page whatever is asked for (checked against the live API, 17 December 2026).
-pub const POSTS_PER_PAGE: u32 = 15;
+pub(crate) const POSTS_PER_PAGE: u32 = 15;
 
 /// URL of the author's update notes (changelog) of one submission, newest first.
 pub fn updates_url(model: &str, id: u64) -> Result<String> {
@@ -396,7 +396,7 @@ pub struct VideoEmbed {
 
 /// Recognises a YouTube or Vimeo link. The id goes into the player's
 /// address, so only ids of the exact shape each site uses are accepted.
-pub fn parse_video(url: &str) -> Option<VideoEmbed> {
+pub(crate) fn parse_video(url: &str) -> Option<VideoEmbed> {
     let host = https_host(url)?;
     let rest = url.trim().strip_prefix("https://")?;
     let tail = &rest[rest.find(['/', '?', '#']).unwrap_or(rest.len())..];
@@ -454,7 +454,7 @@ pub fn parse_video(url: &str) -> Option<VideoEmbed> {
 }
 
 /// Downloads are only ever made from GameBanana's own hosts.
-pub fn is_gamebanana_url(url: &str) -> bool {
+pub(crate) fn is_gamebanana_url(url: &str) -> bool {
     https_host(url).is_some_and(|h| h == "gamebanana.com" || h.ends_with(".gamebanana.com"))
 }
 
@@ -749,7 +749,7 @@ const MATURE_WORDS: [&str; 16] = [
 ];
 
 /// Whether a name says that the mod has mature content.
-pub fn looks_mature(name: &str) -> bool {
+pub(crate) fn looks_mature(name: &str) -> bool {
     let lower = name.to_lowercase();
     MATURE_WORDS.iter().any(|word| {
         lower.match_indices(word).any(|(at, _)| {

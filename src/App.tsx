@@ -40,7 +40,8 @@ import { Servers } from "./pages/Servers";
 import { SettingsShell } from "./pages/SettingsShell";
 import { Skins } from "./pages/Skins";
 import { Stats } from "./pages/Stats";
-import { useApp, type PageId } from "./store/app";
+import { useApp } from "./store/app";
+import type { PageId } from "./store/state";
 import { Wrapped } from "./wrapped/Wrapped";
 
 const PAGES: Record<PageId, () => React.JSX.Element> = {

@@ -42,9 +42,9 @@ use serde::Serialize;
 use std::fs;
 use std::path::Path;
 
-pub const MARK_BEGIN: &str =
+pub(crate) const MARK_BEGIN: &str =
     "// >>> DCMM (Deadlock Custom Mod Manager): managed lines, removed again by \"Launch vanilla\"";
-pub const MARK_END: &str = "// <<< DCMM";
+pub(crate) const MARK_END: &str = "// <<< DCMM";
 const MARK_BEGIN_PREFIX: &str = "// >>> DCMM";
 const MARK_END_PREFIX: &str = "// <<< DCMM";
 const DISABLED_PREFIX: &str = "// DCMM-DISABLED ";

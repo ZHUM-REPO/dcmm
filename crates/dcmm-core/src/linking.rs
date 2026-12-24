@@ -23,11 +23,11 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// At most this many downloads of one submission are fetched for a comparison.
-pub const MAX_COMPARE_FILES: usize = 6;
+pub(crate) const MAX_COMPARE_FILES: usize = 6;
 /// A single download larger than this is not fetched for a comparison.
 pub const MAX_COMPARE_FILE_BYTES: u64 = 768 * 1024 * 1024;
 /// All downloads of one comparison together stay below this.
-pub const MAX_COMPARE_TOTAL_BYTES: u64 = 1536 * 1024 * 1024;
+pub(crate) const MAX_COMPARE_TOTAL_BYTES: u64 = 1536 * 1024 * 1024;
 
 /// What is packed in one VPK of a download.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,7 +199,7 @@ fn is_noise(token: &str) -> bool {
 /// Turns a file or mod name into search words: `Cool_Haze-Skin_v2_dir.vpk`
 /// becomes `cool haze skin`. Returns `None` when nothing telling is left
 /// (`pak01_dir.vpk`).
-pub fn search_words(name: &str) -> Option<String> {
+pub(crate) fn search_words(name: &str) -> Option<String> {
     let lower = name.to_lowercase();
     let stem = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
     // camelCase and letters followed by digits are left as they are; the

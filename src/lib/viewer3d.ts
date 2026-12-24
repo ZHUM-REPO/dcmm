@@ -5,7 +5,7 @@
 
 import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, setPainter, toLight, toScreen, type Recolor } from "./recolor";
 
-export interface SceneMesh {
+interface SceneMesh {
   name: string;
   options: number[] | null;
   vertices: number;
@@ -21,12 +21,12 @@ export interface SceneMesh {
   parts: { material: number; wears: string; first: number; count: number; tint: [number, number, number, number] }[];
 }
 
-export interface SceneChoice {
+interface SceneChoice {
   name: string;
   options: { name: string; number: number; on: boolean }[];
 }
 
-export interface SceneMaterial {
+interface SceneMaterial {
   name: string;
   own: boolean;
   color: number | null;

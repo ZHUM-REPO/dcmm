@@ -6,7 +6,8 @@ import { Download, Loader2, PauseCircle, RefreshCcwDot, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { plural } from "../lib/format";
-import { activeProfile, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile } from "../store/selectors";
 import { PatchNotes } from "./PatchNotes";
 import { Button } from "./ui";
 

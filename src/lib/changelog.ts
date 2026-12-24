@@ -28,7 +28,7 @@ function parts(version: string): number[] {
 }
 
 /** Negative when a is older than b, positive when newer, 0 when equal. */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const x = parts(a);
   const y = parts(b);
   for (let i = 0; i < 3; i++) {
@@ -39,7 +39,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /** Versions newer than `from` up to and including `to`, newest first. */
-export function releasesBetween(from: string, to: string): Release[] {
+function releasesBetween(from: string, to: string): Release[] {
   return RELEASES.filter((r) => compareVersions(r.version, from) > 0 && compareVersions(r.version, to) <= 0);
 }
 
@@ -48,7 +48,7 @@ export function releasesUpTo(to: string): Release[] {
   return RELEASES.filter((r) => compareVersions(r.version, to) <= 0);
 }
 
-export interface WhatsNewPlan {
+interface WhatsNewPlan {
   /** The versions to show; empty when there is nothing to tell. */
   releases: Release[];
   /** The version the notes start after. */

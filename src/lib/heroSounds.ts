@@ -4,7 +4,7 @@
 import type { SoundChoice, SoundsRequest } from "./types";
 
 /** Samples a second in every sound of the game. */
-export const RATE = 44100;
+const RATE = 44100;
 /** Longer ones are refused: an hour of music would fill the memory. */
 const MAX_SECONDS = 15 * 60;
 /** Nothing gets louder than this: a tenth below the loudest there is. */

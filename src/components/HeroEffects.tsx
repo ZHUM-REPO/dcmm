@@ -10,7 +10,8 @@ import { coverOf } from "../lib/heroPictures";
 import { logger } from "../lib/log";
 import { hexOf, isUnchanged, mainOf, paintColor, rgbOf, UNCHANGED, type Recolor } from "../lib/recolor";
 import type { EffectGroup, EffectShade, HeroEffect, InstalledMod } from "../lib/types";
-import { useApp, type EffectsTarget } from "../store/app";
+import { useApp } from "../store/app";
+import type { EffectsTarget } from "../store/state";
 import { cleaned, ColorPanel, draftOf, type ColorDraft } from "./ColorPanel";
 import { Button, Modal, Notice, Spinner } from "./ui";
 

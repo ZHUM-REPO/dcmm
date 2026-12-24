@@ -90,7 +90,7 @@ pub struct DeployStatus {
     pub unmanaged: Vec<String>,
 }
 
-pub fn dir_name(slot: u8) -> String {
+pub(crate) fn dir_name(slot: u8) -> String {
     format!("pak{slot:02}_dir.vpk")
 }
 

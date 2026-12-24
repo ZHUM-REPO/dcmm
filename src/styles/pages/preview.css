@@ -1,0 +1,165 @@
+/* 3D preview. */
+
+.preview-open {
+  flex: none;
+}
+
+.skin-options li > button.preview-open {
+  flex: none;
+  justify-content: center;
+  width: 38px;
+  height: auto;
+  align-self: stretch;
+  padding: 0;
+  background: transparent;
+}
+
+.preview-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+
+.preview3d {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+/* The model stays in view beside a long list of colors. */
+.preview-main {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-main p,
+.preview-side p {
+  margin: 0;
+}
+
+.preview-stage {
+  position: relative;
+  height: min(64vh, 720px);
+  min-height: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  /* A quiet backdrop of its own, so that light and dark models both stand out. */
+  background: radial-gradient(ellipse at 50% 38%, #5a6076 0%, #343949 55%, #1d2029 100%);
+}
+
+.preview-stage.light-day {
+  background: radial-gradient(ellipse at 50% 38%, #a3b0c2 0%, #6f7c90 60%, #454f60 100%);
+}
+
+.preview-stage.light-dark {
+  background: radial-gradient(ellipse at 50% 38%, #2f3242 0%, #181a23 60%, #0c0d12 100%);
+}
+
+.preview-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.preview-stage canvas:active {
+  cursor: grabbing;
+}
+
+.preview-stage canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.preview-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(20 22 30 / 55%);
+}
+
+.preview-tools {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: rgb(20 22 30 / 62%);
+}
+
+.preview-tools .mini {
+  color: #e8eaf2;
+}
+
+.preview-tools .mini:hover:not(:disabled) {
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+}
+
+.preview-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 0 0 264px;
+  min-width: 0;
+}
+
+.preview-side .segmented button {
+  flex: 1;
+}
+
+.preview-side .field {
+  margin: 0;
+}
+
+.preview-side select {
+  width: 100%;
+}
+
+.preview-choice::first-letter {
+  text-transform: uppercase;
+}
+
+.preview-with {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.preview-with button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  font-size: 13px;
+}
+
+.preview-with button:hover {
+  color: var(--text);
+}
+
+.preview-with button.active {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 600;
+}

@@ -52,7 +52,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 6;
+pub const RULES_VERSION: u32 = 7;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -93,7 +93,7 @@ pub enum FixChoice {
 
 impl FixChoice {
     /// The choice that applies, given the "fix automatically" setting.
-    pub fn effective(self, auto_fix: bool) -> FixChoice {
+    pub(crate) fn effective(self, auto_fix: bool) -> FixChoice {
         match self {
             FixChoice::Ask if auto_fix => FixChoice::Fix,
             other => other,
@@ -221,13 +221,18 @@ pub struct OutdatedSkeleton {
     pub lacks: usize,
     /// Animations of the mod's own that are not for the game's bones.
     pub clips: usize,
+    /// How many of those cannot be carried over to them.
+    pub stuck: usize,
+    /// Where those animations are: the number of a VPK, and the path in it.
+    #[serde(default)]
+    pub own: Vec<(usize, String)>,
 }
 
 impl OutdatedSkeleton {
-    /// The game's own file can take the place of the copy. The mod's own
-    /// animations would then play on the wrong bones, though.
-    pub fn is_fixable(&self) -> bool {
-        self.copy && self.clips == 0
+    /// The game's own file can take the place of the copy, when the mod's own
+    /// animations can go along to its bones.
+    pub(crate) fn is_fixable(&self) -> bool {
+        self.copy && self.stuck == 0
     }
 }
 
@@ -373,8 +378,27 @@ enum FixKind {
     Model { from: String, dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: Box<ModelReport>, pak: PathBuf },
     /// The changes of one or more mods, put onto the game's table in `pak`.
     Table { parts: Vec<TablePart>, pak: PathBuf },
-    /// The game's own file in `pak` in place of the mod's old copy.
-    Games { pak: PathBuf },
+    /// The game's own skeleton in `pak` in place of the mod's old copy, and
+    /// the mod's own animations for that copy, made for the game's bones.
+    Games { pak: PathBuf, copy: Archive, clips: Vec<(Archive, Vec<String>)> },
+}
+
+/// A VPK of a mod, as it was when the plan was made.
+#[derive(Debug, Clone, PartialEq)]
+struct Archive {
+    dir_file: PathBuf,
+    chunk_files: Vec<PathBuf>,
+    sig: Sig,
+}
+
+impl Archive {
+    fn of(unit: &CheckUnit) -> Archive {
+        Archive { dir_file: unit.dir_file.clone(), chunk_files: unit.chunk_files.clone(), sig: sig(&unit.dir_file).unwrap_or_default() }
+    }
+
+    fn read(&self, paths: &[String], most: u64) -> std::result::Result<Vec<(String, Vec<u8>)>, String> {
+        vpk::read_files(&self.dir_file, &self.chunk_files, |f| paths.iter().any(|p| p == f), most).map_err(|e| e.to_string())
+    }
 }
 
 /// What a mod has to do with a table: its copy, and its own changes there.
@@ -571,13 +595,21 @@ impl Checker {
             files.map_err(|e| e.to_string())
         };
         let copies = read(unit, &unit.skeleton_paths)?;
-        // Its own animations, by the skeleton they are for: the numbers of
-        // their bones. A copy of a skeleton counts for those in all its VPKs.
-        let mut clips: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        // Its own animations, by the skeleton they are for: where each is, and
+        // for how many bones. A copy of a skeleton counts for those in all
+        // its VPKs.
+        struct Own {
+            at: (usize, String),
+            bones: usize,
+            bytes: Vec<u8>,
+        }
+        let mut clips: BTreeMap<String, Vec<Own>> = BTreeMap::new();
         for other in m.units.iter().filter(|u| !u.clip_paths.is_empty() && (u.unit == unit.unit || !copies.is_empty())) {
             for (path, bytes) in read(other, &other.clip_paths)? {
                 match anim::made_for(&bytes) {
-                    Ok((skeleton, bones)) if other.unit == unit.unit || copies.iter().any(|(p, _)| *p == skeleton) => clips.entry(skeleton).or_default().push(bones),
+                    Ok((skeleton, bones)) if other.unit == unit.unit || copies.iter().any(|(p, _)| *p == skeleton) => {
+                        clips.entry(skeleton).or_default().push(Own { at: (other.unit, path), bones, bytes });
+                    }
                     Ok(_) => {}
                     Err(e) => log::debug!("health: {path} in mod {} was not checked: {e}", m.id),
                 }
@@ -599,12 +631,24 @@ impl Checker {
             };
             let mine = mine.and_then(|m| m.ok()).filter(|_| copy);
             // As many bones as the copy, or not as many as the game's.
-            let off = |bones: &usize| *bones != game.bones.len() || mine.as_ref().is_some_and(|m| m.bones.len() == *bones);
-            let clips = clips.get(&path).map_or(0, |all| all.iter().filter(|b| off(b)).count());
-            if copy || clips > 0 {
+            let off = |bones: usize| bones != game.bones.len() || mine.as_ref().is_some_and(|m| m.bones.len() == bones);
+            let own: Vec<Own> = clips.remove(&path).unwrap_or_default().into_iter().filter(|clip| off(clip.bones)).collect();
+            if copy || !own.is_empty() {
                 let lacks = mine.as_ref().map_or(0, |m| m.lacks_of(&game));
-                log::info!("health: mod {} has {} for {path}, and {clips} animation(s) for other bones than the game's {}", m.id, if copy { format!("an old copy without {lacks} of the bones") } else { "no old copy".into() }, game.bones.len());
-                found.push(OutdatedSkeleton { path, copy, lacks, clips });
+                // Only an old copy says which bones they are for.
+                let stays = |clip: &&Own| match &mine {
+                    Some(mine) => anim::carry(&clip.bytes, mine, &game).inspect_err(|e| log::info!("health: {} in mod {} stays as it is: {e}", clip.at.1, m.id)).is_err(),
+                    None => true,
+                };
+                let stuck = own.iter().filter(stays).count();
+                log::info!(
+                    "health: mod {} has {} for {path}, and {} animation(s) for other bones than the game's {}, of which {stuck} cannot be carried over",
+                    m.id,
+                    if copy { format!("an old copy without {lacks} of the bones") } else { "no old copy".into() },
+                    own.len(),
+                    game.bones.len()
+                );
+                found.push(OutdatedSkeleton { path, copy, lacks, clips: own.len(), stuck, own: own.into_iter().map(|clip| clip.at).collect() });
             }
         }
         found.sort_by(|a, b| a.path.cmp(&b.path));
@@ -1087,7 +1131,7 @@ impl Checker {
                         Ok(found) => {
                             let (copy_sig, game_sig) = (sig(&unit.dir_file).unwrap_or_default(), sig(&pak).unwrap_or_default());
                             let old = found.iter().filter(|s| s.is_fixable() && won.contains(&&s.path));
-                            planned.extend(old.map(|s| PlannedFix { path: s.path.clone(), mod_id: m.id.clone(), unit: unit.unit, kind: FixKind::Games { pak: pak.clone() }, copy_sig, game_sig }));
+                            planned.extend(old.map(|s| PlannedFix { path: s.path.clone(), mod_id: m.id.clone(), unit: unit.unit, kind: FixKind::Games { pak: pak.clone(), copy: Archive::of(unit), clips: Vec::new() }, copy_sig, game_sig }));
                         }
                         Err(e) => log::warn!("health: no skeleton fix for mod {}: {e}", m.id),
                     }
@@ -1129,7 +1173,31 @@ impl Checker {
                 }
             }
         }
+        self.plan_clips(citadel, mods, &mut planned);
         planned
+    }
+
+    /// The mods' own animations that go along to the game's skeletons: those
+    /// the game reads, which are the ones of the first VPK that has them.
+    fn plan_clips(&mut self, citadel: &Path, mods: &[CheckMod], planned: &mut [PlannedFix]) {
+        let mut first: HashMap<&str, (&str, usize)> = HashMap::new();
+        for (m, unit) in mods.iter().flat_map(|m| m.units.iter().map(move |u| (m, u))) {
+            for path in &unit.clip_paths {
+                first.entry(path).or_insert((&m.id, unit.unit));
+            }
+        }
+        for fix in planned {
+            let FixKind::Games { clips, .. } = &mut fix.kind else { continue };
+            let Some(m) = mods.iter().find(|m| m.id == fix.mod_id) else { continue };
+            let Some(unit) = m.units.iter().find(|u| u.unit == fix.unit) else { continue };
+            let Ok(found) = self.skeletons(citadel, m, unit) else { continue };
+            let own = found.into_iter().filter(|s| s.path == fix.path).flat_map(|s| s.own);
+            let mut by_unit: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+            for (at, path) in own.filter(|(at, path)| first.get(path.as_str()) == Some(&(m.id.as_str(), *at))) {
+                by_unit.entry(at).or_default().push(path);
+            }
+            clips.extend(by_unit.into_iter().filter_map(|(at, paths)| Some((Archive::of(m.units.iter().find(|u| u.unit == at)?), paths))));
+        }
     }
 
     /// The heroes' former models in these mods that are to be fixed: the mod,
@@ -1250,6 +1318,11 @@ pub fn plan_key(plan: &[PlannedFix]) -> String {
         if let FixKind::Model { from, .. } = &p.kind {
             key.push_str(&format!("={from}"));
         }
+        if let FixKind::Games { clips, .. } = &p.kind {
+            for (archive, paths) in clips {
+                key.push_str(&format!("~{}/{}:{}", archive.sig.0, archive.sig.1, paths.len()));
+            }
+        }
         if let FixKind::Table { parts, .. } = &p.kind {
             for part in parts {
                 // What is missing in the game may be in another mod or not,
@@ -1274,10 +1347,32 @@ fn fixed_table(path: &str, parts: &[TablePart], pak: &Path) -> std::result::Resu
     tables::merge(&game, &changes)
 }
 
+/// The game's skeleton, and the mod's animations for its bones. One that
+/// cannot be carried over (which the check has seen before) stays as it is.
+fn games_skeleton(path: &str, pak: &Path, copy: &Archive, clips: &[(Archive, Vec<String>)]) -> std::result::Result<Vec<(String, Vec<u8>)>, String> {
+    let paths = [path.to_string()];
+    let games = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &paths, MAX_ANIMATION_BYTES).map_err(|e| e.to_string())?.pop().ok_or("the game has no such skeleton any more")?;
+    if clips.is_empty() {
+        return Ok(vec![games]);
+    }
+    let old = anim::skeleton(&copy.read(&paths, MAX_ANIMATION_BYTES)?.pop().ok_or("the copy is no longer there")?.1)?;
+    let now = anim::skeleton(&games.1)?;
+    let mut out = vec![games];
+    for (archive, paths) in clips {
+        for (clip, bytes) in archive.read(paths, MAX_ANIMATION_BYTES)? {
+            match anim::carry(&bytes, &old, &now) {
+                Ok(bytes) => out.push((clip, bytes)),
+                Err(e) => log::warn!("health: {clip} was not carried over: {e}"),
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The files of the fixes VPK for a plan.
 pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
     plan.iter()
-        .filter_map(|p| match &p.kind {
+        .flat_map(|p| match &p.kind {
             FixKind::Text { copy, game } => {
                 let merged = langfile::merge(game, &[copy]);
                 log::info!(
@@ -1288,27 +1383,27 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                     merged.replaced,
                     merged.added
                 );
-                Some((p.path.clone(), merged.bytes))
+                vec![(p.path.clone(), merged.bytes)]
             }
             FixKind::Table { parts, pak } => match fixed_table(&p.path, parts, pak) {
                 Ok((bytes, changes)) => {
                     let from: Vec<&str> = parts.iter().map(|p| p.mod_id.as_str()).collect();
                     log::info!("health: made {}: the game's current table with {changes} change(s) of {}", p.path, from.join(", "));
-                    Some((p.path.clone(), bytes))
+                    vec![(p.path.clone(), bytes)]
                 }
                 Err(e) => {
                     log::warn!("health: {} from mod {} was not fixed: {e}", p.path, p.mod_id);
-                    None
+                    Vec::new()
                 }
             },
-            FixKind::Games { pak } => match vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), std::slice::from_ref(&p.path), MAX_ANIMATION_BYTES) {
-                Ok(mut files) if !files.is_empty() => {
-                    log::info!("health: the game's own {} takes the place of the old copy in mod {}", p.path, p.mod_id);
-                    files.pop()
+            FixKind::Games { pak, copy, clips } => match games_skeleton(&p.path, pak, copy, clips) {
+                Ok(files) => {
+                    log::info!("health: the game's own {} takes the place of the old copy in mod {}, and {} of its animations went along", p.path, p.mod_id, files.len() - 1);
+                    files
                 }
-                other => {
-                    log::warn!("health: the game's own {} could not be read, so the copy in mod {} stays: {:?}", p.path, p.mod_id, other.err());
-                    None
+                Err(e) => {
+                    log::warn!("health: {} of mod {} stays as it is: {e}", p.path, p.mod_id);
+                    Vec::new()
                 }
             },
             FixKind::Model { from, dir_file, chunk_files, report, pak } => {
@@ -1317,11 +1412,11 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                     Ok(mut files) if !files.is_empty() => files.swap_remove(0).1,
                     Ok(_) => {
                         log::warn!("health: {from} is no longer in mod {}; not fixed", p.mod_id);
-                        return None;
+                        return Vec::new();
                     }
                     Err(e) => {
                         log::warn!("health: {from} of mod {} could not be read: {e}", p.mod_id);
-                        return None;
+                        return Vec::new();
                     }
                 };
                 let started = std::time::Instant::now();
@@ -1339,11 +1434,11 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                             report.lack.settings.len(),
                             report.lack.points.len()
                         );
-                        Some((p.path.clone(), fixed))
+                        vec![(p.path.clone(), fixed)]
                     }
                     Err(e) => {
                         log::warn!("health: {from} from mod {} was not fixed: {e}", p.mod_id);
-                        None
+                        Vec::new()
                     }
                 }
             }

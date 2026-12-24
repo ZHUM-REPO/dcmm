@@ -216,7 +216,7 @@ export function allLike(main: Rgb | null, to: Rgb): Shift {
 }
 
 /** The numbers the drawing program needs for one texture. */
-export interface PainterValues {
+interface PainterValues {
   on: boolean;
   count: number;
   from: Float32Array;

@@ -31,8 +31,7 @@ textarea,
 pre,
 code,
 .mono,
-.rich,
-.selectable {
+.rich {
   user-select: text;
 }
 
@@ -476,13 +475,6 @@ button.status-item:hover:not(:disabled) {
   margin: 4px 0 0;
   font-size: 15px;
   max-width: 70ch;
-}
-
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
 }
 
 .splash,

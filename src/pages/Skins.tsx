@@ -6,7 +6,8 @@ import { api } from "../lib/api";
 import { heroKey, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import type { Hero, InstalledMod } from "../lib/types";
-import { activeProfile, isSkin, useApp } from "../store/app";
+import { useApp } from "../store/app";
+import { activeProfile, isSkin } from "../store/selectors";
 import { ModThumb } from "../components/ModThumb";
 import { pictureOf } from "../lib/covers";
 

@@ -26,7 +26,7 @@ const short = (n: number) => (Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k`
 const ownedAt = (b: Purchase, at: number) => b.at <= at && (b.until === null || b.until > at);
 
 /** A player's souls at a moment, straight between two measurements. */
-export function soulsAt(curve: MatchSoulsAt[], at: number): number {
+function soulsAt(curve: MatchSoulsAt[], at: number): number {
   let before: MatchSoulsAt = { at: 0, souls: 0 };
   for (const point of curve) {
     if (point.at >= at) {

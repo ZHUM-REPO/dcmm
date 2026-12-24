@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 const SIGNATURE: u32 = 0x55aa_1234;
 /// Archive index meaning "data is stored inside the directory file itself".
-pub const EMBEDDED_ARCHIVE: u16 = 0x7fff;
+pub(crate) const EMBEDDED_ARCHIVE: u16 = 0x7fff;
 /// Sanity limits so a corrupt or hostile file cannot exhaust memory.
 const MAX_TREE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 2_000_000;

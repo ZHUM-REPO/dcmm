@@ -216,7 +216,7 @@ fn put(doc: &mut Doc, way: &[String], values: [New<'_>; 3]) -> Result<(), String
 }
 
 /// An effect with other colors; `None`: nothing changes.
-pub fn paint_effect(bytes: &[u8], painter: &Painter) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn paint_effect(bytes: &[u8], painter: &Painter) -> Result<Option<Vec<u8>>, String> {
     rewrite(bytes, |effect, doc| {
         let strips = colors_of(effect);
         let mut any = false;

@@ -463,11 +463,6 @@ impl Block {
         Ok(())
     }
 
-    /// Decodes the values again (after changes).
-    pub fn decode_again(&self) -> Result<Value, String> {
-        self.values()
-    }
-
     /// The block's bytes, compressed with LZ4 like almost all of the game's
     /// own, however it was compressed before.
     pub fn to_bytes(&self) -> Vec<u8> {

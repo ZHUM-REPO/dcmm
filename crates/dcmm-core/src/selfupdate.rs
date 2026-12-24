@@ -33,9 +33,9 @@ use std::path::{Path, PathBuf};
 /// 0.99.0 know only this one.
 pub const EXPERIMENTAL_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/latest.json";
 /// Where the version file of the newest Stable version is published.
-pub const STABLE_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/stable.json";
+pub(crate) const STABLE_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/stable.json";
 /// Installers are only ever fetched from below this address.
-pub const DOWNLOAD_PREFIX: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/";
+pub(crate) const DOWNLOAD_PREFIX: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/";
 /// The only host the updater talks to.
 pub const UPDATE_HOST: &str = "raw.githubusercontent.com";
 /// Public half of the key that signs releases (Ed25519, base64). The private
@@ -43,7 +43,7 @@ pub const UPDATE_HOST: &str = "raw.githubusercontent.com";
 pub const PUBLIC_KEY: &str = "FGpTg0daIkyWp5uYvZ4JOrsqg3i8OKw/6DLaPNDy8RA=";
 
 /// No installer is anywhere near this size; a larger claim is refused.
-pub const MAX_INSTALLER_BYTES: u64 = 200 * 1024 * 1024;
+pub(crate) const MAX_INSTALLER_BYTES: u64 = 200 * 1024 * 1024;
 /// A version file larger than this is refused unread.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 /// How often a downloaded update is tried before it is dropped.
@@ -143,7 +143,7 @@ pub struct Manifest {
 }
 
 /// The exact bytes a release signature covers.
-pub fn signed_message(version: &str, sha256: &str, size: u64) -> String {
+pub(crate) fn signed_message(version: &str, sha256: &str, size: u64) -> String {
     format!("{SIGNED_PREFIX}\n{version}\n{sha256}\n{size}\n")
 }
 
@@ -158,7 +158,7 @@ fn decode_key(public_key: &str) -> Result<VerifyingKey> {
 }
 
 /// Checks a signature over [`signed_message`].
-pub fn verify_signature(version: &str, sha256: &str, size: u64, signature: &str, public_key: &str) -> Result<()> {
+pub(crate) fn verify_signature(version: &str, sha256: &str, size: u64, signature: &str, public_key: &str) -> Result<()> {
     let key = decode_key(public_key)?;
     let raw = base64::engine::general_purpose::STANDARD
         .decode(signature.trim())
@@ -174,7 +174,7 @@ fn is_sha256_hex(text: &str) -> bool {
 
 /// `DCMM-<version>-setup.exe` and nothing else: the name becomes a file name
 /// on disk and is later started.
-pub fn installer_name(version: &Version) -> String {
+pub(crate) fn installer_name(version: &Version) -> String {
     format!("DCMM-{version}-setup.exe")
 }
 

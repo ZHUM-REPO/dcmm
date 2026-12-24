@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "./log";
 
-export interface AsyncState<T> {
+interface AsyncState<T> {
   data: T | null;
   error: string | null;
   loading: boolean;

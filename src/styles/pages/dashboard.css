@@ -1,0 +1,31 @@
+/* Dashboard. */
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.patches li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.patches p {
+  margin: 2px 0 2px;
+}

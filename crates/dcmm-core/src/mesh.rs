@@ -622,7 +622,7 @@ pub(crate) mod testing {
     }
 
     /// Straight up: the middle of both numbers of the octahedron.
-    pub const UP: u32 = 512 << 12 | 512 << 22;
+    pub(crate) const UP: u32 = 512 << 12 | 512 << 22;
 
     pub struct Sheet<'a> {
         pub name: &'a str,
