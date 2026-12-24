@@ -1,12 +1,12 @@
 {
-  "version": "0.80.0",
-  "notes": "Performance configs can carry video settings: from a shared video.txt or as your game has them now; your own values come back when the config is turned off.",
+  "version": "0.81.0",
+  "notes": "Performance configs straight from GameBanana: paste a page's address or open an archive, choose one, and look at it before it is kept. And only the window on top can be reached with the keyboard.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.80.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.80.0-setup.exe",
-    "size": 4664277,
-    "sha256": "73419df563470a3b7a3c42851135bb6586b61fd353a3949085b0852aa3c53bcf"
+    "name": "DCMM-0.81.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.81.0-setup.exe",
+    "size": 4695491,
+    "sha256": "efab7297adf0d755746f46833c1b9f06d37e5fa4273e0e56ec85df80e409b950"
   },
-  "signature": "zeUn6UTiHoIvJt2R4QTZQZqNaOrYDQ+iqqyz3LhO4j5DizjUMxXiKbA0y0nz5IQ1uvEiTFF4SEpl/yA0+ZWzDg=="
+  "signature": "OKdWOpYlITm2h46GMnWa/nXZf+Awl8t6GGBRIuL+wOmbskCNy8P3c+oeNEgLpq3S+eKk9oRTIr2qOB+8ltJJAg=="
 }
