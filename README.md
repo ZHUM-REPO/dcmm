@@ -203,6 +203,9 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Did you know?** (since 0.108.0): now and then a small hint at something that
+  is easy to miss, right beside it, at most one in twelve hours. What you have
+  used is not pointed at. Settings > Application switches the hints off.
 - **Server Picker** (since 0.107.0): choose where Deadlock may look for
   servers. The page lists Valve's places by region, with your ping to each and
   how many of your matches of the last three months were there. "Block Europe"
@@ -1226,7 +1229,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 534 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 260 interface checks in a real browser
+npm run test:ui             # 262 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1245,7 +1248,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.107.0. The test suites above pass, and the real application was run in
+Version 0.108.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -13,6 +13,7 @@ import { api, copyText, pickFolder } from "../lib/api";
 import { upToDateLine } from "../lib/appUpdate";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
+import { changeProgress, useHintProgress } from "../lib/hints";
 import { applyNsfwBlur } from "../lib/mature";
 import { SORTS } from "../lib/storeSorts";
 import type { DeployMethod, GbSort, LogLevel, NsfwMode, UpdateChannel } from "../lib/types";
@@ -128,6 +129,28 @@ function AppUpdates() {
 }
 
 /** The drawn pattern behind the pages can be switched off. */
+/** "Did you know": now and then one thing that is easy to miss. */
+function HintsToggle() {
+  const { on, done, ignored } = useHintProgress();
+  const seen = done.length + Object.keys(ignored).length;
+  return (
+    <div className="field field-inline">
+      <span className="field-text">
+        <span className="field-label">Did you know?</span>
+        <span className="field-hint">Now and then a hint at something that is easy to miss, at most one in twelve hours. What you have used is not pointed at.</span>
+      </span>
+      <span className="field-control row">
+        {on && seen > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => changeProgress({ done: [], ignored: {}, last: 0 })}>
+            Start over
+          </Button>
+        )}
+        <Toggle checked={on} label="Hints now and then" onChange={(next) => changeProgress({ on: next })} />
+      </span>
+    </div>
+  );
+}
+
 function PatternToggle() {
   const [on, setOn] = useState(readPref("pattern") !== "off");
   return (
@@ -711,6 +734,7 @@ export function SettingsPage() {
         <AppUpdates />
         <PatternToggle />
         <MotionChoice />
+        <HintsToggle />
         <div className="row wrap">
           <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
           <Button icon={<Sparkles size={15} aria-hidden />} onClick={openWhatsNew}>

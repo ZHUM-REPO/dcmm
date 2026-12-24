@@ -670,7 +670,7 @@ const EMPTY_GAME: GameStatus = {
   problem: null,
 };
 
-interface AppStore {
+export interface AppStore {
   phase: "loading" | "ready" | "error";
   fatal: string | null;
   boot: BootInfo | null;

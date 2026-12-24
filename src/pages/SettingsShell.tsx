@@ -32,7 +32,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Application",
     entries: [
-      { label: "Application", keywords: "dcmm update version channel stable experimental testing beta preview nightly welcome what's new whats new changelog release notes changes", settings: ["Update DCMM automatically", "Update channel", "Background pattern", "Movement"], icon: <AppWindow size={15} />, section: "application" },
+      { label: "Application", keywords: "dcmm update version channel stable experimental testing beta preview nightly welcome what's new whats new changelog release notes changes hints tips help", settings: ["Update DCMM automatically", "Update channel", "Background pattern", "Movement", "Did you know?"], icon: <AppWindow size={15} />, section: "application" },
       { label: "Discord", keywords: "rich presence status friends activity playing show hero", settings: ["Show what you play in Discord", "Say which hero you play", "Say how many mods are on", "Also while only DCMM is open", "What it says"], icon: <MessageSquare size={15} />, section: "discord" },
       { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", settings: ["NSFW mods", "Also when only the name says so", "Blur strength", "Remember what I show or hide"], icon: <EyeOff size={15} />, section: "content" },
       { label: "Network", keywords: "proxy socks http connection check diagnose internet slow download server fileserver dns blocked firewall vpn", settings: ["Connection check", "Download from", "Proxy"], icon: <Network size={15} />, section: "network" },

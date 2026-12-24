@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.108.0",
+    "date": "2026-12-24",
+    "added": [
+      "\"Did you know?\": now and then a small hint at something that is easy to miss, right beside it, at most one in twelve hours. What you have used already is not pointed at.",
+      "Settings > Application can switch the hints off or start them over."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.107.0",
     "date": "2026-12-24",
     "added": [

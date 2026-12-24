@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.107.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.108.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 260 interface checks pass |
+| `npm run test:ui` | 262 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,17 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.108.0: "Did you know".** DMM points at features with hints. DCMM has twelve
+(`lib/hints.ts`), each about one control, with a rule for when it is worth
+telling: the load order once two mods clash, several profiles from six mods on.
+`components/Hints.tsx` shows one beside its control while nothing else goes on:
+no window is open, and nobody has clicked, scrolled or typed for five seconds.
+None comes in the first three hours with DCMM, and then at most one in twelve.
+"Show me" does what it is about. A click on a control anywhere counts as having
+used it, so its hint never comes. One that goes without an answer comes once
+more. What was shown is a preference of the window (its local storage).
+Tested: two interface checks (place, order, used, ignored, off, started over).
 
 **0.107.0: the Server Picker.** Matches of Valve's games run through relays in
 many cities. A game measures the way to each and is put where it is short, so a

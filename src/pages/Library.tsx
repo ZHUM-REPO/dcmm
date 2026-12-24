@@ -698,7 +698,7 @@ export function Library() {
         actions={
           <>
             {!searching && (
-              <Button variant="ghost" icon={<Bug size={15} aria-hidden />} title="Something is wrong in the game: find out which mod it is" onClick={() => openSearchSetup(true)}>
+              <Button data-hint="find-broken" variant="ghost" icon={<Bug size={15} aria-hidden />} title="Something is wrong in the game: find out which mod it is" onClick={() => openSearchSetup(true)}>
                 Find a broken mod
               </Button>
             )}
@@ -862,6 +862,7 @@ export function Library() {
             </select>
             <Button
               variant={selecting ? "primary" : "default"}
+              data-hint="several"
               icon={<CheckSquare size={15} aria-hidden />}
               aria-pressed={selecting}
               title="Select several mods to enable, disable, update or remove them together"

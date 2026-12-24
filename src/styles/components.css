@@ -1427,3 +1427,55 @@ input[type="color"] {
   min-width: 18px;
   text-align: right;
 }
+
+/* ---- "Did you know" ------------------------------------------------------ */
+
+.hint-ring {
+  position: fixed;
+  z-index: 40;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  pointer-events: none;
+  animation: hint-in 0.25s ease-out;
+}
+
+.hint {
+  position: fixed;
+  z-index: 41;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  animation: hint-in 0.25s ease-out;
+}
+
+.hint h3 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.hint p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.hint .hint-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}

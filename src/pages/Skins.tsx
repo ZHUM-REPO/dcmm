@@ -116,16 +116,16 @@ export function Skins() {
         }
         actions={
           <>
-            <Button icon={<Paintbrush size={15} aria-hidden />} title="Change a hero's own look, without a skin: other colors, parts taken off" onClick={() => setPicking("colors")}>
+            <Button data-hint="hero-own" icon={<Paintbrush size={15} aria-hidden />} title="Change a hero's own look, without a skin: other colors, parts taken off" onClick={() => setPicking("colors")}>
               Hero look
             </Button>
-            <Button icon={<Sparkles size={15} aria-hidden />} title="Give a hero's abilities and weapon other colors" onClick={() => setPicking("effects")}>
+            <Button data-hint="hero-own" icon={<Sparkles size={15} aria-hidden />} title="Give a hero's abilities and weapon other colors" onClick={() => setPicking("effects")}>
               Hero effects
             </Button>
-            <Button icon={<Images size={15} aria-hidden />} title="Card, portrait, minimap icon and more: pictures of your own for a hero" onClick={() => setPicking("pictures")}>
+            <Button data-hint="hero-own" icon={<Images size={15} aria-hidden />} title="Card, portrait, minimap icon and more: pictures of your own for a hero" onClick={() => setPicking("pictures")}>
               Hero pictures
             </Button>
-            <Button icon={<AudioLines size={15} aria-hidden />} title="Abilities, weapon, steps and voice: sounds of your own for a hero, or none" onClick={() => setPicking("sounds")}>
+            <Button data-hint="hero-own" icon={<AudioLines size={15} aria-hidden />} title="Abilities, weapon, steps and voice: sounds of your own for a hero, or none" onClick={() => setPicking("sounds")}>
               Hero sounds
             </Button>
             <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>

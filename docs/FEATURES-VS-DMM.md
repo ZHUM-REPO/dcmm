@@ -126,6 +126,7 @@ Marks used below:
 | Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
 | Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
 | Server Picker: block relay locations to steer matchmaking | since 0.107.0, together with the user's own Deadlock Server Blocker: Valve's places by region with ping and the matches played there, blocks for single places, regions, a ping limit or own choices, for Deadlock alone; Windows asks for each change. DCMM takes over the Server Blocker's rules. The Server Blocker's connection analyzer (jitter, traceroute, bufferbloat) and its self-test stay there |
+| Hints at features that are easy to miss | since 0.108.0: twelve of DCMM's own, one at a time beside the control, at most one in twelve hours; **Settings > Application** switches them off |
 | Discord game presence | since 0.106.0: **Settings > Discord** (off until switched on) shows where the player is in Deadlock, the hero with a picture and how many mods are on; own texts with placeholders for each of nine phases. DMM also knows the size of the party, and can leave it out; DCMM does not read it |
 | Squads and friends (**S**, account) | no |
 | Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links |
@@ -185,11 +186,10 @@ follows a mod while it is made, 0.97.0 makes pictures of skins that have none,
 once, two skins of a hero with a warning, the library by hero, and one list for
 NSFW mods. 0.104.0 puts right what the test in the running game found, and
 0.105.0 checks HUD mods, 0.106.0 shows in Discord what is played, and 0.107.0
-has the server picker. Next:
+has the server picker, and 0.108.0 "Did you know" hints. Next:
 
-1. "Did you know" hints.
-2. Carrying a mod's own animations over to a newer skeleton; effects and cloth
+1. Carrying a mod's own animations over to a newer skeleton; effects and cloth
    that move in the 3D preview.
-3. Plugins and other sources of mods, and a live match view.
+2. Plugins and other sources of mods, and a live match view.
 
 Other interface languages come last, also decided on that day.

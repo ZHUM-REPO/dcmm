@@ -6,6 +6,7 @@
 import sampleFont from "@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url";
 import { heroKey } from "./format";
 import { canReplace } from "./health";
+import { hintTiming } from "./hints";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
@@ -283,6 +284,9 @@ if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, giveUp
 // ?steamsteps: before the game opens, Steam updates it and installs something.
 if (params.has("steamsteps")) Object.assign(launchTiming, { waitMs: 4500, askMs: 1200, pollMs: 250 });
 // ?mapmod: a map mod in the library; ?mapquiet: the game never writes the map's address.
+// ?hints: "Did you know" comes as soon as the checks call `hintsNow`; otherwise
+// only after hours, as in the app.
+if (params.has("hints")) Object.assign(hintTiming, { quiet: Number.POSITIVE_INFINITY, still: 150, look: 100 });
 if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000 });
 /** The map the pretend game was started with, and when its server is ready. */
 let openedMap: { name: string; readyAt: number } | null = null;
@@ -463,6 +467,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   return canvas.toDataURL(type, 0.8);
 }
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
+    hintsNow: () => void (hintTiming.quiet = 0),
   setGameRunning: (on: boolean) => {
     gameRunning = on;
     // Like the real watch: a moment after the game closes, held mods go on.

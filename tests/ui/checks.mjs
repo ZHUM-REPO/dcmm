@@ -5233,6 +5233,73 @@ try {
   });
   await page.context().close();
 
+  // ---- "Did you know" -------------------------------------------------------------------
+  page = await openApp(browser, "?hints", problems);
+  const hint = page.locator(".hint");
+  /** Opens a page as if twelve hours had passed since the last one. */
+  const hintOn = async (where) => {
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem("dcmm.hints"));
+      localStorage.setItem("dcmm.hints", JSON.stringify({ ...kept, last: 0 }));
+    });
+    await page.reload();
+    await page.waitForSelector(".nav-item");
+    await nav(page, where);
+    await page.evaluate(() => window.__dcmmPreview.hintsNow());
+  };
+  await check("hints: one at a time beside what it is about; Show me does it, Got it ends it, and the next one waits", async () => {
+    await hintOn("Mods Library");
+    await hint.locator("text=You decide which mod wins").waitFor();
+    const beside = await page.evaluate(() => {
+      const [ring, card] = [".hint-ring", ".hint"].map((s) => document.querySelector(s).getBoundingClientRect());
+      const control = document.querySelector('.view-toggle [aria-label="List view"]').getBoundingClientRect();
+      return Math.abs(ring.left + 4 - control.left) < 2 && Math.abs(card.top - control.bottom) < 40 && card.right <= window.innerWidth && card.bottom <= window.innerHeight;
+    });
+    expect(beside, "the ring is around the button, the card beside it and inside the window");
+    await hint.locator('button:has-text("Show me")').click();
+    await page.waitForSelector(".mod-row");
+    await hint.waitFor({ state: "detached" });
+    await page.waitForTimeout(800);
+    expect((await hint.count()) === 0, "the next one does not come at once");
+
+    // Twelve hours later: another one. The list view is known now.
+    await hintOn("Mods Library");
+    await hint.locator("text=Right-click a mod").waitFor();
+    await hint.locator('button:has-text("Show me")').click();
+    await page.locator(".context-menu, .mod-menu").first().waitFor();
+    await page.keyboard.press("Escape");
+  });
+
+  await check("hints: what was used is not pointed at; a window or another page takes one away; they can be switched off and started over", async () => {
+    // Used without a hint.
+    await page.click('button[data-hint="find-broken"]');
+    await page.waitForSelector(".modal");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("dcmm.hints")));
+    expect((await kept()).done.includes("find-broken"), JSON.stringify(await kept()));
+
+    await hintOn("Hero Skins");
+    await hint.locator("text=Make a hero your own").waitFor();
+    await nav(page, "Downloads");
+    await hint.waitFor({ state: "detached" });
+    expect((await kept()).ignored["hero-own"] === 1 && !(await kept()).done.includes("hero-own"), "it may come once more");
+
+    await hintOn("Downloads");
+    await hint.locator('button:has-text("No more hints")').click();
+    await page.waitForSelector('.toast:has-text("No more hints")');
+    await hintOn("Mods Library");
+    await page.waitForTimeout(800);
+    expect((await hint.count()) === 0, "none comes any more");
+    await settingsSection(page, "Application");
+    const on = page.locator('.toggle[aria-label="Hints now and then"]');
+    expect((await on.getAttribute("aria-checked")) === "false", "the switch is off");
+    await on.click();
+    await page.click('button:has-text("Start over")');
+    expect((await kept()).done.length === 0 && (await kept()).on, JSON.stringify(await kept()));
+  });
+  await page.context().close();
+
   // ---- maps in the way of a launch ---------------------------------------------------
   page = await openApp(browser, "?automap&mapmod", problems);
   await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {
