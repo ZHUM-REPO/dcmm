@@ -1,12 +1,12 @@
 {
-  "version": "0.102.0",
-  "notes": "Filter the library by hero.",
+  "version": "0.103.0",
+  "notes": "NSFW shown, hidden or only.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.102.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.102.0-setup.exe",
-    "size": 5685884,
-    "sha256": "c7807072a1c0c8eef6db8b3f719f4f6e794058c853b45d7eaaf52fc6b130a39c"
+    "name": "DCMM-0.103.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.103.0-setup.exe",
+    "size": 5689183,
+    "sha256": "9adbb87977a60845cb3355c58fecbdfcfe76762b68884df45fa21cebc8f5804f"
   },
-  "signature": "9J3WHdaEm7eIyJF5fxIMluLL2BjKFHPQrJoKF2lF5VkRHE/o/3ANiurwdmIDsHcktYCFIBiDhEd4CV2x41aSDA=="
+  "signature": "ZgvsTGmW4JlOHlIUCDNGQTiL9G47E9eY1zcqBsKsQj/ynh7YaFjZnJjs4UBnC7vI3Fcbyyvx7U/7UtFJWvUlAg=="
 }
