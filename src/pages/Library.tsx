@@ -92,6 +92,8 @@ function problemsText(health: ModHealth): string {
   if (silent > 0) parts.push(silent === 1 ? "a model without footstep sounds" : `${silent} models without footstep sounds`);
   const camera = health.outdatedModels.filter((m) => m.camera).length;
   if (camera > 0) parts.push(camera === 1 ? "old camera and aim points" : `old camera and aim points in ${camera} models`);
+  const layouts = health.outdatedLayouts.length;
+  if (layouts > 0) parts.push(`${layouts === 1 ? "an old layout" : `${layouts} old layouts`} of the interface`);
   parts.push(...health.outdatedTables.map((t) => `an old ${listWords(t.path)}`));
   if (health.lostFiles.length > 0) parts.push(`${plural(health.lostFiles.length, "file")} it needs ${health.lostFiles.length === 1 ? "is" : "are"} missing`);
   return parts.join(", ");
@@ -103,6 +105,7 @@ function cannot(health: ModHealth): string {
   if (!isOld(health)) return "bring those back";
   if (skeletons.length > 0) return "carry its animations over";
   if (models.some((m) => m.misfit && m.former)) return "put it in the place of the present model";
+  if (models.length === 0 && health.outdatedLayouts.length > 0) return "put the new parts into its layouts";
   return models.some((m) => m.misfit) ? "give it the game's animations" : "convert its camera points";
 }
 

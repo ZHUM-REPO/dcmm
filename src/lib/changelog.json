@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.105.0",
+    "date": "2026-12-24",
+    "added": [
+      "HUD mods are checked: when the game's interface got new parts since a mod was made, the mod is marked as needing an update, and its page names what its layouts lack and since when the game has it.",
+      "What an author left out on purpose is told apart and not counted."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.104.0",
     "date": "2026-12-24",
     "added": [

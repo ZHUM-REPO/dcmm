@@ -76,6 +76,7 @@ pub mod kv3;
 pub mod kv3doc;
 pub mod kv3text;
 pub mod langfile;
+pub mod layouts;
 pub mod mp3;
 pub mod search;
 pub mod selfupdate;

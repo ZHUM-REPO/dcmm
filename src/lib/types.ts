@@ -368,6 +368,16 @@ export interface OutdatedSkeleton {
   clips: number;
 }
 
+/** A layout of the game's interface in a mod that lacks what came to the
+ *  game's since the mod was made. */
+export interface OutdatedLayout {
+  path: string;
+  /** `Name` of a panel, `~Name` of a template, `~Template#Name` of a panel in one. */
+  lacks: string[];
+  /** When the first of them came to the game (unix seconds), if known. */
+  since: number | null;
+}
+
 /** A text file whose copy in the mod is older than the game's. */
 export interface OutdatedText {
   path: string;
@@ -402,6 +412,7 @@ export interface ModHealth {
   outdatedModels: OutdatedModel[];
   outdatedTables: OutdatedTable[];
   outdatedSkeletons: OutdatedSkeleton[];
+  outdatedLayouts: OutdatedLayout[];
   lostFiles: LostFile[];
   note: string | null;
 }

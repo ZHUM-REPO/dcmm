@@ -265,7 +265,7 @@ impl Manager {
     }
 
     /// Skins without a hero and mods for the interface are looked at again:
-    /// before 0.100.0 the folders of the newer hero models were not known, and
+    /// before 0.104.0 the folders of the newer hero models were not known, and
     /// a skin that brings more pictures than model files counted as a HUD.
     fn look_again(&mut self) -> Result<()> {
         let unsure: Vec<String> = self
@@ -2803,7 +2803,7 @@ impl Manager {
         let pick = |entries: &[IndexEntry], keep: fn(&str) -> bool| -> Vec<String> {
             entries.iter().filter(|IndexEntry(path, _, _)| keep(path)).map(|IndexEntry(path, _, _)| path.clone()).collect()
         };
-        let found: Vec<[Vec<String>; 5]> = self
+        let found: Vec<[Vec<String>; 6]> = self
             .index(id)?
             .units
             .iter()
@@ -2814,6 +2814,7 @@ impl Manager {
                     pick(entries, crate::tables::is_table),
                     pick(entries, |p| p.ends_with(".vnmskel_c")),
                     pick(entries, |p| p.ends_with(".vnmclip_c")),
+                    pick(entries, crate::layouts::is_layout),
                 ]
             })
             .collect();
@@ -2822,8 +2823,8 @@ impl Manager {
             .get_mod(id)?
             .enabled_units()
             .map(|(i, unit)| {
-                let [text_paths, model_paths, table_paths, skeleton_paths, clip_paths] = found.get(i).cloned().unwrap_or_default();
-                CheckUnit { unit: i, dir_file: dir.join(&unit.file), chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(), text_paths, model_paths, table_paths, skeleton_paths, clip_paths }
+                let [text_paths, model_paths, table_paths, skeleton_paths, clip_paths, layout_paths] = found.get(i).cloned().unwrap_or_default();
+                CheckUnit { unit: i, dir_file: dir.join(&unit.file), chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(), text_paths, model_paths, table_paths, skeleton_paths, clip_paths, layout_paths }
             })
             .collect();
         let mut m = CheckMod { id: id.to_string(), units, files: HashSet::new() };
@@ -2874,6 +2875,7 @@ impl Manager {
                         outdated_models: Vec::new(),
                         outdated_tables: Vec::new(),
                         outdated_skeletons: Vec::new(),
+                        outdated_layouts: Vec::new(),
                         lost_files: Vec::new(),
                         note: Some(format!("Its files could not be read: {e}")),
                     });

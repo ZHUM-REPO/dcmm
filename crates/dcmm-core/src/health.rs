@@ -29,11 +29,15 @@
 //! The game's animations go by the numbers of the bones in a skeleton file. A
 //! mod that brings an old copy of one has them play on the wrong bones, so
 //! the game's own file takes its place.
+//!
+//! Layouts of the interface are held against the game's ([`crate::layouts`]).
+//! What an old one lacks, only its author can put in.
 
 use crate::anim;
 use crate::gametables::{self, GameTables, Mark};
 use crate::heromodels::{self, Former};
 use crate::langfile::{self, LangFile};
+use crate::layouts::{self, History, OutdatedLayout};
 use crate::modelfix::{self, ModelReport};
 use crate::needs::{self, Need};
 use crate::preview::{compiled, references};
@@ -64,6 +68,9 @@ const MAX_MODEL_BYTES: u64 = 96 << 20;
 /// Skeletons and animations larger than this are not read; those of the game
 /// have at most a few MB.
 const MAX_ANIMATION_BYTES: u64 = 32 << 20;
+
+/// Layouts larger than this are not read; the game's largest has 100 KB.
+const MAX_LAYOUT_BYTES: u64 = 8 << 20;
 
 /// How many of the missing lines are named as examples.
 const EXAMPLES: usize = 3;
@@ -234,6 +241,7 @@ pub struct ModHealth {
     pub outdated_models: Vec<OutdatedModel>,
     pub outdated_tables: Vec<OutdatedTable>,
     pub outdated_skeletons: Vec<OutdatedSkeleton>,
+    pub outdated_layouts: Vec<OutdatedLayout>,
     pub lost_files: Vec<LostFile>,
     /// Why the mod could not be checked.
     pub note: Option<String>,
@@ -305,6 +313,8 @@ pub struct CheckUnit {
     /// The skeletons in this VPK, and the animations.
     pub skeleton_paths: Vec<String>,
     pub clip_paths: Vec<String>,
+    /// The layouts of the interface in this VPK.
+    pub layout_paths: Vec<String>,
 }
 
 /// The game's own model at a place; `None`: there is none that the present
@@ -407,6 +417,10 @@ type Skeletons = Vec<OutdatedSkeleton>;
 /// how many files the mod had switched on.
 type With = (Sig, Option<Sig>, usize);
 
+/// What a mod's layouts were checked with: its file as it was, the game's, and
+/// the day until which DCMM knows the game's older layouts.
+type Beside = (Sig, Option<Sig>, u16);
+
 /// What was found out about each VPK of a mod, by the mod's id and the VPK's
 /// number in it. Reading large models takes a while, so this is kept in a file
 /// for the next start.
@@ -417,6 +431,7 @@ struct Kept {
     models: BTreeMap<String, (With, Models)>,
     skeletons: BTreeMap<String, (With, Skeletons)>,
     needs: BTreeMap<String, (Sig, Vec<Need>)>,
+    layouts: BTreeMap<String, (Beside, Vec<OutdatedLayout>)>,
 }
 
 impl Kept {
@@ -426,6 +441,7 @@ impl Kept {
         self.models.retain(|key, _| of(key));
         self.skeletons.retain(|key, _| of(key));
         self.needs.retain(|key, _| of(key));
+        self.layouts.retain(|key, _| of(key));
     }
 }
 
@@ -593,6 +609,47 @@ impl Checker {
         }
         found.sort_by(|a, b| a.path.cmp(&b.path));
         self.kept.skeletons.insert(key, (with, found.clone()));
+        self.news = true;
+        Ok(found)
+    }
+
+    /// The layouts in one of a mod's VPKs that lack parts the game's got
+    /// since. What cannot be read is left out.
+    fn layouts(&mut self, citadel: &Path, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Vec<OutdatedLayout>, String> {
+        let key = key_of(m, unit);
+        let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
+        let pak = citadel.join(PAK);
+        let history = History::known();
+        let with: Beside = (s, sig(&pak), history.until());
+        if let Some((_, found)) = self.kept.layouts.get(&key).filter(|(then, _)| *then == with) {
+            return Ok(found.clone());
+        }
+        let mine = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| unit.layout_paths.iter().any(|path| path == p), MAX_LAYOUT_BYTES).map_err(|e| e.to_string())?;
+        let mut theirs: HashMap<String, Vec<u8>> = HashMap::new();
+        for pak in std::iter::once(pak).chain(gametables::engine(citadel)) {
+            let left: Vec<String> = unit.layout_paths.iter().filter(|p| !theirs.contains_key(*p)).cloned().collect();
+            theirs.extend(vpk::read_named(&pak, |i| vpk::chunk_beside(&pak, i), &left, MAX_LAYOUT_BYTES).map_err(|e| e.to_string())?);
+        }
+        let mut found = Vec::new();
+        let mut read = 0;
+        for (path, bytes) in &mine {
+            // One the game does not have is the mod's own.
+            let Some(game) = theirs.get(path) else { continue };
+            match (layouts::parts(bytes), layouts::parts(game)) {
+                (Ok(mine), Ok(game)) => {
+                    read += 1;
+                    if let Some(old) = layouts::compare(path, &mine, &game, history) {
+                        log::info!("health: {path} in mod {} lacks {} part(s) the game got since, such as {}", m.id, old.lacks.len(), old.lacks.first().map_or("", String::as_str));
+                        found.push(old);
+                    }
+                }
+                (Err(e), _) => log::debug!("health: {path} in mod {} was not checked: {e}", m.id),
+                (_, Err(e)) => log::warn!("health: the game's {path} could not be read: {e}"),
+            }
+        }
+        log::debug!("health: {read} layout(s) of mod {} were held against the game's", m.id);
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        self.kept.layouts.insert(key, (with, found.clone()));
         self.news = true;
         Ok(found)
     }
@@ -845,6 +902,7 @@ impl Checker {
             outdated_models: Vec::new(),
             outdated_tables: Vec::new(),
             outdated_skeletons: Vec::new(),
+            outdated_layouts: Vec::new(),
             lost_files: Vec::new(),
             note: Some(note),
         };
@@ -853,6 +911,7 @@ impl Checker {
         let mut model_fix = false;
         let mut old_tables: Vec<OutdatedTable> = Vec::new();
         let mut skeletons: Vec<OutdatedSkeleton> = Vec::new();
+        let mut old_layouts: Vec<OutdatedLayout> = Vec::new();
         for unit in m.units.iter().filter(|u| !u.model_paths.is_empty()) {
             match self.models(citadel, m, unit) {
                 Ok(reports) => {
@@ -875,6 +934,18 @@ impl Checker {
                     Ok(found) => skeletons.extend(found.iter().filter(|s| !skeletons.iter().any(|o| o.path == s.path)).cloned().collect::<Vec<_>>()),
                     Err(e) => {
                         log::warn!("health: skeletons of mod {} could not be checked: {e}", m.id);
+                        return unchecked(format!("Its files could not be read: {e}"));
+                    }
+                }
+            }
+            // The first copy of a layout is the one the game reads.
+            let mut seen: HashSet<&str> = HashSet::new();
+            for unit in m.units.iter().filter(|u| !u.layout_paths.is_empty()) {
+                let first: Vec<&str> = unit.layout_paths.iter().map(String::as_str).filter(|p| seen.insert(p)).collect();
+                match self.layouts(citadel, m, unit) {
+                    Ok(found) => old_layouts.extend(found.into_iter().filter(|l| first.contains(&l.path.as_str()))),
+                    Err(e) => {
+                        log::warn!("health: layouts of mod {} could not be checked: {e}", m.id);
                         return unchecked(format!("Its files could not be read: {e}"));
                     }
                 }
@@ -944,7 +1015,7 @@ impl Checker {
                 FixChoice::Fix => HealthStatus::Fixed,
                 FixChoice::Original => HealthStatus::OriginalFiles,
             }
-        } else if !models.is_empty() || !skeletons.is_empty() {
+        } else if !models.is_empty() || !skeletons.is_empty() || !old_layouts.is_empty() {
             HealthStatus::NeedsUpdate
         } else {
             HealthStatus::Works
@@ -957,6 +1028,7 @@ impl Checker {
             outdated_models: models,
             outdated_tables: old_tables,
             outdated_skeletons: skeletons,
+            outdated_layouts: old_layouts,
             lost_files: Vec::new(),
             note: None,
         }
@@ -1334,6 +1406,7 @@ mod tests {
                 table_paths: Vec::new(),
                 skeleton_paths: Vec::new(),
                 clip_paths: Vec::new(),
+                layout_paths: Vec::new(),
             }
         }
     }
@@ -1385,6 +1458,44 @@ mod tests {
         assert_eq!(status(&mut checker, &state, true), HealthStatus::OriginalFiles);
         state.set("m", FixChoice::Ask);
         assert!(state.choices.is_empty(), "\"ask\" is not stored");
+    }
+
+    #[test]
+    fn a_layout_from_before_an_update_of_the_game_is_found() {
+        use crate::layouts::testing::layout;
+        const HUD: &str = "panorama/layout/hud.vxml_c";
+        const TOP: &str = "panorama/layout/hud_perfstats_basics.vxml_c";
+        let w = World::new();
+        let pack = |path: &Path, files: &[(&str, Vec<u8>)]| vpk::write_vpk(path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
+        let game = |ids: &[&str]| pack(&w.citadel.join(PAK), &[(HUD, layout(ids, &[]))]);
+        // Two parts that the list of DCMM knows, and one that came after it.
+        game(&["PingIndicator", "ModifierMessages", "NewOfTomorrow"]);
+        let core = w.citadel.with_file_name("core");
+        fs::create_dir_all(&core).unwrap();
+        pack(&core.join(PAK), &[(TOP, layout(&["Fps"], &[]))]);
+        let hud = |name: &str, files: &[(&str, Vec<u8>)]| {
+            let unit = w.vpk(name, &[]);
+            pack(&unit.dir_file, files);
+            one(name, CheckUnit { text_paths: Vec::new(), layout_paths: files.iter().map(|(p, _)| p.to_string()).collect(), ..unit })
+        };
+        let old = hud("old", &[(HUD, layout(&["PingIndicator", "ModifierMessages", "Mine"], &[])), ("panorama/layout/mine.vxml_c", layout(&["A"], &[])), (TOP, layout(&["Fps", "Mine"], &[]))]);
+        let present = hud("present", &[(HUD, layout(&["PingIndicator", "ModifierMessages", "NewOfTomorrow"], &[]))]);
+        let bare = hud("bare", &[(HUD, layout(&[], &[]))]);
+        let broken = hud("broken", &[(HUD, b"no layout".to_vec())]);
+        let file = w.store.join("health.json");
+        let mods = [old, present, bare, broken];
+        let check = |checker: &mut Checker| checker.check(Some(&w.citadel), &mods, &FixesState::default(), true);
+        let mut checker = Checker::new(&w.store.join("tables"), &file);
+        let found = check(&mut checker);
+        assert_eq!(found.iter().map(|h| h.status).collect::<Vec<_>>(), [HealthStatus::NeedsUpdate, HealthStatus::Works, HealthStatus::Works, HealthStatus::Works]);
+        assert_eq!(found[0].outdated_layouts, [OutdatedLayout { path: HUD.into(), lacks: vec!["NewOfTomorrow".into()], since: None }]);
+        // Kept for the next start, until the game changes.
+        checker.keep(&HashSet::from(["old", "present", "bare", "broken"]));
+        assert!(fs::read_to_string(&file).unwrap().contains("NewOfTomorrow"));
+        let mut next = Checker::new(&w.store.join("tables"), &file);
+        assert_eq!(check(&mut next), found);
+        game(&["PingIndicator", "ModifierMessages"]);
+        assert_eq!(check(&mut next)[0].status, HealthStatus::Works);
     }
 
     #[test]

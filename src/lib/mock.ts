@@ -75,6 +75,7 @@ import type {
   ModHealth,
   Follow,
   FollowKind,
+  OutdatedLayout,
   OutdatedSkeleton,
   OutdatedTable,
   ModKind,
@@ -899,6 +900,15 @@ const STIFF_SKINS: Record<string, string | null> = params.has("stiffskins") ? { 
 // ?formerskins: skins for heroes that have got another model since; one of
 // them has another body now.
 const FORMER_SKINS: Record<string, string | null> = params.has("formerskins") ? { "Neon Infernus": null, "Brass Automaton Abrams": "the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints" } : {};
+// ?oldlayouts: a HUD mod that lacks what came to the game since.
+const OLD_LAYOUTS: Record<string, OutdatedLayout[]> = params.has("oldlayouts")
+  ? {
+      "Clean Minimap": [
+        { path: "panorama/layout/hud_minimap.vxml_c", lacks: ["DraftPanel", "FlexSlot", "~PingWheel", "~PlayerDot#Rank", "SafeToLeave", "SoulTimer", "StreetScore", "WeatherIcon"], since: 1_790_899_200 },
+        { path: "panorama/layout/hud.vxml_c", lacks: ["PersonalBest"], since: null },
+      ],
+    }
+  : {};
 // ?oldskeletons: a skin with an old copy of a skeleton, and one with
 // animations of its own for an older one.
 const OLD_SKELETONS: Record<string, OutdatedSkeleton> = params.has("oldskeletons")
@@ -998,6 +1008,7 @@ function health(): ModHealth[] {
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
     const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
     const outdatedSkeletons = OLD_SKELETONS[m.name] ? [OLD_SKELETONS[m.name]] : [];
+    const outdatedLayouts = OLD_LAYOUTS[m.name] ?? [];
     const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedSkeletons.some(canReplace) || outdatedModels.some((o) => !o.misfit && (o.former || o.animations || o.footsteps || o.cameraFixable));
     const holder = m.name === "Noir Detective Haze" ? mods.find((other) => other.name === LOST_HOLDER) : undefined;
     const holderOn = !!holder && activeProfile().entries.some((e) => e.modId === holder.id && e.enabled);
@@ -1008,10 +1019,10 @@ function health(): ModHealth[] {
         : effective === "original"
           ? "originalFiles"
           : "fixable"
-      : outdatedModels.length > 0 || outdatedSkeletons.length > 0 || lostFiles.length > 0
+      : outdatedModels.length > 0 || outdatedSkeletons.length > 0 || outdatedLayouts.length > 0 || lostFiles.length > 0
         ? "needsUpdate"
         : "works";
-    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, outdatedSkeletons, lostFiles, note: null };
+    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, outdatedSkeletons, outdatedLayouts, lostFiles, note: null };
   });
 }
 

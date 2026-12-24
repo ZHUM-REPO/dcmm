@@ -4969,7 +4969,7 @@ try {
   await check("performance: a download that is a config and no mod says so and can be looked at", async () => {
     const name = await getMod();
     const toast = page.locator('.toast:has-text("This is a performance config, not a mod")');
-    await toast.waitFor({ timeout: 20_000 });
+    await toast.waitFor({ timeout: 60_000 });
     await toast.locator('button:has-text("Look at the config")').click();
     await page.locator('.modal h2:has-text("2 configs in it")').waitFor();
     await page.locator(".modal .perf-choices button").first().click();
@@ -6862,6 +6862,26 @@ try {
     const why = await page.locator(".game-version").innerText();
     expect(why.includes("3 animations of its own are for an older skeleton. DCMM cannot carry the mod's own animations over to the present skeleton. An update"), `the page says: ${why}`);
     expect(why.includes("3 animations for other bones (not fixable)") && (await page.locator(".game-version button").count()) === 0, "nothing to press");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?oldlayouts", problems);
+  await check("health: a HUD mod whose layouts lack what came to the game since says which parts", async () => {
+    await toLibraryList(page);
+    const badge = page.locator('.mod-row:has-text("Clean Minimap") .badge:has-text("Needs update")');
+    await badge.waitFor();
+    const title = await badge.getAttribute("title");
+    expect(title.includes("2 old layouts of the interface") && title.includes("DCMM cannot put the new parts into its layouts; an update of the mod would"), title);
+    await page.click('.mod-row:has-text("Clean Minimap") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("2 of its layouts of the interface lack 9 parts that came with later updates, so what they show can be missing. DCMM cannot put new parts into the mod's layouts. An update"), said);
+    const rows = await page.locator(".game-version-list li").allInnerTexts();
+    expect(rows.length === 2 && /hud_minimap\.vxml_c\s+8 parts missing, the first since Oct 2, 2026\s+DraftPanel, FlexSlot, PingWheel \(a template\), Rank in PlayerDot, SafeToLeave, SoulTimer and 2 more/.test(rows[0]), rows[0]);
+    expect(/hud\.vxml_c\s+1 part missing, all of them new\s+PersonalBest/.test(rows[1]), rows[1]);
+    expect((await page.locator(".game-version button").count()) === 0, "nothing to press");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
   });

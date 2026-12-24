@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.104.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.105.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 520 tests pass (519 without RAR support) |
+| `cargo test -p dcmm-core` | 524 tests pass (523 without RAR support) |
 | `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 251 interface checks pass |
+| `npm run test:ui` | 252 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,31 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.105.0: layouts of HUD mods.** A mod for the HUD replaces whole layouts of the
+game's interface (`panorama/layout/*.vxml_c`). The game's program asks a layout
+for its panels by name. One from before an update lacks those that came since,
+and what they show is missing, or the game stumbles over it.
+
+*What is compared* (`layouts::parts`). A compiled layout has its tree in the
+`LaCo` block. The names of its panels are taken, those of its templates
+("snippets"), and those of the panels in a template. DMM compares the names of
+the panels and tells all that are not in the mod's, with the remark that some
+may be left out on purpose.
+
+*Old, or on purpose* (`layouts::compare`). `data/old-layouts.bin` says on which
+day each part came to each layout. It has fingerprints of 6,859 parts in 546
+layouts, from 179 versions since August 2024, and no names. The newest part that
+a mod's layout has tells how new it is at least: what the game's has of a later
+day is news to the mod, what is as old or older was left out by its author. A
+layout with less than half of what it could have was cleared out on purpose, and
+nothing is said of it. What is not on the list came after it was made.
+
+The list is made by `examples/old_layouts.rs` from the public record of the
+game's files that SteamDatabase keeps, where the layouts are text. Of the game's
+compiled layouts, 353 were at hand: each had the very parts of its text.
+
+DCMM does not put the new parts into a mod's layout, so such a mod "needs an
+update". The results are kept with the others (0.95.0).
 **0.104.0: what the test in the game found.** DCMM 0.95.0 and 0.96.0 were tried
 in the running game on 24 December 2026 (table at 0.99.0). Put right since:
 

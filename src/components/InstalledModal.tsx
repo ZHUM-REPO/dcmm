@@ -1,7 +1,7 @@
 import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, FileQuestion, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
+import { formatBytes, formatDate, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../lib/modFiles";
 import { isUnchanged } from "../lib/recolor";
@@ -15,7 +15,7 @@ import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
-import { canReplace, formerHeroes, isOld, needsWhat } from "../lib/health";
+import { canReplace, formerHeroes, isOld, needsWhat, partName } from "../lib/health";
 import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Toggle } from "./ui";
 import { ModFonts } from "./ModFonts";
@@ -74,11 +74,19 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
     if (silent.length > 0) parts.push(silent.length === 1 ? "a model plays no footstep sounds" : `${silent.length} models play no footstep sounds`);
     if (camera.length > 0) parts.push(camera.length === 1 ? `a model has its camera and aim points ${before}` : `${camera.length} models have their camera and aim points ${before}`);
   }
+  if (which === "all" && health.outdatedLayouts.length > 0) {
+    const count = health.outdatedLayouts.reduce((n, l) => n + l.lacks.length, 0);
+    const layouts = health.outdatedLayouts.length === 1 ? "its layout of the interface lacks" : `${health.outdatedLayouts.length} of its layouts of the interface lack`;
+    parts.push(`${layouts} ${plural(count, "part")} that came with later updates, so what ${count === 1 ? "it shows" : "they show"} can be missing`);
+  }
   parts.push(...health.outdatedTables.map(tableSentence));
   if (parts.length <= 1) return parts.join("");
   const last = parts[parts.length - 1];
   return `${parts.slice(0, -1).join(", ")}${last.includes(" and ") ? ", and " : " and "}${last}`;
 }
+
+/** How many of the parts a layout lacks are named. */
+const PARTS = 6;
 
 /** How many of the files a mod needs are named. */
 const NAMED = 5;
@@ -186,7 +194,8 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   const reasons = [...new Set(misfits.map((m) => m.misfit))].join("; ");
   const misfit = misfits.length > 0 && `DCMM cannot ${misfits.some((m) => m.former) ? "put it in the place of the hero's present model" : "give it the present ones"}: ${reasons}.`;
   const ownClips = health.outdatedSkeletons.some((s) => s.clips > 0) && "DCMM cannot carry the mod's own animations over to the present skeleton.";
-  const left = `${cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : ""}${[misfit, ownClips].map((why) => (why ? ` ${why}` : "")).join("")}`;
+  const oldLayouts = health.outdatedLayouts.length > 0 && "DCMM cannot put new parts into the mod's layouts.";
+  const left = `${cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : ""}${[misfit, ownClips, oldLayouts].map((why) => (why ? ` ${why}` : "")).join("")}`;
   return (
     <section className="game-version">
       <h3>
@@ -220,7 +229,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       {health.status === "needsUpdate" && (
         <Notice tone="warning">
           This mod was made for an older version of Deadlock: {problemWords(health, "all")}.{" "}
-          {[misfit, ownClips].filter(Boolean).join(" ") || "DCMM cannot convert these points, so the camera can sit in the wrong place with this skin."}{" "}
+          {[misfit, ownClips, oldLayouts].filter(Boolean).join(" ") || "DCMM cannot convert these points, so the camera can sit in the wrong place with this skin."}{" "}
           An update of the mod from its author fixes it.
         </Notice>
       )}
@@ -259,6 +268,20 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
             </span>
             <span className="faint small nowrap">
               {[s.copy && (s.lacks > 0 ? `old copy, ${plural(s.lacks, "bone")} missing` : "old copy with other bones"), s.clips > 0 && `${plural(s.clips, "animation")} for other bones (not fixable)`].filter(Boolean).join(", ")}
+            </span>
+          </li>
+        ))}
+        {health.outdatedLayouts.map((l) => (
+          <li key={l.path} className="game-version-table">
+            <span className="mono truncate" title={l.path}>
+              {fileName(l.path)}
+            </span>
+            <span className="faint small nowrap">
+              {plural(l.lacks.length, "part")} missing, {l.since ? `the first since ${formatDate(l.since)}` : "all of them new"}
+            </span>
+            <span className="faint small">
+              {l.lacks.slice(0, PARTS).map(partName).join(", ")}
+              {l.lacks.length > PARTS && ` and ${l.lacks.length - PARTS} more`}
             </span>
           </li>
         ))}
