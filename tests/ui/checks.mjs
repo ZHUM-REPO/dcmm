@@ -102,6 +102,68 @@ async function updateAllFromDialog(target) {
 }
 
 const stopPreview = await startPreview();
+// The 3D preview, for the checks of it and of what is done in it.
+/** Opens a mod's page in the library. */
+const openMod = async (name) => {
+  await nav(page, "Mods Library");
+  await page.locator(`.mod-row:has-text("${name}") .row-title, .mod-row:has-text("${name}") .truncate, .mod-card:has-text("${name}") .mod-name`).first().click();
+  await page.locator(".installed-head").waitFor();
+};
+const stage = () => page.locator(".preview-stage canvas");
+/** Waits until this is drawn: path ends with, VPK, shown with, look. */
+const shown = async (...parts) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.shown ?? "").endsWith(want), `.vmdl|${parts.join("|")}`, { timeout: 15_000 });
+/** Saves the picture through the button and looks at its colors: the share of each main one among the pixels that are not see-through. */
+const colors = async () => {
+  const before = await page.evaluate(() => window.__dcmmPreview.pictures.length);
+  await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Pictures\\skin.png"]));
+  await page.click('.preview-tools button[aria-label="Save as a picture"]');
+  await page.waitForFunction((n) => window.__dcmmPreview.pictures.length > n, before, { timeout: 30_000 });
+  return page.evaluate(async () => {
+    const saved = window.__dcmmPreview.pictures.at(-1);
+    const image = await createImageBitmap(new Blob([Uint8Array.from(saved.data)], { type: "image/png" }));
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    const count = { red: 0, green: 0, blue: 0, purple: 0, gold: 0, gray: 0, none: 0 };
+    let widest = 0;
+    let dark = 0;
+    for (let y = 0, i = 0; y < image.height; y++) {
+      let row = 0;
+      for (let x = 0; x < image.width; x++, i += 4) {
+        const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+        if (a < 128) {
+          count.none++;
+          continue;
+        }
+        row++;
+        const high = Math.max(r, g, b);
+        if (high < 80) dark++;
+        if (high - Math.min(r, g, b) < 40) count.gray++;
+        else if (r === high && b > g * 1.4 && b > r * 0.6) count.purple++;
+        else if (b === high) count[r > g * 1.4 ? "purple" : "blue"]++;
+        else if (g === high) count.green++;
+        else count[g > r * 0.6 ? "gold" : "red"]++;
+      }
+      widest = Math.max(widest, row);
+    }
+    const solid = image.width * image.height - count.none;
+    const main = Object.entries(count).filter(([k]) => k !== "none").sort((a, b) => b[1] - a[1])[0][0];
+    return { main, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, name: saved.path };
+  });
+};
+/** The skins with other colors the window asked for. */
+const paints = () => page.evaluate(() => window.__dcmmPreview.paints);
+/** Clicks the model at a place given as shares of the stage. */
+const clickModel = async (x, y) => {
+  const box = await stage().boundingBox();
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+};
+/** The colors that were changed, as the panel lists them. */
+const changed = async () => (await page.locator(".color-change-open").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).join("|");
+
 const browser = await launchBrowser();
 try {
   // ---- first run -------------------------------------------------------------
@@ -3940,7 +4002,7 @@ try {
     await row("Noir Detective Haze").click({ button: "right" });
     await menu.waitFor();
     const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
-    expect(labels.join() === "Open,Disable,3D preview,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(labels.join() === "Open,Disable,3D preview,Change colors,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
     expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
     await page.keyboard.press("ArrowDown");
     expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
@@ -4802,54 +4864,6 @@ try {
   await page.context().close();
 
   // ---- the 3D preview ------------------------------------------------------------------
-  const openMod = async (name) => {
-    await nav(page, "Mods Library");
-    await page.locator(`.mod-row:has-text("${name}") .row-title, .mod-row:has-text("${name}") .truncate, .mod-card:has-text("${name}") .mod-name`).first().click();
-    await page.locator(".installed-head").waitFor();
-  };
-  const stage = () => page.locator(".preview-stage canvas");
-  /** Waits until this is drawn: path ends with, VPK, shown with, look. */
-  const shown = async (...parts) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.shown ?? "").endsWith(want), `.vmdl|${parts.join("|")}`, { timeout: 15_000 });
-  /** Saves the picture through the button and looks at its colors: the share of each main one among the pixels that are not see-through. */
-  const colors = async () => {
-    const before = await page.evaluate(() => window.__dcmmPreview.pictures.length);
-    await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Pictures\\skin.png"]));
-    await page.click('.preview-tools button[aria-label="Save as a picture"]');
-    await page.waitForFunction((n) => window.__dcmmPreview.pictures.length > n, before, { timeout: 30_000 });
-    return page.evaluate(async () => {
-      const saved = window.__dcmmPreview.pictures.at(-1);
-      const image = await createImageBitmap(new Blob([Uint8Array.from(saved.data)], { type: "image/png" }));
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d");
-      context.drawImage(image, 0, 0);
-      const { data } = context.getImageData(0, 0, image.width, image.height);
-      const count = { red: 0, green: 0, blue: 0, purple: 0, gold: 0, gray: 0, none: 0 };
-      let widest = 0;
-      for (let y = 0, i = 0; y < image.height; y++) {
-        let row = 0;
-        for (let x = 0; x < image.width; x++, i += 4) {
-          const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
-          if (a < 128) {
-            count.none++;
-            continue;
-          }
-          row++;
-          const high = Math.max(r, g, b);
-          if (high - Math.min(r, g, b) < 40) count.gray++;
-          else if (r === high && b > g * 1.4 && b > r * 0.6) count.purple++;
-          else if (b === high) count[r > g * 1.4 ? "purple" : "blue"]++;
-          else if (g === high) count.green++;
-          else count[g > r * 0.6 ? "gold" : "red"]++;
-        }
-        widest = Math.max(widest, row);
-      }
-      const solid = image.width * image.height - count.none;
-      const main = Object.entries(count).filter(([k]) => k !== "none").sort((a, b) => b[1] - a[1])[0][0];
-      return { main, share: solid / (image.width * image.height), gray: count.gray / solid, widest: widest / image.width, name: saved.path };
-    });
-  };
   page = await openApp(browser, "", problems);
   await check("3D preview: a skin's model is drawn, and compared with the game's own and with everything that is on", async () => {
     await openMod("Midnight Haze");
@@ -4960,6 +4974,142 @@ try {
   });
   await page.context().close();
 
+  // ---- other colors for a skin ---------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("colors: what the window shows is what the saved textures get", async () => {
+    const examples = JSON.parse(readFileSync(join(root, "tests", "fixtures", "recolor.json"), "utf8"));
+    expect(examples.length >= 5, "there are examples");
+    for (const [i, { recolor, colors: before, painted }] of examples.entries()) {
+      const both = await page.evaluate(([r, c]) => window.__dcmmPreview.paintBoth(r, c), [recolor, before]);
+      for (const [who, most] of [["here", 1], ["card", 2]]) {
+        const off = painted.map((want, k) => Math.max(...want.map((v, c) => Math.abs(v - both[who][k][c]))));
+        const worst = off.indexOf(Math.max(...off));
+        expect(off[worst] <= most, `example ${i + 1}, ${who}: ${before[worst]} becomes ${both[who][worst]} instead of ${painted[worst]}`);
+      }
+    }
+  });
+  await check("colors: a click on the model, a new color, and a skin of its own that takes the other one's place", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change colors")');
+    await shown(0, "mod", 0);
+    const main = page.locator('.colors .field:has-text("Main colors") .swatch');
+    await main.nth(1).waitFor();
+    expect((await main.evaluateAll((s) => s.map((b) => b.getAttribute("aria-label")))).join("|") === "Change #d72d28|Change #5a5a5f", "the body's color first, then the gun's");
+    const save = page.locator('.color-save button[type="submit"]');
+    expect(await save.isDisabled(), "nothing to save yet");
+    await clickModel(0.05, 0.1);
+    expect((await changed()) === "", "beside the model there is no color");
+    await clickModel(0.5, 0.42);
+    expect((await changed()) === "#d72d28 becomes #d72d28", await changed());
+    await clickModel(0.5, 0.3);
+    expect((await changed()) === "#d72d28 becomes #d72d28", "the same color again opens what is there");
+    expect(await save.isDisabled(), "a color that stays is no change");
+    await page.click('.color-change-more button[aria-label="Make it #2f7bd0"]');
+    const blue = await colors();
+    expect(blue.main === "blue" && blue.gray > 0.01, `the body is blue, the gun is not: ${JSON.stringify(blue)}`);
+    expect((await main.count()) === 1, "a color that was changed is no longer offered");
+    // What the open color does not touch goes dark.
+    await page.getByLabel("Light up what the open color touches").check();
+    const lit = await colors();
+    expect(lit.main === "blue" && lit.dark > blue.dark + 0.02, `the gun is dark: ${blue.dark} -> ${lit.dark}`);
+    await page.getByLabel("Light up what the open color touches").uncheck();
+    await page.fill('.color-save input[type="text"], .color-save .input', "Blue detective");
+    await save.click();
+    await page.locator(".preview-over:has-text('Painting')").waitFor();
+    await page.locator('.toast:has-text("Blue detective\\" was made and is switched on")').waitFor();
+    expect((await page.locator(".preview3d").count()) === 0, "the preview is closed");
+    const [asked] = await paints();
+    expect(asked.from.type === "mod" && asked.from.unit === 0 && asked.model.endsWith("/haze.vmdl") && asked.instead === true && asked.replace === null && asked.name === "Blue detective", JSON.stringify({ ...asked, cover: null }));
+    expect(JSON.stringify(asked.recolor) === '{"all":{"hue":0,"strength":1,"light":1},"changes":[{"from":"#d72d28","to":"#2f7bd0","reach":0.12,"only":null}]}', JSON.stringify(asked.recolor));
+    expect(asked.cover.startsWith("data:image/jpeg;base64,") && asked.cover.length > 2000, "with a picture of it");
+    await page.click('.toast:has-text("Blue detective") button:has-text("Open")');
+    await page.locator('.modal h2:has-text("Blue detective")').waitFor();
+    await page.locator('text=Made with DCMM from "Noir Detective Haze" by changing its colors').waitFor();
+    expect((await page.locator('.modal button:has-text("Find on GameBanana")').count()) === 0, "there is no page to look for");
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "hidden" });
+    const on = (name) => page.locator(`.mod-card:has-text("${name}") button[role="switch"], .mod-row:has-text("${name}") button[role="switch"]`).first().getAttribute("aria-checked");
+    expect((await on("Blue detective")) === "true" && (await on("Noir Detective Haze")) === "false", "it took the other one's place");
+  });
+  await check("colors: a skin made here gets other ones again, from the colors underneath", async () => {
+    await openMod("Blue detective");
+    await page.click('.installed-head button:has-text("Change colors")');
+    await shown(0, "mod", 0, "plain");
+    expect((await changed()) === "#d72d28 becomes #2f7bd0", "its colors are there again");
+    expect((await colors()).main === "blue", "and shown");
+    const save = page.locator('.color-save button[type="submit"]');
+    expect((await save.innerText()) === "Save these colors" && (await save.isDisabled()), "nothing new to save");
+    await page.click('.preview-side [role="radio"]:has-text("View")');
+    await shown(0, "mod", 0);
+    expect((await colors()).main === "blue", "as it was saved");
+    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await shown(0, "mod", 0, "plain");
+    await page.getByLabel("Hue", { exact: true }).fill("0");
+    await page.getByLabel("Strength", { exact: true }).fill("0");
+    // The change of one color goes on top of what is done to all.
+    expect((await colors()).main === "blue", "one color's own change counts more");
+    await page.click('button[aria-label="Leave #d72d28 as it was"]');
+    expect((await colors()).main === "gray", "without it all is gray");
+    await page.click('.preview-side [role="radio"]:has-text("View")');
+    await page.locator("text=The colors you changed are shown, but not saved yet.").waitFor();
+    expect((await colors()).main === "gray", "still shown there");
+    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await save.click();
+    await page.locator('.toast:has-text("Blue detective\\" has its new colors")').waitFor();
+    const again = (await paints()).at(-1);
+    expect(again.replace === again.from.id && again.recolor.changes.length === 0 && again.recolor.all.strength === 0 && again.instead === false, JSON.stringify({ ...again, cover: null }));
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+  });
+  await check("colors: the game's own look of a hero, and a question before unsaved colors are lost", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Color a hero")');
+    await page.locator('.modal .chip:has-text("Infernus")').click();
+    await page.locator('.modal h2:has-text("Infernus in 3D")').waitFor();
+    await shown("", "game", 0);
+    await page.click('.colors button[aria-label^="Change #2d55d7"]');
+    await page.locator(".color-change-more").waitFor();
+    await page.locator('input[aria-label="New color instead of #2d55d7"]').fill("#ffcc22");
+    expect((await colors()).main === "gold", "any color can be typed or picked");
+    await page.keyboard.press("Escape");
+    await page.locator('.modal h2:has-text("Close without saving?")').waitFor();
+    await page.click('.modal:has(h2:has-text("Close without saving?")) button:has-text("Cancel")');
+    expect((await page.locator(".preview3d").count()) === 1 && (await changed()) === "#2d55d7 becomes #ffcc22", "nothing is lost");
+    expect((await page.locator('.color-save label:has-text("in place of")').count()) === 0, "there is no skin to take the place of");
+    await page.locator('.color-save button[type="submit"]').click();
+    await page.locator('.toast:has-text("Infernus (my colors)\\" was made")').waitFor();
+    const asked = (await paints()).at(-1);
+    expect(asked.from.type === "hero" && asked.from.hero === "Infernus" && asked.replace === null && asked.instead === false, JSON.stringify({ ...asked, cover: null }));
+    // From a hero's own window, too; without a change it closes at once.
+    await page.locator('.hero-card:has-text("Infernus")').click();
+    await page.locator('.skin-options li:has-text("Infernus (my colors)") >> text=Other colors on the default look').waitFor();
+    await page.click('button[aria-label="Look at Infernus without mods in 3D"]');
+    await shown("", "game", 0);
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  const colorsLogged = [];
+  page = await openApp(browser, "?sharedtexture&paintfail", colorsLogged);
+  await check("colors: what cannot be changed or saved says so, and the colors are kept", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change colors")');
+    await shown(0, "mod", 0);
+    await clickModel(0.577, 0.5);
+    await page.locator('.colors [role="status"]:has-text("a texture the game uses for other things")').waitFor();
+    expect((await changed()) === "", "the gun's color is not taken up");
+    await clickModel(0.5, 0.42);
+    expect((await page.locator('.colors [role="status"]').count()) === 0, "the note goes with the next click");
+    await page.click('.color-change-more button[aria-label="Make it #76a83c"]');
+    await page.getByLabel("Only on the part it was picked from").check();
+    await page.locator('.color-save button[type="submit"]').click();
+    await page.locator(".toast:has-text('None of these colors is on this model')").waitFor();
+    expect((await page.locator(".preview3d").count()) === 1 && (await changed()) === "#d72d28 becomes #76a83c", "the window stays with the colors");
+    expect((await paints())[0].recolor.changes[0].only === "skin.vtex_c", "only on that texture");
+  });
+  await page.context().close();
+  // The refusal is logged as an error, which is right; anything else is not.
+  problems.push(...colorsLogged.filter((line) => !line.includes("None of these colors is on this model")));
   // ---- windows over windows ------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("windows: only the one on top can be reached, with the keyboard too, and each gives the focus back", async () => {

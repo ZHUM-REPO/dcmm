@@ -409,6 +409,30 @@ pub fn copy_vpk_parts(parts: &[(String, PathBuf)], dest: &Path, limits: Limits) 
     Ok(sink.out)
 }
 
+/// Takes VPKs out of DCMM's own storage into `dest`, linked where that is
+/// possible so that they take no more space. DCMM never changes a stored VPK,
+/// it only puts another one in its place.
+pub fn link_vpk_parts(parts: &[VpkPart], dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
+    let first = parts.first().ok_or_else(|| Error::invalid("no files were chosen"))?;
+    let mut sink = Sink::new(&first.path, dest, limits)?;
+    let mut link = |member: &str, path: &Path| -> Result<()> {
+        let target = sink.next_path(member)?;
+        crate::util::link_or_copy(path, &target, true)?;
+        let size = fs::metadata(&target).ctx("inspect", &target)?.len();
+        sink.record(member, target, size);
+        Ok(())
+    };
+    for part in parts {
+        link(&part.label, &part.path)?;
+        // The numbered files are found again by their names.
+        let stem = part.label.strip_suffix("_dir.vpk").unwrap_or(&part.label);
+        for (i, chunk) in part.chunks.iter().enumerate() {
+            link(&format!("{stem}_{i:03}.vpk"), chunk)?;
+        }
+    }
+    Ok(sink.out)
+}
+
 fn extract_zip(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     let file = File::open(source).ctx("open", source)?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| sink.err(e.to_string()))?;

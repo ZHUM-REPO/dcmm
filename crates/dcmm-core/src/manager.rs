@@ -13,10 +13,12 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, ReplaceRequest, Settings, UnmanagedFile, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
+    UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::{ProfileEntry, ProfilesState};
+use crate::recolored::{PaintFrom, PaintJob, PaintRequest};
 use crate::search::{Search, SearchView, Step};
 use crate::sessions;
 use crate::steam::{self, DetectedGame};
@@ -930,6 +932,7 @@ impl Manager {
         let extracted = match from {
             InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Parts(parts) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
         };
         let staged = stage_units(extracted, source)?;
 
@@ -1233,6 +1236,7 @@ impl Manager {
             held: previous.as_ref().is_some_and(|p| p.held),
             skipped_update: None,
             files,
+            recolored: None,
         };
         installed.sync_files();
         match &plan {
@@ -1864,23 +1868,50 @@ impl Manager {
         Ok(crate::maps::names(files.map(|e| e.0.as_str())))
     }
 
-    /// The VPKs of a mod with the files the 3D preview can show something of.
+    /// A mod's VPKs with the files a model can be made of. The VPKs of a skin
+    /// with changed colors belong together and count as one.
     pub fn preview_units(&mut self, id: &str) -> Result<Vec<crate::preview::Unit>> {
         let archives = self.preview_archives(id)?;
+        let colors = self.get_mod(id)?.colors_unit();
         let index = self.index(id)?;
         let visual = |path: &str| path.starts_with("models/") || path.starts_with("materials/");
-        Ok(archives
+        let mut units: Vec<crate::preview::Unit> = archives
             .into_iter()
             .zip(&index.units)
             .enumerate()
             .map(|(number, (archive, entries))| crate::preview::Unit { number, archive, files: entries.iter().map(|e| e.0.clone()).filter(|p| visual(p)).collect() })
-            .collect())
+            .collect();
+        if colors.is_some() {
+            let files: std::collections::BTreeSet<String> = units.iter().flat_map(|u| u.files.iter().cloned()).collect();
+            units.truncate(1);
+            if let Some(one) = units.first_mut() {
+                one.files = files.into_iter().collect();
+            }
+        }
+        Ok(units)
     }
 
     fn preview_archives(&self, id: &str) -> Result<Vec<crate::preview::Archive>> {
         let dir = self.paths.mod_dir(id);
         let units = &self.get_mod(id)?.units;
         Ok(units.iter().map(|u| crate::preview::Archive { dir: dir.join(&u.file), chunks: u.chunks.iter().map(|c| dir.join(c)).collect() }).collect())
+    }
+
+    /// The VPKs a mod is shown with, the first one wins: the one looked at,
+    /// then the others that are on. One that is off is shown in place of
+    /// those that bring the same model, as if it had been chosen instead.
+    /// `plain` leaves painted textures out, to show the colors underneath.
+    fn shown_units(&mut self, id: &str, unit: usize, plain: bool) -> Result<Vec<usize>> {
+        let m = self.get_mod(id)?.clone();
+        if let Some(colors) = m.colors_unit() {
+            return Ok((0..m.units.len()).filter(|i| m.units[*i].enabled && !(plain && *i == colors)).collect());
+        }
+        let chosen = m.units.get(unit).ok_or_else(|| Error::invalid("this mod has no such VPK"))?;
+        let index = self.index(id)?;
+        let models = |i: usize| -> HashSet<&str> { index.units.get(i).into_iter().flatten().map(|e| e.0.as_str()).filter(|p| p.ends_with(".vmdl_c")).collect() };
+        let mine = models(unit);
+        let beside = (0..m.units.len()).filter(|i| *i != unit && m.units[*i].enabled && (chosen.enabled || mine.is_disjoint(&models(*i))));
+        Ok(std::iter::once(unit).chain(beside).collect())
     }
 
     /// The game's own archives.
@@ -1898,28 +1929,17 @@ impl Manager {
     }
 
     /// Where the files of a preview come from, and how many of these
-    /// archives belong to mods. For one mod: the VPK asked for, then those of
-    /// its other VPKs that are on and do not replace the same files, then
-    /// the game.
-    pub fn preview_sources(&mut self, id: &str, unit: usize, with: crate::preview::With) -> Result<(crate::preview::Sources, usize)> {
+    /// archives belong to mods.
+    pub fn preview_sources(&mut self, from: &PaintFrom, with: crate::preview::With, plain: bool) -> Result<(crate::preview::Sources, usize)> {
         use crate::preview::With;
         let mut archives = Vec::new();
-        match with {
-            With::Game => {}
-            With::Mod => {
+        match (with, from) {
+            (With::Game, _) | (With::Mod, PaintFrom::Hero { .. }) => {}
+            (With::Mod, PaintFrom::Mod { id, unit }) => {
                 let own = self.preview_archives(id)?;
-                let on: Vec<bool> = self.get_mod(id)?.units.iter().map(|u| u.enabled).collect();
-                let index = self.index(id)?;
-                let paths = |i: usize| index.units.get(i).into_iter().flatten().map(|e| e.0.as_str());
-                let first: HashSet<&str> = paths(unit).collect();
-                let Some(chosen) = own.get(unit) else {
-                    return Err(Error::invalid("this mod has no such VPK"));
-                };
-                archives.push(chosen.clone());
-                let beside = (0..own.len()).filter(|i| *i != unit && on[*i] && !paths(*i).any(|p| first.contains(p)));
-                archives.extend(beside.map(|i| own[i].clone()));
+                archives.extend(self.shown_units(id, *unit, plain)?.into_iter().map(|i| own[i].clone()));
             }
-            With::All => {
+            (With::All, _) => {
                 let ids: Vec<String> = self.profiles.active().entries.iter().filter(|e| e.enabled).map(|e| e.mod_id.clone()).collect();
                 for id in ids {
                     let on: Vec<bool> = self.get_mod(&id)?.units.iter().map(|u| u.enabled).collect();
@@ -1930,6 +1950,101 @@ impl Manager {
         let own = archives.len();
         archives.extend(self.preview_game().archives);
         Ok((crate::preview::Sources { archives }, own))
+    }
+
+    // -- skins with other colors ---------------------------------------------
+
+    /// The name the game has for a hero (`ghost` for Lady Geist).
+    pub fn hero_code(&self, hero: &str) -> Option<String> {
+        let key = heroes::hero_key(hero);
+        self.heroes.entries().into_iter().find(|(_, name)| heroes::hero_key(name) == key).map(|(code, _)| code)
+    }
+
+    /// Collects what a skin with other colors is made of.
+    pub fn paint_job(&mut self, from: &PaintFrom) -> Result<PaintJob> {
+        let (sources, own) = self.preview_sources(from, crate::preview::With::Mod, true)?;
+        Ok(match from {
+            PaintFrom::Hero { hero } => PaintJob { sources, own, parts: Vec::new(), from: None, from_name: hero.clone(), hero: Some(hero.clone()), nsfw: false },
+            PaintFrom::Mod { id, unit } => {
+                let units = self.shown_units(id, *unit, true)?;
+                let m = self.get_mod(id)?;
+                let parts = crate::recolored::parts_of(&units.iter().map(|i| &m.units[*i]).collect::<Vec<_>>(), &self.paths.mod_dir(id));
+                // A second change of colors still starts from the first skin.
+                let (from, from_name) = match &m.recolored {
+                    Some(r) if m.colors_unit().is_some() => (r.from.clone(), r.from_name.clone()),
+                    _ => (Some(m.id.clone()), m.name.clone()),
+                };
+                PaintJob { sources, own, parts, from, from_name, hero: m.hero.clone(), nsfw: m.nsfw }
+            }
+        })
+    }
+
+    /// Adds a skin with other colors to the library, or puts new colors on
+    /// one made this way. `painted` is the VPK with its textures.
+    pub fn add_painted(&mut self, job: &PaintJob, painted: &Path, request: &PaintRequest, enable_new: bool) -> Result<InstalledMod> {
+        check_cover(request.cover.as_deref())?;
+        let name = request.name.trim();
+        if name.is_empty() {
+            return Err(Error::invalid("the skin needs a name"));
+        }
+        if let Some(id) = &request.replace {
+            if self.get_mod(id)?.recolored.is_none() {
+                return Err(Error::invalid("only a skin with changed colors can get other ones"));
+            }
+        }
+        let size = fs::metadata(painted).ctx("inspect", painted)?.len();
+        let mut parts = vec![archive::VpkPart { label: crate::model::COLORS_LABEL.into(), path: painted.to_path_buf(), chunks: Vec::new(), size }];
+        parts.extend(job.parts.iter().cloned());
+        let meta = ModMeta {
+            name: name.to_string(),
+            category: Some("Skins".into()),
+            hero: job.hero.clone(),
+            thumbnail: request.cover.clone(),
+            description: Some(match &job.from {
+                Some(_) => format!("\"{}\" with other colors, made with DCMM.", job.from_name),
+                None => format!("{} with other colors, made with DCMM.", job.from_name),
+            }),
+            nsfw: job.nsfw,
+            source: Some(ModSource::Local { original_path: String::new() }),
+            ..ModMeta::default()
+        };
+        let made = self.install_from(InstallFrom::Own(&parts), meta, request.replace.as_deref(), None, enable_new)?;
+        let id = made.id.clone();
+        let m = self.get_mod_mut(&id)?;
+        m.recolored = Some(Recolored { from: job.from.clone(), from_name: job.from_name.clone(), model: request.model.clone(), recolor: request.recolor.clone() });
+        if request.replace.is_some() {
+            // The name can be changed along with the colors.
+            m.name = name.to_string();
+        }
+        self.save_library()?;
+
+        let source = match &request.from {
+            PaintFrom::Mod { id: source, .. } if request.replace.is_none() => Some(source.clone()),
+            _ => None,
+        };
+        if let Some(source) = source {
+            // Next to the skin it was made from, just above it.
+            let profile = self.profiles.active_mut();
+            let mut order: Vec<String> = profile.entries.iter().map(|e| e.mod_id.clone()).filter(|e| *e != id).collect();
+            let at = order.iter().position(|e| *e == source).unwrap_or(0);
+            order.insert(at, id.clone());
+            profile.reorder(&order);
+            if request.instead {
+                profile.set_enabled(&source, false);
+            }
+            self.save_profiles()?;
+            if request.instead {
+                self.forget_held(&[&source])?;
+            }
+        }
+        log::info!(
+            "\"{name}\" ({id}): {} with {} change(s) of color{}{}",
+            job.from_name,
+            request.recolor.changes.len(),
+            if request.replace.is_some() { ", in place of its former colors" } else { "" },
+            if request.instead { "; it takes the place of the skin it was made from" } else { "" }
+        );
+        self.get_mod(&id).cloned()
     }
 
     /// Every map that can be played here: the game's own ones, and those of
@@ -2793,12 +2908,7 @@ impl Manager {
     /// file), with the details given. Separate mods that cannot be added are
     /// listed in `failed`; the others are still added.
     pub fn add_local(&mut self, request: &LocalModRequest, enable_new: bool) -> Result<LocalAdded> {
-        const MAX_COVER: usize = 2 * 1024 * 1024;
-        if let Some(cover) = &request.thumbnail {
-            if !cover.starts_with("data:image/") || cover.len() > MAX_COVER {
-                return Err(Error::invalid("the cover must be a picture of at most 2 MB"));
-            }
-        }
+        check_cover(request.thumbnail.as_deref())?;
         let clean = |value: &Option<String>| value.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let meta = |name: String, origin: String| ModMeta {
             name,
@@ -2933,12 +3043,23 @@ struct Secrets {
     proxy_password: Option<String>,
 }
 
+/// A cover is stored with the library, so it has to be a small picture.
+fn check_cover(cover: Option<&str>) -> Result<()> {
+    const MAX_COVER: usize = 2 * 1024 * 1024;
+    match cover {
+        Some(cover) if !cover.starts_with("data:image/") || cover.len() > MAX_COVER => Err(Error::invalid("the cover must be a picture of at most 2 MB")),
+        _ => Ok(()),
+    }
+}
+
 /// Where the VPKs of an install come from.
 enum InstallFrom<'a> {
     /// A downloaded or chosen archive, or one bare VPK.
     File(&'a Path),
     /// VPKs chosen by hand, in order, with their names in the mod.
     Parts(&'a [(String, PathBuf)]),
+    /// VPKs from DCMM's own storage, for a mod made out of others.
+    Own(&'a [archive::VpkPart]),
 }
 
 impl InstallFrom<'_> {
@@ -2947,6 +3068,7 @@ impl InstallFrom<'_> {
         match self {
             InstallFrom::File(path) => path.to_path_buf(),
             InstallFrom::Parts(parts) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
+            InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
         }
     }
 }

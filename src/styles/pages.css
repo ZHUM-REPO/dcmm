@@ -4831,10 +4831,13 @@ li:hover > .perf-row-tools > .mini.quiet,
 .preview3d {
   display: flex;
   gap: 18px;
-  align-items: stretch;
+  align-items: flex-start;
 }
 
+/* The model stays in view beside a long list of colors. */
 .preview-main {
+  position: sticky;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4917,8 +4920,12 @@ li:hover > .perf-row-tools > .mini.quiet,
   display: flex;
   flex-direction: column;
   gap: 12px;
-  flex: 0 0 250px;
+  flex: 0 0 264px;
   min-width: 0;
+}
+
+.preview-side .segmented button {
+  flex: 1;
 }
 
 .preview-side .field {
@@ -4964,9 +4971,140 @@ li:hover > .perf-row-tools > .mini.quiet,
   font-weight: 600;
 }
 
+/* Changing colors: a click picks one, holding the button still turns. */
+.preview-stage.picking canvas {
+  cursor: crosshair;
+}
+
+.preview-stage.picking canvas:active {
+  cursor: grabbing;
+}
+
+.colors {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.colors-note {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.swatch {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+button.swatch {
+  cursor: pointer;
+}
+
+button.swatch:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+
+button.swatch:focus-visible,
+button.swatch.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.swatches input[type="color"] {
+  width: 24px;
+  height: 24px;
+  padding: 1px;
+  border-radius: 6px;
+}
+
+.color-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.color-changes li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.color-changes li.open {
+  border-color: var(--accent);
+}
+
+.color-change {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.color-change-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.color-change-more {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 8px 10px;
+}
+
+.color-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.color-only {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.color-only input {
+  margin-top: 2px;
+}
+
+.color-save {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 @media (max-width: 860px) {
   .preview3d {
     flex-direction: column;
+  }
+
+  .preview-main {
+    position: static;
+    align-self: stretch;
   }
 
   .preview-stage {

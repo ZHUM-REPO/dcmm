@@ -2,7 +2,7 @@
 // copy its GameBanana link, show its files in the game folder or DCMM's
 // storage, select it, update, reinstall or remove it.
 
-import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, Paintbrush, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, copyText } from "../lib/api";
 import { logger } from "../lib/log";
@@ -43,7 +43,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
   const items: (Item | "line")[] = [
     { label: "Open", icon: <PanelTopOpen size={14} aria-hidden />, run: () => showInstalled(mod.id) },
     { label: enabled ? "Disable" : "Enable", icon: <Power size={14} aria-hidden />, run: () => toggleMod(mod.id, !enabled) },
-    ...(hasModels(mod) ? [{ label: "3D preview", icon: <Box size={14} aria-hidden />, title: "Look at its models in 3D", run: () => showPreview({ modId: mod.id }) } as Item] : []),
+    ...(hasModels(mod) ? [{ label: "3D preview", icon: <Box size={14} aria-hidden />, title: "Look at its models in 3D", run: () => showPreview({ modId: mod.id }) } as Item, { label: "Change colors", icon: <Paintbrush size={14} aria-hidden />, title: mod.recolored ? "Change its colors again" : "Make a skin with other colors out of it", run: () => showPreview({ modId: mod.id, colors: true }) } as Item] : []),
     { label: "Select", icon: <CheckSquare size={14} aria-hidden />, title: "Select this mod to change several together", run: () => onSelect(mod.id) },
     "line",
     {

@@ -1,5 +1,7 @@
 // Types mirroring the JSON the Rust side sends (camelCase).
 
+import type { Recolor } from "./recolor";
+
 export type ModSource =
   | {
       type: "gameBanana";
@@ -91,6 +93,8 @@ export interface InstalledMod {
   /** Added switched off because Deadlock was running; DCMM switches it on
    *  when the game is closed (unless the user decides first). */
   held?: boolean;
+  /** Set for a skin DCMM made from another one by changing its colors. */
+  recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor } | null;
 }
 
 export interface ProfileEntry {
@@ -1139,6 +1143,33 @@ export interface PreviewModel {
 
 /** What a model is shown with: this mod, every mod that is on, or none. */
 export type PreviewWith = "mod" | "all" | "game";
+
+/** The skin that is looked at or gets other colors: a mod (and one of its
+ *  VPKs), or the game's own look of a hero. */
+export type PaintFrom = { type: "mod"; id: string; unit: number } | { type: "hero"; hero: string };
+
+export interface PaintRequest {
+  from: PaintFrom;
+  /** The model's path. */
+  model: string;
+  recolor: Recolor;
+  name: string;
+  /** A picture of it, as a data URL. */
+  cover: string | null;
+  /** A skin made this way before that gets these colors instead of its own. */
+  replace: string | null;
+  /** Switch the skin it is made from off, and this one on in its place. */
+  instead: boolean;
+}
+
+/** The skin that was made. */
+export interface PaintedSkin {
+  id: string;
+  name: string;
+  /** Deadlock is running: it is switched on when the game closes. */
+  held: boolean;
+  on: boolean;
+}
 
 export interface PlayableMaps {
   stock: string[];

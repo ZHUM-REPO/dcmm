@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.81.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.82.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 392 tests pass (391 without RAR support) |
+| `cargo test -p dcmm-core` | 407 tests pass (406 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 198 interface checks pass |
+| `npm run test:ui` | 203 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,49 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.82.0: other colors for a skin.** DMM's Mod Foundry paints a skin's body
+and weapon. DCMM changes colors: "this one becomes that one", up to twelve of
+them, and hue, strength and brightness of all.
+- **The change itself** (`core::recolor`) works in OKLab, with a color's hue
+  and strength taken in relation to its lightness. That way a cloth in shadow
+  is the same color as in the light and changes with it, while leather or
+  skin of a similar brown stays. Grays, which have no hue, are told apart by
+  their lightness. How far around a color others change with it is a slider.
+- **Three copies, one result.** The window draws the change with its own
+  shader (`lib/recolor.ts`, `PAINTER`), so that every move of a slider shows
+  at once, and works out swatches in TypeScript. Examples written by the Rust
+  tests (`tests/fixtures/recolor.json`) are compared with both in an interface
+  check. On the real model of Haze the window and the painted textures differ
+  by 0.03 of 255 on average.
+- **Picking**: a click that did not turn the model draws a few pixels around
+  it once with the plain colors of the textures and once with the numbers of
+  the materials. The model's main colors are counted on its triangles, by the
+  area they cover.
+- **Painting a texture** (`core::repaint`): every stored size is unpacked,
+  painted and packed as BC7 again (`core::bc7`, written from the published
+  description, modes 6 and 5). Blocks nothing changed in are copied byte for
+  byte. The tiny stand-in picture and the average color in the header follow.
+  A 4096 pixel texture takes three seconds on two slow cores; measured on the
+  game's own textures the packed picture is 52 to 54 dB from the wanted one.
+- **What is painted**: the color textures the model wears in any of its
+  looks, if they come from the mod or belong to a model. Textures the game
+  keeps for everybody (`materials/`) stay, and a click on such a part says so.
+- **The new skin** (`core::recolored`) is a local mod: a VPK with the painted
+  textures on top, and below it the VPKs of the skin it was made from, linked
+  so that they take no space again. It is put next to that skin in the load
+  order and takes its place if wanted. What was changed is kept with it
+  (`InstalledMod.recolored`), so its colors can be changed again, always from
+  the first ones underneath.
+- **A hero's own look** is found through the game's list of heroes
+  (`scripts/heroes.vdata_c`), which names every hero's model.
+- With several VPKs of one mod on, the preview now shows them together, the
+  one looked at first. Before, a VPK with only textures was shown on the
+  game's model when the mod's own model lay in another VPK with those files.
+Tested: the packer on made-up blocks and three of the game's textures; one
+model painted with real files here and looked at; making, changing again,
+replacing and refusing in the library; five interface checks. **Not tested: a
+painted skin in the game.**
+
 **0.81.0: configs as they are shared.** On GameBanana performance configs are
 "mods" in the category Quality of Life/Fixes: archives with a `gameinfo.gi`,
 often one folder for each of several configs, a `video.txt` next to it or in
@@ -2328,8 +2371,8 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: recoloring
-skins (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: swapping
+hero pictures and sounds (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
 VData tables, other languages, Discord presence, the server picker, update
 channels, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports.
@@ -2344,7 +2387,8 @@ with Deadlock itself or on more than one PC:
   (0.54.0), a real crash (0.55.0), a search for a broken mod (0.56.0) and the
   skin shuffle (0.66.0);
 - opening a map with `+map` and joining a friend (0.75.0), a performance
-  config in the game (0.77.0) and its video settings (0.80.0);
+  config in the game (0.77.0) and its video settings (0.80.0), a skin with
+  changed colors (0.82.0);
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

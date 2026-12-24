@@ -121,7 +121,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | since 0.77.0: paste or open a config, look at every setting next to the game's value, use one at a time; it survives game updates and comes out without a trace. Since 0.79.0 values can be changed, settings added, and a history undoes the last step or brings older versions back. Since 0.80.0 settings for `video.txt` as well, with the game's own names; what is changed in the game since is kept or taken back. Since 0.81.0 from archives and GameBanana pages, and downloads with a config in them say so. DMM's own presets are not taken over |
-| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | VPK inspector, and the 3D preview of 0.78.0; no editing |
+| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. VPK inspector. Not yet: hero pictures, swapping sounds |
 | Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates; since 0.50.0 a player profile, since 0.51.0 Deadlock Wrapped (not in DMM), since 0.73.0 match details with builds over time, since 0.74.0 tabs for heroes, items and people. No live match view |
 | Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
 | Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
@@ -170,11 +170,12 @@ in between (player profile, Deadlock Wrapped). Group 7 went on from 0.52.0 to
 0.63.0, group 4 from 0.64.0 to 0.66.0, group 5 with 0.67.0 and 0.68.0 and
 group 6 from 0.69.0 to 0.72.0. Group 8 has match details (0.73.0), the player
 page's tabs (0.74.0), playing maps and server checks (0.75.0 and 0.76.0),
-performance configs (0.77.0 and 0.79.0 to 0.81.0) and the 3D preview (0.78.0).
-Next:
+performance configs (0.77.0 and 0.79.0 to 0.81.0), the 3D preview (0.78.0) and
+other colors for a skin (0.82.0). Next:
 
-1. Recoloring a skin, on top of the 3D preview.
-2. What is left of DMM's repairs for old mods.
+1. Hero pictures (cards) of your own.
+2. Swapping sounds.
+3. What is left of DMM's repairs for old mods.
 
 To be decided first: update channels, other interface languages, Discord
 presence, and whether the server picker belongs in DCMM.

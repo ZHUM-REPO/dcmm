@@ -318,9 +318,36 @@ pub struct InstalledMod {
     /// `update`, for code that only cares whether there is one.
     #[serde(default)]
     pub files: Vec<ModFile>,
+    /// Set for a skin DCMM made from another one by changing its colors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recolored: Option<Recolored>,
 }
 
+/// What a skin with other colors was made from, so that they can be changed
+/// again. Its painted textures are the VPK called [`COLORS_LABEL`]; its other
+/// VPKs are those of the skin it was made from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recolored {
+    /// The mod it was made from; `None`: the game's own look of the hero.
+    #[serde(default)]
+    pub from: Option<String>,
+    pub from_name: String,
+    /// The model it was done on (`models/heroes_staging/haze/haze.vmdl`).
+    pub model: String,
+    pub recolor: crate::recolor::Recolor,
+}
+
+/// The name of the VPK with the painted textures.
+pub const COLORS_LABEL: &str = "Changed colors.vpk";
+
 impl InstalledMod {
+    /// The number of the VPK with the painted textures.
+    pub fn colors_unit(&self) -> Option<usize> {
+        self.recolored.as_ref()?;
+        self.units.iter().position(|u| u.label == COLORS_LABEL)
+    }
+
     pub fn enabled_units(&self) -> impl Iterator<Item = (usize, &VpkUnit)> {
         self.units.iter().enumerate().filter(|(_, u)| u.enabled)
     }

@@ -3,6 +3,8 @@
 // the length of a JSON description, the description, then vertices,
 // triangles and pictures. Nothing is drawn while nothing changes.
 
+import { distance, hexOf, PAINTER, painterValues, toLight, toScreen, type Recolor } from "./recolor";
+
 export interface SceneMesh {
   name: string;
   options: number[] | null;
@@ -49,7 +51,7 @@ export interface SceneInfo {
   looks: [number, string][];
   look: number;
   materials: SceneMaterial[];
-  pictures: { name: string; own: boolean; width: number; height: number; channels: number; at: number }[];
+  pictures: { name: string; own: boolean; paint: boolean; width: number; height: number; channels: number; at: number }[];
   missing: string[];
 }
 
@@ -109,8 +111,11 @@ uniform vec3 uEye, uTint, uAdjust, uAverage, uGlowTint;
 uniform vec3 uKey, uKeyColor, uSky, uGround, uRim;
 uniform vec4 uPart;
 uniform float uGlowScale, uGlowColor, uCut, uOpacity, uPaint;
+// What is drawn: 0 the model, 1 the plain colors of its textures, 2 the
+// number of the material, 3 the model with one change of color lit up.
+uniform int uDraw, uMaterial;
 out vec4 result;
-
+${PAINTER}
 vec3 linear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
 
 // The normal map stores a direction on half an octahedron. The model carries
@@ -133,8 +138,15 @@ void main() {
   vec4 color = texture(uColor, vTexture);
   float opacity = uSolid ? 1.0 : color.a * uOpacity * uPart.a * mix(1.0, vPaint.a, uPaint);
   if (uCut >= 0.0 && color.a < uCut) discard;
+  if (uDraw == 1 || uDraw == 2) {
+    if (opacity < 0.5) discard;
+    vec3 plain = mix(1.055 * pow(color.rgb, vec3(1.0 / 2.4)) - 0.055, color.rgb * 12.92, vec3(lessThanEqual(color.rgb, vec3(0.0031308))));
+    result = uDraw == 1 ? vec4(plain, 1.0) : vec4(float(uMaterial & 255) / 255.0, float(uMaterial >> 8) / 255.0, 0.0, 1.0);
+    return;
+  }
 
-  vec3 albedo = color.rgb;
+  float mark = 0.0;
+  vec3 albedo = uPainted ? painted(color.rgb, mark) : color.rgb;
   albedo = ((albedo - uAverage) * uAdjust.x + uAverage) * uAdjust.z;
   float gray = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
   albedo = max(mix(vec3(gray), albedo, uAdjust.y), 0.0);
@@ -162,6 +174,7 @@ void main() {
   light = mix(light, shine, clamp(glow, 0.0, 1.0)) + shine * glow * 0.5;
   // Bright parts fade towards white instead of being cut off.
   light = light * (1.0 + light / 9.0) / (1.0 + light);
+  if (uDraw == 3) light = mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722)) * 0.12 + 0.01), light, mark);
   result = vec4(pow(light * 1.25, vec3(1.0 / 2.2)), opacity);
 }`;
 
@@ -173,6 +186,15 @@ const unit = (a: Vec): Vec => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/** A color of the model, as its texture has it, and where it is. */
+export interface Picked {
+  color: string;
+  /** The texture's file. */
+  texture: string;
+  /** Its colors can be changed. */
+  paint: boolean;
+}
+
 interface Loaded {
   scene: Scene;
   meshes: { info: SceneMesh; array: WebGLVertexArrayObject; low: Vec; high: Vec }[];
@@ -181,6 +203,16 @@ interface Loaded {
 }
 
 const FIELD = (32 * Math.PI) / 180;
+const DRAW = { model: 0, colors: 1, materials: 2, lit: 3 };
+/** Pixels in each direction that are looked at to pick a color. */
+const PICK = 5;
+/** Places on a triangle, as shares of its corners. */
+const SAMPLES = [
+  [0.34, 0.33, 0.33],
+  [0.7, 0.15, 0.15],
+  [0.15, 0.7, 0.15],
+  [0.15, 0.15, 0.7],
+];
 
 export class ModelView {
   private gl: WebGL2RenderingContext;
@@ -201,10 +233,16 @@ export class ModelView {
   private last = 0;
   private lost = false;
   private stop: (() => void)[] = [];
+  private recolor: Recolor | null = null;
+  /** The change that is lit up, by its place in the list. */
+  private shown: number | null = null;
+  private picking: WebGLFramebuffer | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private onChange: (state: { lost?: boolean; spinning?: boolean }) => void = () => {},
+    /** A click on the model that did not turn it. */
+    private onPick: (picked: Picked | null) => void = () => {},
   ) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false });
     if (!gl) throw new Error("WebGL 2 is not available, so models cannot be drawn here.");
@@ -215,22 +253,30 @@ export class ModelView {
       this.stop.push(() => canvas.removeEventListener(name, run));
     };
     let held: { x: number; y: number; move: boolean } | null = null;
+    // Where the button went down, until the pointer has moved away from there.
+    let click: { x: number; y: number } | null = null;
     on("pointerdown", (e) => {
       held = { x: e.clientX, y: e.clientY, move: e.button === 2 || e.button === 1 || e.shiftKey };
+      click = held.move ? null : { x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
       this.spin(false);
     });
     on("pointermove", (e) => {
       if (!held) return;
+      // A hand that shakes a little still clicks.
+      if (click && Math.hypot(e.clientX - click.x, e.clientY - click.y) < 4) return;
+      click = null;
       const [dx, dy] = [e.clientX - held.x, e.clientY - held.y];
       held.x = e.clientX;
       held.y = e.clientY;
       if (held.move) this.pan(dx, dy);
       else this.rotate(-dx * 0.008, dy * 0.006);
     });
-    const release = () => (held = null);
-    on("pointerup", release);
-    on("pointercancel", release);
+    on("pointerup", () => {
+      if (click) this.onPick(this.pick(click.x, click.y));
+      held = click = null;
+    });
+    on("pointercancel", () => (held = click = null));
     on("contextmenu", (e) => e.preventDefault());
     on("wheel", (e) => {
       e.preventDefault();
@@ -261,6 +307,7 @@ export class ModelView {
     const back = () => {
       this.lost = false;
       this.places.clear();
+      this.picking = null;
       this.prepare();
       const scene = this.loaded?.scene;
       this.loaded = null;
@@ -472,6 +519,12 @@ export class ModelView {
       canvas.height = h;
     }
     gl.viewport(0, 0, w, h);
+    this.render(w / h, this.recolor && this.shown !== null ? DRAW.lit : DRAW.model);
+  }
+
+  /** Draws the model into what is bound, `wide` times as wide as high. */
+  private render(wide: number, what: number) {
+    const { gl } = this;
     gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -481,7 +534,7 @@ export class ModelView {
     const near = Math.max(this.away * 0.01, this.away - this.radius * 4);
     const far = this.away + this.radius * 8;
     const f = 1 / Math.tan(FIELD / 2);
-    const [sx, sy] = [f / (w / h), f];
+    const [sx, sy] = [f / wide, f];
     const [a, b] = [(far + near) / (near - far), (2 * far * near) / (near - far)];
     // Projection times view, column by column.
     const view = new Float32Array(16);
@@ -499,6 +552,7 @@ export class ModelView {
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.place("uView"), false, view);
     gl.uniform3fv(this.place("uEye"), eye);
+    gl.uniform1i(this.place("uDraw"), what);
     const light = LIGHTS[this.light];
     // The light turns with the camera, so the side one looks at is never dark.
     const side: Vec = unit([
@@ -514,15 +568,16 @@ export class ModelView {
     ["uColor", "uNormal", "uOcclusion", "uGlow", "uTintMask"].forEach((name, i) => gl.uniform1i(this.place(name), i));
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
+    const picking = what === DRAW.colors || what === DRAW.materials;
     const { materials } = this.loaded.scene.info;
-    for (const pass of ["solid", "mix", "add"] as const) {
-      if (pass === "solid") gl.disable(gl.BLEND);
+    for (const pass of picking ? (["solid", "mix"] as const) : (["solid", "mix", "add"] as const)) {
+      if (pass === "solid" || picking) gl.disable(gl.BLEND);
       else {
         gl.enable(gl.BLEND);
         if (pass === "mix") gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
       }
-      gl.depthMask(pass === "solid");
+      gl.depthMask(pass === "solid" || picking);
       for (const mesh of this.visible()) {
         let bound = false;
         for (const part of mesh.info.parts) {
@@ -531,6 +586,7 @@ export class ModelView {
           if (!bound) gl.bindVertexArray(mesh.array);
           bound = true;
           this.wear(m);
+          gl.uniform1i(this.place("uMaterial"), part.material + 1);
           gl.uniform4fv(this.place("uPart"), part.tint);
           gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
         }
@@ -538,6 +594,122 @@ export class ModelView {
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
+  }
+
+  /** Shows the model with other colors; `shown` lights up what one of the changes touches. */
+  setColors(recolor: Recolor | null, shown: number | null = null) {
+    this.recolor = recolor;
+    this.shown = shown;
+    this.draw();
+  }
+
+  /** The color texture of a material. */
+  private texture(material: number) {
+    const info = this.loaded?.scene.info;
+    const color = info?.materials[material]?.color;
+    return color === null || color === undefined ? null : (info?.pictures[color] ?? null);
+  }
+
+  /** The plain color of the texture at a place on the screen: the mean of the
+   *  pixels right around it that are like the one in the middle. */
+  pick(x: number, y: number): Picked | null {
+    const { gl, canvas } = this;
+    if (!this.loaded || this.lost || gl.isContextLost()) return null;
+    const box = canvas.getBoundingClientRect();
+    const [w, h] = [canvas.width, canvas.height];
+    const [px, py] = [Math.floor(((x - box.left) / box.width) * w), Math.floor((1 - (y - box.top) / box.height) * h)];
+    if (!this.picking) {
+      this.picking = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.picking);
+      for (const [place, format] of [
+        [gl.COLOR_ATTACHMENT0, gl.RGBA8],
+        [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24],
+      ] as const) {
+        const store = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, store);
+        gl.renderbufferStorage(gl.RENDERBUFFER, format, PICK, PICK);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, store);
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.picking);
+    // The whole picture as on screen, moved so that the few pixels wanted fall into the small one.
+    gl.viewport((PICK >> 1) - px, (PICK >> 1) - py, w, h);
+    const read = (what: number) => {
+      this.render(w / h, what);
+      const pixels = new Uint8Array(PICK * PICK * 4);
+      gl.readPixels(0, 0, PICK, PICK, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    const [colors, materials] = [read(DRAW.colors), read(DRAW.materials)];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const middle = (PICK * PICK) >> 1;
+    const at = (pixels: Uint8Array, i: number): [number, number, number] => [pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!];
+    const material = materials[middle * 4]! + materials[middle * 4 + 1]! * 256;
+    const picture = material > 0 ? this.texture(material - 1) : null;
+    if (!picture) return null;
+    const here = at(colors, middle);
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < PICK * PICK; i++) {
+      const color = at(colors, i);
+      if (materials[i * 4]! + materials[i * 4 + 1]! * 256 !== material || distance(here, color) > 0.08) continue;
+      color.forEach((v, c) => (sum[c]! += toLight(v)));
+      count++;
+    }
+    return { color: hexOf(sum.map((v) => toScreen(v / count))), texture: picture.name, paint: picture.paint };
+  }
+
+  /** The colors most of the model has, by the area they cover. */
+  mainColors(most = 8): string[] {
+    const loaded = this.loaded;
+    if (!loaded) return [];
+    const { bytes, data } = loaded.scene;
+    const bins = new Map<number, { weight: number; light: [number, number, number] }>();
+    for (const mesh of this.visible()) {
+      const vertices = new DataView(bytes, data + mesh.info.verticesAt, mesh.info.vertices * VERTEX_BYTES);
+      const indices = new DataView(bytes, data + mesh.info.indicesAt, mesh.info.indices * 4);
+      const number = (vertex: number, at: number) => vertices.getFloat32(vertex * VERTEX_BYTES + at, true);
+      for (const part of mesh.info.parts) {
+        const picture = this.texture(part.material);
+        if (!picture?.paint) continue;
+        const pixels = new Uint8Array(bytes, data + picture.at, picture.width * picture.height * 4);
+        const triangles = Math.floor(part.count / 3);
+        const step = Math.max(1, Math.floor(triangles / 3000));
+        for (let t = 0; t < triangles; t += step) {
+          const corners = [0, 1, 2].map((c) => indices.getUint32((part.first + t * 3 + c) * 4, true));
+          const [p, q, r] = corners.map((v): Vec => [number(v, 0), number(v, 4), number(v, 8)]) as [Vec, Vec, Vec];
+          const area = Math.hypot(...cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]])) * step;
+          for (const share of SAMPLES) {
+            const place = (at: number) => corners.reduce((sum, v, i) => sum + number(v, at) * share[i]!, 0);
+            const texel = (v: number, size: number) => Math.min(size - 1, Math.floor((v - Math.floor(v)) * size));
+            const i = (texel(place(20), picture.height) * picture.width + texel(place(16), picture.width)) * 4;
+            const rgb = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
+            const key = (rgb[0]! >> 4) * 256 + (rgb[1]! >> 4) * 16 + (rgb[2]! >> 4);
+            const bin = bins.get(key) ?? { weight: 0, light: [0, 0, 0] };
+            bin.weight += area;
+            rgb.forEach((v, c) => (bin.light[c]! += toLight(v) * area));
+            bins.set(key, bin);
+          }
+        }
+      }
+    }
+    // The largest groups first; what is like one of them joins it.
+    const groups: { weight: number; light: [number, number, number]; rgb: [number, number, number] }[] = [];
+    let whole = 0;
+    for (const bin of [...bins.values()].sort((a, b) => b.weight - a.weight)) {
+      whole += bin.weight;
+      const rgb = bin.light.map((v) => toScreen(v / bin.weight)) as [number, number, number];
+      const near = groups.find((g) => distance(g.rgb, rgb) < 0.1);
+      if (near) {
+        near.weight += bin.weight;
+        near.light.forEach((_, c) => (near.light[c]! += bin.light[c]!));
+      } else groups.push({ weight: bin.weight, light: [...bin.light], rgb });
+    }
+    return groups
+      .filter((g) => g.weight > whole * 0.004)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, most)
+      .map((g) => hexOf(g.light.map((v) => toScreen(v / g.weight))));
   }
 
   private wear(m: SceneMaterial) {
@@ -551,6 +723,18 @@ export class ModelView {
     picture(2, m.occlusion);
     picture(3, m.glow);
     picture(4, m.tintMask);
+    const own = m.color === null ? null : this.loaded!.scene.info.pictures[m.color];
+    const values = painterValues(own?.paint ? this.recolor : null, own?.name ?? "", this.shown);
+    gl.uniform1i(this.place("uPainted"), values.on ? 1 : 0);
+    if (values.on) {
+      gl.uniform1i(this.place("uShifted"), values.shifted ? 1 : 0);
+      gl.uniform1i(this.place("uChanges"), values.count);
+      gl.uniform1i(this.place("uShown"), values.shown);
+      gl.uniform4fv(this.place("uShift"), values.shift);
+      gl.uniform4fv(this.place("uFrom"), values.from);
+      gl.uniform4fv(this.place("uTo"), values.to);
+      gl.uniform4fv(this.place("uTurn"), values.turn);
+    }
     gl.uniform1i(this.place("uHasNormal"), m.normal === null ? 0 : 1);
     gl.uniform1i(this.place("uUnlit"), m.unlit ? 1 : 0);
     gl.uniform1i(this.place("uSolid"), m.blend === "solid" ? 1 : 0);
@@ -575,6 +759,34 @@ export class ModelView {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.paint(0);
     return new Promise((done) => this.canvas.toBlob(done, "image/png"));
+  }
+
+  /** The whole model from the front, as the cover of a mod (a data URL). */
+  async cover(): Promise<string> {
+    const { canvas } = this;
+    const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, shown: this.shown };
+    const [w, h] = [640, 360];
+    this.shown = null;
+    this.fit();
+    // Nearer than what leaves room to turn it, but all of its width on the cover.
+    this.away *= 0.87 * Math.max(1, (canvas.clientWidth || 1) / (canvas.clientHeight || 1) / (w / h));
+    const blob = await this.picture();
+    Object.assign(this, before);
+    this.draw();
+    if (!blob) throw new Error("the picture could not be made");
+    const picture = await createImageBitmap(blob);
+    const page = document.createElement("canvas");
+    [page.width, page.height] = [w, h];
+    const pen = page.getContext("2d")!;
+    const glow = pen.createRadialGradient(w / 2, h * 0.45, h * 0.1, w / 2, h / 2, w * 0.6);
+    glow.addColorStop(0, "#4a4f66");
+    glow.addColorStop(1, "#1b1d29");
+    pen.fillStyle = glow;
+    pen.fillRect(0, 0, w, h);
+    // The height counts; what is beside it on a wide window is cut off.
+    const wide = (picture.width / picture.height) * h;
+    pen.drawImage(picture, (w - wide) / 2, 0, wide, h);
+    return page.toDataURL("image/jpeg", 0.9);
   }
 
   dispose() {

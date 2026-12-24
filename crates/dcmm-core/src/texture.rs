@@ -98,68 +98,108 @@ pub fn read(bytes: &[u8], max_side: u32, keep: Keep) -> Result<Picture, String> 
 }
 
 pub fn read_from(bytes: &[u8], resource: &Resource, max_side: u32, keep: Keep) -> Result<Picture, String> {
-    let short = || "the texture ends too early".to_string();
-    let head = &resource.block("DATA").ok_or("the texture has no DATA block")?.data;
-    let u16_at = |at: usize| head.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]])).ok_or_else(short);
-    let u32_at = |at: usize| head.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(short);
-    if u16_at(0)? != 1 {
-        return Err(format!("texture version {} is not supported", u16_at(0)?));
-    }
-    let (width, height) = (u32::from(u16_at(20)?), u32::from(u16_at(22)?));
-    let depth = u32::from(u16_at(24)?).max(1);
-    let (format, levels) = (*head.get(26).ok_or_else(short)?, u32::from(*head.get(27).ok_or_else(short)?).clamp(1, 16));
-    if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
-        return Err(format!("{width} x {height} is no size for a texture"));
-    }
-    const SLICES: u16 = 0x08 | 0x20 | 0x10; // a volume, an array or a cube
-    if depth > 1 && u16_at(2)? & SLICES != 0 {
-        return Err("a texture with several layers is not supported".into());
-    }
-    let packing = layout(format)?;
-    let side = |full: u32, level: u32| (full >> level).max(1);
-    let size = |level: u32| {
-        let (w, h) = (side(width, level) as usize, side(height, level) as usize);
-        match packing {
-            Layout::Pixels(n) => w * h * n,
-            Layout::Blocks(n) => w.div_ceil(4) * h.div_ceil(4) * n,
-        }
-    };
-
-    // The sizes can be compressed once more; then their lengths are listed.
-    let (mut method, mut lengths) = (0, Vec::new());
-    let (extra, count) = (32 + u32_at(32)? as usize, u32_at(36)?.min(64) as usize);
-    for i in 0..count {
-        let entry = extra + i * 12;
-        if u32_at(entry)? == 4 {
-            let at = entry + 4 + u32_at(entry + 4)? as usize;
-            method = u32_at(at)?;
-            let list = at + 4 + u32_at(at + 4)? as usize;
-            for level in 0..u32_at(at + 8)?.min(16) as usize {
-                lengths.push(u32_at(list + level * 4)? as usize);
-            }
-        }
-    }
-
-    let wanted = (0..levels).find(|l| side(width, *l).max(side(height, *l)) <= max_side).unwrap_or(levels - 1);
-    // The pictures follow the resource, whose length is its first number.
-    let mut at = u32::from_le_bytes(bytes.get(..4).ok_or_else(short)?.try_into().map_err(|_| short())?) as usize;
-    let stored = |level: u32| lengths.get(level as usize).map_or(size(level), |l| size(level).min(*l));
-    for level in (wanted + 1..levels).rev() {
-        at += stored(level);
-    }
-    let raw = bytes.get(at..at + stored(wanted)).ok_or_else(short)?;
-    let unpacked;
-    let raw = if stored(wanted) == size(wanted) {
-        raw
-    } else {
-        unpacked = crate::kv3::decompress(method, raw, size(wanted))?;
-        &unpacked
-    };
-    let mut picture = unpack(raw, side(width, wanted), side(height, wanted), format, keep)?;
+    let stored = Stored::of(bytes, resource)?;
+    let last = stored.levels.len() - 1;
+    let wanted = (0..last).find(|l| stored.side(*l).0.max(stored.side(*l).1) <= max_side).unwrap_or(last);
+    let (width, height) = stored.side(wanted);
+    let mut picture = unpack(&stored.level(bytes, wanted)?, width, height, stored.format, keep)?;
     while picture.width.max(picture.height) > max_side && picture.width.max(picture.height) > 1 {
         picture = picture.half();
     }
     Ok(picture)
+}
+
+/// A texture's header, and where each of its sizes lies in the file.
+pub(crate) struct Stored<'a> {
+    pub head: &'a [u8],
+    pub width: u32,
+    pub height: u32,
+    pub format: u8,
+    /// What else the header holds, by its number.
+    pub extras: Vec<(u32, &'a [u8])>,
+    /// How the sizes are compressed once more, if they are.
+    method: u32,
+    /// The largest first: where it lies, and its length unpacked.
+    pub levels: Vec<(std::ops::Range<usize>, usize)>,
+}
+
+/// The number of the extra that lists the lengths of compressed sizes.
+pub(crate) const EXTRA_LENGTHS: u32 = 4;
+
+impl<'a> Stored<'a> {
+    pub fn of(bytes: &[u8], resource: &'a Resource) -> Result<Stored<'a>, String> {
+        let short = || "the texture ends too early".to_string();
+        let head = &resource.block("DATA").ok_or("the texture has no DATA block")?.data;
+        let u16_at = |at: usize| head.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]])).ok_or_else(short);
+        let u32_at = |at: usize| head.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(short);
+        if u16_at(0)? != 1 {
+            return Err(format!("texture version {} is not supported", u16_at(0)?));
+        }
+        let (width, height) = (u32::from(u16_at(20)?), u32::from(u16_at(22)?));
+        let depth = u32::from(u16_at(24)?).max(1);
+        let (format, count) = (*head.get(26).ok_or_else(short)?, u32::from(*head.get(27).ok_or_else(short)?).clamp(1, 16));
+        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+            return Err(format!("{width} x {height} is no size for a texture"));
+        }
+        const SLICES: u16 = 0x08 | 0x20 | 0x10; // a volume, an array or a cube
+        if depth > 1 && u16_at(2)? & SLICES != 0 {
+            return Err("a texture with several layers is not supported".into());
+        }
+        let packing = layout(format)?;
+        let size = |level: u32| {
+            let (w, h) = ((width >> level).max(1) as usize, (height >> level).max(1) as usize);
+            match packing {
+                Layout::Pixels(n) => w * h * n,
+                Layout::Blocks(n) => w.div_ceil(4) * h.div_ceil(4) * n,
+            }
+        };
+
+        let mut extras = Vec::new();
+        let list = 32 + u32_at(32)? as usize;
+        for i in 0..u32_at(36)?.min(64) as usize {
+            let entry = list + i * 12;
+            let from = entry + 4 + u32_at(entry + 4)? as usize;
+            let bytes = head.get(from..from.saturating_add(u32_at(entry + 8)? as usize)).ok_or_else(short)?;
+            extras.push((u32_at(entry)?, bytes));
+        }
+        // The sizes can be compressed once more; then their lengths are listed.
+        let (mut method, mut lengths) = (0, Vec::new());
+        if let Some((_, list)) = extras.iter().find(|e| e.0 == EXTRA_LENGTHS) {
+            let word = |at: usize| list.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(short);
+            method = word(0)?;
+            let from = 4 + word(4)? as usize;
+            for level in 0..word(8)?.min(16) as usize {
+                lengths.push(word(from + level * 4)? as usize);
+            }
+        }
+
+        // The pictures follow the resource, whose length is its first number;
+        // the smallest comes first.
+        let mut at = u32::from_le_bytes(bytes.get(..4).ok_or_else(short)?.try_into().map_err(|_| short())?) as usize;
+        let mut levels = Vec::new();
+        for level in (0..count).rev() {
+            let whole = size(level);
+            let long = lengths.get(level as usize).map_or(whole, |l| whole.min(*l));
+            levels.push((at..at + long, whole));
+            at += long;
+        }
+        levels.reverse();
+        Ok(Stored { head, width, height, format, extras, method, levels })
+    }
+
+    pub fn side(&self, level: usize) -> (u32, u32) {
+        ((self.width >> level).max(1), (self.height >> level).max(1))
+    }
+
+    /// One of the sizes, unpacked as far as the graphics card wants it.
+    pub fn level<'b>(&self, bytes: &'b [u8], level: usize) -> Result<std::borrow::Cow<'b, [u8]>, String> {
+        let (place, whole) = self.levels.get(level).ok_or("the texture has no such size")?;
+        let raw = bytes.get(place.clone()).ok_or("the texture ends too early")?;
+        if raw.len() == *whole {
+            return Ok(raw.into());
+        }
+        Ok(crate::kv3::decompress(self.method, raw, *whole)?.into())
+    }
 }
 
 fn half_float(v: u16) -> f32 {
@@ -178,7 +218,7 @@ fn to_screen(v: f32) -> u8 {
     (v.powf(1.0 / 2.2) * 255.0 + 0.5) as u8
 }
 
-fn unpack(raw: &[u8], width: u32, height: u32, format: u8, keep: Keep) -> Result<Picture, String> {
+pub(crate) fn unpack(raw: &[u8], width: u32, height: u32, format: u8, keep: Keep) -> Result<Picture, String> {
     let (w, h) = (width as usize, height as usize);
     let channels = keep.channels();
     let mut pixels = vec![0u8; w * h * channels];

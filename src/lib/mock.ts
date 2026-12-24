@@ -3,8 +3,10 @@
 // developed and previewed without building the desktop app. Nothing here
 // touches the network or the disk, and all "mods" are made up.
 
+import { heroKey } from "./format";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
+import type { Recolor } from "./recolor";
 import type {
   AppUpdateStatus,
   Autoexec,
@@ -65,6 +67,9 @@ import type {
   ModMark,
   ModSearch,
   OwnLaunchOption,
+  PaintFrom,
+  PaintRequest,
+  PaintedSkin,
   Patch,
   PerfChange,
   PerfChoice,
@@ -79,6 +84,8 @@ import type {
   PlayerOverview,
   PlayerPeople,
   PlayerRecord,
+  PreviewModel,
+  PreviewWith,
   Profile,
   Proxy,
   Purchase,
@@ -97,7 +104,7 @@ import type {
   UnmanagedFile,
   Verdict,
   VpkReport,
-  WrappedStory, PreviewModel, PreviewWith,
+  WrappedStory,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -466,6 +473,11 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   get previews() {
     return previews;
   },
+  get paints() {
+    return paints;
+  },
+  /** A recolor worked out by the window's code and by its drawing program. */
+  paintBoth: async (recolor: Recolor, colors: [number, number, number][]) => (await import("./mockPaint")).paintBoth(recolor, colors),
   get pictures() {
     return pictures;
   },
@@ -1532,7 +1544,9 @@ function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
 
 /** What the interface asked to save as a picture. */
 /** What the 3D preview asked for, for the checks. */
-const previews: { unit: number; path: string; look: number; with: PreviewWith }[] = [];
+const previews: { from: PaintFrom; path: string; look: number; with: PreviewWith; plain: boolean }[] = [];
+/** The skins with other colors it asked for. */
+const paints: PaintRequest[] = [];
 const pictures: { path: string; bytes: number; png: boolean; data: number[] }[] = [];
 /** ?notype: too few matches for a player type; ?unranked, ?alone: no rank, no teammates. */
 function wrapped(wanted: number | null): WrappedStory {
@@ -2166,19 +2180,74 @@ const commands: Record<string, (args: Args) => unknown> = {
   preview_models: async (a: { id: string }): Promise<PreviewModel[]> => {
     await delay(80);
     const mod = need(a.id);
-    const units = mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
+    // The VPKs of a skin with changed colors belong together and count as one.
+    const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
     if (units.length === 0 || params.has("nomodel")) return [];
     const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own, inGame, hero: true, size: 4_000_000 });
     const main = model((mod.hero ?? "statue").toLowerCase(), true, mod.hero !== null, units);
     return params.has("manymodels") ? [main, model("lamp", false, true, [units[0]!])] : [main];
   },
-  preview_scene: async (a: { id: string; unit: number; path: string; look: number; with: PreviewWith }): Promise<ArrayBuffer> => {
-    previews.push({ unit: a.unit, path: a.path, look: a.look, with: a.with });
+  preview_hero: async (a: { hero: string }): Promise<PreviewModel[]> => {
+    await delay(80);
+    const name = heroKey(a.hero);
+    return [{ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: [], own: false, inGame: true, hero: true, size: 0 }];
+  },
+  // ?sharedtexture: the gun wears a texture whose colors cannot be changed.
+  preview_scene: async (a: { from: PaintFrom; path: string; look: number; with: PreviewWith; plain: boolean }): Promise<ArrayBuffer> => {
+    previews.push({ from: a.from, path: a.path, look: a.look, with: a.with, plain: a.plain });
     await delay(150);
     if (params.has("previewfail")) throw { code: "preview", message: "the model has no shape to show" };
     const { mockScene } = await import("./mockScene");
-    const colors = { mod: a.unit === 0 ? [215, 45, 40] : [45, 180, 70], all: [160, 60, 205], game: [45, 85, 215] } as Record<PreviewWith, [number, number, number]>;
-    return mockScene({ name: a.path, body: colors[a.with], own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [] });
+    const mod = a.from.type === "mod" ? need(a.from.id) : null;
+    const colors: Record<PreviewWith, [number, number, number]> = { mod: a.from.type === "hero" || (a.from.unit === 0 || mod?.recolored) ? [215, 45, 40] : [45, 180, 70], all: [160, 60, 205], game: [45, 85, 215] };
+    // A skin with changed colors, as its painted textures are.
+    const recolor = a.with === "mod" && !a.plain ? mod?.recolored?.recolor : undefined;
+    const body = colors[a.with === "mod" && mod?.recolored && mod.recolored.from === null ? "game" : a.with];
+    return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), recolor });
+  },
+  // ?paintfail: no color of the model would change.
+  paint_skin: async (a: { request: PaintRequest }): Promise<PaintedSkin> => {
+    const r = a.request;
+    paints.push(r);
+    for (const done of [0, 1, 2]) {
+      emit("preview://painting", [done, 2]);
+      await delay(120);
+    }
+    if (params.has("paintfail")) throw { code: "colors", message: "None of these colors is on this model, so nothing would change." };
+    const source = r.from.type === "mod" ? need(r.from.id) : null;
+    const held = holding() && settings.enableNewMods && !r.replace;
+    const on = settings.enableNewMods && !held;
+    const origin = source?.recolored ?? (source ? { from: source.id, fromName: source.name } : { from: null, fromName: r.from.type === "hero" ? r.from.hero : "" });
+    const recolored = { from: origin.from, fromName: origin.fromName, model: r.model, recolor: r.recolor };
+    if (r.replace) {
+      const mod = need(r.replace);
+      Object.assign(mod, { name: r.name, recolored, thumbnail: r.cover ?? mod.thumbnail, updatedAt: Math.floor(Date.now() / 1000) });
+      emit("library://changed", changed());
+      return { id: mod.id, name: mod.name, held: false, on: activeProfile().entries.some((e) => e.modId === mod.id && e.enabled) };
+    }
+    const colorsUnit = { label: "Changed colors.vpk", file: "u00_Changed_colors.vpk", chunks: [], enabled: true, size: 8_000_000, entryCount: 3, folders: { models: 3 } };
+    const mod = installed(70 + mods.length, r.name, "skin", source ? source.hero : r.from.type === "hero" ? r.from.hero : null, {
+      id: `local-painted-${mods.length}`,
+      source: { type: "local", originalPath: "" },
+      author: null,
+      category: "Skins",
+      thumbnail: r.cover,
+      images: [],
+      description: `"${origin.fromName}" with other colors, made with DCMM.`,
+      version: null,
+      hasVariants: false,
+      units: [colorsUnit, ...(source?.units ?? []).filter((u) => u.enabled && u.label !== colorsUnit.label).map((u) => ({ ...u }))],
+      recolored,
+    });
+    mod.held = held;
+    mods = [...mods, mod];
+    for (const p of profiles.profiles) {
+      const at = source ? p.entries.findIndex((e) => e.modId === source.id) : 0;
+      p.entries.splice(Math.max(0, at), 0, { modId: mod.id, enabled: p.id === profiles.active && on });
+      if (r.instead && source && p.id === profiles.active) for (const e of p.entries) if (e.modId === source.id) e.enabled = false;
+    }
+    emit("library://changed", changed());
+    return { id: mod.id, name: mod.name, held, on };
   },
   mod_maps: (a: { id: string }): string[] => (need(a.id).kind !== "map" || params.has("mapunnamed") ? [] : params.has("maptwo") ? ["rooftop_arena", "rooftop_night"] : ["rooftop_arena"]),
   mod_files: (a: { id: string }): UnitFiles[] => need(a.id).units.map((u) => ({ label: u.label, enabled: u.enabled, total: SAMPLE_FILES.length, files: SAMPLE_FILES })),

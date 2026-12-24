@@ -490,6 +490,15 @@ export interface Toast extends ToastMessage {
   id: number;
 }
 
+/** What the 3D preview shows: a mod or the game's own look of a hero. */
+export interface PreviewTarget {
+  modId?: string;
+  unit?: number;
+  hero?: string;
+  /** Opens with the colors, to change them. */
+  colors?: boolean;
+}
+
 export interface ConfirmOptions {
   title: string;
   message: string;
@@ -641,8 +650,8 @@ interface AppStore {
   openMod: { model: string; id: number; fileId?: number | null } | null;
   /** Installed mod shown in the details dialog. */
   openInstalled: string | null;
-  /** Installed mod (or one of its VPKs) shown in 3D. */
-  previewing: { modId: string; unit?: number } | null;
+  /** Installed mod (or one of its VPKs), or a hero as the game has it, shown in 3D. */
+  previewing: PreviewTarget | null;
   /** A download whose performance config is to be looked at. */
   configSource: ConfigSource | null;
   /** Local mod whose GameBanana page is being looked for. */
@@ -684,7 +693,7 @@ interface AppStore {
   browseHero: (hero: string) => Promise<void>;
   showMod: (target: { model: string; id: number; fileId?: number | null } | null) => void;
   showInstalled: (id: string | null) => void;
-  showPreview: (target: { modId: string; unit?: number } | null) => void;
+  showPreview: (target: PreviewTarget | null) => void;
   /** Opens the Performance page with the configs of a download; null: looked at. */
   showConfigIn: (source: ConfigSource | null) => void;
   showLink: (id: string | null) => void;
@@ -1307,7 +1316,7 @@ export const useApp = create<AppStore>((set, get) => ({
   showInstalled: (openInstalled) => set({ openInstalled }),
   showConfigIn: (configSource) => set(configSource ? { configSource, page: "performance" } : { configSource }),
   showPreview: (previewing) => {
-    if (previewing) logger.debug(`preview: opened for ${previewing.modId}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}`);
+    if (previewing) logger.debug(`preview: opened for ${previewing.modId ?? previewing.hero}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}${previewing.colors ? ", to change its colors" : ""}`);
     set({ previewing });
   },
   // The finder takes the place of the mod's own dialog and gives it back when closed.

@@ -38,7 +38,7 @@ pub struct Sources {
 
 impl Sources {
     /// Reads files by path, each with the number of the archive it was in.
-    fn get(&self, names: &BTreeSet<String>) -> HashMap<String, (usize, Vec<u8>)> {
+    pub(crate) fn get(&self, names: &BTreeSet<String>) -> HashMap<String, (usize, Vec<u8>)> {
         let mut found: HashMap<String, (usize, Vec<u8>)> = HashMap::new();
         for (number, archive) in self.archives.iter().enumerate() {
             let open: Vec<String> = names.iter().filter(|n| !found.contains_key(*n)).cloned().collect();
@@ -200,6 +200,42 @@ pub fn models(units: &[Unit], game: &Sources) -> Vec<Shown> {
     out
 }
 
+/// A hero's model in the game, from the game's list of heroes. `code` is
+/// the name the game has for the hero (`haze`, `ghost` for Lady Geist).
+pub fn hero_model(game: &Sources, code: &str) -> Result<Shown, String> {
+    const LIST: &str = "scripts/heroes.vdata_c";
+    let bytes = game.get(&BTreeSet::from([LIST.to_string()])).remove(LIST).ok_or("the game's list of heroes was not found")?.1;
+    let list = crate::kv3::read(&Resource::parse(&bytes)?.block("DATA").ok_or("the game's list of heroes has no DATA block")?.data)?;
+    let path = list.at(&format!("hero_{code}")).at("m_strModelName").text().replace('\\', "/").to_ascii_lowercase();
+    if !path.starts_with("models/") || !path.ends_with(".vmdl") {
+        return Err(format!("the game's list of heroes has no model for {code}"));
+    }
+    let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vmdl").to_string();
+    Ok(Shown { path, name, units: Vec::new(), own: false, in_game: true, hero: true, size: 0 })
+}
+
+/// The files of the color textures a model wears in any of its looks.
+pub(crate) fn color_textures(sources: &Sources, path: &str) -> Result<Vec<String>, String> {
+    let path = compiled(path);
+    let (_, bytes) = sources.get(&BTreeSet::from([path.clone()])).remove(&path).ok_or_else(|| format!("{path} is not there"))?;
+    let model = mesh::read(&bytes, |name| {
+        let name = compiled(name);
+        sources.get(&BTreeSet::from([name.clone()])).remove(&name).map(|f| f.1)
+    })?;
+    let names: BTreeSet<String> = model.materials().iter().map(|m| compiled(m)).collect();
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for (name, (_, bytes)) in sources.get(&names) {
+        match material::read(&bytes) {
+            Ok(m) if !m.color.is_empty() => {
+                out.insert(compiled(&m.color));
+            }
+            Ok(_) => {}
+            Err(e) => log::warn!("preview: {name} could not be read: {e}"),
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SceneMesh {
@@ -268,6 +304,8 @@ struct SceneMaterial {
 struct ScenePicture {
     name: String,
     own: bool,
+    /// Its colors can be changed (see `recolored.rs`).
+    paint: bool,
     width: u32,
     height: u32,
     channels: usize,
@@ -293,7 +331,7 @@ struct Scene {
 }
 
 /// `models/x.vmdl` is stored as `models/x.vmdl_c`.
-fn compiled(path: &str) -> String {
+pub(crate) fn compiled(path: &str) -> String {
     let path = path.replace('\\', "/").to_ascii_lowercase();
     if path.ends_with("_c") {
         path
@@ -415,6 +453,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
                 pictures.push(ScenePicture {
                     name: job.0.clone(),
                     own: files.get(&job.0).is_some_and(|f| f.0 < own),
+                    paint: job.1 == Keep::Color.channels() && files.get(&job.0).is_some_and(|f| crate::recolored::may_paint(&job.0, f.0 < own, &f.1)),
                     width: picture.width,
                     height: picture.height,
                     channels: picture.channels,
@@ -546,7 +585,31 @@ fn decode(jobs: &[(&(String, usize), Keep)], files: &HashMap<String, (usize, Vec
 #[cfg(test)]
 pub(crate) mod testing {
     use crate::kv3::testing::{encode, T};
+    use crate::mesh::testing::{model, Sheet};
     use crate::resource::{Resource, ResourceBlock};
+
+    pub const HAZE: &str = "models/heroes_staging/haze/haze.vmdl_c";
+    pub const SKIN: &str = "models/heroes_staging/haze/materials/skin.vmat";
+    pub const GUN: &str = "models/heroes_staging/haze/materials/gun.vmat";
+
+    /// A model with a body and a gun, and a second look with other materials.
+    pub fn haze(height: f32) -> Vec<u8> {
+        let sheets = [Sheet { name: "body", mask: 1, detail: 1, material: SKIN, height }, Sheet { name: "gun", mask: 2, detail: 1, material: GUN, height }, Sheet { name: "hip", mask: 4, detail: 1, material: GUN, height }];
+        let bytes = model(&sheets, &["default_@0_#&body", "gun_@0_#&hand", "gun_@1_#&hip"], 3, &[("default", &[SKIN, GUN]), ("same", &[SKIN, GUN]), ("gold", &["m/gold.vmat", GUN])]);
+        file(&[SKIN, GUN, "m/gold.vmat"], Resource::parse(&bytes).unwrap().blocks)
+    }
+
+    /// The game's list of heroes, with the model of one.
+    pub fn heroes(code: &str, model: &str) -> Vec<u8> {
+        let name: &'static str = Box::leak(format!("hero_{code}").into_boxed_str());
+        let data = encode(&T::Obj(vec![(name, T::Obj(vec![("m_HeroID", T::I(13)), ("m_strModelName", T::S(model))]))]));
+        Resource { header_version: 12, type_version: 1, blocks: vec![ResourceBlock { kind: *b"DATA", data }] }.to_bytes()
+    }
+
+    /// A picture of one color.
+    pub fn color(rgb: [u8; 3]) -> Vec<u8> {
+        crate::texture::testing::file(4, 4, 4, &[[rgb[0], rgb[1], rgb[2], 255].repeat(16)], false)
+    }
 
     /// A material with a color texture; `glow` makes it shine with a second one.
     pub fn material(color: &str, glow: &str) -> Vec<u8> {
@@ -596,20 +659,8 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::{file, material, open, picture};
+    use super::testing::{file, haze, heroes, material, open, picture, GUN, HAZE, SKIN};
     use super::*;
-    use crate::mesh::testing::{model, Sheet};
-    use crate::resource::Resource;
-
-    const HAZE: &str = "models/heroes_staging/haze/haze.vmdl_c";
-    const SKIN: &str = "models/heroes_staging/haze/materials/skin.vmat";
-    const GUN: &str = "models/heroes_staging/haze/materials/gun.vmat";
-
-    fn haze(height: f32) -> Vec<u8> {
-        let sheets = [Sheet { name: "body", mask: 1, detail: 1, material: SKIN, height }, Sheet { name: "gun", mask: 2, detail: 1, material: GUN, height }, Sheet { name: "hip", mask: 4, detail: 1, material: GUN, height }];
-        let bytes = model(&sheets, &["default_@0_#&body", "gun_@0_#&hand", "gun_@1_#&hip"], 3, &[("default", &[SKIN, GUN]), ("same", &[SKIN, GUN]), ("gold", &["m/gold.vmat", GUN])]);
-        file(&[SKIN, GUN, "m/gold.vmat"], Resource::parse(&bytes).unwrap().blocks)
-    }
 
     struct World {
         _dir: tempfile::TempDir,
@@ -659,6 +710,27 @@ mod tests {
             // One with a model and a skin of its own.
             &[(HAZE, haze(7.0)), ("t/skin.vtex_c", picture(77)), ("models/props/lamp.vmdl_c", haze(1.0))],
         ])
+    }
+
+    #[test]
+    fn a_heros_model_and_what_it_wears_in_all_looks() {
+        let w = World::new(&[
+            &[
+                ("scripts/heroes.vdata_c", heroes("ghost", "models/heroes_staging/ghost/ghost.vmdl")),
+                (HAZE, haze(1.0)),
+                ("models/heroes_staging/haze/materials/skin.vmat_c", material("t/skin.vtex", "")),
+                ("models/heroes_staging/haze/materials/gun.vmat_c", material("T\\Gun.vtex", "t/shine.vtex")),
+                ("m/gold.vmat_c", material("t/gold.vtex", "")),
+            ],
+            &[],
+        ]);
+        let found = hero_model(&w.sources(&[0]), "ghost").unwrap();
+        assert_eq!((found.path.as_str(), found.name.as_str(), found.in_game, found.own), ("models/heroes_staging/ghost/ghost.vmdl", "ghost", true, false));
+        assert!(hero_model(&w.sources(&[0]), "haze").unwrap_err().contains("no model"));
+        assert!(hero_model(&w.sources(&[1]), "ghost").unwrap_err().contains("not found"));
+        // The second look's texture counts, the glow of the gun does not.
+        assert_eq!(color_textures(&w.sources(&[0]), "models/heroes_staging/haze/haze.vmdl").unwrap(), ["t/gold.vtex_c", "t/gun.vtex_c", "t/skin.vtex_c"]);
+        assert!(color_textures(&w.sources(&[1]), "models/heroes_staging/haze/haze.vmdl").is_err());
     }
 
     #[test]

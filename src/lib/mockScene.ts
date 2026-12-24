@@ -2,6 +2,7 @@
 // with a "gun" that can be in the hand or on the hip. Its color says where it
 // comes from, so a check can tell the mod's from the game's.
 
+import { paintColor, type Recolor } from "./recolor";
 import type { SceneInfo } from "./viewer3d";
 
 interface MockLook {
@@ -11,9 +12,13 @@ interface MockLook {
   look: number;
   choices: boolean;
   missing: string[];
+  /** The gun's texture is one the game shares, so its colors stay. */
+  shared?: boolean;
+  /** Painted already, as a saved skin is. */
+  recolor?: Recolor;
 }
 
-export function mockScene({ name, body, own, look, choices, missing }: MockLook): ArrayBuffer {
+export function mockScene({ name, body, own, look, choices, missing, shared = false, recolor }: MockLook): ArrayBuffer {
   const parts: number[][] = [];
   let length = 0;
   const place = (bytes: Uint8Array) => {
@@ -101,8 +106,11 @@ export function mockScene({ name, body, own, look, choices, missing }: MockLook)
     paint: 0,
   };
   const skin: [number, number, number] = look === 1 ? [235, 190, 60] : body;
-  const picture = (label: string, color: number[]) => ({ name: label, own, width: 2, height: 2, channels: 4, at: place(new Uint8Array([...color, 255, ...color, 255, ...color, 255, ...color, 255])) });
-  const pictures = [picture("skin.vtex_c", skin), picture("gun.vtex_c", [90, 90, 95])];
+  const picture = (label: string, plain: [number, number, number], paint: boolean) => {
+    const color = recolor && paint ? paintColor(recolor, plain, label).color : plain;
+    return { name: label, own, paint, width: 2, height: 2, channels: 4, at: place(new Uint8Array([...color, 255, ...color, 255, ...color, 255, ...color, 255])) };
+  };
+  const pictures = [picture("skin.vtex_c", skin, true), picture("gun.vtex_c", [90, 90, 95], !shared)];
   const meshes = [
     mesh("body", null, 0, [box(0, -8, 0, 11, 11, 42), box(0, 8, 0, 11, 11, 42), box(0, 0, 42, 16, 30, 32), box(0, 0, 76, 14, 14, 16)]),
     mesh("gun", choices ? [1] : null, 1, [box(16, 22, 44, 26, 5, 8)]),

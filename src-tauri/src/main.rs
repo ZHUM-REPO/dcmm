@@ -516,6 +516,8 @@ fn main() {
             commands::library::mod_maps,
             commands::preview::preview_models,
             commands::preview::preview_scene,
+            commands::preview::preview_hero,
+            commands::preview::paint_skin,
             commands::library::import_files,
             commands::library::import_unmanaged,
             commands::library::list_unmanaged,

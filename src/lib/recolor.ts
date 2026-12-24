@@ -1,0 +1,226 @@
+// Changing the colors on a model, for what the window shows. The saved
+// textures are painted by crates/dcmm-core/src/recolor.rs, and this has to
+// give the same colors: once here (swatches, a model's main colors) and once
+// in the preview's drawing program (`PAINTER`). An interface check compares
+// both with examples from the Rust side (tests/fixtures/recolor.json).
+
+export interface ColorChange {
+  /** `#rrggbb`, as it is on the model. */
+  from: string;
+  to: string;
+  /** How far around the color others change with it. */
+  reach: number;
+  /** Only on this texture; `null`: on all. */
+  only: string | null;
+}
+
+export interface Shift {
+  /** Around the color circle, in degrees. */
+  hue: number;
+  strength: number;
+  light: number;
+}
+
+export interface Recolor {
+  all: Shift;
+  changes: ColorChange[];
+}
+
+export const MAX_CHANGES = 12;
+export const UNCHANGED: Recolor = { all: { hue: 0, strength: 1, light: 1 }, changes: [] };
+/** Enough for one color with its shadows, and little else. */
+export const USUAL_REACH = 0.12;
+
+type Rgb = [number, number, number];
+type Lab = [number, number, number];
+
+const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+
+export function rgbOf(hex: string): Rgb {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+export const hexOf = (rgb: readonly number[]) => `#${rgb.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("")}`;
+
+/** What a screen's number (0 to 255) stands for in light. */
+export const toLight = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+export const toScreen = (light: number) => {
+  const v = clamp(light, 0, 1);
+  return Math.floor((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255 + 0.5);
+};
+
+/** OKLab, from light. */
+function labOfLight(r: number, g: number, b: number): Lab {
+  const l = Math.cbrt(0.41222147 * r + 0.53633254 * g + 0.051445993 * b);
+  const m = Math.cbrt(0.2119035 * r + 0.68069955 * g + 0.10739696 * b);
+  const s = Math.cbrt(0.08830246 * r + 0.28171884 * g + 0.6299787 * b);
+  return [0.21045426 * l + 0.7936178 * m - 0.004072047 * s, 1.9779985 * l - 2.4285922 * m + 0.4505937 * s, 0.025904037 * l + 0.78277177 * m - 0.80867577 * s];
+}
+
+const labOf = (rgb: Rgb): Lab => labOfLight(toLight(rgb[0]), toLight(rgb[1]), toLight(rgb[2]));
+
+function rgbOfLab([light, a, b]: Lab): Rgb {
+  const l = (light + 0.39633778 * a + 0.21580376 * b) ** 3;
+  const m = (light - 0.105561346 * a - 0.06385417 * b) ** 3;
+  const s = (light - 0.08948418 * a - 1.2914855 * b) ** 3;
+  return [toScreen(4.0767417 * l - 3.3077116 * m + 0.23096993 * s), toScreen(-1.268438 * l + 2.6097574 * m - 0.3413194 * s), toScreen(-0.004196086 * l - 0.7034186 * m + 1.7076147 * s)];
+}
+
+function smooth(from: number, to: number, v: number) {
+  const t = clamp((v - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Hue and strength in relation to the lightness; in the dark they fade out. */
+function toneOf([light, a, b]: Lab): [number, number] {
+  const sure = smooth(0.04, 0.2, light) / Math.max(light, 0.02);
+  return [a * sure, b * sure];
+}
+
+/** A change with everything worked out that does not depend on the pixel. */
+interface Ready {
+  from: Lab;
+  fromTone: [number, number];
+  to: Lab;
+  toTone: [number, number];
+  reach: number;
+  byLight: number;
+  turn: [number, number];
+  scale: number;
+}
+
+function ready(change: ColorChange): Ready {
+  const [from, to] = [labOf(rgbOf(change.from)), labOf(rgbOf(change.to))];
+  const [f, t] = [toneOf(from), toneOf(to)];
+  const [a, b] = [Math.hypot(...f), Math.hypot(...t)];
+  // Between grays there is no direction to turn.
+  const turn: [number, number] = a < 0.02 || b < 0.02 ? [1, 0] : [(f[0] * t[0] + f[1] * t[1]) / (a * b), (f[0] * t[1] - f[1] * t[0]) / (a * b)];
+  const share = Math.min(b / Math.max(a, 0.02), 1);
+  return {
+    from,
+    fromTone: f,
+    to,
+    toTone: t,
+    reach: clamp(change.reach, 0.02, 1),
+    // White, gray and black differ in nothing but their lightness.
+    byLight: 0.6 + (0.12 - 0.6) * smooth(0.03, 0.12, a),
+    turn: [turn[0] * share, turn[1] * share],
+    scale: clamp(to[0] / Math.max(from[0], 0.02), 0.4, 1.6),
+  };
+}
+
+const shifts = (all: Shift) => !(((all.hue % 360) + 360) % 360 < 0.01 && Math.abs(all.strength - 1) < 0.001 && Math.abs(all.light - 1) < 0.001);
+
+export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && recolor.changes.length === 0;
+
+/** The changes that count for a texture, with their place in the list. */
+const forTexture = (recolor: Recolor, texture: string | null) =>
+  recolor.changes.map((change, index) => ({ change, index })).filter(({ change }) => texture === null || change.only === null || change.only.toLowerCase() === texture.toLowerCase());
+
+/** The new color of a pixel, and how much each change has to do with it. */
+export function paintColor(recolor: Recolor, rgb: Rgb, texture: string | null = null): { color: Rgb; weights: number[] } {
+  const lab = labOf(rgb);
+  const tone = toneOf(lab);
+  let out: Lab = lab;
+  const shifted = shifts(recolor.all);
+  if (shifted) {
+    const turn = (recolor.all.hue * Math.PI) / 180;
+    const l = clamp(lab[0] * recolor.all.light, 0, 1);
+    const k = (recolor.all.strength * l) / Math.max(lab[0], 1e-4);
+    out = [l, (lab[1] * Math.cos(turn) - lab[2] * Math.sin(turn)) * k, (lab[1] * Math.sin(turn) + lab[2] * Math.cos(turn)) * k];
+  }
+  const weights = recolor.changes.map(() => 0);
+  let touched = shifted;
+  for (const { change, index } of forTexture(recolor, texture)) {
+    const c = ready(change);
+    const [x, y, dl] = [tone[0] - c.fromTone[0], tone[1] - c.fromTone[1], (lab[0] - c.from[0]) * c.byLight];
+    const w = 1 - smooth(c.reach * 0.6, c.reach, Math.hypot(x, y, dl));
+    weights[index] = w;
+    if (w <= 0) continue;
+    touched = true;
+    const l = clamp(c.to[0] + (lab[0] - c.from[0]) * c.scale, 0, 1);
+    const next: Lab = [l, (c.toTone[0] + x * c.turn[0] - y * c.turn[1]) * l, (c.toTone[1] + x * c.turn[1] + y * c.turn[0]) * l];
+    out = [out[0] + (next[0] - out[0]) * w, out[1] + (next[1] - out[1]) * w, out[2] + (next[2] - out[2]) * w];
+  }
+  return { color: touched ? rgbOfLab(out) : rgb, weights };
+}
+
+/** How far two colors are apart, measured the way a change's reach is. */
+export function distance(a: Rgb, b: Rgb): number {
+  const [one, two] = [labOf(a), labOf(b)];
+  const [s, t] = [toneOf(one), toneOf(two)];
+  const byLight = 0.6 + (0.12 - 0.6) * smooth(0.03, 0.12, Math.hypot(...s));
+  return Math.hypot(s[0] - t[0], s[1] - t[1], (one[0] - two[0]) * byLight);
+}
+
+/** The numbers the drawing program needs for one texture. */
+export interface PainterValues {
+  on: boolean;
+  count: number;
+  from: Float32Array;
+  to: Float32Array;
+  turn: Float32Array;
+  shift: Float32Array;
+  shifted: boolean;
+  /** Which entry is the change that is shown alone, or -1. */
+  shown: number;
+}
+
+export function painterValues(recolor: Recolor | null, texture: string, shown: number | null): PainterValues {
+  const [from, to, turn] = [new Float32Array(MAX_CHANGES * 4), new Float32Array(MAX_CHANGES * 4), new Float32Array(MAX_CHANGES * 4)];
+  const list = recolor ? forTexture(recolor, texture).slice(0, MAX_CHANGES) : [];
+  list.forEach(({ change }, i) => {
+    const c = ready(change);
+    from.set([c.from[0], ...c.fromTone, c.reach], i * 4);
+    to.set([c.to[0], ...c.toTone, c.byLight], i * 4);
+    turn.set([...c.turn, c.scale, 0], i * 4);
+  });
+  const all = recolor?.all ?? UNCHANGED.all;
+  const angle = (all.hue * Math.PI) / 180;
+  const shifted = shifts(all);
+  return { on: shifted || list.length > 0, count: list.length, from, to, turn, shift: new Float32Array([Math.cos(angle), Math.sin(angle), all.strength, all.light]), shifted, shown: list.findIndex(({ index }) => index === shown) };
+}
+
+/** The same work for the graphics card; `color` is light, not a screen's numbers. */
+export const PAINTER = `
+uniform bool uPainted, uShifted;
+uniform int uChanges, uShown;
+uniform vec4 uFrom[${MAX_CHANGES}], uTo[${MAX_CHANGES}], uTurn[${MAX_CHANGES}], uShift;
+
+vec3 toLab(vec3 c) {
+  c = max(vec3(dot(c, vec3(0.41222147, 0.53633254, 0.051445993)), dot(c, vec3(0.2119035, 0.68069955, 0.10739696)), dot(c, vec3(0.08830246, 0.28171884, 0.6299787))), 0.0);
+  c = pow(c, vec3(1.0 / 3.0));
+  return vec3(dot(c, vec3(0.21045426, 0.7936178, -0.004072047)), dot(c, vec3(1.9779985, -2.4285922, 0.4505937)), dot(c, vec3(0.025904037, 0.78277177, -0.80867577)));
+}
+
+vec3 fromLab(vec3 c) {
+  vec3 k = vec3(c.x + 0.39633778 * c.y + 0.21580376 * c.z, c.x - 0.105561346 * c.y - 0.06385417 * c.z, c.x - 0.08948418 * c.y - 1.2914855 * c.z);
+  k = k * k * k;
+  return clamp(vec3(dot(k, vec3(4.0767417, -3.3077116, 0.23096993)), dot(k, vec3(-1.268438, 2.6097574, -0.3413194)), dot(k, vec3(-0.004196086, -0.7034186, 1.7076147))), 0.0, 1.0);
+}
+
+vec3 painted(vec3 color, out float mark) {
+  mark = 0.0;
+  vec3 lab = toLab(color);
+  vec2 tone = lab.yz * smoothstep(0.04, 0.2, lab.x) / max(lab.x, 0.02);
+  vec3 result = lab;
+  bool touched = uShifted;
+  if (uShifted) {
+    float l = clamp(lab.x * uShift.w, 0.0, 1.0);
+    float k = uShift.z * l / max(lab.x, 1e-4);
+    result = vec3(l, (lab.y * uShift.x - lab.z * uShift.y) * k, (lab.y * uShift.y + lab.z * uShift.x) * k);
+  }
+  for (int i = 0; i < uChanges; i++) {
+    vec2 d = tone - uFrom[i].yz;
+    float w = 1.0 - smoothstep(uFrom[i].w * 0.6, uFrom[i].w, length(vec3(d, (lab.x - uFrom[i].x) * uTo[i].w)));
+    if (i == uShown) mark = w;
+    if (w <= 0.0) continue;
+    touched = true;
+    float l = clamp(uTo[i].x + (lab.x - uFrom[i].x) * uTurn[i].z, 0.0, 1.0);
+    vec2 t = uTo[i].yz + vec2(d.x * uTurn[i].x - d.y * uTurn[i].y, d.x * uTurn[i].y + d.y * uTurn[i].x);
+    result = mix(result, vec3(l, t * l), w);
+  }
+  return touched ? fromLab(result) : color;
+}
+`;

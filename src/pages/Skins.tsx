@@ -1,6 +1,6 @@
-import { Check, Compass, Shirt, Shuffle } from "lucide-react";
+import { Check, Compass, Paintbrush, Shirt, Shuffle } from "lucide-react";
 import { useMemo, useState } from "react";
-import { PreviewButton } from "../components/ModelPreview";
+import { PreviewButton, PreviewIcon } from "../components/ModelPreview";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
 import { api } from "../lib/api";
 import { heroKey, plural } from "../lib/format";
@@ -33,7 +33,11 @@ export function Skins() {
   const browseFor = useApp((s) => s.browseFor);
   const browseHero = useApp((s) => s.browseHero);
   const showInstalled = useApp((s) => s.showInstalled);
+  const showPreview = useApp((s) => s.showPreview);
   const [open, setOpen] = useState<string | null>(null);
+  /** Choosing the hero whose own look gets other colors. */
+  const [picking, setPicking] = useState(false);
+  const names = useApp((s) => s.boot?.heroNames);
 
   // Portraits are a nicety; the page works without the Deadlock API.
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
@@ -96,9 +100,14 @@ export function Skins() {
             : "Choose one look per hero. Picking a skin enables it and switches the hero's other skins off. A hero's other mods, such as voice lines, are listed with it."
         }
         actions={
-          <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>
-            Find skins
-          </Button>
+          <>
+            <Button icon={<Paintbrush size={15} aria-hidden />} title="Give a hero's own look other colors, without a skin" onClick={() => setPicking(true)}>
+              Color a hero
+            </Button>
+            <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>
+              Find skins
+            </Button>
+          </>
         }
       />
 
@@ -183,6 +192,30 @@ Skins and other mods made for one hero appear here, grouped by hero.
         </section>
       )}
 
+      {picking && (
+        <Modal size="md" title="Which hero?" onClose={() => setPicking(false)}>
+          <p className="faint small">Its own look is shown in 3D, and the colors you change become a skin. To change those of a skin you have, use "Change colors" on that mod.</p>
+          <div className="chip-list">
+            {(heroes.data?.length ? heroes.data.map((h) => ({ name: h.name, icon: h.icon })) : (names ?? []).map((name) => ({ name, icon: null })))
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((hero) => (
+                <button
+                  key={hero.name}
+                  type="button"
+                  className="chip"
+                  onClick={() => {
+                    setPicking(false);
+                    showPreview({ hero: hero.name, colors: true });
+                  }}
+                >
+                  {hero.icon && <img src={hero.icon} alt="" loading="lazy" />}
+                  {hero.name}
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
+
       {current && (
         <Modal
           size="md"
@@ -211,6 +244,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                 </span>
                 {current.active.length === 0 && <Check size={18} aria-hidden />}
               </button>
+              <PreviewIcon label={`Look at ${current.name} without mods in 3D`} onOpen={() => showPreview({ hero: current.name })} />
             </li>
             {current.skins.map((skin) => {
               const selected = several ? current.active.some((m) => m.id === skin.id) : current.active[0]?.id === skin.id;
@@ -227,7 +261,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     <Thumb src={skin.thumbnail} alt="" blur={skin.nsfw && nsfwMode !== "show"} className="skin-thumb" />
                     <span className="grow">
                       <strong>{skin.name}</strong>
-                      <span className="muted small">{skin.author ? `by ${skin.author}` : "Local mod"}</span>
+                      <span className="muted small">{skin.recolored ? `Other colors on ${skin.recolored.from === null ? "the default look" : skin.recolored.fromName}` : skin.author ? `by ${skin.author}` : "Local mod"}</span>
                     </span>
                     {selected && <Check size={18} aria-hidden />}
                   </button>

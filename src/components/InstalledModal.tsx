@@ -20,6 +20,7 @@ const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** Where the mod's files came from, in one line. */
 function sourceLine(mod: InstalledMod): string {
   const source = mod.source;
+  if (mod.recolored) return `Made with DCMM from ${mod.recolored.from === null ? `the game's own look of ${mod.recolored.fromName}` : `"${mod.recolored.fromName}"`} by changing its colors`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
   const origin = localOrigin(mod);
   if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
@@ -409,7 +410,7 @@ export function InstalledModal() {
             : "Replace files below puts the mod's VPKs back from your computer; Remove takes it out of the library."}
         </Notice>
       )}
-      {source.type === "local" && (
+      {source.type === "local" && !mod.recolored && (
         <Notice
           tone="info"
           actions={
@@ -535,7 +536,7 @@ export function InstalledModal() {
         </section>
       )}
 
-      {source.type === "local" && <ReplaceFiles mod={mod} />}
+      {source.type === "local" && !mod.recolored && <ReplaceFiles mod={mod} />}
 
       {conflicts.length > 0 && (
         <section>

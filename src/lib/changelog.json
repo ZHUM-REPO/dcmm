@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.82.0",
+    "date": "2026-12-24",
+    "added": [
+      "Other colors for a skin: \"Change colors\" in the 3D preview, on a mod's page and in its right-click menu. Click a color on the model and choose what it becomes; its shadows and folds change with it.",
+      "Hue, strength and brightness of all colors at once, for a quick variation.",
+      "\"Color a hero\" on the Hero Skins page changes the game's own look, without any skin.",
+      "The result is a skin of its own with a picture, takes the place of the other one if you want, and its colors can be changed again later."
+    ],
+    "changed": [],
+    "fixed": [
+      "3D preview: a VPK that only holds textures is shown on the model of the mod it belongs to."
+    ]
+  },
+  {
     "version": "0.81.0",
     "date": "2026-12-24",
     "added": [

@@ -57,6 +57,9 @@ import type {
   MoveResult,
   NetworkState,
   OneClick,
+  PaintFrom,
+  PaintRequest,
+  PaintedSkin,
   Patch,
   PerfChange,
   PerfChoice,
@@ -66,11 +69,13 @@ import type {
   PerfSetting,
   PerfStep,
   PerfView,
-  PlayableMaps, PreviewModel, PreviewWith,
+  PlayableMaps,
   Player,
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
+  PreviewModel,
+  PreviewWith,
   Proxy,
   ReinstallRow,
   ReplaceRequest,
@@ -80,9 +85,9 @@ import type {
   ServerTime,
   Settings,
   SettingsSaved,
+  ShareImported,
   SharedCode,
   SharedOpened,
-  ShareImported,
   StorageState,
   SupportBundle,
   UnitFiles,
@@ -182,6 +187,7 @@ export const EVENTS = {
   launch: "launch://progress",
   crash: "game://crashed",
   storage: "storage://progress",
+  painting: "preview://painting",
   networkCheck: "network://check",
 } as const;
 
@@ -464,12 +470,17 @@ export const api = {
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
   previewModels: (id: string) => call<PreviewModel[]>("preview_models", { id }),
-  /** A model with everything on it, as the bytes `readScene` takes apart. */
-  previewScene: async (id: string, unit: number, path: string, look: number, shownWith: PreviewWith): Promise<ArrayBuffer> => {
-    const bytes = await call<ArrayBuffer | number[]>("preview_scene", { id, unit, path, look, with: shownWith });
+  /** The model of a hero as the game has it. */
+  previewHero: (hero: string) => call<PreviewModel[]>("preview_hero", { hero }),
+  /** A model with everything on it, as the bytes `readScene` takes apart.
+   *  `plain`: a skin with changed colors as it was before. */
+  previewScene: async (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean): Promise<ArrayBuffer> => {
+    const bytes = await call<ArrayBuffer | number[]>("preview_scene", { from, path, look, with: shownWith, plain });
     // Where Windows blocks the fast way, the bytes arrive as a list of numbers.
     return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
   },
+  /** Makes a skin with other colors; `EVENTS.painting` says how far it is. */
+  paintSkin: (request: PaintRequest) => call<PaintedSkin>("paint_skin", { request }),
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

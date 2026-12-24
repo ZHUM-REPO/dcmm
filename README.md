@@ -203,6 +203,13 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Other colors for a skin** (since 0.82.0): "Change colors" in the 3D
+  preview, on a mod's page, in its right-click menu and, for the game's own
+  look of any hero, on the Hero Skins page. Click a color on the model, say
+  what it becomes, and its shadows and folds change with it; or shift the hue,
+  strength and brightness of everything. What you see is what is saved: a skin
+  of its own, with a picture of it, that works without the one it was made
+  from and can get other colors again later.
 - **Performance configs from GameBanana** (since 0.81.0): open an archive with
   configs in it or paste the address of its GameBanana page; when there are
   several, you choose one, and its `video.txt`, author and link come along.
@@ -705,8 +712,9 @@ DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
 application are **not** in DCMM:
 
-- "Mod Foundry" (recoloring and editing skins), and animations, cloth and
-  effects in the 3D preview.
+- From DMM's "Mod Foundry": swapping hero pictures and sounds (changing a
+  skin's colors is there since 0.82.0); and animations, cloth and effects in
+  the 3D preview.
 - A live match view and the region/server picker.
 - What needs DMM's own servers or an account there: cloud backup of profiles,
   a community crosshair library, squads, reports of broken mods, and a hosted
@@ -1063,9 +1071,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 392 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 407 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 198 interface checks in a real browser
+npm run test:ui             # 203 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1084,7 +1092,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.81.0. The test suites above pass, and the real application was run in
+Version 0.82.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

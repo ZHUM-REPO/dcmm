@@ -8,6 +8,7 @@ use crate::model::{
     InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings,
     UpdateInfo, VpkUnit,
 };
+use crate::recolored::{PaintFrom, PaintRequest};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
 use crate::GamePaths;
 use std::fs;
@@ -1430,8 +1431,9 @@ fn a_preview_takes_its_files_from_the_vpks_that_belong_together() {
     let pak = w.game.citadel().join("pak01_dir.vpk");
     fs::write(&pak, build_vpk(&[("a.txt", b"a")])).unwrap();
 
+    let at = |unit: usize| PaintFrom::Mod { id: m.id.clone(), unit };
     let mut from = |unit: usize, with: With| {
-        let (sources, own) = w.manager.preview_sources(&m.id, unit, with).unwrap();
+        let (sources, own) = w.manager.preview_sources(&at(unit), with, false).unwrap();
         let dirs: Vec<PathBuf> = sources.archives.into_iter().map(|a| a.dir).collect();
         assert_eq!(dirs.last(), Some(&pak), "the game comes last");
         assert_eq!(own + 1, dirs.len());
@@ -1445,9 +1447,122 @@ fn a_preview_takes_its_files_from_the_vpks_that_belong_together() {
     // Everything that is on, in load order.
     let all = from(1, With::All);
     assert_eq!((all.len(), all.contains(&archive(0)), all.contains(&archive(1)), all.contains(&archive(2))), (3, true, false, true));
-    assert!(w.manager.preview_sources(&m.id, 9, With::Mod).is_err() && w.manager.preview_units("no-such-mod").is_err());
+    assert!(w.manager.preview_sources(&at(9), With::Mod, false).is_err() && w.manager.preview_units("no-such-mod").is_err());
     w.manager.set_enabled(&other.id, false).unwrap();
-    assert_eq!(w.manager.preview_sources(&m.id, 0, With::All).unwrap().1, 2);
+    assert_eq!(w.manager.preview_sources(&at(0), With::All, false).unwrap().1, 2);
+    // With both on, each can still be looked at: the one asked for lies on top.
+    w.manager.set_units(&m.id, &[true, true, true]).unwrap();
+    let both = w.manager.preview_sources(&at(1), With::Mod, false).unwrap().0.archives;
+    assert_eq!(both[..3].iter().map(|a| a.dir.clone()).collect::<Vec<_>>(), [archive(1), archive(0), archive(2)]);
+    // A hero without a mod: the game alone, or with everything that is on.
+    let hero = PaintFrom::Hero { hero: "Haze".into() };
+    assert_eq!((w.manager.preview_sources(&hero, With::Mod, false).unwrap().1, w.manager.preview_sources(&hero, With::All, false).unwrap().1), (0, 3));
+}
+
+/// Makes the skin with other colors the way the app does: collect, paint, add.
+fn paint(w: &mut World, request: &PaintRequest, on: bool) -> crate::error::Result<InstalledMod> {
+    let job = w.manager.paint_job(&request.from)?;
+    let painted = crate::recolored::paint(&job.sources, job.own, &request.model, &request.recolor, &|_, _| {}).map_err(crate::error::Error::invalid)?;
+    let file = w.dir.path().join("tmp").join("colors.vpk");
+    crate::vpk::write_vpk(&file, &painted)?;
+    w.manager.add_painted(&job, &file, request, on)
+}
+
+#[test]
+fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
+    use crate::preview::testing::{color, haze, heroes, material, HAZE};
+    use crate::preview::With;
+    use crate::recolor::{Change, Recolor};
+    let mut w = World::new();
+    let skin = "models/heroes_staging/haze/skin.vtex_c";
+    let game = [
+        ("scripts/heroes.vdata_c", heroes("haze", "models/heroes_staging/haze/haze.vmdl")),
+        (HAZE, haze(1.0)),
+        ("models/heroes_staging/haze/materials/skin.vmat_c", material("models/heroes_staging/haze/skin.vtex", "")),
+        (skin, color([200, 40, 40])),
+    ];
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), build_vpk(&game.iter().map(|(p, b)| (*p, b.as_slice())).collect::<Vec<_>>())).unwrap();
+    // A skin in two VPKs, an unused variant beside them, and mods around it.
+    let main = build_vpk(&[(HAZE, &haze(5.0)), (skin, &color([0xd9, 0x82, 0x2b]))]);
+    let zip = w.downloads().join("suit.zip");
+    write_zip(&zip, &[("pak01_dir.vpk", &main), ("Sounds/pak01_dir.vpk", &build_vpk(&[("sounds/a.vsnd_c", b"a")])), ("Red/pak01_dir.vpk", &main)]);
+    w.install("Below", &[("panorama/a.vtex_c", b"a")]);
+    let suit = w.manager.install(&zip, ModMeta { name: "Suit".into(), hero: Some("Haze".into()), nsfw: true, ..ModMeta::default() }, None).unwrap();
+    w.manager.set_units(&suit.id, &[true, true, false]).unwrap();
+    w.install("Above", &[("panorama/b.vtex_c", b"b")]);
+
+    let change = |to: &str| Recolor { changes: vec![Change { from: "#d9822b".into(), to: to.into(), reach: 0.15, only: None }], ..Recolor::default() };
+    let mut request = PaintRequest {
+        from: PaintFrom::Mod { id: suit.id.clone(), unit: 0 },
+        model: "models/heroes_staging/haze/haze.vmdl".into(),
+        recolor: change("#2b6fd9"),
+        name: " Blue suit ".into(),
+        cover: Some("data:image/webp;base64,AA==".into()),
+        replace: None,
+        instead: true,
+    };
+    let blue = paint(&mut w, &request, true).unwrap();
+    assert_eq!((blue.name.as_str(), blue.hero.as_deref(), blue.kind, blue.nsfw, blue.category.as_deref()), ("Blue suit", Some("Haze"), ModKind::Skin, true, Some("Skins")));
+    assert_eq!(blue.units.iter().map(|u| (u.label.as_str(), u.enabled)).collect::<Vec<_>>(), [("Changed colors.vpk", true), ("pak01_dir.vpk", true), ("Sounds/pak01_dir.vpk", true)]);
+    assert!(blue.recolored.as_ref().is_some_and(|r| r.from.as_deref() == Some(suit.id.as_str()) && r.from_name == "Suit" && r.recolor == request.recolor));
+    // It took the place of the skin it was made from, which is off now.
+    assert_eq!(w.active_order(), [("Above".into(), true), ("Blue suit".into(), true), ("Suit".into(), false), ("Below".into(), true)]);
+    // All of its VPKs belong together: one thing to look at, painted or not.
+    assert_eq!(w.manager.preview_units(&blue.id).unwrap().len(), 1);
+    let from = PaintFrom::Mod { id: blue.id.clone(), unit: 0 };
+    assert_eq!((w.manager.preview_sources(&from, With::Mod, false).unwrap().1, w.manager.preview_sources(&from, With::Mod, true).unwrap().1), (3, 2));
+    let top = |w: &mut World, id: &str| {
+        let (sources, _) = w.manager.preview_sources(&PaintFrom::Mod { id: id.into(), unit: 0 }, With::Mod, false).unwrap();
+        let file = sources.get(&std::collections::BTreeSet::from([skin.to_string()])).remove(skin).unwrap().1;
+        crate::texture::read(&file, 4, crate::texture::Keep::Color).unwrap().pixels[..3].to_vec()
+    };
+    let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(x, y)| x.abs_diff(y) < 6);
+    assert!(near(&top(&mut w, &blue.id), [0x2b, 0x6f, 0xd9]), "{:?}", top(&mut w, &blue.id));
+    assert_eq!(top(&mut w, &suit.id), [0xd9, 0x82, 0x2b], "the first skin is as it was");
+
+    // It works without the skin it was made from, and after a restart.
+    w.manager.remove_mod(&suit.id).unwrap();
+    w.reopen();
+    assert!(near(&top(&mut w, &blue.id), [0x2b, 0x6f, 0xd9]));
+
+    // Other colors on it: again from the first ones, in the same place.
+    request.from = from.clone();
+    request.recolor = change("#30a040");
+    request.name = "Green suit".into();
+    request.replace = Some(blue.id.clone());
+    let green = paint(&mut w, &request, true).unwrap();
+    assert_eq!((green.id.as_str(), green.name.as_str(), green.units.len()), (blue.id.as_str(), "Green suit", 3));
+    assert!(green.recolored.as_ref().is_some_and(|r| r.from_name == "Suit" && r.recolor == request.recolor));
+    assert!(near(&top(&mut w, &blue.id), [0x30, 0xa0, 0x40]), "{:?}", top(&mut w, &blue.id));
+    assert_eq!(w.active_order(), [("Above".into(), true), ("Green suit".into(), true), ("Below".into(), true)]);
+    // Or as one more skin, whose origin is still the first one.
+    request.replace = None;
+    request.instead = false;
+    request.name = "Second".into();
+    let second = paint(&mut w, &request, false).unwrap();
+    assert_eq!(second.recolored.as_ref().map(|r| r.from_name.as_str()), Some("Suit"));
+    assert_eq!(w.active_order(), [("Above".into(), true), ("Second".into(), false), ("Green suit".into(), true), ("Below".into(), true)]);
+
+    // The game's own look of a hero.
+    request.from = PaintFrom::Hero { hero: "Haze".into() };
+    request.recolor.changes[0].from = "#c82828".into();
+    request.name = "Haze in green".into();
+    let own = paint(&mut w, &request, true).unwrap();
+    assert_eq!((own.units.len(), own.hero.as_deref(), own.recolored.as_ref().and_then(|r| r.from.clone())), (1, Some("Haze"), None));
+    assert!(near(&top(&mut w, &own.id), [0x30, 0xa0, 0x40]));
+    assert_eq!(crate::preview::models(&w.manager.preview_units(&own.id).unwrap(), &w.manager.preview_game()).iter().map(|m| m.path.as_str()).collect::<Vec<_>>(), ["models/heroes_staging/haze/haze.vmdl"]);
+
+    // What cannot be done is refused and leaves no mod behind.
+    let count = w.manager.mods().len();
+    request.name = "  ".into();
+    assert!(paint(&mut w, &request, true).unwrap_err().to_string().contains("name"));
+    request.name = "x".into();
+    request.cover = Some("https://example.org/a.png".into());
+    assert!(paint(&mut w, &request, true).is_err());
+    request.cover = None;
+    request.replace = Some(w.manager.mods().iter().find(|m| m.name == "Above").unwrap().id.clone());
+    assert!(paint(&mut w, &request, true).unwrap_err().to_string().contains("changed colors"));
+    assert_eq!(w.manager.mods().len(), count);
 }
 
 #[test]
