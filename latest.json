@@ -1,12 +1,12 @@
 {
-  "version": "0.107.0",
-  "notes": "The Server Picker: choose where Deadlock looks for servers.",
+  "version": "0.108.0",
+  "notes": "Did you know: small hints at features that are easy to miss.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.107.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.107.0-setup.exe",
-    "size": 5853015,
-    "sha256": "c0529ad0165e84b65fb81a7f6c2a38ea85aafc783a9879f20f643d2bb2a2e8b5"
+    "name": "DCMM-0.108.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.108.0-setup.exe",
+    "size": 5855829,
+    "sha256": "86801c13e10f19a6557290ce65ab1467857ce0414cf8d675d7e8ca5cbed525fe"
   },
-  "signature": "3KD9iI/hitj5FYMU7EO6t2hEocofL8EdqyFL7XGLDwVx+29PBI+WD+mKL1k3Mz7R/s/a/oPPn6Uj0DSnYD7cCg=="
+  "signature": "9urUoIOaWF7Q8h+b5rLPWiurrQXVcyA76e1ScMFgT9NMFQbRzaDKfSZX1CKfcuzl8XLAQAtUYh5MqD8yyN+BAw=="
 }
