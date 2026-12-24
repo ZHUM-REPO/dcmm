@@ -1,12 +1,12 @@
 {
-  "version": "0.71.0",
-  "notes": "Keyboard shortcuts for the pages, the settings, launching and the window, which can be changed in Settings > Shortcuts. Zoom makes everything in the window larger or smaller.",
+  "version": "0.72.0",
+  "notes": "Sound previews start at a volume you choose instead of at full volume. A new setting for movement: fewer animations, or all of them even when Windows asks for fewer.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.71.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.71.0-setup.exe",
-    "size": 4350225,
-    "sha256": "58bf8e280963cb6e961edb8b542864c77b2f565a18115a742f9c8a021cc9221e"
+    "name": "DCMM-0.72.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.72.0-setup.exe",
+    "size": 4352137,
+    "sha256": "e9d76c7780e4d04bdcf10990e76ffb106a9eaf4459ab2b3debbb0a40af8a9645"
   },
-  "signature": "5eO1aHW1eD1cZL24dUbjm341t4ZHV1WvZrGJ5rJ9+cJCWadFyYthl3iQXhZqrObYjf3Yl89HhnQNm0Llyc+VDA=="
+  "signature": "PUKX+OYeIl/zv+V/YtldCeaX+sefLx1NFFWC/S0OXMSXhL5n0n6uuQj3NzbmyRHea6MsJUJFdvqcnKBBzwaSDw=="
 }
