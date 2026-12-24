@@ -1,12 +1,12 @@
 {
-  "version": "0.76.0",
-  "notes": "The server browser knows whether you have the map a server plays, shows who is playing, and can copy the command for joining.",
+  "version": "0.77.0",
+  "notes": "A Performance page for configs other players share: look at every setting before anything is written, use one at a time, and take it out without a trace.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.76.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.76.0-setup.exe",
-    "size": 4427214,
-    "sha256": "b668bd57be8a27e0747a0265b2468141372a08127f6b0a14905d8fc09a3cae10"
+    "name": "DCMM-0.77.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.77.0-setup.exe",
+    "size": 4508859,
+    "sha256": "f021f478ebc5b352264a8eeb4724d2dbb7ed357d931d812b0fc2a069673343e8"
   },
-  "signature": "28dC3leUuGFiTUiSXStc83K8iH4YqokIdDLzN8YRoknKBuMSigvC2fein+9D9PM5YUSGg3WOvgnOAKoIW+JKDg=="
+  "signature": "Ya3zMn4VciEAX9i9ID5FM2liKsXl3mEvJ3Eu1oOXwdZV0SotH6InhIkO4Gepsjiir2iJ9b31ysekGSxVPbx3Aw=="
 }
