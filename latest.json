@@ -1,12 +1,12 @@
 {
-  "version": "0.84.0",
-  "notes": "Sounds of your own for a hero: everything a hero is heard with, by ability, weapon and voice lines with their text. Play it, put your own sound or silence in its place, as loud as the game's, and save it as one mod.",
+  "version": "0.85.0",
+  "notes": "Hide parts of a model, such as a backpack, a hat or a cape: point at a part in 3D and click, and save it as a skin of your own, with other colors if you like.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.84.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.84.0-setup.exe",
-    "size": 4873826,
-    "sha256": "2d6170bfe55bb5c34bc8013379d05c6976663dd50b8f30653f60be8ab5c24b33"
+    "name": "DCMM-0.85.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.85.0-setup.exe",
+    "size": 4888226,
+    "sha256": "b86b4ee105d90eadeff5a213039214d337f6d21f8149a04226716ffb468ee7d9"
   },
-  "signature": "kYLcYFypViXDMK++sXN4OCCdoLEjwzLmlkZl8cefDm0m6sZ1/mCeEIF9sbAqfmmpNZ7RUIahRl+6FZFAtYqBBg=="
+  "signature": "bGLmSgg6wD/EUMqTg915V40YpSioHoXDYZMlBr0fLta9g7egtVQN4L/i2Z8FeYkw7OfDiX4mu71GJvwalGgoBA=="
 }
