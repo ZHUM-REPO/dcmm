@@ -1,12 +1,12 @@
 {
-  "version": "0.101.0",
-  "notes": "A hero can have several skins on, with a warning about what both change.",
+  "version": "0.102.0",
+  "notes": "Filter the library by hero.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.101.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.101.0-setup.exe",
-    "size": 5685065,
-    "sha256": "56dc8143fbf5c18035e9a1652ea252f7961dc83e49f7c91c1d1c68d414311cef"
+    "name": "DCMM-0.102.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.102.0-setup.exe",
+    "size": 5685884,
+    "sha256": "c7807072a1c0c8eef6db8b3f719f4f6e794058c853b45d7eaaf52fc6b130a39c"
   },
-  "signature": "z33ShI6007TuNklQMyaFAnHV3ETDuivvWpYZxDeRF0Z5c3Z+oCSLjprWdjyDOeA1tztRAJEiI3KE/r8Owz9wAw=="
+  "signature": "9J3WHdaEm7eIyJF5fxIMluLL2BjKFHPQrJoKF2lF5VkRHE/o/3ANiurwdmIDsHcktYCFIBiDhEd4CV2x41aSDA=="
 }
