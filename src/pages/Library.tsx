@@ -51,8 +51,9 @@ import { ModMenu, type ModMenuAt } from "../components/ModMenu";
 import { ExportDialog } from "../components/ExportDialog";
 import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
-import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
+import { formatBytes, heroKey, kindLabel, plural, timeAgo } from "../lib/format";
 import { effectsOf, formerHeroes, isOld, needsWhat } from "../lib/health";
+import { heroesOf, heroNamesOf } from "../lib/heroOf";
 import { logger } from "../lib/log";
 import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
@@ -477,6 +478,8 @@ export function Library() {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<ModKind | "all">("all");
+  /** A hero's key, "" for every mod, or "none" for mods without a hero. */
+  const [hero, setHero] = useState("");
   // Remembered between visits and restarts.
   const [order, setOrderState] = useState<LibraryOrder>(() => (readPref(ORDER_PREF) === "recent" ? "recent" : "load"));
   const setOrder = (next: LibraryOrder) => {
@@ -523,12 +526,31 @@ export function Library() {
     return map;
   }, [ordered]);
 
+  // The heroes of each mod, by its category and its name, and how many mods each has.
+  const bootHeroes = useApp((s) => s.boot?.heroNames);
+  const { heroesByMod, heroOptions, heroless } = useMemo(() => {
+    const names = heroNamesOf(bootHeroes ?? []);
+    const heroesByMod = new Map(library.mods.map((m) => [m.id, heroesOf(m, names)]));
+    const count = new Map<string, { name: string; mods: number }>();
+    for (const list of heroesByMod.values()) for (const name of list) count.set(heroKey(name), { name, mods: (count.get(heroKey(name))?.mods ?? 0) + 1 });
+    const heroOptions = [...count.entries()].map(([key, value]) => ({ key, ...value })).sort((a, b) => a.name.localeCompare(b.name));
+    return { heroesByMod, heroOptions, heroless: [...heroesByMod.values()].filter((list) => list.length === 0).length };
+  }, [library, bootHeroes]);
+  // The last mod of the chosen hero is gone: every mod is listed again.
+  useEffect(() => {
+    if (hero && hero !== "none" && !heroOptions.some((h) => h.key === hero)) setHero("");
+  }, [hero, heroOptions]);
+
   const localCount = ordered.filter(({ mod }) => mod.source.type === "local").length;
   const needle = text.trim().toLowerCase();
-  const filtering = needle !== "" || status !== "all" || kind !== "all";
+  const filtering = needle !== "" || status !== "all" || kind !== "all" || hero !== "";
   const matching = ordered.filter(({ mod, enabled }) => {
     if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
     if (kind !== "all" && mod.kind !== kind) return false;
+    if (hero) {
+      const its = heroesByMod.get(mod.id) ?? [];
+      if (hero === "none" ? its.length > 0 : !its.some((name) => heroKey(name) === hero)) return false;
+    }
     if (status === "enabled") return enabled;
     if (status === "disabled") return !enabled;
     if (status === "updates") return !!mod.update;
@@ -816,6 +838,24 @@ export function Library() {
                   {kindLabel(k)}
                 </option>
               ))}
+            </select>
+            <select
+              className="input"
+              aria-label="Hero"
+              title="A hero's mods: filed under the hero, or with the hero's name in theirs"
+              value={hero}
+              onChange={(e) => {
+                logger.debug(`mods library: hero filter "${e.target.value || "all"}"`);
+                setHero(e.target.value);
+              }}
+            >
+              <option value="">All heroes</option>
+              {heroOptions.map((h) => (
+                <option key={h.key} value={h.key}>
+                  {h.name} ({h.mods})
+                </option>
+              ))}
+              {heroless > 0 && <option value="none">No hero ({heroless})</option>}
             </select>
             <Button
               variant={selecting ? "primary" : "default"}

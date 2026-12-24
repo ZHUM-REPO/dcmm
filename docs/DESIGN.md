@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.101.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.102.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 248 interface checks pass |
+| `npm run test:ui` | 249 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,18 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.102.0: the library by hero.** Asked for on 24 December 2026, with the rule:
+by the hero category, and by the name ("if there is Silver in the name, then
+it's a Silver mod"), because effects and sounds for one hero lie in categories
+of GameBanana that name none. `src/lib/heroOf.ts` gives every hero of a mod:
+the one it is filed under (category, its files, or the player's choice), and
+each whose name stands in the mod's name as whole words, in any case, with
+underscores and joined words taken apart (`PurpleGeist_v2`). A part of a longer
+name ("Harrow", "Geist", "Krill") counts only where nothing else names a hero,
+and ordinary words (lady, grey, king) never do. So a mod can be listed under
+two heroes. The list names only heroes with a mod, with their number, and has
+"No hero" at the end.
 
 **0.101.0: two skins, with a warning.** Asked for on 24 December 2026: "a button
 that enables 2 mods, but warns that they might be conflicted", and then to have

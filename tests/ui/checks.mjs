@@ -2722,6 +2722,39 @@ try {
   });
   await page.context().close();
 
+  // ---- the library by hero ----------------------------------------------------------------
+  page = await openApp(browser, "?heronames", problems);
+  await check("library: the hero filter goes by the category and by the name, so effects of a hero are found as well", async () => {
+    await toLibraryList(page);
+    const select = page.locator('.toolbar select[aria-label="Hero"]');
+    const options = (await select.locator("option").allInnerTexts()).map((t) => t.trim());
+    expect(options[0] === "All heroes" && options.at(-1) === "No hero (5)", `the first and the last: ${options}`);
+    expect(options.slice(1, -1).join() === "Abrams (1),Haze (3),Infernus (2),Lady Geist (2),Seven (1)", `heroes with a mod, counted: ${options}`);
+    const names = async () => (await page.locator(".mod-row .row-name").allInnerTexts()).map((t) => t.trim()).sort();
+    const shows = async (option, expected) => {
+      await select.selectOption({ label: option });
+      const now = await names();
+      expect(now.join() === [...expected].sort().join(), `${option}: ${now}`);
+    };
+    // The whole name, and a part of it where nothing else names a hero.
+    await shows("Lady Geist (2)", ["Lady Geist's Candle Smoke", "PurpleGeist_v2"]);
+    await page.locator('.library-note:has-text("Showing 2 of 13.")').waitFor();
+    await shows("Haze (3)", ["Noir Detective Haze", "Midnight Haze", "Haze & Infernus: matching smoke"]);
+    await page.locator('.toolbar select[aria-label="Kind"]').selectOption({ label: "Effects" });
+    expect((await names()).join() === "Haze & Infernus: matching smoke", "together with the kind");
+    await page.locator('.toolbar select[aria-label="Kind"]').selectOption({ label: "All kinds" });
+    await shows("Infernus (2)", ["Neon Infernus", "Haze & Infernus: matching smoke"]);
+    // "Lady" alone is no hero.
+    await shows("No hero (5)", ["Minimal Health Bars", "Jazz Club Menu Music", "hit_sounds", "Clean Minimap", "Lady in Red Tracers"]);
+    await shows("Seven (1)", ["Seven: Storm Chaser"]);
+    // With the last mod of the chosen hero gone, every mod is listed again.
+    await page.locator(".mod-row").first().locator("button.mini.danger").click();
+    await page.locator('.modal button:has-text("Remove")').last().click();
+    await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 12);
+    expect((await select.inputValue()) === "", "back to all heroes");
+  });
+  await page.context().close();
+
   // ---- a hero's other mods ----------------------------------------------------------------
   page = await openApp(browser, "?heromods", problems);
   await check("hero skins: a hero's mods that are no skins are listed with it and switched on their own; a hero with only such mods has a card", async () => {

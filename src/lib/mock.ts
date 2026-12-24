@@ -718,6 +718,11 @@ let mods: InstalledMod[] = [
   // ?heromods: mods made for one hero that are no skins.
   ...(params.has("heromods") ? [installed(10, "Haze Noir Voice Lines", "sound", "Haze"), installed(11, "Lash Ground Slam Sparks", "effects", "Lash")] : []),
 ];
+// ?heronames: effects from "VFX/Particles", a category that names no hero.
+if (params.has("heronames")) {
+  const effects = ["Lady Geist's Candle Smoke", "PurpleGeist_v2", "Haze & Infernus: matching smoke", "Lady in Red Tracers"];
+  mods.push(...effects.map((name, i) => installed(26 + i, name, "effects", null, { category: "VFX/Particles" })));
+}
 // ?covers: a skin that was added from a file, without a picture, one with two
 // variants, and a pack of props with nothing to see in it.
 const bare = (n: number, name: string, hero: string | null, units: { label: string; enabled: boolean }[]) =>

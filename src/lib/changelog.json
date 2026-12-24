@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.102.0",
+    "date": "2026-12-24",
+    "added": [
+      "The Mods Library can show one hero's mods: a list of heroes next to \"All kinds\". A mod belongs to a hero when it is filed under the hero, or when the hero's name is in the mod's name, so effects and sounds from other categories are found as well."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.101.0",
     "date": "2026-12-24",
     "added": [
