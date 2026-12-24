@@ -1,12 +1,12 @@
 {
-  "version": "0.73.0",
-  "notes": "Click a match on your player profile to see it in detail: both teams, who was ahead, and the build of any player at any moment of the match.",
+  "version": "0.74.0",
+  "notes": "The player page has tabs for your heroes, your items and the people you play with, and shows your form. The settings search finds every setting by its name.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.73.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.73.0-setup.exe",
-    "size": 4386192,
-    "sha256": "d6ba4fa6bde9d454e76b4a68cd4ca8e44df23790b9b90b4cc36b365ed3dcabbe"
+    "name": "DCMM-0.74.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.74.0-setup.exe",
+    "size": 4403699,
+    "sha256": "5b056f8f17ee035b690c72754cb23f620a88ad1f437d2a9ff19c80a432713a03"
   },
-  "signature": "vOp7eQ2oKpImkdhrAkmwziyklqzyzZkg9tOlBcBs58BGWHqijTDPVXmTWJA4lgGhAOYbgQ68gNJQxDBLX95zAw=="
+  "signature": "ha34eG91TECkDw0lyCxMQKLb1StiXNsTO7pEgtt9Dd94kr3BBc9Gb4+BoUF3+mFXvp3AVPAindh77seJ9k2gDQ=="
 }
