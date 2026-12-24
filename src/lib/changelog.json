@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.65.0",
+    "date": "2026-12-24",
+    "added": [
+      "Settings > Mods > Allow several skins per hero, for skins made to be combined. On the Hero Skins page each skin is then switched on or off by itself, and nothing asks about a second one."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.64.0",
     "date": "2026-12-23",
     "added": [

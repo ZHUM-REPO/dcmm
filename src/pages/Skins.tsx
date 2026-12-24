@@ -68,6 +68,7 @@ export function Skins() {
   const current = groups.find((g) => g.key === open) ?? null;
 
   const toggleMod = useApp((s) => s.toggleMod);
+  const several = useApp((s) => s.settings.severalSkins);
   const isOn = (mod: InstalledMod) => activeProfile(library).entries.some((e) => e.modId === mod.id && e.enabled);
   const select = async (hero: string, modId: string | null) => {
     const updated = await run("skin", () => api.selectHeroSkin(hero, modId));
@@ -78,7 +79,11 @@ export function Skins() {
     <div className="page-inner">
       <PageHead
         title="Hero Skins"
-        sub="Choose one look per hero. Picking a skin enables it and switches the hero's other skins off. A hero's other mods, such as voice lines, are listed with it."
+        sub={
+          several
+            ? "Switch each skin of a hero on or off. Several can be on at once: where they change the same files, the one higher in the load order wins."
+            : "Choose one look per hero. Picking a skin enables it and switches the hero's other skins off. A hero's other mods, such as voice lines, are listed with it."
+        }
         actions={
           <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>
             Find skins
@@ -127,7 +132,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                 />
                 <span className="hero-card-body">
                   <span className="hero-name">{group.name}</span>
-                  <span className="muted small truncate">{active ? active.name : "Default look"}</span>
+                  <span className="muted small truncate">{active ? (several && group.active.length > 1 ? `${active.name} + ${group.active.length - 1} more` : active.name) : "Default look"}</span>
                   <span className="row">
                     {group.skins.length > 0 && <Badge tone={active ? "accent" : "muted"}>{plural(group.skins.length, "skin")}</Badge>}
                     {group.others.length > 0 && (
@@ -135,7 +140,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                         {plural(group.others.length, "other mod")}
                       </Badge>
                     )}
-                    {group.active.length > 1 && (
+                    {group.active.length > 1 && !several && (
                       <Badge tone="warning" title="More than one skin is enabled; the top one in the Mods Library is used">
                         {group.active.length} enabled
                       </Badge>
@@ -165,7 +170,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
       {current && (
         <Modal
           size="md"
-          title={current.skins.length > 0 ? `${current.name} · choose a skin` : `${current.name} · mods`}
+          title={current.skins.length > 0 ? `${current.name} · ${several ? "skins" : "choose a skin"}` : `${current.name} · mods`}
           onClose={() => setOpen(null)}
           footer={
             <>
@@ -192,10 +197,16 @@ Skins and other mods made for one hero appear here, grouped by hero.
               </button>
             </li>
             {current.skins.map((skin) => {
-              const selected = current.active[0]?.id === skin.id;
+              const selected = several ? current.active.some((m) => m.id === skin.id) : current.active[0]?.id === skin.id;
               return (
                 <li key={skin.id}>
-                  <button type="button" className={selected ? "active" : ""} disabled={busy} onClick={() => void select(current.name, skin.id)}>
+                  <button
+                    type="button"
+                    className={selected ? "active" : ""}
+                    aria-pressed={several ? selected : undefined}
+                    disabled={busy}
+                    onClick={() => void (several ? toggleMod(skin.id, !selected) : select(current.name, skin.id))}
+                  >
                     <Thumb src={skin.thumbnail} alt="" blur={skin.nsfw && nsfwMode !== "show"} className="skin-thumb" />
                     <span className="grow">
                       <strong>{skin.name}</strong>

@@ -539,6 +539,9 @@ pub struct Settings {
     /// Switching on a skin while another skin for the same hero is on asks
     /// whether to swap them or keep both.
     pub hero_conflict_warning: bool,
+    /// A hero may have several skins on: the Hero Skins page switches each
+    /// one by itself, and nothing asks about a second one.
+    pub several_skins: bool,
     /// Launching with a map mod switched on asks first.
     pub map_mod_warning: bool,
     /// Notice when Deadlock crashes soon after its start, and say what
@@ -595,6 +598,7 @@ impl Default for Settings {
             wait_while_game_runs: true,
             enable_new_mods: true,
             hero_conflict_warning: true,
+            several_skins: false,
             map_mod_warning: true,
             crash_check: true,
             store_maps_tab: false,

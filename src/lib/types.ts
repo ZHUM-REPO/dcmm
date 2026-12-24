@@ -548,6 +548,8 @@ export interface Settings {
   enableNewMods: boolean;
   /** Switching on a second skin for a hero asks: swap, or keep both. */
   heroConflictWarning: boolean;
+  /** A hero may have several skins on at once. */
+  severalSkins: boolean;
   /** Launching with a map mod switched on asks first. */
   mapModWarning: boolean;
   /** Notice when the game crashes soon after its start. */

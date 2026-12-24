@@ -188,6 +188,7 @@ let settings: Settings = {
   releaseHeldMods: true,
   enableNewMods: true,
   heroConflictWarning: true,
+  severalSkins: false,
   mapModWarning: true,
   crashCheck: true,
   storeMapsTab: params.has("mapstab"),

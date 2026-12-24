@@ -538,6 +538,7 @@ const DEFAULT_SETTINGS: Settings = {
   waitWhileGameRuns: true,
   enableNewMods: true,
   heroConflictWarning: true,
+  severalSkins: false,
   mapModWarning: true,
   crashCheck: true,
   storeMapsTab: false,
@@ -1414,7 +1415,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   toggleMod: async (id, enabled) => {
-    if (enabled && get().settings.heroConflictWarning) {
+    if (enabled && get().settings.heroConflictWarning && !get().settings.severalSkins) {
       const conflict = await askAboutHeroConflict(get, id);
       if (conflict === "cancel") return;
       if (conflict === "swap") {
@@ -1442,7 +1443,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setManyEnabled: async (ids, enabled) => {
     if (ids.length === 0) return false;
-    if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
+    if (enabled && get().settings.heroConflictWarning && !get().settings.severalSkins && !(await askAboutHeroDoubles(get, ids))) return false;
     const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
     if (library) get().setLibrary(library);
     return !!library;

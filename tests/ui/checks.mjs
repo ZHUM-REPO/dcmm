@@ -2536,6 +2536,35 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "", problems);
+  await check("hero skins: with several skins per hero allowed, each skin is switched by itself and nothing asks about a second one", async () => {
+    await settingsSection(page, "Mods");
+    await page.locator('.toggle[aria-label="Allow several skins per hero"]').click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Allow several skins per hero"]')?.getAttribute("aria-checked") === "true");
+    expect(await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').isDisabled(), "the question is off with it");
+    await nav(page, "Hero Skins");
+    await page.click('.hero-card:has-text("Haze")');
+    const modal = page.locator(".modal");
+    await modal.locator('.skin-options button[aria-pressed="true"]').first().waitFor();
+    const off = modal.locator('.skin-options button[aria-pressed="false"]').first();
+    const name = (await off.locator("strong").innerText()).trim();
+    await off.click();
+    await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 2);
+    expect((await page.locator('.modal:has-text("Swap")').count()) === 0, "nothing asks");
+    await modal.locator('button:has-text("Done")').click();
+    expect((await page.locator('.hero-card:has-text("Haze")').innerText()).includes("+ 1 more"), "the card names both");
+    // In the library a second skin goes on without a question, too.
+    await toLibraryList(page);
+    const row = page.locator(".mod-row").filter({ hasText: name });
+    expect(!(await row.evaluate((e) => e.classList.contains("off"))), `${name} is on`);
+    // The default look still switches all of them off.
+    await nav(page, "Hero Skins");
+    await page.click('.hero-card:has-text("Haze")');
+    await modal.locator('.skin-options button:has-text("Default look")').click();
+    await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 0);
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

@@ -1,4 +1,5 @@
 # Tests the code and builds the installers for Windows and Linux.
+# The jobs do not wait for each other; a version is ready when all are green.
 # The installers are attached to each run as downloadable artifacts.
 name: build
 
@@ -54,6 +55,22 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+  # Drives the built interface in the runner's browser; needs no Rust.
+  interface:
+    name: Interface checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
       - name: Interface checks
         run: node tests/ui/checks.mjs
 
@@ -68,7 +85,6 @@ jobs:
 
   bundle:
     name: Installer (${{ matrix.os }})
-    needs: test
     strategy:
       fail-fast: false
       matrix:
