@@ -1,12 +1,12 @@
 {
-  "version": "0.90.0",
-  "notes": "Patterns on skins: a color can become stripes, camouflage, marble, a galaxy and more, shown on the 3D model before you save it.",
+  "version": "0.91.0",
+  "notes": "The 3D preview moves: a hero stands in the pose of the hero selection, and can run, slide, fight and use each ability.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.90.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.90.0-setup.exe",
-    "size": 5421040,
-    "sha256": "46f5d962795cccbfba7386d5738d7c10dab82c54da9897ace8d3ba891d5105a6"
+    "name": "DCMM-0.91.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.91.0-setup.exe",
+    "size": 5454827,
+    "sha256": "99f344653570f685fbfdb122caa8acaffd73dae3d1aa0e3736babce7f0fd87d3"
   },
-  "signature": "QmaT41+lm+lszv/qPehN0DgYY/OWMsDp1tJGoj7qmA0NxhRk5lJjdaVp3KVwLQ+3Yzpof/Um234E03Sq5qBBBw=="
+  "signature": "MPe9ek4lcCKaD2p1Jr3neJ9oKrzChEwav+40oJ+U4GD/jkI9glQxlQLlIB+Sfb2MzqInpmWBV9ZLmXeFWXwoAg=="
 }
