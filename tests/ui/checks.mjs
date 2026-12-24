@@ -5075,6 +5075,18 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?moving&formerskins", problems);
+  await check("3D preview: a hero's former model is shown in the present animations, and it says so", async () => {
+    await openMod("Neon Infernus");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    const hint = page.locator('.preview-side label:has-text("Pose or movement") .small');
+    expect((await hint.innerText()).includes("a former model of Infernus that the game no longer uses. It only shows in the game with DCMM's fix"), await hint.innerText());
+    await page.click('.preview-side button:has-text("No mods")');
+    await hint.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
   // ---- other colors for a skin ---------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("colors: what the window shows is what the saved textures get", async () => {
@@ -6317,6 +6329,38 @@ try {
     const why = await page.locator(".game-version").innerText();
     expect(why.includes("DCMM cannot give it the present ones: the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints. An update"), `the page says: ${why}`);
     expect(why.includes("does not move (not fixable)") && (await page.locator(".game-version button").count()) === 0, "nothing to press");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?formerskins", problems);
+  await check("health: a skin for a hero's former model takes the place of the present one, or it is said why it cannot", async () => {
+    await toLibraryList(page);
+    const badge = page.locator('.mod-row:has-text("Neon Infernus") .badge:has-text("Outdated")');
+    await badge.waitFor();
+    expect((await badge.getAttribute("title")).includes("made for a former model of Infernus"), await badge.getAttribute("title"));
+    const banner = await page.locator('.notice:has-text("made for an older version of Deadlock")').innerText();
+    expect(banner.includes("1 mod was made for an older version of Deadlock, so in the game a skin does not show") && !banner.includes("silent"), banner);
+    const stuck = await page.locator('.mod-row:has-text("Brass Automaton Abrams") .badge:has-text("Needs update")').getAttribute("title");
+    expect(stuck.includes("DCMM cannot put it in the place of the present model; an update of the mod would"), stuck);
+
+    await page.click('.mod-row:has-text("Neon Infernus") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("a skin does not show, as it is for a former model of Infernus that the game no longer uses. DCMM can put the skin in the place of the hero's present model, with the animations of that one, without changing the mod files."), `the page says: ${said}`);
+    const line = await page.locator(".game-version-list li").first().innerText();
+    expect(line.includes("infernus.vmdl_c") && line.includes("former model of Infernus") && !line.includes("not fixable"), `the line says: ${line}`);
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Brass Automaton Abrams") .row-open');
+    await page.waitForSelector(".game-version");
+    const why = await page.locator(".game-version").innerText();
+    expect(why.includes("DCMM cannot put it in the place of the hero's present model: the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints. An update"), `the page says: ${why}`);
+    expect(why.includes("former model of Abrams (not fixable)") && (await page.locator(".game-version button").count()) === 0, "nothing to press");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
   });

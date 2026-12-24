@@ -836,6 +836,9 @@ const STUCK_CAMERA_SKIN = params.has("oldskins") ? "Midnight Haze" : "";
 // ?stiffskins: a skin from before the game's present animations, and one of
 // which the shape does not fit them.
 const STIFF_SKINS: Record<string, string | null> = params.has("stiffskins") ? { "Noir Detective Haze": null, "Midnight Haze": "the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints" } : {};
+// ?formerskins: skins for heroes that have got another model since; one of
+// them has another body now.
+const FORMER_SKINS: Record<string, string | null> = params.has("formerskins") ? { "Neon Infernus": null, "Brass Automaton Abrams": "the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints" } : {};
 // ?oldtables: a mod with an old list of heroes, and one with an old list of
 // abilities that nobody can tell the version of.
 const OLD_TABLES: Record<string, OutdatedTable> = params.has("oldtables")
@@ -854,6 +857,7 @@ function health(): ModHealth[] {
         ? [
             {
               path: `models/heroes_staging/${hero}/${hero}.vmdl_c`,
+              former: null,
               animations: false,
               misfit: null,
               footsteps: m.name === SILENT_SKIN,
@@ -862,8 +866,10 @@ function health(): ModHealth[] {
             },
           ]
         : m.name in STIFF_SKINS
-          ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, animations: true, misfit: STIFF_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
-          : [];
+          ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: null, animations: true, misfit: STIFF_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
+          : m.name in FORMER_SKINS
+            ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: m.hero, animations: false, misfit: FORMER_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
+            : [];
     const outdatedText = OUTDATED.includes(m.name)
       ? [
           {
@@ -876,7 +882,7 @@ function health(): ModHealth[] {
     const choice = fixChoices.get(m.id) ?? "ask";
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
     const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
-    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => !o.misfit && (o.animations || o.footsteps || o.cameraFixable));
+    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => !o.misfit && (o.former || o.animations || o.footsteps || o.cameraFixable));
     const status: ModHealth["status"] = fixable
       ? effective === "fix"
         ? "fixed"

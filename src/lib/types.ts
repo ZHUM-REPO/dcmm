@@ -288,6 +288,10 @@ export type HealthStatus = "works" | "fixable" | "fixed" | "originalFiles" | "ne
 /** A hero model made before one of the game's updates. */
 export interface OutdatedModel {
   path: string;
+  /** The hero whose former model this is. The game has another one for it
+   *  now, at another place, so this one does not show. Nothing more is said
+   *  of it then. */
+  former: string | null;
   /** It names no animations the game still has, so nothing moves it. */
   animations: boolean;
   /** Why DCMM cannot give it the game's present ones. */

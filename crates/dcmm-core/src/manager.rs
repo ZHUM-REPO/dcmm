@@ -2749,12 +2749,16 @@ impl Manager {
                 }
             }
         }
-        for table in out.iter_mut().flat_map(|h| &mut h.outdated_tables) {
-            for row in table.examples.iter_mut().chain(&mut table.own_rows) {
-                if let Some(name) = row.strip_prefix("hero_").and_then(|code| self.heroes.name(code)) {
-                    *row = name.to_string();
-                }
+        // Heroes by the names players know.
+        let heroes = &self.heroes;
+        let named = |row: &mut String| {
+            if let Some(name) = row.strip_prefix("hero_").and_then(|code| heroes.name(code)) {
+                *row = name.to_string();
             }
+        };
+        for health in &mut out {
+            health.outdated_tables.iter_mut().flat_map(|t| t.examples.iter_mut().chain(&mut t.own_rows)).for_each(named);
+            health.outdated_models.iter_mut().filter_map(|m| m.former.as_mut()).for_each(named);
         }
         let count = |s| out.iter().filter(|h| h.status == s).count();
         log::debug!(
@@ -2857,6 +2861,21 @@ impl Manager {
         )))
     }
 
+    /// Files that fixes put where the mod itself has none, by mod: a hero's
+    /// former model in the place of the present one.
+    fn placed_files(&mut self) -> Vec<(String, IndexEntry)> {
+        let Ok(citadel) = self.game().map(|g| g.citadel()) else { return Vec::new() };
+        let mods = self.active_check_mods();
+        let placed = self.health.placed(&citadel, &mods, &self.fixes, self.settings.auto_fix_mods);
+        placed
+            .into_iter()
+            .filter_map(|(id, from, to)| {
+                let was = self.index_cache.get(&id)?.units.iter().flatten().find(|e| e.0 == from)?;
+                Some((id, IndexEntry(to, was.1, was.2)))
+            })
+            .collect()
+    }
+
     /// Conflicts between the enabled mods of the active profile.
     pub fn conflicts(&mut self) -> Result<Vec<Conflict>> {
         let order: Vec<(String, Vec<usize>)> = self
@@ -2872,6 +2891,7 @@ impl Manager {
         for (id, _) in &order {
             self.index(id)?;
         }
+        let placed = self.placed_files();
         let lists: Vec<(&str, Vec<&IndexEntry>)> = order
             .iter()
             .map(|(id, units)| {
@@ -2880,6 +2900,7 @@ impl Manager {
                     .iter()
                     .filter_map(|u| index.units.get(*u))
                     .flatten()
+                    .chain(placed.iter().filter(|(m, _)| m == id).map(|(_, entry)| entry))
                     .collect();
                 (id.as_str(), entries)
             })
@@ -2962,6 +2983,7 @@ impl Manager {
             // A mod removed since then cannot be looked into.
             let _ = self.index(&mark.id);
         }
+        let placed = self.placed_files();
         let files = setup.mods.iter().filter_map(|mark| {
             let index = self.index_cache.get(&mark.id)?;
             let m = self.mods.iter().find(|m| m.id == mark.id)?;
@@ -2969,6 +2991,7 @@ impl Manager {
                 .enabled_units()
                 .filter_map(|(i, _)| index.units.get(i))
                 .flatten()
+                .chain(placed.iter().filter(|(id, _)| *id == mark.id).map(|(_, entry)| entry))
                 .map(|e| e.0.as_str())
                 .collect();
             Some((mark.clone(), paths))

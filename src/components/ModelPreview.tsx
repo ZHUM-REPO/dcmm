@@ -317,6 +317,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const key = [path, shownWith === "mod" ? unit : "", shownWith, look, ...(plain ? ["plain"] : [])].join("|");
   const modId = mod?.id;
   const { moves, lent, chosen, shown } = useMotion({ from: modId ? { type: "mod", id: modId, unit } : { type: "hero", hero }, path, shownWith, plain, name: moveName });
+  /** The hero whose former model this is; the game has another one now. */
+  const former = useApp((s) => {
+    const found = shownWith === "game" ? undefined : s.library.health.find((h) => h.modId === modId)?.outdatedModels.find((m) => m.path === `${path}_c`);
+    return found && !found.misfit ? found.former : null;
+  });
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
   // Colors and parts are easier to hit on a model that stands still.
@@ -602,7 +607,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                 </optgroup>
               ))}
             </select>
-            {lent && <span className="muted small">This skin is from before the game's present animations and names none of them. In the game it only moves with DCMM's fix, which is offered on the mod's page.</span>}
+            {former ? (
+              <span className="muted small">This skin is for a former model of {former} that the game no longer uses. It only shows in the game with DCMM's fix, which is offered on the mod's page.</span>
+            ) : (
+              lent && <span className="muted small">This skin is from before the game's present animations and names none of them. In the game it only moves with DCMM's fix, which is offered on the mod's page.</span>
+            )}
           </label>
         )}
         {tab === "view" && (

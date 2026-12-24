@@ -8,9 +8,12 @@
 //! pictures it points into.
 
 use crate::ground::{self, Ground, Lay};
+use crate::heromodels::{self, Former};
+use crate::kv3::Node;
 use crate::material::{self, Material};
 use crate::mesh::{self, Model};
 use crate::resource::Resource;
+use crate::tables;
 use crate::texture::{self, Keep, Picture};
 use crate::vpk;
 use serde::{Deserialize, Serialize};
@@ -218,16 +221,27 @@ pub fn models(units: &[Unit], game: &Sources) -> Vec<Shown> {
     out
 }
 
+fn hero_list(game: &Sources) -> Result<Node, String> {
+    tables::values(&game.one(heromodels::LIST).ok_or("the game's list of heroes was not found")?)
+}
+
+/// Whether the model at a path in a VPK is one its hero had before.
+pub(crate) fn former(game: &Sources, path: &str) -> Option<Former> {
+    heromodels::hero_of(path)?;
+    match hero_list(game) {
+        Ok(list) => heromodels::former(path, &list),
+        Err(e) => {
+            log::debug!("preview: {e}");
+            None
+        }
+    }
+}
+
 /// A hero's model in the game, from the game's list of heroes. `code` is
 /// the name the game has for the hero (`haze`, `ghost` for Lady Geist).
 pub fn hero_model(game: &Sources, code: &str) -> Result<Shown, String> {
-    const LIST: &str = "scripts/heroes.vdata_c";
-    let bytes = game.get(&BTreeSet::from([LIST.to_string()])).remove(LIST).ok_or("the game's list of heroes was not found")?.1;
-    let list = crate::kv3::read(&Resource::parse(&bytes)?.block("DATA").ok_or("the game's list of heroes has no DATA block")?.data)?;
-    let path = list.at(&format!("hero_{code}")).at("m_strModelName").text().replace('\\', "/").to_ascii_lowercase();
-    if !path.starts_with("models/") || !path.ends_with(".vmdl") {
-        return Err(format!("the game's list of heroes has no model for {code}"));
-    }
+    let list = hero_list(game)?;
+    let path = heromodels::model_of(&list, code).ok_or_else(|| format!("the game's list of heroes has no model for {code}"))?;
     let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vmdl").to_string();
     Ok(Shown { path, name, units: Vec::new(), own: false, in_game: true, hero: true, size: 0 })
 }

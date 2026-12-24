@@ -98,6 +98,8 @@ fn listed(mesh: &Node) -> Vec<String> {
 pub struct Present {
     data: Doc,
     links: Links,
+    /// The files that move it, by their paths.
+    pub moved_by: Vec<String>,
     bones: Vec<Bone>,
     /// The names of the bones its animations move, in lower case.
     moved: HashSet<String>,
@@ -134,6 +136,7 @@ impl Present {
         Ok(Some(Present {
             data: Doc::read(block)?,
             links: Links::read(&resource.block("RERL").map(|b| b.data.clone()).unwrap_or_default())?,
+            moved_by: Present::files(&root),
             bones,
             moved,
             text: root.at(TEXT[0]).at(TEXT[1]).text().to_string(),
@@ -153,6 +156,10 @@ impl Present {
         let graphs = root.at(GRAPHS).list().iter().map(|g| g.at("m_hGraph").text());
         graphs.chain(root.at(SKELETONS).list().iter().map(Node::text)).filter(|n| !n.is_empty()).map(str::to_string).collect()
     }
+
+    fn files(root: &Node) -> Vec<String> {
+        Present::names(root).into_iter().map(|name| format!("{}_c", name.to_ascii_lowercase())).collect()
+    }
 }
 
 /// Whether a file is one that models name for how they move.
@@ -164,7 +171,7 @@ pub fn moves_models(path: &str) -> bool {
 pub fn moved_by(bytes: &[u8]) -> Result<Vec<String>, String> {
     let resource = Resource::parse(bytes)?;
     let root = kv3::read(&resource.block("DATA").ok_or("the model has no DATA block")?.data)?;
-    Ok(Present::names(&root).into_iter().map(|name| format!("{}_c", name.to_ascii_lowercase())).collect())
+    Ok(Present::files(&root))
 }
 
 /// Whether a model has all a hero needs by itself: animations, the camera

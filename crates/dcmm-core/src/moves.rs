@@ -4,7 +4,7 @@
 use crate::anim;
 use crate::kv3;
 use crate::mesh;
-use crate::preview::{compiled, Sources};
+use crate::preview::{self, compiled, Sources};
 use crate::resource::Resource;
 use crate::revive::{self, Present};
 use serde::Serialize;
@@ -41,9 +41,11 @@ fn skeletons(sources: &Sources, model: &str) -> Result<(Vec<String>, bool), Stri
     if !own.is_empty() {
         return Ok((own, false));
     }
-    // A skin from before the present animations: those of the game's own model, if they fit.
+    // A skin from before the present animations: those of the game's own
+    // model, if they fit. For a hero's former model that is the present one.
     let game = Sources { archives: sources.archives.last().cloned().into_iter().collect() };
-    let Some(theirs) = game.one(&path) else { return Ok((own, false)) };
+    let place = preview::former(&game, &path).map_or(path, |former| former.now);
+    let Some(theirs) = game.one(&place) else { return Ok((own, false)) };
     let fits = Present::read(&theirs, |name| game.one(name)).and_then(|present| present.map_or(Ok(false), |p| Ok(revive::compare(&bytes, &p, &|_| false)?.misfit.is_none())));
     match fits {
         Ok(true) => Ok((named(&theirs)?, true)),
@@ -115,6 +117,7 @@ pub fn poses(sources: &Sources, model: &str, path: &str) -> Result<Vec<u8>, Stri
 mod tests {
     use super::*;
     use crate::anim::testing::{clip, skeleton};
+    use crate::heromodels;
     use crate::kv3::testing::{encode, T};
     use crate::preview::Archive;
     use crate::resource::ResourceBlock;
@@ -196,6 +199,13 @@ mod tests {
         assert_eq!(shown("new", hero::today()), Moves { lent: false, ..old });
         // Another body stands still.
         assert_eq!(shown("other", hero::hero(&[("bip01", -1, [0.0; 3])], false, hero::YESTERDAY, &[])), Moves::default());
+
+        // A hero's former model is shown in the animations of the present one.
+        let (was, now) = ("models/heroes_staging/ghost/ghost.vmdl_c", "models/heroes_wip/geist/geist.vmdl_c");
+        let list_of = preview::testing::heroes("ghost", "models/heroes_wip/geist/geist.vmdl");
+        let game = archive("moved", &[(heromodels::LIST, list_of), (now, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
+        let moves = list(&Sources { archives: vec![archive("former", &[(was, hero::yesterday())]), game] }, was).unwrap();
+        assert_eq!((moves.list.len(), moves.lent), (1, true));
     }
 }
 

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.92.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.93.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 491 tests pass (490 without RAR support) |
+| `cargo test -p dcmm-core` | 494 tests pass (493 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 229 interface checks pass |
+| `npm run test:ui` | 231 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,44 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.93.0: skins for a hero's former model.** What was left of DMM's repairs for
+old models, second part. The game's list of heroes names the model of each
+(`m_strModelName`). When Valve makes a hero anew, the new model gets a place of
+its own: Abrams was `heroes_staging/atlas_detective_v2` until February 2025 and
+is `heroes_wip/abrams` since. A skin for the former model changes a file that
+nobody reads any more, and does not show at all.
+
+*Which models are former ones.* `heromodels.rs` has every place a hero's model
+was at in the 137 versions of the list since August 2024 (SteamDB publishes
+them): twelve heroes had 13 former ones. The present places are in there as
+well, so a skin for one of those is recognized when that hero gets another
+model, too. Heroes that were not finished had the model of another one; that is
+left out. Where the model is *now* comes from the installed game's own list, so
+nothing has to be updated for that. A mod that has the present model as well
+needs nothing.
+
+*The fix* is that of 0.92.0, against the present model instead of one at the
+same place, and the result goes to the present one's path in DCMM's own VPK. An
+animation file the former model names may still be in the game, but it is for
+that model, so only the files the present one names count (or the mod's own).
+Materials keep the paths the skin names; the mod's own files answer for those,
+or the game's old ones, which are still there for nine of the twelve heroes. If
+the body does not fit (`rig::stretched`), the mod's page says why.
+
+*Who wins.* The fixes VPK lies ahead of every mod, so a skin put there would
+win over a skin for the present model that is higher in the load order.
+`Checker::plan` therefore goes by the place a model ends up at: the first mod
+in the order that has or gets the hero's model there keeps it. The list of
+conflicts counts that place, too, and so does the search for the mod a crash
+report speaks of.
+
+DMM has this repair as well, and a player confirmed there that a gold Pocket
+made for the former model shows and moves in the game. The rest was tried with
+the game's own former models of nine heroes, put into a mod: all nine are
+recognized, made and drawn in the present animations. Not seen in the running
+game with DCMM's files yet. Mods that only have textures or materials for a
+former model still do nothing.
 
 **0.92.0: old skins get the game's animations.** What was left of DMM's
 repairs for old models, first part. With the update of 22 January 2026 Valve

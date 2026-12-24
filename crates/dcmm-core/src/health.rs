@@ -22,9 +22,12 @@
 //! old.
 //!
 //! Hero models are looked at by themselves ([`modelfix`]) and beside the
-//! game's own one at the same place ([`revive`]).
+//! game's own one ([`revive`]). That is the one at the same place, or for a
+//! hero that has got another model since, that one ([`heromodels`]): then the
+//! fixed model takes its place.
 
 use crate::gametables::{self, GameTables, Mark};
+use crate::heromodels::{self, Former};
 use crate::langfile::{self, LangFile};
 use crate::modelfix::{self, ModelReport};
 use crate::revive::{self, Present};
@@ -38,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 4;
+pub const RULES_VERSION: u32 = 5;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -114,6 +117,10 @@ pub struct OutdatedText {
 #[serde(rename_all = "camelCase")]
 pub struct OutdatedModel {
     pub path: String,
+    /// The hero whose former model this is. The game has another one for it
+    /// now, at another place, so this one does not show. Nothing more is said
+    /// of it then: put in the place of the other, it gets all it lacks.
+    pub former: Option<String>,
     /// It is from before the game's present animations: nothing moves it.
     pub animations: bool,
     /// Why DCMM cannot give it those.
@@ -130,11 +137,16 @@ pub struct OutdatedModel {
 impl OutdatedModel {
     fn new(path: &str, report: &ModelReport) -> OutdatedModel {
         let lack = &report.lack;
+        if let Some(former) = &report.former {
+            let hero = Some(format!("hero_{}", former.hero));
+            return OutdatedModel { path: path.to_string(), former: hero, animations: false, misfit: lack.misfit.clone(), footsteps: false, camera: false, camera_fixable: false };
+        }
         let silent = lack.settings.iter().any(|name| name == modelfix::CURRENT_SOUNDS);
         // A model that nothing moves gets all it lacks with the animations.
         let bare = !lack.moves && (!lack.points.is_empty() || lack.settings.len() > usize::from(silent));
         OutdatedModel {
             path: path.to_string(),
+            former: None,
             animations: lack.moves,
             misfit: lack.misfit.clone(),
             footsteps: report.legacy_footsteps || silent && !lack.moves,
@@ -237,7 +249,7 @@ pub struct CheckUnit {
     pub table_paths: Vec<String>,
 }
 
-/// The game's own model at this place; `None`: there is none that the present
+/// The game's own model at a place; `None`: there is none that the present
 /// animations move.
 fn games_model(pak: &Path, path: &str) -> std::result::Result<Option<Present>, String> {
     let read = |name: &str| -> std::result::Result<Option<Vec<u8>>, String> {
@@ -288,9 +300,9 @@ type TableCopies = Arc<Vec<TableCopy>>;
 enum FixKind {
     /// The winning mod's copy of a text file, put onto the game's current one.
     Text { copy: Arc<LangFile>, game: Arc<LangFile> },
-    /// The winning mod's model with what `report` found put right, if need be
-    /// with parts of the game's own model in `pak`.
-    Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: Box<ModelReport>, pak: PathBuf },
+    /// The winning mod's model `from`, with what `report` found put right, if
+    /// need be with parts of the game's own model in `pak`.
+    Model { from: String, dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: Box<ModelReport>, pak: PathBuf },
     /// The changes of one or more mods, put onto the game's table in `pak`.
     Table { parts: Vec<TablePart>, pak: PathBuf },
 }
@@ -325,20 +337,24 @@ pub struct SharedTable {
     pub mods: Vec<(String, usize)>,
 }
 
-/// Checks mods and plans fixes. Parsed files are kept between calls and read
-/// again only when they change on disk, so checking is cheap after the first
-/// time.
+/// The hero models in a VPK, and what each needs.
 type Models = Arc<Vec<(String, ModelReport)>>;
+
+/// What a mod's models were checked with: its file as it was, the game's, and
+/// how many files the mod had switched on.
+type With = (Sig, Option<Sig>, usize);
 
 /// The archive with the game's own files.
 const PAK: &str = "pak01_dir.vpk";
 
+/// Checks mods and plans fixes. Parsed files are kept between calls and read
+/// again only when they change on disk, so checking is cheap after the first
+/// time.
 #[derive(Default)]
 pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
-    /// For the mod's file as it was, and the game's.
-    models: HashMap<(String, usize), (Sig, Option<Sig>, Models)>,
+    models: HashMap<(String, usize), (With, Models)>,
     tables: GameTables,
     table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
 }
@@ -416,10 +432,9 @@ impl Checker {
         let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
         let pak = citadel.map(|c| c.join(PAK));
         let game = pak.as_deref().and_then(sig);
-        if let Some((cached, with, models)) = self.models.get(&key) {
-            if *cached == s && *with == game {
-                return Ok(models.clone());
-            }
+        let with: With = (s, game, m.files.len());
+        if let Some((_, models)) = self.models.get(&key).filter(|(then, _)| *then == with) {
+            return Ok(models.clone());
         }
         let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).collect();
         let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| wanted.contains(p), MAX_MODEL_BYTES)
@@ -441,12 +456,36 @@ impl Checker {
             }
         }
         let models: Models = Arc::new(reports);
-        self.models.insert(key, (s, game, models.clone()));
+        self.tables.rest();
+        self.models.insert(key, (with, models.clone()));
         Ok(models)
+    }
+
+    /// Whether this model is one that its hero had before. Not when the mod
+    /// has the present one as well.
+    fn former(&mut self, citadel: &Path, m: &CheckMod, path: &str) -> Option<Former> {
+        heromodels::hero_of(path)?;
+        let list = self.tables.current(citadel, heromodels::LIST)?;
+        heromodels::former(path, &list.values).filter(|f| !m.files.contains(&f.now))
     }
 
     /// Checks a hero model, and beside the game's own one when that can tell more.
     fn beside_the_games(&mut self, citadel: &Path, pak: &Path, m: &CheckMod, path: &str, bytes: &[u8]) -> std::result::Result<ModelReport, String> {
+        if let Some(former) = self.former(citadel, m, path) {
+            log::debug!("health: {path} in mod {} is the former model of {}, which is {} now", m.id, former.hero, former.now);
+            let mut report = match games_model(pak, &former.now) {
+                // What moved the former model may still be there, but is for that one.
+                Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| !m.files.contains(f) && !present.moved_by.iter().any(|p| p == f))?,
+                other => {
+                    log::warn!("health: the game's own {} could not be compared: {other:?}", former.now, other = other.err());
+                    let mut report = modelfix::check(bytes)?;
+                    report.lack.misfit = Some("the game's present model of this hero could not be read".into());
+                    report
+                }
+            };
+            report.former = Some(former);
+            return Ok(report);
+        }
         let named: Vec<String> = revive::moved_by(bytes)?.into_iter().filter(|f| !m.files.contains(f)).collect();
         let gone: HashSet<String> = self.tables.missing(citadel, named).into_iter().collect();
         if gone.is_empty() && revive::is_whole(bytes)? {
@@ -454,7 +493,7 @@ impl Checker {
         }
         match games_model(pak, path) {
             Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| gone.contains(f)),
-            // A model of the mod's own, or one the game does not move that way.
+            // Not a hero, or one the game does not move that way.
             Ok(None) => modelfix::check(bytes),
             Err(e) => {
                 log::warn!("health: the game's own {path} could not be read ({e}); the one in mod {} was looked at by itself", m.id);
@@ -682,40 +721,34 @@ impl Checker {
         for m in mods {
             let fix = state.choice(&m.id).effective(auto_fix) == FixChoice::Fix;
             for unit in &m.units {
-                // Models this VPK wins: no VPK earlier in the order has them.
-                let won_models: Vec<&String> = unit
-                    .model_paths
-                    .iter()
-                    .filter(|p| decided.insert((*p).clone()))
-                    .collect();
-                if fix && !won_models.is_empty() {
+                let mut reports = Models::default();
+                if fix && !unit.model_paths.is_empty() {
                     match self.models(Some(citadel), m, unit) {
-                        Ok(reports) => {
-                            let pak = citadel.join(PAK);
-                            for path in won_models {
-                                let Some((_, report)) = reports.iter().find(|(p, _)| p == path) else { continue };
-                                let Some(report) = report.fixable() else { continue };
-                                // The game's file counts only when parts of it are taken.
-                                let game_sig = sig(&pak).filter(|_| report.lack.is_something()).unwrap_or_default();
-                                if let Some(copy_sig) = sig(&unit.dir_file) {
-                                    planned.push(PlannedFix {
-                                        path: path.clone(),
-                                        mod_id: m.id.clone(),
-                                        unit: unit.unit,
-                                        kind: FixKind::Model {
-                                            dir_file: unit.dir_file.clone(),
-                                            chunk_files: unit.chunk_files.clone(),
-                                            report: Box::new(report),
-                                            pak: pak.clone(),
-                                        },
-                                        copy_sig,
-                                        game_sig,
-                                    });
-                                }
-                            }
-                        }
+                        Ok(found) => reports = found,
                         Err(e) => log::warn!("health: no model fix for mod {}: {e}", m.id),
                     }
+                }
+                let pak = citadel.join(PAK);
+                for path in &unit.model_paths {
+                    let report = reports.iter().find(|(p, _)| p == path).and_then(|(_, report)| report.fixable());
+                    // Fixed, a hero's former model takes the place of the present one.
+                    let place = report.as_ref().and_then(|r| r.former.as_ref()).map_or(path, |f| &f.now).clone();
+                    // The game reads the model of the first VPK that has one there.
+                    if !decided.insert(place.clone()) {
+                        continue;
+                    }
+                    let (Some(report), Some(copy_sig)) = (report, sig(&unit.dir_file)) else { continue };
+                    // The game's file counts only when parts of it are taken.
+                    let game_sig = sig(&pak).filter(|_| report.lack.is_something()).unwrap_or_default();
+                    let (dir_file, chunk_files) = (unit.dir_file.clone(), unit.chunk_files.clone());
+                    planned.push(PlannedFix {
+                        path: place,
+                        mod_id: m.id.clone(),
+                        unit: unit.unit,
+                        kind: FixKind::Model { from: path.clone(), dir_file, chunk_files, report: Box::new(report), pak: pak.clone() },
+                        copy_sig,
+                        game_sig,
+                    });
                 }
                 // Text files this VPK wins.
                 let won: Vec<&String> = unit
@@ -755,6 +788,20 @@ impl Checker {
             }
         }
         planned
+    }
+
+    /// The heroes' former models in these mods that are to be fixed: the mod,
+    /// the model, and the place it gets.
+    pub fn placed(&mut self, citadel: &Path, mods: &[CheckMod], state: &FixesState, auto_fix: bool) -> Vec<(String, String, String)> {
+        let mut out = Vec::new();
+        for m in mods.iter().filter(|m| state.choice(&m.id).effective(auto_fix) == FixChoice::Fix) {
+            for unit in m.units.iter().filter(|u| u.model_paths.iter().any(|p| heromodels::hero_of(p).is_some())) {
+                let Ok(reports) = self.models(Some(citadel), m, unit) else { continue };
+                let fixed = reports.iter().filter_map(|(path, report)| Some((path, report.fixable()?.former?)));
+                out.extend(fixed.map(|(path, former)| (m.id.clone(), path.clone(), former.now)));
+            }
+        }
+        out
     }
 
     /// The tables of switched-on mods, each with the mods that have a copy of
@@ -858,6 +905,9 @@ pub fn plan_key(plan: &[PlannedFix]) -> String {
             "|{}<{}#{}:{}/{}:{}/{}",
             p.path, p.mod_id, p.unit, p.copy_sig.0, p.copy_sig.1, p.game_sig.0, p.game_sig.1
         ));
+        if let FixKind::Model { from, .. } = &p.kind {
+            key.push_str(&format!("={from}"));
+        }
         if let FixKind::Table { parts, .. } = &p.kind {
             for part in parts {
                 // What is missing in the game may be in another mod or not,
@@ -909,16 +959,16 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                     None
                 }
             },
-            FixKind::Model { dir_file, chunk_files, report, pak } => {
-                let read = vpk::read_files(dir_file, chunk_files, |f| f == p.path, MAX_MODEL_BYTES);
+            FixKind::Model { from, dir_file, chunk_files, report, pak } => {
+                let read = vpk::read_files(dir_file, chunk_files, |f| f == from, MAX_MODEL_BYTES);
                 let bytes = match read {
                     Ok(mut files) if !files.is_empty() => files.swap_remove(0).1,
                     Ok(_) => {
-                        log::warn!("health: {} is no longer in mod {}; not fixed", p.path, p.mod_id);
+                        log::warn!("health: {from} is no longer in mod {}; not fixed", p.mod_id);
                         return None;
                     }
                     Err(e) => {
-                        log::warn!("health: {} of mod {} could not be read: {e}", p.path, p.mod_id);
+                        log::warn!("health: {from} of mod {} could not be read: {e}", p.mod_id);
                         return None;
                     }
                 };
@@ -927,10 +977,10 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                 match present.and_then(|present| modelfix::fix_model(&bytes, report, present.as_ref())) {
                     Ok(fixed) => {
                         log::info!(
-                            "health: fixed {} from mod {} in {} ms (footstep sounds: {}, camera and aim points: {}, animations: {}, settings added: {}, points added: {})",
-                            p.path,
+                            "health: fixed {from} from mod {} in {} ms, put at {} (footstep sounds: {}, camera and aim points: {}, animations: {}, settings added: {}, points added: {})",
                             p.mod_id,
                             started.elapsed().as_millis(),
+                            p.path,
                             report.legacy_footsteps,
                             report.old_camera,
                             report.lack.moves,
@@ -940,7 +990,7 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                         Some((p.path.clone(), fixed))
                     }
                     Err(e) => {
-                        log::warn!("health: {} from mod {} was not fixed: {e}", p.path, p.mod_id);
+                        log::warn!("health: {from} from mod {} was not fixed: {e}", p.mod_id);
                         None
                     }
                 }

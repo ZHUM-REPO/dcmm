@@ -24,6 +24,7 @@
 //! What a model lacks beside the game's own one, above all the animations of
 //! today, is found and added in [`crate::revive`].
 
+use crate::heromodels::Former;
 use crate::kv3::{Block, Pos, Value};
 use crate::kv3text::{self, Placed, Tok};
 use crate::resource::Resource;
@@ -53,11 +54,13 @@ pub struct ModelReport {
     pub camera_fixable: bool,
     /// What it lacks of what the game's own model has.
     pub lack: Lack,
+    /// Its hero has another model now, so the game does not look at this one.
+    pub former: Option<Former>,
 }
 
 impl ModelReport {
     pub fn is_outdated(&self) -> bool {
-        self.legacy_footsteps || self.old_camera || self.lack.is_something()
+        self.legacy_footsteps || self.old_camera || self.lack.is_something() || self.former.is_some()
     }
 
     /// What DCMM can do about it; `None` when that is nothing. A camera it

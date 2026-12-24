@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Skins for former models show again** (since 0.93.0): twelve heroes, such
+  as Abrams, Dynamo and Infernus, have got another model since 2024, and the
+  game no longer looks at the old one, so a skin for it does nothing. DCMM
+  says so, and its fix puts the skin in the place of the present model, with
+  that one's animations, camera and footsteps.
 - **Old skins move again** (since 0.92.0): in January 2026 Valve took the
   heroes' old animation files out of the game, so skins from before that stand
   stiff and slide, with a stuck camera. DCMM's fix gives them the animations,
@@ -1126,9 +1131,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 491 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 494 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 229 interface checks in a real browser
+npm run test:ui             # 231 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1147,7 +1152,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.92.0. The test suites above pass, and the real application was run in
+Version 0.93.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

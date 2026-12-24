@@ -3024,6 +3024,80 @@ fn a_skin_that_nothing_moves_gets_the_games_animations() {
 }
 
 #[test]
+fn a_skin_for_a_heros_former_model_takes_the_place_of_the_present_one() {
+    use crate::health::{FixChoice, HealthStatus};
+    use crate::preview::testing::heroes;
+    use crate::revive::testing as hero;
+    let mut w = World::new();
+    let (was, now) = ("models/heroes_staging/atlas_detective_v2/atlas_detective.vmdl_c", "models/heroes_wip/abrams/abrams.vmdl_c");
+    let (skeleton, graph) = (format!("{}_c", hero::SKELETON), format!("{}_c", hero::GRAPH));
+    let list = heroes("atlas", "models/heroes_wip/abrams/abrams.vmdl");
+    // The former model and what moved it are still in the game.
+    let (today, bones, former) = (hero::today(), hero::skeleton(), hero::yesterday());
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    let write = |list: &[u8], today: &[u8]| {
+        let files: [(&str, &[u8]); 5] = [("scripts/heroes.vdata_c", list), (now, today), (was, &former), (&skeleton, &bones), (&graph, b"graph")];
+        fs::write(&pak, crate::testutil::build_vpk(&files)).unwrap();
+    };
+    write(&list, &today);
+    let old = w.install("Old Abrams", &[(was, &former), ("models/heroes_staging/atlas_detective_v2/coat.vmat_c", b"coat")]);
+    let both = w.install("For both", &[(was, &former), (now, &today)]);
+    let health = |w: &mut World, id: &str| w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap();
+
+    let found = health(&mut w, &old.id);
+    assert_eq!((found.status, found.outdated_models.len()), (HealthStatus::Fixable, 1));
+    let model = &found.outdated_models[0];
+    assert_eq!((model.path.as_str(), model.former.as_deref(), &model.misfit), (was, Some("Abrams"), &None));
+    // One that has the present model as well needs nothing.
+    assert_eq!(health(&mut w, &both.id).status, HealthStatus::Works);
+
+    // Fixed, it is where the game looks, with the animations of the present one.
+    w.manager.set_enabled(&both.id, false).unwrap();
+    w.manager.set_fix_choice(std::slice::from_ref(&old.id), FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    let fixes = |w: &World| crate::vpk::read_files(&w.manager.paths.fixes_vpk(), &[], |_| true, 1 << 20).unwrap();
+    let files = fixes(&w);
+    assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), [now]);
+    assert_eq!(crate::revive::moved_by(&files[0].1).unwrap(), [graph.clone(), skeleton.clone()]);
+    assert_eq!(health(&mut w, &old.id).status, HealthStatus::Fixed);
+    assert!(w.manager.deploy_status().unwrap().in_sync && w.manager.conflicts().unwrap().is_empty());
+
+    // Another skin for the present model: the one higher in the order shows.
+    w.manager.set_enabled(&both.id, true).unwrap();
+    let order = |w: &mut World, first: &str, second: &str| {
+        w.manager.reorder(&[first.to_string(), second.to_string()]).unwrap();
+        w.manager.deploy().unwrap();
+        let found = w.manager.conflicts().unwrap();
+        assert_eq!((found.len(), found[0].winner.as_str(), found[0].files), (1, first, 1), "{found:?}");
+        found[0].examples.clone()
+    };
+    assert_eq!(order(&mut w, &old.id, &both.id), [now]);
+    assert_eq!(fixes(&w)[0].0, now);
+    assert_eq!(order(&mut w, &both.id, &old.id), [now]);
+    assert!(!w.manager.paths.fixes_vpk().exists());
+
+    // A crash report that names the present model points at the skin put there.
+    w.manager.set_enabled(&both.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    let setup = w.manager.setup().unwrap();
+    let dump = w.dir.path().join("deadlock_2026_1224_041211_0_crash.mdmp");
+    fs::write(&dump, format!("MDMP\x01\x02\0\0error loading {now}\0")).unwrap();
+    assert_eq!(w.manager.crash_suspects(&setup, &dump).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), [old.id.as_str()]);
+
+    // The hero has its former model again, or the new body is another one.
+    write(&heroes("atlas", was.trim_end_matches("_c")), &today);
+    assert!(health(&mut w, &old.id).outdated_models.iter().all(|m| m.former.is_none()));
+    let body = [("torso", -1, [0.0; 3]), ("weapon", 0, [0.0; 3])];
+    write(&list, &hero::hero(&body, true, hero::TODAY, &[("aim", "torso", [0.0, 0.0, 60.0], hero::STRAIGHT)]));
+    let found = health(&mut w, &old.id);
+    assert_eq!((found.status, found.outdated_models[0].former.as_deref()), (HealthStatus::NeedsUpdate, Some("Abrams")));
+    assert_eq!(found.outdated_models[0].misfit.as_deref(), Some("its bones have other names than those of the game"));
+    // Nor is there a fix when the present model cannot be read.
+    write(&list, b"broken");
+    assert!(health(&mut w, &old.id).outdated_models[0].misfit.as_deref().unwrap().contains("could not be read"));
+}
+
+#[test]
 fn a_skin_may_bring_its_own_animations() {
     use crate::health::HealthStatus;
     use crate::revive::testing as hero;

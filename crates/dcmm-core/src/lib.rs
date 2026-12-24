@@ -34,6 +34,7 @@ pub mod gametables;
 pub mod ground;
 pub mod habits;
 pub mod health;
+pub mod heromodels;
 pub mod heroes;
 pub mod herofx;
 pub mod heropics;

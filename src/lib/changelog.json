@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.93.0",
+    "date": "2026-12-24",
+    "added": [
+      "Skins for a hero's former model show again: twelve heroes (Abrams, Doorman, Dynamo, Infernus, Ivy, Lady Geist, Lash, McGinnis, Mirage, Pocket, Sinclair and Wraith) have got another model since 2024, and the game no longer looks at the old one. Skins for it are marked as outdated now, and the fix puts them in the place of the present model, with that one's animations, camera and footsteps.",
+      "The 3D preview shows such skins in the present model's animations, too."
+    ],
+    "changed": [
+      "Conflicts between mods count a skin that a fix puts in the place of the present model, and the skin higher in the Mods Library wins."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.92.0",
     "date": "2026-12-24",
     "added": [
