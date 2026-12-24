@@ -1,12 +1,12 @@
 {
-  "version": "0.64.0",
-  "notes": "Hero Skins now also lists a hero's mods that are no skins, such as voice lines or effects: they are counted on the hero's card and listed in its window below the skins, each with its own switch. Choosing a skin leaves them as they are.",
+  "version": "0.65.0",
+  "notes": "New setting for skins made to be combined: Settings > Mods > Allow several skins per hero. On the Hero Skins page each skin is then switched on or off by itself, and nothing asks about a second one.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.64.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.64.0-setup.exe",
-    "size": 4257579,
-    "sha256": "b8bc6ad6ae95c5a3e9e3eb4f0516556b7022d08ac7067668a9eb51c3d930b42d"
+    "name": "DCMM-0.65.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.65.0-setup.exe",
+    "size": 4258355,
+    "sha256": "252932d66f3318bd9bd81c5e96b4f1654731e4304ec78567c40b6dc3b69c4ae5"
   },
-  "signature": "1FVkJ0Imb1pH3cG6CHca6sqPnu49VfYKYmoZNqIAI3xu/+uqKGm2iPyGWg+Q40+1WXxTrKbYs6yBVMmRX1QiBA=="
+  "signature": "G0f61HMXm4q/hg2hheFdujflUl3hmM2E5qjlALXDXZ9gVfzh1i3kDrp9Y3rkg/Jdgr8Iq1BayjSNy5rFmbfJDw=="
 }
