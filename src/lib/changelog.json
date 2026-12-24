@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-24",
+    "added": [
+      "Files a mod needs: when a skin or an effect names files that are neither in it nor in the game any more, its page says which, and it is marked as needing an update.",
+      "When another of your mods has these files but is switched off, the mod is marked with \"Needs another mod\", and one click on its page switches that one on."
+    ],
+    "changed": [
+      "DCMM starts faster with many skins: what it found out about the mods' files is kept until a mod or the game changes."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-24",
     "added": [

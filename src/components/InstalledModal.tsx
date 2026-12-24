@@ -1,4 +1,4 @@
-import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, FileQuestion, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -15,7 +15,7 @@ import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
-import { canReplace, formerHeroes } from "../lib/health";
+import { canReplace, formerHeroes, isOld, needsWhat } from "../lib/health";
 import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
@@ -78,11 +78,76 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
   return `${parts.slice(0, -1).join(", ")}${last.includes(" and ") ? ", and " : " and "}${last}`;
 }
 
+/** How many of the files a mod needs are named. */
+const NAMED = 5;
+
+/** Files the mod's own ones name, and neither it nor the game has. */
+function LostFiles({ mod, health }: { mod: InstalledMod; health: ModHealth }) {
+  const mods = useApp((s) => s.library.mods);
+  const toggleMod = useApp((s) => s.toggleMod);
+  const busy = useApp((s) => s.busy);
+  const files = health.lostFiles;
+  if (files.length === 0) return null;
+  const gone = files.filter((f) => !f.heldBy).length;
+  const holders = [...new Set(files.flatMap((f) => (f.heldBy ? [f.heldBy] : [])))];
+  const count = (id: string) => files.filter((f) => f.heldBy === id).length;
+  return (
+    <section className="game-version lost-files">
+      <h3>
+        <FileQuestion size={15} aria-hidden /> Files it needs
+      </h3>
+      {gone > 0 && (
+        <Notice tone="warning">
+          {plural(gone, "file")} this mod needs {gone === 1 ? "is" : "are"} neither in it nor in the game any more, so parts of it can be missing or look plain. An
+          update of the mod from its author fixes it.
+        </Notice>
+      )}
+      {holders.map((id) => {
+        const name = mods.find((m) => m.id === id)?.name ?? "Another mod";
+        return id === mod.id ? (
+          <Notice key={id} tone="warning">
+            {plural(count(id), "file")} this mod needs {count(id) === 1 ? "is" : "are"} in a part of it that is not in use.
+          </Notice>
+        ) : (
+          <Notice
+            key={id}
+            tone="warning"
+            actions={
+              <Button size="sm" variant="primary" busy={busy[`mod:${id}`]} onClick={() => void toggleMod(id, true)}>
+                Switch it on
+              </Button>
+            }
+          >
+            "{name}" has {plural(count(id), "file")} this mod needs, but is switched off.
+          </Notice>
+        );
+      })}
+      <ul className="game-version-list">
+        {files.slice(0, NAMED).map((f) => (
+          <li key={f.path}>
+            <span className="mono truncate" title={f.path}>
+              {fileName(f.path)}
+            </span>
+            <span className="faint small truncate" title={f.by}>
+              for {fileName(f.by)}
+            </span>
+          </li>
+        ))}
+        {files.length > NAMED && (
+          <li>
+            <span className="faint small">and {plural(files.length - NAMED, "more file")}</span>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
 /** Whether the mod still fits the current game, and the fix DCMM offers. */
 function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) {
   const busy = useApp((s) => s.busy.fix);
   const setFixChoice = useApp((s) => s.setFixChoice);
-  if (health.status === "works") return null;
+  if (health.status === "works" || (health.status === "needsUpdate" && !isOld(health))) return null;
   if (health.status === "unchecked") {
     return health.note ? (
       <section>
@@ -439,7 +504,7 @@ export function InstalledModal() {
             {health?.status === "fixable" && <Badge tone="warning">Outdated</Badge>}
             {health?.status === "fixed" && <Badge tone="success">Fixed</Badge>}
             {health?.status === "originalFiles" && <Badge>Original files</Badge>}
-            {health?.status === "needsUpdate" && <Badge tone="warning">Needs update</Badge>}
+            {health?.status === "needsUpdate" && <Badge tone="warning">{needsWhat(health) ?? "Needs update"}</Badge>}
             {mod.nsfw && <Badge tone="danger">NSFW</Badge>}
           </div>
           <div className="muted small">
@@ -538,6 +603,7 @@ export function InstalledModal() {
       )}
 
       {health && <GameVersion mod={mod} health={health} />}
+      {health && <LostFiles mod={mod} health={health} />}
 
       {mod.kind === "map" && <PlayMap mod={mod} />}
 

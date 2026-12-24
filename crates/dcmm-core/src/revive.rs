@@ -26,6 +26,7 @@ use crate::mesh::{self, Model, BONE_BYTES};
 use crate::modelfix::{CURRENT_SOUNDS, LEGACY_SOUNDS};
 use crate::resource::{Links, Resource, ResourceBlock};
 use crate::rig::{self, From, Rig};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
@@ -200,7 +201,7 @@ pub fn is_whole(bytes: &[u8]) -> Result<bool, String> {
 }
 
 /// What a mod's model lacks of what the game's own one has.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Lack {
     /// It names no animations the game has.
     pub moves: bool,

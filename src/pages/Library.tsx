@@ -52,7 +52,7 @@ import { ExportDialog } from "../components/ExportDialog";
 import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
-import { effectsOf, formerHeroes } from "../lib/health";
+import { effectsOf, formerHeroes, isOld, needsWhat } from "../lib/health";
 import { logger } from "../lib/log";
 import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
@@ -91,11 +91,14 @@ function problemsText(health: ModHealth): string {
   const camera = health.outdatedModels.filter((m) => m.camera).length;
   if (camera > 0) parts.push(camera === 1 ? "old camera and aim points" : `old camera and aim points in ${camera} models`);
   parts.push(...health.outdatedTables.map((t) => `an old ${listWords(t.path)}`));
+  if (health.lostFiles.length > 0) parts.push(`${plural(health.lostFiles.length, "file")} it needs ${health.lostFiles.length === 1 ? "is" : "are"} missing`);
   return parts.join(", ");
 }
 
 /** What an update of the mod would do and DCMM cannot. */
-function cannot({ outdatedModels: models, outdatedSkeletons: skeletons }: ModHealth): string {
+function cannot(health: ModHealth): string {
+  const { outdatedModels: models, outdatedSkeletons: skeletons } = health;
+  if (!isOld(health)) return "bring those back";
   if (skeletons.length > 0) return "carry its animations over";
   if (models.some((m) => m.misfit && m.former)) return "put it in the place of the present model";
   return models.some((m) => m.misfit) ? "give it the game's animations" : "convert its camera points";
@@ -106,12 +109,15 @@ function cannot({ outdatedModels: models, outdatedSkeletons: skeletons }: ModHea
 function HealthMark({ health, flag = false }: { health: ModHealth | undefined; flag?: boolean }) {
   if (!health || !isOutdated(health)) return null;
   const problems = problemsText(health);
+  const needs = needsWhat(health);
   const mark =
     health.status === "fixable"
       ? { label: "Outdated", tone: "warning" as const, cls: "flag flag-warning", title: `Made for an older version of Deadlock (${problems}). Open the mod to fix it.` }
       : health.status === "fixed"
         ? { label: "Fixed", tone: "success" as const, cls: "flag flag-success", title: `Made for an older version of Deadlock (${problems}). DCMM fixes what it can in the game; the mod files are unchanged.` }
-        : health.status === "needsUpdate"
+        : needs
+          ? { label: needs, tone: "warning" as const, cls: "flag flag-warning", title: "Files this mod needs are in a mod that is switched off. Open it to switch that one on." }
+          : health.status === "needsUpdate"
           ? { label: "Needs update", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). DCMM cannot ${cannot(health)}; an update of the mod would.` }
           : { label: "Original files", tone: "muted" as const, cls: "flag", title: `Made for an older version of Deadlock (${problems}). You chose to use its files as they are.` };
   const icon = health.status === "fixable" || health.status === "fixed" ? <Wrench size={11} aria-hidden /> : null;

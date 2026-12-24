@@ -29,6 +29,7 @@ use crate::kv3::{Block, Pos, Value};
 use crate::kv3text::{self, Placed, Tok};
 use crate::resource::Resource;
 use crate::revive::{self, Lack, Present};
+use serde::{Deserialize, Serialize};
 
 pub const LEGACY_SOUNDS: &str = "CitadelTaggedSoundSettings_t";
 pub const CURRENT_SOUNDS: &str = "TaggedSoundSettings_t";
@@ -44,7 +45,7 @@ const NO_ROTATION: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 const FRAME_TOLERANCE: f64 = 30.0;
 
 /// Where a model stands. `Err` from [`check`] means it could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ModelReport {
     /// The footstep block has its old name and can be renamed.
     pub legacy_footsteps: bool,

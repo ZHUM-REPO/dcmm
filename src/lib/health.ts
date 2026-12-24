@@ -1,5 +1,15 @@
 import type { ModHealth, OutdatedModel, OutdatedSkeleton } from "./types";
 
+/** Something in the mod is from an older version of the game. */
+export const isOld = (h: ModHealth) => h.outdatedText.length + h.outdatedModels.length + h.outdatedTables.length + h.outdatedSkeletons.length > 0;
+
+/** When all the files a mod lacks are there, but switched off: what to say
+ *  of it. Then no update is needed. */
+export function needsWhat(h: ModHealth | undefined): string | null {
+  if (!h || h.status !== "needsUpdate" || isOld(h) || !h.lostFiles.every((f) => f.heldBy)) return null;
+  return h.lostFiles.every((f) => f.heldBy === h.modId) ? "Needs another file" : "Needs another mod";
+}
+
 /** The game's own file can take the place of the mod's old copy. */
 export const canReplace = (s: OutdatedSkeleton) => s.copy && s.clips === 0;
 

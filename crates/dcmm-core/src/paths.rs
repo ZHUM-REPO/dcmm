@@ -113,6 +113,11 @@ impl AppPaths {
         self.root.join("fixes.json")
     }
 
+    /// What was found out about the mods' files ([`crate::health`]).
+    pub fn health_file(&self) -> PathBuf {
+        self.cache_dir().join("health.json")
+    }
+
     /// The game's tables as DCMM last saw them, and how they changed.
     pub fn tables_dir(&self) -> PathBuf {
         self.root.join("tables")

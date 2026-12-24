@@ -306,6 +306,16 @@ export interface OutdatedModel {
   bones: boolean;
 }
 
+/** A file a mod needs that neither it, nor the game, nor a mod that is on has. */
+export interface LostFile {
+  path: string;
+  /** One of the mod's files that name it. */
+  by: string;
+  /** The id of a mod that has it, but is switched off (or this mod itself:
+   *  then one of its files that is not in use has it). */
+  heldBy: string | null;
+}
+
 /** A skeleton of the game that a mod is not up to date with. */
 export interface OutdatedSkeleton {
   path: string;
@@ -351,6 +361,7 @@ export interface ModHealth {
   outdatedModels: OutdatedModel[];
   outdatedTables: OutdatedTable[];
   outdatedSkeletons: OutdatedSkeleton[];
+  lostFiles: LostFile[];
   note: string | null;
 }
 

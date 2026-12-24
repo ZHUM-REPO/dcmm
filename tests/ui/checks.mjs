@@ -6398,6 +6398,37 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?lostfiles", problems);
+  await check("health: files a mod needs that are gone from the game, or in a mod that is off, are named", async () => {
+    await toLibraryList(page);
+    const title = (name, label) => page.locator(`.mod-row:has-text("${name}") .badge:has-text("${label}")`).getAttribute("title");
+    const lost = await title("Neon Infernus", "Needs update");
+    expect(lost.includes("2 files it needs are missing") && lost.includes("DCMM cannot bring those back; an update of the mod would"), lost);
+    const other = await title("Noir Detective Haze", "Needs another mod");
+    expect(other.includes("in a mod that is switched off"), other);
+    // Nothing DCMM could fix, so no banner and no question before a launch.
+    expect((await page.locator('.notice:has-text("made for an older version of Deadlock")').count()) === 0, "nothing to fix");
+
+    await page.click('.mod-row:has-text("Neon Infernus") .row-open');
+    const said = await page.locator(".lost-files").innerText();
+    expect(said.includes("2 files this mod needs are neither in it nor in the game any more, so parts of it can be missing or look plain."), `the page says: ${said}`);
+    expect(said.includes("neon_noise.vtex_c") && said.includes("for inferno_coat.vmat_c") && (await page.locator(".game-version").count()) === 1, `the page says: ${said}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
+    const held = page.locator(".lost-files");
+    expect((await held.innerText()).includes('"Midnight Haze" has 11 files this mod needs, but is switched off.') && (await held.innerText()).includes("and 6 more files"), await held.innerText());
+    expect((await page.locator('.installed-head .badge:has-text("Needs another mod")').count()) === 1, "the page has the same badge as the list");
+    await held.locator('button:has-text("Switch it on")').click();
+    await page.locator('.modal:has-text("Another Haze skin is on") button:has-text("Keep both")').click();
+    await held.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await page.locator('.mod-row:has-text("Noir Detective Haze") .badge:has-text("Needs another mod")').count()) === 0, "it has all it needs now");
+  });
+  await page.context().close();
+
   page = await openApp(browser, "?oldtables", problems);
   await check("health: old lists of heroes and abilities: what is missing, what the mod changes itself, and the fix", async () => {
     await toLibraryList(page);

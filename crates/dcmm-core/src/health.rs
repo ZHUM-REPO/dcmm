@@ -35,6 +35,8 @@ use crate::gametables::{self, GameTables, Mark};
 use crate::heromodels::{self, Former};
 use crate::langfile::{self, LangFile};
 use crate::modelfix::{self, ModelReport};
+use crate::needs::{self, Need};
+use crate::preview::{compiled, references};
 use crate::revive::{self, Present};
 use crate::tables::{self, Compared, Own};
 use crate::util;
@@ -189,8 +191,19 @@ pub struct OutdatedTable {
     pub lost: usize,
 }
 
-/// A skeleton of the game that a mod is not up to date with.
+/// A file a mod needs that neither it nor the game has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LostFile {
+    pub path: String,
+    /// One of the mod's files that name it.
+    pub by: String,
+    /// A mod that has it, but is switched off.
+    pub held_by: Option<String>,
+}
+
+/// A skeleton of the game that a mod is not up to date with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutdatedSkeleton {
     /// Path inside a VPK, e.g. `models/heroes_staging/haze/haze.vnmskel_c`.
@@ -221,6 +234,7 @@ pub struct ModHealth {
     pub outdated_models: Vec<OutdatedModel>,
     pub outdated_tables: Vec<OutdatedTable>,
     pub outdated_skeletons: Vec<OutdatedSkeleton>,
+    pub lost_files: Vec<LostFile>,
     /// Why the mod could not be checked.
     pub note: Option<String>,
 }
@@ -384,14 +398,40 @@ pub struct SharedTable {
 }
 
 /// The hero models in a VPK, and what each needs.
-type Models = Arc<Vec<(String, ModelReport)>>;
+type Models = Vec<(String, ModelReport)>;
 
 /// The skeletons that a VPK of a mod is not up to date with.
-type Skeletons = Arc<Vec<OutdatedSkeleton>>;
+type Skeletons = Vec<OutdatedSkeleton>;
 
 /// What a mod's models were checked with: its file as it was, the game's, and
 /// how many files the mod had switched on.
 type With = (Sig, Option<Sig>, usize);
+
+/// What was found out about each VPK of a mod, by the mod's id and the VPK's
+/// number in it. Reading large models takes a while, so this is kept in a file
+/// for the next start.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    rules: u32,
+    models: BTreeMap<String, (With, Models)>,
+    skeletons: BTreeMap<String, (With, Skeletons)>,
+    needs: BTreeMap<String, (Sig, Vec<Need>)>,
+}
+
+impl Kept {
+    /// Keeps what `is` says of the ids of the mods.
+    fn retain(&mut self, is: impl Fn(&str) -> bool) {
+        let of = |key: &str| is(key.rsplit_once('#').map_or(key, |(id, _)| id));
+        self.models.retain(|key, _| of(key));
+        self.skeletons.retain(|key, _| of(key));
+        self.needs.retain(|key, _| of(key));
+    }
+}
+
+fn key_of(m: &CheckMod, unit: &CheckUnit) -> String {
+    format!("{}#{}", m.id, unit.unit)
+}
 
 /// The archive with the game's own files.
 const PAK: &str = "pak01_dir.vpk";
@@ -403,16 +443,40 @@ const PAK: &str = "pak01_dir.vpk";
 pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
-    models: HashMap<(String, usize), (With, Models)>,
-    skeletons: HashMap<(String, usize), (With, Skeletons)>,
+    kept: Kept,
+    /// Where `kept` is written, and whether there is something new in it.
+    file: PathBuf,
+    news: bool,
+    /// What some of the game's files name, while its archive stays the same.
+    named: (Option<Sig>, HashMap<String, HashSet<String>>),
     tables: GameTables,
     table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
 }
 
 impl Checker {
-    /// `tables`: the folder in which DCMM keeps what it saw of the game's tables.
-    pub fn new(tables: &Path) -> Checker {
-        Checker { tables: GameTables::new(tables), ..Checker::default() }
+    /// `tables`: the folder in which DCMM keeps what it saw of the game's
+    /// tables. `file`: where it keeps what it found out about the mods.
+    pub fn new(tables: &Path, file: &Path) -> Checker {
+        // Other rules may find other things, and write them down differently.
+        let read = fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
+        let kept = read.filter(|kept| kept.rules == RULES_VERSION).unwrap_or_else(|| {
+            log::info!("health: nothing is known about the mods' files yet, so all are looked at");
+            Kept { rules: RULES_VERSION, ..Kept::default() }
+        });
+        Checker { tables: GameTables::new(tables), kept, file: file.to_path_buf(), ..Checker::default() }
+    }
+
+    /// Writes down what was found out since the last time. `mods`: the ids of
+    /// all there are.
+    pub fn keep(&mut self, mods: &HashSet<&str>) {
+        if !std::mem::take(&mut self.news) || self.file.as_os_str().is_empty() {
+            return;
+        }
+        self.kept.retain(|id| mods.contains(id));
+        let written = serde_json::to_vec(&self.kept).map_err(|e| e.to_string()).and_then(|bytes| util::atomic_write(&self.file, &bytes).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            log::warn!("health: what was found out about the mods could not be kept: {e}");
+        }
     }
 
     /// Notes the tables of a new version of the game.
@@ -423,8 +487,7 @@ impl Checker {
     /// Drops what is kept about a mod (it was removed).
     pub fn forget(&mut self, mod_id: &str) {
         self.copies.retain(|(id, _), _| id != mod_id);
-        self.models.retain(|(id, _), _| id != mod_id);
-        self.skeletons.retain(|(id, _), _| id != mod_id);
+        self.kept.retain(|id| id != mod_id);
         self.table_copies.retain(|(id, _), _| id != mod_id);
     }
 
@@ -480,11 +543,11 @@ impl Checker {
     /// The skeletons of the game that one of a mod's VPKs has an old copy of
     /// or old animations for.
     fn skeletons(&mut self, citadel: &Path, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Skeletons, String> {
-        let key = (m.id.clone(), unit.unit);
+        let key = key_of(m, unit);
         let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
         let pak = citadel.join(PAK);
         let with: With = (s, sig(&pak), m.files.len());
-        if let Some((_, found)) = self.skeletons.get(&key).filter(|(then, _)| *then == with) {
+        if let Some((_, found)) = self.kept.skeletons.get(&key).filter(|(then, _)| *then == with) {
             return Ok(found.clone());
         }
         let read = |unit: &CheckUnit, paths: &[String]| {
@@ -529,8 +592,8 @@ impl Checker {
             }
         }
         found.sort_by(|a, b| a.path.cmp(&b.path));
-        let found: Skeletons = Arc::new(found);
-        self.skeletons.insert(key, (with, found.clone()));
+        self.kept.skeletons.insert(key, (with, found.clone()));
+        self.news = true;
         Ok(found)
     }
 
@@ -549,12 +612,12 @@ impl Checker {
 
     /// What each hero model in one of a mod's VPKs needs.
     fn models(&mut self, citadel: Option<&Path>, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Models, String> {
-        let key = (m.id.clone(), unit.unit);
+        let key = key_of(m, unit);
         let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
         let pak = citadel.map(|c| c.join(PAK));
         let game = pak.as_deref().and_then(sig);
         let with: With = (s, game, m.files.len());
-        if let Some((_, models)) = self.models.get(&key).filter(|(then, _)| *then == with) {
+        if let Some((_, models)) = self.kept.models.get(&key).filter(|(then, _)| *then == with) {
             return Ok(models.clone());
         }
         let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).collect();
@@ -577,10 +640,65 @@ impl Checker {
                 Err(e) => log::debug!("health: {path} in mod {} was not checked: {e}", m.id),
             }
         }
-        let models: Models = Arc::new(reports);
         self.tables.rest();
-        self.models.insert(key, (with, models.clone()));
-        Ok(models)
+        self.kept.models.insert(key, (with, reports.clone()));
+        self.news = true;
+        Ok(reports)
+    }
+
+    /// The files each of these mods names that are not in the VPK that names
+    /// them, nor in the game.
+    pub fn lost(&mut self, citadel: &Path, mods: &[CheckMod]) -> Vec<Vec<Need>> {
+        if gametables::engine(citadel).is_none() {
+            // Then it cannot be told of many files.
+            log::debug!("health: the engine's own files were not found, so mods are not checked for lost files");
+            return vec![Vec::new(); mods.len()];
+        }
+        let mut all: Vec<Vec<Need>> = Vec::with_capacity(mods.len());
+        for m in mods {
+            let mut needs: Vec<Need> = Vec::new();
+            for unit in &m.units {
+                let Some(s) = sig(&unit.dir_file) else { continue };
+                let key = key_of(m, unit);
+                let kept = self.kept.needs.get(&key).filter(|(then, _)| *then == s).map(|(_, needs)| needs.clone());
+                let found = match kept {
+                    Some(found) => found,
+                    None => {
+                        let found = needs::of(&unit.dir_file, &unit.chunk_files).unwrap_or_else(|e| {
+                            log::warn!("health: what the files of mod {} need could not be read: {e}", m.id);
+                            Vec::new()
+                        });
+                        self.kept.needs.insert(key, (s, found.clone()));
+                        self.news = true;
+                        found
+                    }
+                };
+                needs.extend(found);
+            }
+            all.push(needs);
+        }
+        let asked: HashSet<&String> = all.iter().flatten().map(|n| &n.file).collect();
+        let gone: HashSet<String> = self.tables.missing(citadel, asked.into_iter().cloned().collect()).into_iter().collect();
+        all.iter_mut().for_each(|needs| needs.retain(|n| gone.contains(&n.file)));
+
+        // Some of the game's own files name what is not there, either.
+        let pak = citadel.join(PAK);
+        let of = sig(&pak);
+        if self.named.0 != of {
+            self.named = (of, HashMap::new());
+        }
+        let known = &mut self.named.1;
+        let asked: Vec<String> = all.iter().flatten().map(|n| &n.by).filter(|by| !known.contains_key(*by)).collect::<HashSet<_>>().into_iter().cloned().collect();
+        if !asked.is_empty() {
+            let theirs = vpk::read_named(&pak, |i| vpk::chunk_beside(&pak, i), &asked, MAX_MODEL_BYTES).unwrap_or_else(|e| {
+                log::warn!("health: the game's files could not be read to compare mods with them: {e}");
+                Vec::new()
+            });
+            known.extend(asked.into_iter().map(|by| (by, HashSet::new())));
+            known.extend(theirs.into_iter().map(|(by, bytes)| (by, references(&bytes).iter().map(|name| compiled(name)).collect())));
+        }
+        all.iter_mut().for_each(|needs| needs.retain(|n| !known.get(&n.by).is_some_and(|files| files.contains(&n.file))));
+        all
     }
 
     /// Whether this model is one that its hero had before. Not when the mod
@@ -727,6 +845,7 @@ impl Checker {
             outdated_models: Vec::new(),
             outdated_tables: Vec::new(),
             outdated_skeletons: Vec::new(),
+            lost_files: Vec::new(),
             note: Some(note),
         };
         let mut outdated: Vec<OutdatedText> = Vec::new();
@@ -838,6 +957,7 @@ impl Checker {
             outdated_models: models,
             outdated_tables: old_tables,
             outdated_skeletons: skeletons,
+            lost_files: Vec::new(),
             note: None,
         }
     }

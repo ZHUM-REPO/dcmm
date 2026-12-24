@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.94.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.95.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 495 tests pass (494 without RAR support) |
+| `cargo test -p dcmm-core` | 498 tests pass (497 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 232 interface checks pass |
+| `npm run test:ui` | 233 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,34 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.95.0: files a mod needs.** A compiled model lists the materials it names, a
+material its textures, an effect its parts (`RERL` blocks). The game looks for
+each in the mods that are on, then in its own archive, then in the engine's
+(`game/core`). `needs::of` lists what the files of a VPK name that is not in
+the VPK; what the game does not have either is lost.
+
+*What is not said.* The game's own files name some that do not exist: of those
+that could be read here, 9 of the models, 5 of the materials and 2 of the
+effects lead nowhere, with the engine's archive counted in. So a file that the
+game's own copy names as well is left out. The animations of a model are looked at
+together with the model (0.92.0). Without the engine's archive nothing is
+said, because then it cannot be told of many. Of the two real skins at hand,
+one of 2024 and one of August 2026, no file is lost but the old animations.
+
+*Who has it.* A file in another mod that is on is there. When a mod that is off
+has it, the page of the mod in need names that one and switches it on with a
+click; the badge is "Needs another mod" when this is all there is. Else the mod
+"needs an update". DMM warns about lost files, too, but does not look into the
+mods that are off.
+
+*Kept between starts.* To check a library, DCMM reads each hero model whole,
+several MB each, and that at every start. What was found out about each VPK is
+now kept in `cache/health.json`, with the size and time of the VPK and of the
+game's archive, and is only found out again when one of those is another one.
+The rules have a number (`RULES_VERSION`); with other rules everything is
+looked at again. With 30 skins the library took 3 seconds at the start without
+it, and under one with it (on two cores).
 
 **0.94.0: old copies of skeletons.** The third of DMM's repairs for old models.
 A skeleton file (`.vnmskel_c`) lists a hero's bones, and a clip

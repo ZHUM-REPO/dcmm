@@ -45,6 +45,13 @@ pub fn day_text(day: u16) -> String {
     NaiveDate::from_num_days_from_ce_opt(TO_1970 + i32::from(day)).map_or_else(String::new, |d| d.format("%Y-%m-%d").to_string())
 }
 
+/// The archive with the files that all games of this engine share, where the
+/// game looks after its own.
+pub fn engine(citadel: &Path) -> Option<PathBuf> {
+    let pak = citadel.parent()?.join("core").join("pak01_dir.vpk");
+    pak.is_file().then_some(pak)
+}
+
 /// The game's version and the day it came out, from its `steam.inf`.
 pub fn version(citadel: &Path) -> Option<Version> {
     use chrono::{Datelike, NaiveDate};
@@ -157,12 +164,17 @@ impl GameTables {
 
     /// Which of these files are not in the game.
     pub fn missing(&mut self, citadel: &Path, files: Vec<String>) -> Vec<String> {
+        // With another archive, what is known of the last one is dropped.
+        let Some(pak) = self.archive(citadel) else { return Vec::new() };
         let new: Vec<String> = files.iter().filter(|f| !self.files.contains_key(*f)).cloned().collect();
         if !new.is_empty() {
-            let Some(pak) = self.archive(citadel) else { return Vec::new() };
             match vpk::which_are_in(&pak, &new) {
                 Ok(there) => {
-                    let there: HashSet<String> = there.into_iter().collect();
+                    let mut there: HashSet<String> = there.into_iter().collect();
+                    let left: Vec<String> = new.iter().filter(|f| !there.contains(*f)).cloned().collect();
+                    if let (Some(core), false) = (engine(citadel), left.is_empty()) {
+                        there.extend(vpk::which_are_in(&core, &left).inspect_err(|e| log::warn!("tables: {} could not be searched: {e}", core.display())).unwrap_or_default());
+                    }
                     self.files.extend(new.into_iter().map(|f| (f.clone(), there.contains(&f))));
                 }
                 Err(e) => log::warn!("tables: {} could not be searched: {e}", pak.display()),

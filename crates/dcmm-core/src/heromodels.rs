@@ -12,6 +12,7 @@
 //! animations, it gets those ([`crate::revive`]).
 
 use crate::kv3::Node;
+use serde::{Deserialize, Serialize};
 
 /// The game's list of heroes.
 pub const LIST: &str = "scripts/heroes.vdata_c";
@@ -82,10 +83,10 @@ const PLACES: &[(&str, &str)] = &[
 ];
 
 /// A model that a hero no longer has.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Former {
     /// The hero's name in the game's files (`atlas`).
-    pub hero: &'static str,
+    pub hero: String,
     /// Where its present model is, as a path in a VPK.
     pub now: String,
 }
@@ -109,7 +110,7 @@ pub fn model_of(list: &Node, hero: &str) -> Option<String> {
 pub fn former(path: &str, list: &Node) -> Option<Former> {
     let hero = hero_of(path)?;
     let now = format!("{}_c", model_of(list, hero)?);
-    (!now.eq_ignore_ascii_case(path)).then_some(Former { hero, now })
+    (!now.eq_ignore_ascii_case(path)).then(|| Former { hero: hero.to_string(), now })
 }
 
 #[cfg(test)]
@@ -124,7 +125,7 @@ mod tests {
     fn a_former_model_is_told_from_the_present_one() {
         let list = tables::values(&heroes("atlas", "models\\heroes_wip\\Abrams\\abrams.vmdl")).unwrap();
         let old = "models/heroes_staging/atlas_detective_v2/atlas_detective.vmdl_c";
-        assert_eq!(former(old, &list), Some(Former { hero: "atlas", now: "models/heroes_wip/abrams/abrams.vmdl_c".into() }));
+        assert_eq!(former(old, &list), Some(Former { hero: "atlas".into(), now: "models/heroes_wip/abrams/abrams.vmdl_c".into() }));
         assert_eq!(former("models/heroes_wip/abrams/abrams.vmdl_c", &list), None);
         // Another model of the hero's folder, another hero, and one the list does not have.
         for other in ["models/heroes_staging/atlas_detective_v2/book.vmdl_c", "models/heroes_staging/haze/haze.vmdl_c", "models/props/crate.vmdl_c", "atlas"] {

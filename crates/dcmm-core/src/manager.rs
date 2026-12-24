@@ -191,7 +191,7 @@ impl Manager {
             })
             .unwrap_or_default();
 
-        let health = health::Checker::new(&paths.tables_dir());
+        let health = health::Checker::new(&paths.tables_dir(), &paths.health_file());
         let mut manager = Manager {
             paths,
             settings,
@@ -2735,14 +2735,13 @@ impl Manager {
         let citadel = self.game().ok().map(|g| g.citadel());
         let ids: Vec<String> = self.mods.iter().filter(|m| !self.files_missing(m)).map(|m| m.id.clone()).collect();
         let mut out = Vec::with_capacity(ids.len());
+        let mut checked = Vec::with_capacity(ids.len());
         for id in ids {
             match self.check_mod(&id) {
-                Ok(m) => out.extend(self.health.check(
-                    citadel.as_deref(),
-                    std::slice::from_ref(&m),
-                    &self.fixes,
-                    self.settings.auto_fix_mods,
-                )),
+                Ok(m) => {
+                    out.extend(self.health.check(citadel.as_deref(), std::slice::from_ref(&m), &self.fixes, self.settings.auto_fix_mods));
+                    checked.push(m);
+                }
                 Err(e) => {
                     log::warn!("health: mod {id} could not be checked: {e}");
                     out.push(ModHealth {
@@ -2753,11 +2752,16 @@ impl Manager {
                         outdated_models: Vec::new(),
                         outdated_tables: Vec::new(),
                         outdated_skeletons: Vec::new(),
+                        lost_files: Vec::new(),
                         note: Some(format!("Its files could not be read: {e}")),
                     });
                 }
             }
         }
+        if let Some(citadel) = &citadel {
+            self.find_lost_files(citadel, &checked, &mut out);
+        }
+        self.health.keep(&self.mods.iter().map(|m| m.id.as_str()).collect());
         // Heroes by the names players know.
         let heroes = &self.heroes;
         let named = |row: &mut String| {
@@ -2779,6 +2783,46 @@ impl Manager {
             count(health::HealthStatus::Unchecked)
         );
         out
+    }
+
+    /// Adds the files that the mods need and that neither they, nor the game,
+    /// nor another mod that is on have.
+    fn find_lost_files(&mut self, citadel: &Path, mods: &[CheckMod], out: &mut [ModHealth]) {
+        const MOST: usize = 200;
+        let lost = self.health.lost(citadel, mods);
+        let asked: HashSet<&str> = lost.iter().flatten().map(|n| n.file.as_str()).collect();
+        if asked.is_empty() {
+            return;
+        }
+        // Who has them: the mod, and whether it and its file are on.
+        let on: HashSet<&str> = self.profiles.active().entries.iter().filter(|e| e.enabled).map(|e| e.mod_id.as_str()).collect();
+        let mut held: HashMap<&str, Vec<(&str, bool)>> = HashMap::new();
+        for m in &self.mods {
+            let Some(index) = self.index_cache.get(&m.id) else { continue };
+            for (unit, entries) in m.units.iter().zip(&index.units) {
+                for IndexEntry(path, _, _) in entries.iter().filter(|e| asked.contains(e.0.as_str())) {
+                    held.entry(path).or_default().push((&m.id, unit.enabled));
+                }
+            }
+        }
+        for (m, needs) in mods.iter().zip(lost.iter()).filter(|(_, needs)| !needs.is_empty()) {
+            let Some(health) = out.iter_mut().find(|h| h.mod_id == m.id) else { continue };
+            for need in needs {
+                let holders = held.get(need.file.as_str()).map_or(&[][..], Vec::as_slice);
+                if holders.iter().any(|(id, enabled)| *enabled && (*id == m.id || on.contains(id))) {
+                    continue;
+                }
+                health.lost_files.push(health::LostFile { path: need.file.clone(), by: need.by.clone(), held_by: holders.first().map(|(id, _)| id.to_string()) });
+            }
+            if health.lost_files.is_empty() {
+                continue;
+            }
+            log::info!("health: mod {} needs {} file(s) that nobody has, such as {}", m.id, health.lost_files.len(), health.lost_files[0].path);
+            health.lost_files.truncate(MOST);
+            if health.status == health::HealthStatus::Works {
+                health.status = health::HealthStatus::NeedsUpdate;
+            }
+        }
     }
 
     /// Sets what to do with outdated mods: fix them, keep their original

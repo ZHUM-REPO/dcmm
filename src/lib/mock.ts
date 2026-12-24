@@ -857,6 +857,18 @@ const OLD_TABLES: Record<string, OutdatedTable> = params.has("oldtables")
       "Clean Minimap": { path: "scripts/abilities.vdata_c", from: null, missing: 1, examples: ["upgrade_new_item"], old: 0, own: 0, ownRows: [], lost: 0 },
     }
   : {};
+// ?lostfiles: a skin of which two files are gone from the game, and one that
+// needs files of a mod that is switched off.
+const LOST_FILES: Record<string, { path: string; by: string }[]> = params.has("lostfiles")
+  ? {
+      "Neon Infernus": [
+        { path: "materials/effects/neon_noise.vtex_c", by: "models/heroes_wip/inferno/materials/inferno_coat.vmat_c" },
+        { path: "models/heroes_wip/inferno/materials/inferno_flask.vmat_c", by: "models/heroes_wip/inferno/inferno.vmdl_c" },
+      ],
+      "Noir Detective Haze": Array.from({ length: 11 }, (_, i) => ({ path: `models/heroes_staging/haze/materials/noir_${i}.vtex_c`, by: "models/heroes_staging/haze/materials/haze_body.vmat_c" })),
+    }
+  : {};
+const LOST_HOLDER = "Midnight Haze";
 const fixChoices = new Map<string, FixChoice>();
 
 function health(): ModHealth[] {
@@ -895,16 +907,19 @@ function health(): ModHealth[] {
     const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
     const outdatedSkeletons = OLD_SKELETONS[m.name] ? [OLD_SKELETONS[m.name]] : [];
     const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedSkeletons.some(canReplace) || outdatedModels.some((o) => !o.misfit && (o.former || o.animations || o.footsteps || o.cameraFixable));
+    const holder = m.name === "Noir Detective Haze" ? mods.find((other) => other.name === LOST_HOLDER) : undefined;
+    const holderOn = !!holder && activeProfile().entries.some((e) => e.modId === holder.id && e.enabled);
+    const lostFiles = holderOn ? [] : (LOST_FILES[m.name] ?? []).map((f) => ({ ...f, heldBy: holder?.id ?? null }));
     const status: ModHealth["status"] = fixable
       ? effective === "fix"
         ? "fixed"
         : effective === "original"
           ? "originalFiles"
           : "fixable"
-      : outdatedModels.length > 0 || outdatedSkeletons.length > 0
+      : outdatedModels.length > 0 || outdatedSkeletons.length > 0 || lostFiles.length > 0
         ? "needsUpdate"
         : "works";
-    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, outdatedSkeletons, note: null };
+    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, outdatedSkeletons, lostFiles, note: null };
   });
 }
 

@@ -3160,6 +3160,79 @@ fn an_old_copy_of_a_skeleton_makes_way_for_the_games_own() {
 }
 
 #[test]
+fn files_a_mod_needs_are_looked_for() {
+    use crate::health::HealthStatus;
+    use crate::preview::testing::file;
+    let mut w = World::new();
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    let effect = file(&["dev/gone.vtex"], vec![]);
+    let model = file(&["m/skin.vmat", "materials/steel.vmat", "materials/default/white.vtex", "materials/gone.vmat", "particles/spark.vpcf"], vec![]);
+    fs::write(&pak, crate::testutil::build_vpk(&[("materials/steel.vmat_c", b"steel"), ("particles/old.vpcf_c", &effect)])).unwrap();
+    let skin = w.install("Skin", &[("models/props/chair.vmdl_c", &model), ("m/skin.vmat_c", b"skin"), ("particles/old.vpcf_c", &effect)]);
+    let base = w.install("Base", &[("particles/spark.vpcf_c", b"spark")]);
+    let health = |w: &mut World| w.manager.mod_health().into_iter().find(|h| h.mod_id == skin.id).unwrap();
+    let lost = |w: &mut World| health(w).lost_files.into_iter().map(|f| (f.path, f.held_by)).collect::<Vec<_>>();
+    // What the engine itself brings is not known without its archive.
+    assert_eq!(health(&mut w).status, HealthStatus::Works);
+
+    let core = w.game.citadel().parent().unwrap().join("core");
+    fs::create_dir_all(&core).unwrap();
+    fs::write(core.join("pak01_dir.vpk"), crate::testutil::build_vpk(&[("materials/default/white.vtex_c", b"white")])).unwrap();
+    w.reopen();
+    // The other mod is on. That the effect names a file that is gone is the same in the game.
+    let gone = ("materials/gone.vmat_c".to_string(), None);
+    assert_eq!(lost(&mut w), std::slice::from_ref(&gone));
+    let found = health(&mut w);
+    assert_eq!((found.status, found.lost_files[0].by.as_str()), (HealthStatus::NeedsUpdate, "models/props/chair.vmdl_c"));
+    w.manager.set_enabled(&base.id, false).unwrap();
+    assert_eq!(lost(&mut w), [gone.clone(), ("particles/spark.vpcf_c".into(), Some(base.id.clone()))]);
+    // An update of the game takes another file out.
+    fs::write(&pak, crate::testutil::build_vpk(&[("particles/old.vpcf_c", &effect)])).unwrap();
+    assert_eq!(lost(&mut w).len(), 3);
+}
+
+#[test]
+fn what_was_found_out_about_mods_is_kept_for_the_next_start() {
+    use crate::health::HealthStatus;
+    use crate::revive::testing as hero;
+    let mut w = World::new();
+    let (path, skeleton) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON));
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    fs::write(&pak, crate::testutil::build_vpk(&[(path, &hero::today()), (&skeleton, &hero::skeleton()), (&format!("{}_c", hero::GRAPH), b"graph")])).unwrap();
+    let skin = w.install("Skin", &[(path, &hero::today())]);
+    let status = |w: &mut World| w.manager.mod_health()[0].status;
+    assert_eq!(status(&mut w), HealthStatus::Works);
+
+    // Whatever is written there counts at the next start, without another look at the mod.
+    let kept = w.manager.paths.health_file();
+    let change = |from: &str, to: &str| {
+        let text = fs::read_to_string(&kept).unwrap();
+        assert!(text.contains(from), "{from} is not in {text}");
+        fs::write(&kept, text.replace(from, to)).unwrap();
+    };
+    change("\"legacy_footsteps\":false", "\"legacy_footsteps\":true");
+    w.reopen();
+    assert_eq!(status(&mut w), HealthStatus::Fixable);
+    // Not when it was found by other rules, when the file is broken, or when the game is another one.
+    change(&format!("\"rules\":{}", crate::health::RULES_VERSION), "\"rules\":1");
+    w.reopen();
+    assert_eq!(status(&mut w), HealthStatus::Works);
+    change("\"legacy_footsteps\":false", "\"legacy_footsteps\":true");
+    fs::write(&pak, crate::testutil::build_vpk(&[(path, &hero::today()), (&skeleton, &hero::skeleton()), (&format!("{}_c", hero::GRAPH), b"another graph")])).unwrap();
+    w.reopen();
+    assert_eq!(status(&mut w), HealthStatus::Works);
+    fs::write(&kept, "{ broken").unwrap();
+    w.reopen();
+    assert_eq!(status(&mut w), HealthStatus::Works);
+    // Of a mod that is gone nothing is kept.
+    assert!(fs::read_to_string(&kept).unwrap().contains(&skin.id));
+    w.manager.remove_mod(&skin.id).unwrap();
+    w.install("Other", &[(path, &hero::yesterday())]);
+    w.manager.mod_health();
+    assert!(!fs::read_to_string(&kept).unwrap().contains(&skin.id));
+}
+
+#[test]
 fn a_skin_may_bring_its_own_animations() {
     use crate::health::HealthStatus;
     use crate::revive::testing as hero;
