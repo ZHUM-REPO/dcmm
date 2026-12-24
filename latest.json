@@ -1,12 +1,12 @@
 {
-  "version": "0.89.0",
-  "notes": "Mods that change the same list of heroes or items work together: DCMM can put their changes into one list.",
+  "version": "0.90.0",
+  "notes": "Patterns on skins: a color can become stripes, camouflage, marble, a galaxy and more, shown on the 3D model before you save it.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.89.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.89.0-setup.exe",
-    "size": 5377993,
-    "sha256": "1a3e147136f4cdac966b629895ecafdf8d6444e8709078800d214cdb5ded8613"
+    "name": "DCMM-0.90.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.90.0-setup.exe",
+    "size": 5421040,
+    "sha256": "46f5d962795cccbfba7386d5738d7c10dab82c54da9897ace8d3ba891d5105a6"
   },
-  "signature": "r6810tLIynLPE44snnD/jbfmYvaSR6I/m6WyC64kAmBXLzF4Y/PJKtHipk2EJWUH0kIgi7OohS2e5uJaqZFHAw=="
+  "signature": "QmaT41+lm+lszv/qPehN0DgYY/OWMsDp1tJGoj7qmA0NxhRk5lJjdaVp3KVwLQ+3Yzpof/Um234E03Sq5qBBBw=="
 }
