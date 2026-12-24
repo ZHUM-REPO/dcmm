@@ -1,12 +1,12 @@
 {
-  "version": "0.62.0",
-  "notes": "Settings > Logging saves a troubleshooting bundle: one zip with DCMM's logs, the list of your mods and the state of the game folder, for someone who helps you with a problem. Your Steam account, proxy, notes and pictures are not in it, and the name of your user folder is replaced. The crash reports Deadlock has written are counted there; the newest can be shown in its folder or put into the bundle.",
+  "version": "0.63.0",
+  "notes": "Settings > About (the former Information page) says what DCMM relies on, shows its license and links to its source code. Third-party notices list every open-source package DCMM is built from, with each one's own license text.",
   "published": "2026-12-23",
   "installer": {
-    "name": "DCMM-0.62.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.62.0-setup.exe",
-    "size": 4209090,
-    "sha256": "38102481b236ecaca9973ea764a833de1c61e93d31cc3896f6afbebe41031ea3"
+    "name": "DCMM-0.63.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.63.0-setup.exe",
+    "size": 4257099,
+    "sha256": "b5290438b66b2ecbdef6e9b95a9562c34b607f35c5692d414385c91cc4b7e2ab"
   },
-  "signature": "2jV9Aub78/+RP8taJXBOHnP3Lz0n8qm+Dbwmlq5D/u9+2EV5MPs/UExjvE1HDH+n30dltkGtJTG8XpvJjN0jBA=="
+  "signature": "5KzA+rFkjhPUu2khjlW/pWZLnKd6r2/NGvPmblInD0Y2ZskuBUih0ykRb81vsE44X26SrPn0yZtKguCn+h1oBg=="
 }
