@@ -1,12 +1,12 @@
 {
-  "version": "0.95.0",
-  "notes": "Files a mod needs are looked for: what is gone from the game is named, and a mod of yours that has them can be switched on with a click.",
+  "version": "0.96.0",
+  "notes": "A page for making mods: follow your editor's VPK or a folder, and each new version goes into your library and the game.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.95.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.95.0-setup.exe",
-    "size": 5565087,
-    "sha256": "675e73acdc0c1e66025dbd6c525b3972c947aaf19eef21be8314ca9b7bd11e20"
+    "name": "DCMM-0.96.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.96.0-setup.exe",
+    "size": 5612082,
+    "sha256": "7efaa759ed7759443119b3f87bc96d8ad7cdca3f28dd27a870fbc7ce7ffadf12"
   },
-  "signature": "N1yrz6xfIcjmYrrrtjaVTU1Zi4xtL4E+plXiON7/LSurfoCP0fPwMVxGhkjR3y9K+eImn7AweRV5EWgORABJCQ=="
+  "signature": "Q2K83cG5srdBhMaDKqxTlwfO2919Y/zsB73uzoNRwm0oKeoEv99ACeUPnXj7Zy7BI0EmBQ7sfRat+48M1hupCw=="
 }
