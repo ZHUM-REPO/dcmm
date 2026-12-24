@@ -1,12 +1,12 @@
 {
-  "version": "0.103.0",
-  "notes": "NSFW shown, hidden or only.",
+  "version": "0.104.0",
+  "notes": "Fixes from playing: the launch window, settings without effect, names and heroes of files.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.103.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.103.0-setup.exe",
-    "size": 5689183,
-    "sha256": "9adbb87977a60845cb3355c58fecbdfcfe76762b68884df45fa21cebc8f5804f"
+    "name": "DCMM-0.104.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.104.0-setup.exe",
+    "size": 5706391,
+    "sha256": "2dfa146aceb125a9126ea3563bc5f65072774676184d5ae78b3e873ff176240e"
   },
-  "signature": "ZgvsTGmW4JlOHlIUCDNGQTiL9G47E9eY1zcqBsKsQj/ynh7YaFjZnJjs4UBnC7vI3Fcbyyvx7U/7UtFJWvUlAg=="
+  "signature": "ZBM8DAbELzX1q14lnxu7/9fEHWKUnx6ykPcogar+25FU3hIxancwinTrAzmvZvsBpZ9odyA9mTrY1b0lVI4/CA=="
 }
