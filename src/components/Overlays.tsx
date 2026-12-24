@@ -19,11 +19,23 @@ export function Toasts() {
   const toasts = useApp((s) => s.toasts);
   const dismiss = useApp((s) => s.dismissToast);
   return (
-    <div className="toasts" aria-live="polite">
+    <div className="toasts" aria-live="polite" data-over-windows>
       {toasts.map((toast) => (
         <div key={toast.id} className={`toast toast-${toast.level}`} role={toast.level === "error" ? "alert" : "status"}>
           {TOAST_ICONS[toast.level]}
           <span className="grow">{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                dismiss(toast.id);
+                toast.action?.run();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismiss(toast.id)}>
             <X size={14} aria-hidden />
           </button>

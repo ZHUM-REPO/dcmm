@@ -11,6 +11,7 @@ import {
 } from "react";
 import { isTauri, windowAction } from "../lib/api";
 import { logger } from "../lib/log";
+import { openWindow } from "../lib/topWindow";
 
 type ButtonVariant = "default" | "primary" | "ghost" | "danger";
 
@@ -166,9 +167,6 @@ export function Thumb({ src, alt, blur = false, className = "" }: ThumbProps) {
   );
 }
 
-/** Open dialogs, bottom to top. Escape closes only the one on top. */
-const openDialogs: object[] = [];
-
 interface ModalProps {
   title: ReactNode;
   onClose: () => void;
@@ -201,15 +199,15 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog && !dialog.contains(document.activeElement)) {
+    if (!dialog) return;
+    const place = openWindow(dialog);
+    if (!dialog.contains(document.activeElement)) {
       const resume = resumeRef.current;
       (resume && dialog.contains(resume) ? resume : dialog).focus();
     }
-    const self = {};
-    openDialogs.push(self);
     const onKey = (e: KeyboardEvent) => {
       // A confirmation shown above another dialog must not close both.
-      if (e.key === "Escape" && openDialogs[openDialogs.length - 1] === self) {
+      if (e.key === "Escape" && place.isTop()) {
         e.stopPropagation();
         closeRef.current();
       }
@@ -217,10 +215,10 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      const at = openDialogs.indexOf(self);
-      if (at >= 0) openDialogs.splice(at, 1);
       const focused = document.activeElement;
-      resumeRef.current = dialog && focused instanceof HTMLElement && dialog.contains(focused) ? focused : null;
+      resumeRef.current = focused instanceof HTMLElement && dialog.contains(focused) ? focused : null;
+      // Only then can what is under it have the focus again.
+      place.close();
       const opener = openerRef.current;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };

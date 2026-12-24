@@ -1,18 +1,18 @@
 // Performance configs: tunings of gameinfo.gi that players share. One of them
 // at a time is in the game; DCMM puts it in, keeps it in, and takes it out.
 
-import { Check, ClipboardCopy, Copy, FilePlus2, FileUp, Gauge, Import, Power, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ClipboardCopy, Copy, ExternalLink, Gauge, Import, Power, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PerfHistory } from "../components/PerfHistory";
+import { ImportConfig } from "../components/PerfImport";
 import { PerfSettings } from "../components/PerfSettings";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner } from "../components/ui";
-import { api, copyText, pickConfigFile } from "../lib/api";
+import { api, copyText } from "../lib/api";
 import { formatDate, formatDateTime, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import { allValues, countOn, draftOf, isChanged, isSettingValue, lower, menuLabel, NOTHING, offNames, type PerfDraft, valueWords } from "../lib/perfDraft";
-import { groupOf } from "../lib/perfGroups";
-import type { PerfChange, PerfConfig, PerfReview, PerfView } from "../lib/types";
+import { allValues, draftOf, isChanged, menuLabel, offNames, valueWords, writable } from "../lib/perfDraft";
+import type { PerfChange, PerfConfig, PerfView } from "../lib/types";
 import { useApp } from "../store/app";
 
 export function PerformancePage() {
@@ -23,7 +23,16 @@ export function PerformancePage() {
   const running = useApp((s) => s.gameRunning);
   const [view, setView] = useState<PerfView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
+  const source = useApp((s) => s.configSource);
+  const showConfigIn = useApp((s) => s.showConfigIn);
+  const browseFor = useApp((s) => s.browseFor);
+  const [importOpen, setImporting] = useState(false);
+  // Also opened from a download that has a config in it.
+  const importing = importOpen || source !== null;
+  const closeImport = () => {
+    setImporting(false);
+    showConfigIn(null);
+  };
   const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -85,7 +94,7 @@ export function PerformancePage() {
     const kept = await run("perf:add", () => api.perfAdd(config));
     if (!kept) return;
     load();
-    setImporting(false);
+    closeImport();
     setOpen(kept.id);
   };
 
@@ -98,9 +107,14 @@ export function PerformancePage() {
         title="Performance"
         sub="Configs from other players that trade looks for frame rate. DCMM writes one into the game's settings files next to your mods and takes it out again without a trace."
         actions={
-          <Button variant="primary" icon={<Import size={15} aria-hidden />} onClick={() => setImporting(true)}>
-            Import config
-          </Button>
+          <>
+            <Button icon={<Search size={15} aria-hidden />} title="Configs other players uploaded to GameBanana" onClick={() => browseFor("fps")}>
+              Find configs
+            </Button>
+            <Button variant="primary" icon={<Import size={15} aria-hidden />} onClick={() => setImporting(true)}>
+              Import config
+            </Button>
+          </>
         }
       />
       {problem && (
@@ -131,7 +145,7 @@ export function PerformancePage() {
                 </Button>
               }
             >
-              Paste what somebody shared: a gameinfo.gi, its ConVars block, or lines like <span className="mono">fps_max 240</span>. You see every change before anything is written.
+              Open what somebody shared, or paste it: a gameinfo.gi, its ConVars block, or lines like <span className="mono">fps_max 240</span>. "Find configs" shows those on GameBanana. You see every change before anything is written.
             </Empty>
           ) : (
             <ul className="perf-list" aria-label="Performance configs">
@@ -162,6 +176,11 @@ export function PerformancePage() {
                     <Button size="sm" variant="primary" busy={busy[`perf:${c.id}`]} onClick={() => void use(c)}>
                       Use
                     </Button>
+                  )}
+                  {c.page && (
+                    <button type="button" className="mini" aria-label={`Open the GameBanana page of ${c.name}`} title="Open its GameBanana page" onClick={() => void api.openExternal(c.page ?? "")}>
+                      <ExternalLink size={14} aria-hidden />
+                    </button>
                   )}
                   <button type="button" className="mini" aria-label={`Copy ${c.name} as text`} title="Copy as text to share" onClick={() => void share(c)}>
                     <ClipboardCopy size={14} aria-hidden />
@@ -195,10 +214,11 @@ export function PerformancePage() {
       )}
       {importing && (
         <ImportConfig
-          onClose={() => setImporting(false)}
+          source={source}
+          onClose={closeImport}
           onOwn={() => void start({ name: "My config" })}
           onKept={async (config, useIt) => {
-            setImporting(false);
+            closeImport();
             if (useIt) await use(config);
             else load();
           }}
@@ -305,9 +325,6 @@ function VideoState({ view, running, busy, onAnswer }: VideoStateProps) {
 
 // -- the settings of a config -----------------------------------------------------
 
-/** Every value of the draft can be written into the game's file. */
-const writable = (draft: PerfDraft) => allValues(draft).every(([, value]) => isSettingValue(value));
-
 interface ConfigDetailsProps {
   config: PerfConfig;
   onClose: () => void;
@@ -374,166 +391,4 @@ function ConfigDetails({ config, onClose, onSave, onCopy }: ConfigDetailsProps) 
       {rows.data ? <PerfSettings draft={draft} onDraft={setDraft} rows={rows.data} came={came} /> : rows.error ? <Notice tone="warning">{rows.error}</Notice> : <Spinner />}
     </Modal>
   );
-}
-
-// -- importing ----------------------------------------------------------------------
-
-interface ImportConfigProps {
-  onClose: () => void;
-  onKept: (config: PerfConfig, use: boolean) => Promise<void>;
-  /** Starts an empty config instead. */
-  onOwn: () => void;
-}
-
-function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
-  const run = useApp((s) => s.run);
-  const [text, setText] = useState("");
-  const [review, setReview] = useState<PerfReview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
-  const [name, setName] = useState("");
-  const [author, setAuthor] = useState("");
-  const [draft, setDraft] = useState<PerfDraft>(() => draftOf(NOTHING));
-  const [keeping, setKeeping] = useState(false);
-
-  const read = async (from: () => Promise<PerfReview>, called: string) => {
-    setReading(true);
-    setError(null);
-    try {
-      const answer = await from();
-      setReview(answer);
-      setName(called);
-      // What changes the view of a match is off until it is wanted.
-      const { settings, engine, video } = answer.found;
-      setDraft(draftOf({ settings, engine, engineOn: false, video, videoOn: video.length > 0, off: settings.filter((s) => groupOf(s.name).care).map((s) => s.name) }));
-    } catch (e) {
-      logger.info("a performance config could not be read", e);
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setReading(false);
-    }
-  };
-  const file = async () => {
-    const path = await pickConfigFile();
-    if (path) await read(() => api.perfReadFile(path), nameOfFile(path));
-  };
-  const keep = async (use: boolean) => {
-    if (!review) return;
-    setKeeping(true);
-    // A value that was changed right here is remembered with the shared one.
-    const shared = new Map(allValues(review.found).map(([n, value]) => [lower(n), value]));
-    const came = Object.fromEntries(
-      allValues(draft).flatMap(([n, value]) => {
-        const first = shared.get(lower(n));
-        return first !== undefined && first !== value ? [[n, first]] : [];
-      }),
-    );
-    const config = await run("perf:add", () => api.perfAdd({ ...draft, name: name.trim() || "My config", author: author.trim() || null, off: offNames(draft), came }));
-    setKeeping(false);
-    if (config) await onKept(config, use);
-  };
-
-  if (!review) {
-    return (
-      <Modal
-        size="md"
-        sticky={text.trim() !== ""}
-        title="Import a performance config"
-        onClose={onClose}
-        footer={
-          <>
-            <Button variant="ghost" icon={<FileUp size={15} aria-hidden />} onClick={() => void file()}>
-              Open a file…
-            </Button>
-            <Button variant="ghost" icon={<FilePlus2 size={15} aria-hidden />} title="An empty config, to put your own settings in" onClick={onOwn}>
-              Start an empty one
-            </Button>
-            <span className="grow" />
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button variant="primary" busy={reading} disabled={!text.trim()} onClick={() => void read(() => api.perfRead(text), "")}>
-              Review
-            </Button>
-          </>
-        }
-      >
-        <p className="muted small">
-          Paste a whole <span className="mono">gameinfo.gi</span>, its <span className="mono">ConVars</span> block, a <span className="mono">video.txt</span>, or lines from a <span className="mono">.cfg</span>. Of a whole gameinfo.gi only what
-          differs from your game's is taken. Nothing is written yet: you see the settings first.
-        </p>
-        <textarea className="input mono perf-paste" aria-label="Config text" rows={12} spellCheck={false} placeholder={'"r_shadows"  "0"\nfps_max 240'} value={text} onChange={(e) => setText(e.target.value)} />
-        {error && <Notice tone="warning">{error}</Notice>}
-      </Modal>
-    );
-  }
-  const on = countOn(draft);
-  return (
-    <Modal
-      size="lg"
-      sticky
-      title="What this config changes"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => setReview(null)}>
-            Back
-          </Button>
-          <span className="grow" />
-          <Button busy={keeping} disabled={!writable(draft)} onClick={() => void keep(false)}>
-            Keep for later
-          </Button>
-          <Button variant="primary" icon={<Check size={15} aria-hidden />} busy={keeping} disabled={on === 0 || !writable(draft)} onClick={() => void keep(true)}>
-            Keep and use
-          </Button>
-        </>
-      }
-    >
-      <p>
-        {[
-          review.found.settings.length > 0 && plural(review.found.settings.length, "setting"),
-          review.found.engine.length > 0 && plural(review.found.engine.length, "engine setting"),
-          review.found.video.length > 0 && plural(review.found.video.length, "video setting"),
-        ]
-          .filter(Boolean)
-          .join(" and ")}
-        {review.found.wholeFile && ", which is what differs from your game's gameinfo.gi"}. Untick what you do not want, and change values as you like.
-      </p>
-      <div className="form-grid">
-        <label className="field">
-          <span className="field-label">Name</span>
-          <input className="input" autoFocus value={name} maxLength={80} placeholder="My config" onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-label">Author</span>
-          <input className="input" value={author} maxLength={80} placeholder="Who made it" onChange={(e) => setAuthor(e.target.value)} />
-        </label>
-      </div>
-      {review.found.leftOut.length > 0 && (
-        <details className="perf-left-out">
-          <summary>{plural(review.found.leftOut.length, "line is", "lines are")} left out: no setting, or about the author's own screen</summary>
-          <ul>
-            {review.found.leftOut.slice(0, 100).map((l, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat
-              <li key={i} className="mono small">
-                {l}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <PerfSettings
-        draft={draft}
-        onDraft={setDraft}
-        rows={review.rows}
-        came={Object.fromEntries(allValues(review.found))}
-      />
-    </Modal>
-  );
-}
-
-/** "C:\\Downloads\\Potato.cfg" suggests "Potato"; "gameinfo.gi" suggests nothing. */
-function nameOfFile(path: string): string {
-  const name = (path.split(/[\\/]/).pop() ?? "").replace(/\.\w+$/, "");
-  return /^(gameinfo|autoexec|config)$/i.test(name) ? "" : name;
 }

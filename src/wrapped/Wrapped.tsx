@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorBoundary } from "../components/Overlays";
 import { api } from "../lib/api";
 import { logger } from "../lib/log";
+import { openWindow } from "../lib/topWindow";
 import type { Hero, WrappedStory } from "../lib/types";
 import { useApp } from "../store/app";
 import { Sky, calm, chaptersOf, type Chapter } from "./chapters";
@@ -33,10 +34,18 @@ function Theater() {
 
   // The story takes the keyboard while it is open and gives it back after.
   useEffect(() => {
+    if (!box.current) return;
     const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => before?.focus?.();
-  }, []);
+    const place = openWindow(box.current);
+    box.current.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && place.isTop() && show(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      place.close();
+      before?.focus?.();
+    };
+  }, [show]);
 
   useEffect(() => {
     let current = true;
@@ -57,12 +66,6 @@ function Theater() {
       current = false;
     };
   }, [year, attempt]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && show(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [show]);
 
   const chapters = useMemo(() => (story?.year ? chaptersOf(story, story.year, new Map(heroes.map((h) => [h.id, h]))) : null), [story, heroes]);
 

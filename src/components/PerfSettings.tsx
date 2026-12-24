@@ -254,8 +254,9 @@ function AddVideo({ onFound }: { onFound: (video: PerfSetting[], inGame: PerfSet
   const file = async () => {
     const path = await pickConfigFile();
     if (!path) return;
-    const review = await run("perf:video", () => api.perfReadFile(path));
-    if (!review) return;
+    const inFile = await run("perf:video", () => api.perfReadFile(path));
+    if (!inFile) return;
+    const review = inFile.find((c) => c.found.video.length > 0) ?? inFile[0];
     const { video } = review.found;
     setProblem(video.length === 0 ? "This file has no video settings: its lines do not start with \"setting.\"." : null);
     if (video.length > 0) onFound(video, review.rows.video.flatMap((r) => (r.game === null ? [] : [{ name: r.name, value: r.game }])));

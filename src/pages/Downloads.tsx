@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
 import type { DownloadItem } from "../lib/types";
 import { useState } from "react";
-import { useApp } from "../store/app";
+import { configOf, useApp } from "../store/app";
 
 type Filter = "all" | "active" | "completed" | "failed";
 
@@ -68,6 +68,7 @@ export function Downloads() {
   const showInstalled = useApp((s) => s.showInstalled);
   const pauseDownload = useApp((s) => s.pauseDownload);
   const resumeDownload = useApp((s) => s.resumeDownload);
+  const showConfigIn = useApp((s) => s.showConfigIn);
   // Paused downloads are not "in progress", but they are not finished either.
   const unfinished = downloads.filter((d) => ACTIVE.has(d.status)).length;
   const [filter, setFilter] = useState<Filter>("all");
@@ -212,7 +213,7 @@ export function Downloads() {
                   {item.status === "cancelled" && <div className="faint small">Cancelled</div>}
                   {item.status === "done" && (
                     <div className="small dl-done">
-                      <CircleCheck size={13} aria-hidden /> Installed {item.finishedAt ? timeAgo(item.finishedAt) : ""}
+                      <CircleCheck size={13} aria-hidden /> {item.config?.only ? "Downloaded" : "Installed"} {item.finishedAt ? timeAgo(item.finishedAt) : ""}
                     </div>
                   )}
                   {item.status === "done" && item.note && (
@@ -240,6 +241,11 @@ export function Downloads() {
                   {(item.status === "failed" || item.status === "cancelled") && (
                     <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.retryDownload(item.id))}>
                       Retry
+                    </Button>
+                  )}
+                  {item.status === "done" && item.config && (
+                    <Button size="sm" icon={<Gauge size={14} aria-hidden />} title="The settings for gameinfo.gi in this download. Nothing is written before you say so." onClick={() => showConfigIn(configOf(item))}>
+                      Look at the config
                     </Button>
                   )}
                   {item.status === "done" && item.modId && (

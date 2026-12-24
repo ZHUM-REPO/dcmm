@@ -909,6 +909,8 @@ export interface DownloadItem {
   /** Worth knowing but not an error, e.g. why the mod was added switched off. */
   note: string | null;
   modId: string | null;
+  /** The file holds a performance config; `only`: and no mod. */
+  config: { author: string | null; page: string; only: boolean } | null;
   isUpdate: boolean;
   startedAt: number;
   finishedAt: number | null;
@@ -1250,6 +1252,8 @@ export interface CmdError {
 export interface ToastMessage {
   level: "info" | "success" | "error" | "warning";
   message: string;
+  /** A button in the notice. */
+  action?: { label: string; run: () => void };
 }
 
 /** What is known about DCMM's own updates (see `services/updater.rs`). */
@@ -1430,6 +1434,16 @@ export interface PerfView {
   skipped: string[];
   problem: string | null;
   video: PerfVideo;
+}
+
+/** One of the configs in a file or an archive. */
+export interface PerfChoice extends PerfReview {
+  /** Its path in the archive, or the file's name. */
+  file: string;
+  /** The video.txt whose settings came along. */
+  videoFile: string | null;
+  /** An earlier choice with the same settings. */
+  sameAs: string | null;
 }
 
 /** How the video settings of the config in use stand in the game's video.txt. */

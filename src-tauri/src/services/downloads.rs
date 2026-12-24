@@ -22,6 +22,7 @@ use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana;
 use dcmm_core::manager::InstallPlan;
 use dcmm_core::model::{ModMeta, ModSource};
+use dcmm_core::perf_files;
 use dcmm_core::resume::{self, PartRecord};
 use dcmm_core::util;
 use futures_util::future::BoxFuture;
@@ -50,6 +51,7 @@ const KEPT_OFF_NOTE: &str = "Added switched off, as Settings > Mods > Switch new
 const JOINED_NOTE: &str = "Added to the mod you already have from this page, as another of its files.";
 const JOINED_OFF_NOTE: &str = "Added to the mod you already have from this page, not in use yet: it changes the same things as the file in use. Open the mod and choose \"Use this one\" to switch.";
 const JOINED_USED_NOTE: &str = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
+const ONLY_CONFIG_NOTE: &str = "This is a performance config, not a mod: nothing was added to your library.";
 /// A server that sends nothing for this long is left for another one.
 const STALL: Duration = Duration::from_secs(20);
 /// GameBanana's list of file servers is read at most this often.
@@ -164,9 +166,21 @@ pub struct DownloadItem {
     pub note: Option<String>,
     /// Library id of the mod once it is installed.
     pub mod_id: Option<String>,
+    /// The file holds a performance config (as well).
+    pub config: Option<ConfigIn>,
     pub is_update: bool,
     pub started_at: i64,
     pub finished_at: Option<i64>,
+}
+
+/// Where a performance config that came with a download is from.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigIn {
+    pub author: Option<String>,
+    pub page: String,
+    /// There is no mod in the file.
+    pub only: bool,
 }
 
 struct Entry {
@@ -276,6 +290,7 @@ impl Downloads {
                     error: None,
                     note: (!s.paused).then(|| INTERRUPTED_NOTE.to_string()),
                     mod_id: None,
+                    config: None,
                     is_update: r.replace_mod_id.is_some(),
                     started_at: s.started_at,
                     finished_at: None,
@@ -431,6 +446,7 @@ impl Downloads {
                     error: None,
                     note: None,
                     mod_id: None,
+                    config: None,
                     is_update: request.replace_mod_id.is_some(),
                     started_at: util::now_unix(),
                     finished_at: None,
@@ -793,7 +809,11 @@ async fn run(
     let use_after = request.use_after;
     let hold = held.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
+        // Some mods bring a performance config along, and some downloads are
+        // nothing else. An archive that cannot be read says so below.
+        let files = perf_files::files_in(&archive).unwrap_or_default();
         let mut m = lock(&manager);
+        let game = if files.is_empty() { None } else { m.perf_game_text().ok() };
         // The mod being updated may have been removed in the meantime.
         let replace = replace.filter(|id| m.get_mod(id).is_ok());
         let plan = m.install_plan(meta.source.as_ref(), replace.as_deref(), replaces_file.as_deref());
@@ -810,7 +830,11 @@ async fn run(
         let wanted_on = m.settings().enable_new_mods || m.share_plan_awaits(meta.source.as_ref());
         // Only a new mod is ever held here; updates waited above.
         let held_off = hold.is_some() && is_new && wanted_on;
-        let installed = m.install_download(&archive, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off)?;
+        let installed = match m.install_download(&archive, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off) {
+            Err(dcmm_core::Error::NoVpkFound(_)) if is_new && perf_files::choices(&files, game.as_deref()).is_ok() => return Ok(Installed::Config(files)),
+            other => other?,
+        };
+        let config = perf_files::come_with_config(&files, game.as_deref()).then_some(files);
         if held_off {
             m.mark_held(&installed.id)?;
         }
@@ -855,13 +879,29 @@ async fn run(
         } else {
             apply_if_auto(&mut m)
         };
-        Ok::<_, dcmm_core::Error>((installed.id, held_off.then_some(release), kept_off, joined, snapshot(&mut m, apply_error)))
+        let library = snapshot(&mut m, apply_error);
+        Ok::<_, dcmm_core::Error>(Installed::Mod { id: installed.id, held_off: held_off.then_some(release), kept_off, joined, library: Box::new(library), config })
     })
     .await;
     let _ = tokio::fs::remove_file(&path).await;
 
+    // A config in the file is kept in mind, for when the player looks at it.
+    let has_config = |files: Vec<perf_files::File>, only: bool| {
+        log::info!("download \"{}\": {}performance config in it ({} file(s))", request.name, if only { "no mod, but a " } else { "a " }, files.len());
+        state.seen_configs.remember(file_id, files);
+        let config = ConfigIn { author: request.author.clone(), page: gamebanana::profile_url(&request.model, request.item_id), only };
+        state.downloads.update(&id, |item| item.config = Some(config));
+    };
     match outcome {
-        Ok(Ok((mod_id, held_off, kept_off, joined, library))) => {
+        Ok(Ok(Installed::Config(files))) => {
+            has_config(files, true);
+            state.downloads.update(&id, |item| item.note = Some(ONLY_CONFIG_NOTE.into()));
+            finish(&app, &id, Status::Done, None, None);
+        }
+        Ok(Ok(Installed::Mod { id: mod_id, held_off, kept_off, joined, library, config })) => {
+            if let Some(files) = config {
+                has_config(files, false);
+            }
             if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
                 log::warn!("could not notify the UI about the new mod: {e}");
             }
@@ -888,6 +928,22 @@ async fn run(
             );
         }
     }
+}
+
+/// What became of a finished download.
+enum Installed {
+    Mod {
+        id: String,
+        /// Kept off because the game runs; whether it is switched on later.
+        held_off: Option<bool>,
+        kept_off: bool,
+        joined: Option<&'static str>,
+        library: Box<crate::state::LibraryState>,
+        /// The config files that came with it, if they change settings.
+        config: Option<Vec<perf_files::File>>,
+    },
+    /// No mod, only a performance config.
+    Config(Vec<perf_files::File>),
 }
 
 fn gamebanana_source(request: &DownloadRequest) -> ModSource {

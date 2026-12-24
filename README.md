@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Performance configs from GameBanana** (since 0.81.0): open an archive with
+  configs in it or paste the address of its GameBanana page; when there are
+  several, you choose one, and its `video.txt`, author and link come along.
+  "Find configs" on the Performance page shows them in the Mods Store. A
+  download that is a config and no mod, or a mod that brings one, says so and
+  can be looked at.
 - **Video settings in a performance config** (since 0.80.0): a config can
   bring settings for the game's `video.txt` along, from a file somebody
   shared or as your game has them now, shown with the names and choices of
@@ -1057,9 +1063,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 388 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 392 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 194 interface checks in a real browser
+npm run test:ui             # 198 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1078,7 +1084,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.80.0. The test suites above pass, and the real application was run in
+Version 0.81.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

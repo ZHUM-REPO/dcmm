@@ -475,6 +475,17 @@ function launchSteps(modded: boolean, map: string | null): LaunchStep[] {
   ];
 }
 
+/** A download that holds a performance config. */
+export interface ConfigSource {
+  fileId: number;
+  fileName: string;
+  name: string;
+  author: string | null;
+  page: string;
+}
+
+export const configOf = (item: DownloadItem): ConfigSource => ({ fileId: item.fileId, fileName: item.fileName, name: item.name, author: item.config?.author ?? null, page: item.config?.page ?? "" });
+
 export interface Toast extends ToastMessage {
   id: number;
 }
@@ -632,6 +643,8 @@ interface AppStore {
   openInstalled: string | null;
   /** Installed mod (or one of its VPKs) shown in 3D. */
   previewing: { modId: string; unit?: number } | null;
+  /** A download whose performance config is to be looked at. */
+  configSource: ConfigSource | null;
   /** Local mod whose GameBanana page is being looked for. */
   openLink: string | null;
   welcomeOpen: boolean;
@@ -672,6 +685,8 @@ interface AppStore {
   showMod: (target: { model: string; id: number; fileId?: number | null } | null) => void;
   showInstalled: (id: string | null) => void;
   showPreview: (target: { modId: string; unit?: number } | null) => void;
+  /** Opens the Performance page with the configs of a download; null: looked at. */
+  showConfigIn: (source: ConfigSource | null) => void;
   showLink: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
 
@@ -680,7 +695,7 @@ interface AppStore {
   checkAppUpdate: () => Promise<void>;
   /** Closes DCMM and installs the downloaded update. */
   installAppUpdate: () => Promise<void>;
-  toast: (level: ToastMessage["level"], message: string) => void;
+  toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"]) => void;
   dismissToast: (id: number) => void;
   ask: (options: ConfirmOptions) => Promise<boolean>;
   /** Like `ask`, for a question with two ways to go on (`altLabel`). */
@@ -895,6 +910,7 @@ export const useApp = create<AppStore>((set, get) => ({
   openMod: null,
   openInstalled: null,
   previewing: null,
+  configSource: null,
   openLink: null,
   welcomeOpen: false,
   whatsNew: null,
@@ -936,11 +952,15 @@ export const useApp = create<AppStore>((set, get) => ({
               if (!item.isUpdate && modId && !get().filePicks.some((p) => p.modId === modId && p.fileId === item.fileId)) {
                 set((s) => ({ filePicks: [...s.filePicks, { modId, fileId: item.fileId }] }));
               }
+              const { config } = item;
+              const look = config ? { label: "Look at the config", run: () => get().showConfigIn(configOf(item)) } : undefined;
+              if (config) logger.info(`"${item.name}" ${config.only ? "is" : "brings"} a performance config`);
+              if (config && !config.only) get().toast("info", `"${item.name}" has settings for gameinfo.gi with it that differ from your game's.`, look);
               if (item.note) {
                 // Added switched off because the game is running: say that
                 // instead of the usual "Installed".
                 logger.info(`"${item.name}": ${item.note}`);
-                get().toast("info", `"${item.name}": ${item.note}`);
+                get().toast("info", `"${item.name}": ${item.note}`, config?.only ? look : undefined);
               } else {
                 get().toast("success", `${item.isUpdate ? "Updated" : "Installed"} "${item.name}"`);
               }
@@ -1285,6 +1305,7 @@ export const useApp = create<AppStore>((set, get) => ({
     }),
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
+  showConfigIn: (configSource) => set(configSource ? { configSource, page: "performance" } : { configSource }),
   showPreview: (previewing) => {
     if (previewing) logger.debug(`preview: opened for ${previewing.modId}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}`);
     set({ previewing });
@@ -1328,11 +1349,11 @@ export const useApp = create<AppStore>((set, get) => ({
     await get().run("app-update-install", () => api.appUpdateInstallNow());
   },
 
-  toast: (level, message) => {
+  toast: (level, message, action) => {
     const id = ++toastId;
     // At most three at a time, so a burst of messages cannot cover the page.
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, level, message }] }));
-    const lifetime = level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, level, message, action }] }));
+    const lifetime = action ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
     window.setTimeout(() => get().dismissToast(id), lifetime);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

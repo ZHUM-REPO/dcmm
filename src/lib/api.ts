@@ -59,6 +59,7 @@ import type {
   OneClick,
   Patch,
   PerfChange,
+  PerfChoice,
   PerfConfig,
   PerfReview,
   PerfRows,
@@ -424,7 +425,10 @@ export const api = {
   perfState: () => call<PerfView>("perf_state"),
   /** Reads a shared text; nothing is kept or written. */
   perfRead: (text: string) => call<PerfReview>("perf_read", { text }),
-  perfReadFile: (path: string) => call<PerfReview>("perf_read_file", { path }),
+  /** The configs in a gameinfo.gi, video.txt, .cfg or an archive. */
+  perfReadFile: (path: string) => call<PerfChoice[]>("perf_read_file", { path }),
+  /** The configs in a file of a GameBanana page: downloaded, read, deleted. */
+  perfReadGb: (fileId: number, fileName: string) => call<PerfChoice[]>("perf_read_gb", { fileId, fileName }),
   perfAdd: (config: Partial<PerfConfig>) => call<PerfConfig>("perf_add", { config }),
   perfChange: (id: string, change: PerfChange) => call<PerfView>("perf_change", { id, change }),
   perfRemove: (id: string) => call<PerfView>("perf_remove", { id }),
@@ -521,7 +525,7 @@ export async function pickProfileFile(): Promise<string | null> {
 export async function pickConfigFile(): Promise<string | null> {
   if (!isTauri) return previewPick()?.[0] ?? null;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ multiple: false, title: "Choose a performance config", filters: [{ name: "gameinfo.gi, video.txt or .cfg", extensions: ["gi", "cfg", "txt", "vcfg"] }] });
+  const picked = await open({ multiple: false, title: "Choose a performance config", filters: [{ name: "gameinfo.gi, video.txt, .cfg or an archive with them", extensions: ["gi", "cfg", "txt", "vcfg", "zip", "7z", "rar"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

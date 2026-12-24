@@ -5,10 +5,36 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::hold;
 use crate::state::AppState;
 use dcmm_core::perf::{self, Change, Config, Found, Rows, Setting, Step, View};
-use dcmm_core::{video, Manager};
+use dcmm_core::perf_files::{self, File};
+use dcmm_core::{gamebanana, util, video, Manager};
 use serde::Serialize;
-use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
 use tauri::{AppHandle, State};
+
+/// A download that is only looked at for a config may be this large. Some
+/// come with mods in the same archive.
+const MAX_LOOK_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Config files that were seen in a download while it was installed, by
+/// GameBanana's id of the file, so that it need not be downloaded again.
+#[derive(Default)]
+pub struct Seen(Mutex<Vec<(u64, Vec<File>)>>);
+
+impl Seen {
+    pub fn remember(&self, file_id: u64, files: Vec<File>) {
+        if let Ok(mut seen) = self.0.lock() {
+            seen.retain(|(id, _)| *id != file_id);
+            seen.push((file_id, files));
+            let over = seen.len().saturating_sub(6);
+            seen.drain(..over);
+        }
+    }
+
+    fn of(&self, file_id: u64) -> Option<Vec<File>> {
+        self.0.lock().ok()?.iter().find(|(id, _)| *id == file_id).map(|(_, files)| files.clone())
+    }
+}
 
 /// A shared text, read and compared with the game before anything is kept.
 #[derive(Debug, Serialize)]
@@ -19,12 +45,39 @@ pub struct Review {
     rows: Rows,
 }
 
+/// One of the configs in a file, and where it stands in it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileReview {
+    file: String,
+    video_file: Option<String>,
+    same_as: Option<String>,
+    #[serde(flatten)]
+    review: Review,
+}
+
+/// The game's own file. Without the game a config can still be read; it is
+/// compared later.
+fn game_text(m: &mut Manager) -> Option<String> {
+    m.perf_game_text().map_err(|e| log::info!("performance config read without the game's file: {e}")).ok()
+}
+
 fn review(m: &mut Manager, text: &str) -> dcmm_core::Result<Review> {
-    // Without the game a config can still be read; it is compared later.
-    let game = m.perf_game_text().map_err(|e| log::info!("performance config read without the game's file: {e}")).ok();
-    let found = perf::read(text, game.as_deref())?;
+    let game = game_text(m);
+    compared(m, perf::read(text, game.as_deref())?, game.as_deref())
+}
+
+/// The configs of a file or an archive.
+fn reviews(m: &mut Manager, files: &[File]) -> dcmm_core::Result<Vec<FileReview>> {
+    let game = game_text(m);
+    let choices = perf_files::choices(files, game.as_deref())?;
+    log::info!("performance configs: {} in {} file(s): {}", choices.len(), files.len(), choices.iter().take(10).map(|c| c.file.as_str()).collect::<Vec<_>>().join(", "));
+    choices.into_iter().map(|c| Ok(FileReview { review: compared(m, c.found, game.as_deref())?, file: c.file, video_file: c.video_file, same_as: c.same_as })).collect()
+}
+
+fn compared(m: &mut Manager, found: Found, game: Option<&str>) -> dcmm_core::Result<Review> {
     let as_config = Config { settings: found.settings.clone(), engine: found.engine.clone(), video: found.video.clone(), ..Config::default() };
-    let rows = perf::compare(&as_config, game.as_deref().unwrap_or(""), &video::current(m.video_file().as_deref()))?;
+    let rows = perf::compare(&as_config, game.unwrap_or(""), &video::current(m.video_file().as_deref()))?;
     log::info!(
         "performance config read: {} setting(s), {} engine setting(s), {} video setting(s), {} line(s) left out{}",
         found.settings.len(),
@@ -47,26 +100,43 @@ pub async fn perf_read(state: State<'_, AppState>, text: String) -> CmdResult<Re
     state.run(move |m| review(m, &text)).await
 }
 
-/// Reads a `gameinfo.gi`, `.cfg` or text file.
+/// Reads a `gameinfo.gi`, a `video.txt`, a `.cfg`, or an archive with some.
 #[tauri::command]
-pub async fn perf_read_file(state: State<'_, AppState>, path: String) -> CmdResult<Review> {
-    let text = tauri::async_runtime::spawn_blocking(move || read_text_file(Path::new(&path))).await.map_err(CmdError::internal)??;
-    state.run(move |m| review(m, &text)).await
+pub async fn perf_read_file(state: State<'_, AppState>, path: String) -> CmdResult<Vec<FileReview>> {
+    log::info!("performance config: reading {path}");
+    let files = tauri::async_runtime::spawn_blocking(move || perf_files::files_in(&PathBuf::from(path))).await.map_err(CmdError::internal)??;
+    state.run(move |m| reviews(m, &files)).await
 }
 
-fn read_text_file(path: &Path) -> CmdResult<String> {
-    let known = path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["gi", "cfg", "txt", "vcfg", "kv"].iter().any(|k| e.eq_ignore_ascii_case(k)));
-    if !known {
-        return Err(CmdError::invalid("Choose a gameinfo.gi, a video.txt, a .cfg or another .txt file."));
+/// Reads the configs in a file of a GameBanana page. It is downloaded for
+/// that and deleted again, unless DCMM has just seen it while installing.
+#[tauri::command]
+pub async fn perf_read_gb(state: State<'_, AppState>, file_id: u64, file_name: String) -> CmdResult<Vec<FileReview>> {
+    if file_id == 0 {
+        return Err(CmdError::invalid("This page has no file to look at."));
     }
-    let shown = path.file_name().unwrap_or_default().to_string_lossy();
-    let size = std::fs::metadata(path).map_err(|e| CmdError::new("io", format!("{shown} could not be read: {e}")))?.len();
-    if size > 2 * 1024 * 1024 {
-        return Err(CmdError::invalid(format!("{shown} is too large for a performance config.")));
-    }
-    let bytes = std::fs::read(path).map_err(|e| CmdError::new("io", format!("{shown} could not be read: {e}")))?;
-    log::info!("performance config: reading {} ({size} bytes)", path.display());
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let files = match state.seen_configs.of(file_id) {
+        Some(files) => files,
+        None => {
+            let dir = state.run(|m| Ok(m.paths().tmp_dir())).await?.join(util::new_id("config"));
+            let archive = dir.join(util::sanitize_file_name(&file_name));
+            // The address is made from the file's id; nothing else is trusted
+            // as a download location.
+            let fetched = state.http.download_to(&gamebanana::download_url(file_id), &archive, MAX_LOOK_BYTES, &|| false, &|_, _| {}).await;
+            let read = match fetched {
+                Ok(_) => tauri::async_runtime::spawn_blocking(move || perf_files::files_in(&archive)).await.map_err(CmdError::internal),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = util::remove_dir_if_exists(&dir) {
+                log::warn!("a download that was looked at could not be deleted: {e}");
+            }
+            let files = read??;
+            log::info!("performance config: looked into {file_name} (file {file_id}): {} config file(s)", files.len());
+            state.seen_configs.remember(file_id, files.clone());
+            files
+        }
+    };
+    state.run(move |m| reviews(m, &files)).await
 }
 
 /// Puts the chosen config into the game, unless Deadlock runs: it reads the
@@ -197,16 +267,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_text_files_are_read_as_a_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = |name: &str, bytes: &[u8]| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        assert_eq!(read_text_file(&file("gameinfo.GI", b"fps_max 240\xff")).unwrap(), "fps_max 240\u{fffd}");
-        assert!(read_text_file(&file("mod.vpk", b"x")).unwrap_err().message.contains("gameinfo.gi"));
-        assert!(read_text_file(&file("big.cfg", &vec![b' '; 2 * 1024 * 1024 + 1])).unwrap_err().message.contains("too large"));
-        assert!(read_text_file(&dir.path().join("none.cfg")).unwrap_err().message.contains("none.cfg could not be read"));
+    fn the_last_few_downloads_with_a_config_are_remembered() {
+        let seen = Seen::default();
+        for id in 1..=9 {
+            seen.remember(id, vec![(format!("{id}.gi"), Vec::new())]);
+        }
+        seen.remember(5, vec![("again.gi".into(), Vec::new())]);
+        assert!(seen.of(3).is_none() && seen.of(9).is_some());
+        assert_eq!(seen.of(5).unwrap()[0].0, "again.gi");
     }
 }

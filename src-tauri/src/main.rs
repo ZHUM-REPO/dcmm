@@ -258,6 +258,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         sessions: Default::default(),
         launch_cancel: Default::default(),
         map_log: Default::default(),
+        seen_configs: Default::default(),
         data_dir: data_dir.clone(),
         log_dir,
     };
@@ -595,6 +596,7 @@ fn main() {
             commands::perf::perf_state,
             commands::perf::perf_read,
             commands::perf::perf_read_file,
+            commands::perf::perf_read_gb,
             commands::perf::perf_add,
             commands::perf::perf_change,
             commands::perf::perf_remove,

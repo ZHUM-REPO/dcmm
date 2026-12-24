@@ -1,6 +1,7 @@
 //! Shared application state and the snapshot of the library sent to the UI.
 
 use crate::commands::linking::Comparisons;
+use crate::commands::perf::Seen;
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::http::Http;
@@ -68,6 +69,8 @@ pub struct AppState {
     pub launch_cancel: std::sync::atomic::AtomicBool,
     /// The console log of the session that was started with a map.
     pub map_log: Mutex<Option<ConsoleLog>>,
+    /// Performance configs seen in downloads while they were installed.
+    pub seen_configs: Seen,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

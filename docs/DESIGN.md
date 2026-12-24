@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.80.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.81.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 388 tests pass (387 without RAR support) |
+| `cargo test -p dcmm-core` | 392 tests pass (391 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 194 interface checks pass |
+| `npm run test:ui` | 198 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,46 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.81.0: configs as they are shared.** On GameBanana performance configs are
+"mods" in the category Quality of Life/Fixes: archives with a `gameinfo.gi`,
+often one folder for each of several configs, a `video.txt` next to it or in
+`cfg`, sometimes an `autoexec.cfg`, a translated copy, or VPKs as well.
+- **Reading an archive** (`archive::read_small`): files with a fitting name of
+  at most 4 MB are read into memory from zip, 7z or rar. As before, nothing
+  but `.vpk` files is ever written to disk out of an archive.
+- **Choices** (`core::perf_files`): every `gameinfo.gi` or `.cfg` that changes
+  something is one, with the nearest `video.txt`. "Recommended" stands first,
+  backups last; one with the same settings as another is not offered.
+- **A page's address**: its files are listed when there are several; the chosen
+  one is downloaded into DCMM's temporary folder, read and deleted. Name,
+  author and link go into the config.
+- **In the Mods Store**: a download without any VPK used to fail. With a config
+  in it it is now finished with a note and "Look at the config", and nothing
+  is added to the library. A mod that brings a `gameinfo.gi` with other
+  settings along gets the same button; one that only names folders for mods,
+  or a lone `video.txt`, is not mentioned. The last six such downloads are
+  kept in memory, so looking does not download again.
+- A `gameinfo.gi` from before a game update differs from today's file in what
+  Valve changed since, so a mod can be said to bring settings it does not
+  care about. That is why it is only a notice, and why every setting is
+  shown before one is kept.
+Tested: archives of all three kinds, the order and the pairs of files, copies
+and backups, archives without a config, three more interface checks; the
+layouts were read from the file lists of nine pages on GameBanana. **Not
+tested: a real download of one.**
+
+Two things beside it:
+- **One window at a time** (`lib/topWindow.ts`). Everything under the window on
+  top is `inert`: the page and the windows it was opened over. Before, Tab
+  could walk into what lay hidden, and two windows both claimed to be the only
+  one. That was found on the test PC, where Windows' accessibility interface
+  could not press a button in the 3D preview while the mod's window was open
+  under it. The title bar and the messages stay in reach.
+- **Each finished build is started once in CI** (`scripts/start-check.mjs`), as
+  a portable copy in an empty folder, on Windows and Ubuntu. It has to report
+  that the program and its interface are up and stay up. Updates install
+  themselves, so a build that cannot start must not get that far.
+
 **0.80.0: video settings in a config.** Authors of performance configs often
 share a `video.txt` as well, because their `gameinfo.gi` counts on its
 settings.
@@ -2260,8 +2300,8 @@ application code was involved.
 - **The uninstaller**, and the setup's update mode after a failed installation
   or with the desktop shortcut deleted.
 - **The MSVC-built application.** `npm run tauri build` passes on Windows and
-  Ubuntu in CI (as do tests, clippy and the UI checks), but only the GNU
-  cross-builds were started.
+  Ubuntu in CI (as do tests, clippy and the UI checks), and since 0.81.0 what
+  it makes is started there once. Only the GNU cross-builds were used by hand.
 - **The hold while the game runs, on Windows.** Mods were downloaded from
   GameBanana through the app on the PC (0.25.0 to 0.27.0, with permission),
   and Deadlock was started with mods in place through the launch dialog

@@ -67,6 +67,7 @@ import type {
   OwnLaunchOption,
   Patch,
   PerfChange,
+  PerfChoice,
   PerfConfig,
   PerfReview,
   PerfRows,
@@ -359,6 +360,15 @@ function perfReview(text: string): PerfReview {
   }
   if (found.settings.length + found.engine.length + found.video.length === 0) throw { code: "invalid", message: 'No settings were found. Paste a gameinfo.gi, its ConVars block, a video.txt, or lines such as "fps_max 240".' };
   return { found, rows: perfRowsOf({ ...found, off: [] }) };
+}
+/** An archive as authors share them: a folder for each config, and a translated copy. */
+function perfArchive(): PerfChoice[] {
+  const best = perfReview('ConVars\n{\n"fps_max" "240"\n"r_shadows" "0"\n}\n"video.cfg"\n{\n"setting.r_citadel_shadow_quality" "0"\n}\n');
+  return [
+    { file: "Night (Recommended)/gameinfo.gi", videoFile: "Night (Recommended)/video.txt", sameAs: null, ...best },
+    { file: "Night (Recommended)/ru/gameinfo.gi", videoFile: "Night (Recommended)/video.txt", sameAs: "Night (Recommended)/gameinfo.gi", ...best },
+    { file: "Night Potato/gameinfo.gi", videoFile: null, sameAs: null, ...perfReview('ConVars\n{\n"fps_max" "60"\n}\n') },
+  ];
 }
 const perfNeed = (id: string): PerfConfig => {
   const c = perfConfigs.find((p) => p.id === id);
@@ -1178,11 +1188,11 @@ function gbPosts(id: number, page: number): GbPostPage {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, note: null, modId: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: mods[4].id, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
-      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, isUpdate: false, startedAt: now() - 7200, finishedAt: null },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, note: null, modId: null, config: null, isUpdate: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: mods[4].id, config: null, isUpdate: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, config: null, isUpdate: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -1249,6 +1259,13 @@ function tick() {
         }
         item.status = "done";
         item.finishedAt = now();
+        // ?configdl=only: a download is a performance config; =with: a mod with one.
+        const inIt = params.get("configdl");
+        if (inIt && request) item.config = { author: request.author, page: `https://gamebanana.com/mods/${request.itemId}`, only: inIt === "only" };
+        if (inIt === "only") {
+          item.note = "This is a performance config, not a mod: nothing was added to your library.";
+          continue;
+        }
         const joined = !existing && request ? pageEntry(request.itemId) : undefined;
         if (existing && request) {
           // An update happens in place, like in the real backend: same id,
@@ -2620,7 +2637,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const id = `dl-${Date.now().toString(36)}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];
     tick();
     return downloads;
   },
@@ -2694,7 +2711,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       const id = `dl-${Date.now().toString(36)}-${mod.id}-${file.key}`;
       replaceTargets.set(id, mod.id);
       requests.set(id, { model: mod.source.model, itemId: mod.source.itemId, fileId: update.fileId, fileName: update.fileName, fileSize: update.fileSize, fileAdded: update.fileAdded, name: mod.name, author: mod.author, category: mod.category, hero: mod.hero, thumbnail: mod.thumbnail, images: [], description: null, version: update.version, nsfw: mod.nsfw, replaceModId: mod.id, replacesFile: file.key, fileLabel: file.label, useAfter: false, md5: null });
-      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;
@@ -2822,7 +2839,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const again = mods.filter((m) => a.ids.includes(m.id));
     backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label: `Before reinstalling ${again.length} mods`, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk"], size: 40_000_000, auto: true }, ...backups.snapshots] };
     again.forEach((m, i) => {
-      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, startedAt: now(), finishedAt: null }, ...downloads];
     });
     return downloads;
   },
@@ -2916,10 +2933,18 @@ const commands: Record<string, (args: Args) => unknown> = {
     return perfWaits && !gameRunning ? perfSync() : perfView();
   },
   perf_read: (a: { text: string }) => perfReview(a.text),
-  perf_read_file: (a: { path: string }) => {
-    if (/video\.txt$/i.test(a.path)) return perfReview('"video.cfg"\n{\n"setting.defaultres" "800"\n"setting.r_citadel_shadow_quality" "0"\n"setting.mat_viewportscale" "0.6"\n"setting.r_shadows" "0"\n"setting.r_post_bloom" "0"\n}\n');
+  perf_read_file: (a: { path: string }): PerfChoice[] => {
+    if (/\.(zip|7z|rar)$/i.test(a.path)) return perfArchive();
+    const one = (review: PerfReview): PerfChoice[] => [{ file: a.path.split("\\").pop() ?? a.path, videoFile: null, sameAs: null, ...review }];
+    if (/video\.txt$/i.test(a.path)) return one(perfReview('"video.cfg"\n{\n"setting.defaultres" "800"\n"setting.r_citadel_shadow_quality" "0"\n"setting.mat_viewportscale" "0.6"\n"setting.r_shadows" "0"\n"setting.r_post_bloom" "0"\n}\n'));
     if (!/\.(gi|cfg|txt|vcfg)$/i.test(a.path)) throw { code: "invalid", message: "Choose a gameinfo.gi, a .cfg or a .txt file." };
-    return perfReview('ConVars\n{\n"r_shadows" "0"\n"fps_max" "165"\n}\n');
+    return one(perfReview('ConVars\n{\n"r_shadows" "0"\n"fps_max" "165"\n}\n'));
+  },
+  perf_read_gb: async (a: { fileId: number; fileName: string }) => {
+    await delay(150);
+    // The second file of a page has no config in it.
+    if (a.fileId >= 30_000) throw { code: "invalid", message: "There is no performance config in it: no gameinfo.gi, .cfg or video.txt." };
+    return perfArchive();
   },
   perf_add: (a: { config: Partial<PerfConfig> }) => {
     const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, video: [], videoOn: false, off: [], came: {}, ...a.config, id: `perf-${perfConfigs.length}-${Date.now().toString(36)}`, addedAt: now() };

@@ -77,6 +77,9 @@ export const isSettingName = (name: string) => /^(?!-)[A-Za-z0-9_.@-]{2,128}$/.t
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what must not be in it
 export const isSettingValue = (value: string) => value.length <= 256 && !/["\\\u0000-\u001f\u007f]/.test(value);
 
+/** Every value of the draft can be written into the game's files. */
+export const writable = (draft: PerfDraft) => allValues(draft).every(([, value]) => isSettingValue(value));
+
 const LIBRARY = new Map(COMMANDS.map((c) => [lower(c.name), c]));
 
 const inVideo = (name: string) => (lower(name).startsWith(VIDEO) ? videoSetting(name.slice(VIDEO.length)) : undefined);

@@ -2,7 +2,8 @@
 //!
 //! Only `.vpk` members are ever written to disk, each under a name we choose
 //! ourselves, so path traversal ("zip slip") is impossible by construction and
-//! nothing executable from an archive can land on the user's machine.
+//! nothing executable from an archive can land on the user's machine. Small
+//! text files can be read as well ([`read_small`]), but only into memory.
 
 use crate::error::{Error, IoContext, Result};
 use crate::util::sanitize_file_name;
@@ -505,10 +506,170 @@ fn extract_rar(_source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     ))
 }
 
+// ---------------------------------------------------------------------------
+// Small files, read into memory
+// ---------------------------------------------------------------------------
+
+/// Limits of [`read_small`]: a file, all of them together, and how many.
+const SMALL_FILE: u64 = 4 * 1024 * 1024;
+const SMALL_TOTAL: u64 = 32 * 1024 * 1024;
+const SMALL_COUNT: usize = 100;
+
+/// Collects what [`read_small`] takes.
+struct Small<'a> {
+    wanted: &'a dyn Fn(&str) -> bool,
+    total: u64,
+    out: Vec<(String, Vec<u8>)>,
+}
+
+impl Small<'_> {
+    /// Whether a member is to be read, by its name and size.
+    fn takes(&self, member: &str, size: u64) -> bool {
+        let lower = member.to_ascii_lowercase();
+        let of_macos = lower.starts_with("__macosx/") || lower.contains("/__macosx/") || lower.rsplit('/').next().is_some_and(|n| n.starts_with("._"));
+        !of_macos && size <= SMALL_FILE && self.total + size <= SMALL_TOTAL && self.out.len() < SMALL_COUNT && (self.wanted)(member)
+    }
+
+    /// The size an archive names is not trusted.
+    fn read(&mut self, member: String, reader: &mut dyn Read) -> io::Result<()> {
+        let mut bytes = Vec::new();
+        reader.take(SMALL_FILE + 1).read_to_end(&mut bytes)?;
+        self.put(member, bytes);
+        Ok(())
+    }
+
+    fn put(&mut self, member: String, bytes: Vec<u8>) {
+        if bytes.len() as u64 <= SMALL_FILE {
+            self.total += bytes.len() as u64;
+            self.out.push((member, bytes));
+        }
+    }
+}
+
+/// The small files of an archive that `wanted` says yes to, by their paths
+/// inside it. They are read into memory; nothing is written to disk.
+pub fn read_small(source: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
+    let err = |reason: String| Error::Archive { path: source.to_path_buf(), reason };
+    let locked = || err("password-protected archives are not supported".into());
+    let mut small = Small { wanted, total: 0, out: Vec::new() };
+    match sniff(source)? {
+        ArchiveKind::Vpk => {}
+        ArchiveKind::Zip => {
+            let mut zip = zip::ZipArchive::new(File::open(source).ctx("open", source)?).map_err(|e| err(e.to_string()))?;
+            for index in 0..zip.len() {
+                let mut entry = zip.by_index(index).map_err(|e| err(e.to_string()))?;
+                let Some(member) = entry.name().ok().map(|n| normalize_member(&n)) else { continue };
+                if !entry.is_file() || !small.takes(&member, entry.size()) {
+                    continue;
+                }
+                if entry.encrypted() {
+                    return Err(locked());
+                }
+                small.read(member, &mut entry).map_err(|e| err(e.to_string()))?;
+            }
+        }
+        ArchiveKind::SevenZ => {
+            let failed = |e: sevenz_rust2::Error| match e {
+                sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => locked(),
+                other => err(other.to_string()),
+            };
+            let mut seven = sevenz_rust2::ArchiveReader::open(source, sevenz_rust2::Password::empty()).map_err(failed)?;
+            // Unpacking a large mod for nothing is spared by its list.
+            if !seven.archive().files.iter().any(|f| !f.is_directory() && small.takes(&normalize_member(f.name()), f.size())) {
+                return Ok(Vec::new());
+            }
+            seven
+                .for_each_entries(|entry, reader| {
+                    let member = normalize_member(entry.name());
+                    if entry.is_directory() || !small.takes(&member, entry.size()) {
+                        // Solid archives need skipped members to be read through.
+                        io::copy(reader, &mut io::sink())?;
+                    } else {
+                        small.read(member, reader)?;
+                    }
+                    Ok(true)
+                })
+                .map_err(failed)?;
+        }
+        ArchiveKind::Rar => read_small_rar(source, &mut small).map_err(err)?,
+    }
+    Ok(small.out)
+}
+
+#[cfg(feature = "rar")]
+fn read_small_rar(source: &Path, small: &mut Small<'_>) -> std::result::Result<(), String> {
+    let text = |e: unrar::error::UnrarError| e.to_string();
+    let listed = unrar::Archive::new(source).open_for_listing().map_err(text)?;
+    let mut any = false;
+    for entry in listed {
+        let entry = entry.map_err(text)?;
+        any |= entry.is_file() && small.takes(&normalize_member(&entry.filename.to_string_lossy()), entry.unpacked_size);
+    }
+    if !any {
+        return Ok(());
+    }
+    let mut archive = unrar::Archive::new(source).open_for_processing().map_err(text)?;
+    while let Some(header) = archive.read_header().map_err(text)? {
+        let entry = header.entry();
+        let member = normalize_member(&entry.filename.to_string_lossy());
+        archive = if entry.is_file() && small.takes(&member, entry.unpacked_size) {
+            let (bytes, next) = header.read().map_err(text)?;
+            small.put(member, bytes);
+            next
+        } else {
+            header.skip().map_err(text)?
+        };
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "rar"))]
+fn read_small_rar(_source: &Path, _small: &mut Small<'_>) -> std::result::Result<(), String> {
+    Err("this build was compiled without RAR support; unpack the archive and open its files".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::{build_vpk, write_zip};
+
+    #[test]
+    fn small_files_are_read_into_memory_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let wanted = |name: &str| name.ends_with(".gi") || name.ends_with(".txt");
+        let zip = dir.path().join("config.zip");
+        let large = vec![b'x'; SMALL_FILE as usize + 1];
+        write_zip(&zip, &[("Low/gameinfo.gi", b"one"), ("Low\\video.txt", b"two"), ("__MACOSX/Low/._gameinfo.gi", b"junk"), ("large.txt", &large), ("pak01_dir.vpk", b"vpk"), ("folder.gi/", b"")]);
+        let found = read_small(&zip, &wanted).unwrap();
+        assert_eq!(found, [("Low/gameinfo.gi".to_string(), b"one".to_vec()), ("Low/video.txt".to_string(), b"two".to_vec())]);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "nothing is written");
+
+        let payload = dir.path().join("payload");
+        fs::create_dir_all(payload.join("Low")).unwrap();
+        fs::write(payload.join("Low/gameinfo.gi"), b"one").unwrap();
+        fs::write(payload.join("readme.md"), b"no").unwrap();
+        let seven = dir.path().join("config.7z");
+        sevenz_rust2::compress_to_path(&payload, &seven).unwrap();
+        let found = read_small(&seven, &wanted).unwrap();
+        assert!(found.len() == 1 && found[0].0.ends_with("Low/gameinfo.gi") && found[0].1 == b"one", "{found:?}");
+        assert!(read_small(&seven, &|n: &str| n.ends_with(".cfg")).unwrap().is_empty());
+
+        #[cfg(feature = "rar")]
+        {
+            let rar = dir.path().join("config.rar");
+            fs::write(&rar, crate::testutil::build_rar(&[("readme.md", b"no"), ("Low/gameinfo.gi", b"one"), ("Low/video.txt", b"two")])).unwrap();
+            let found = read_small(&rar, &wanted).unwrap();
+            assert_eq!(found, [("Low/gameinfo.gi".to_string(), b"one".to_vec()), ("Low/video.txt".to_string(), b"two".to_vec())]);
+            assert!(read_small(&rar, &|n: &str| n.ends_with(".cfg")).unwrap().is_empty());
+        }
+
+        // A bare VPK has none, and what is no archive says so.
+        let vpk = dir.path().join("a.vpk");
+        fs::write(&vpk, build_vpk(&[("a.txt", b"x")])).unwrap();
+        assert!(read_small(&vpk, &wanted).unwrap().is_empty());
+        fs::write(dir.path().join("bad.zip"), b"PK\x03\x04junk").unwrap();
+        assert_eq!(read_small(&dir.path().join("bad.zip"), &wanted).unwrap_err().code(), "archive");
+    }
 
     fn names(list: &[ExtractedVpk]) -> Vec<&str> {
         list.iter().map(|e| e.archive_path.as_str()).collect()

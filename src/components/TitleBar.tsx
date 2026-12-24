@@ -80,7 +80,7 @@ export function TitleBar() {
   const underWay = "Deadlock is being started. Click to see the steps.";
 
   return (
-    <header className={`titlebar${isTauri ? "" : " titlebar-web"}`} data-tauri-drag-region>
+    <header className={`titlebar${isTauri ? "" : " titlebar-web"}`} data-tauri-drag-region data-over-windows>
       <ProfileSwitcher />
       <div className="titlebar-space" data-tauri-drag-region />
       {game.found && pending > 0 && (

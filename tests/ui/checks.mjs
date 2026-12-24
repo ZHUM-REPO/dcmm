@@ -4602,6 +4602,88 @@ try {
     await perfRow("Potato").locator("text=In the game").waitFor();
   });
   await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("performance: an archive with several configs asks which one; a translated copy is not offered", async () => {
+    await nav(page, "Performance");
+    await nextPickGlobal(["C:\\Downloads\\Night configs.zip"]);
+    await page.click('.page-head button:has-text("Import config")');
+    const dialog = page.locator(".modal");
+    await dialog.locator('button:has-text("Open a file")').click();
+    await dialog.locator('h2:has-text("2 configs in it")').waitFor();
+    const choice = (name) => dialog.locator(`.perf-choices li:has(strong:text-is("${name}"))`);
+    expect((await choice("Night (Recommended) (gameinfo.gi)").innerText()).includes("2 settings and 1 video setting · with its video.txt"), await dialog.locator(".perf-choices").innerText());
+    await choice("Night Potato (gameinfo.gi)").locator("button").click();
+    await dialog.locator('h2:has-text("What this config changes")').waitFor();
+    expect((await dialog.locator('input[placeholder="My config"]').inputValue()) === "Night configs: Night Potato", "named after the archive and its folder");
+    await dialog.locator('button:has-text("Back")').click();
+    await choice("Night (Recommended) (gameinfo.gi)").locator("button").click();
+    await dialog.locator('section[data-group="video"] li:has-text("Shadow quality")').waitFor();
+    await dialog.locator('button:has-text("Keep for later")').click();
+    await perfRow("Night configs: Night (Recommended)").waitFor();
+  });
+  await check("performance: the address of a GameBanana page brings its config, author and link along", async () => {
+    await page.click('.page-head button:has-text("Import config")');
+    const dialog = page.locator(".modal");
+    const address = dialog.locator('input[aria-label="Address of a GameBanana page"]');
+    await address.fill("https://example.com/mods/1");
+    await address.press("Enter");
+    await dialog.locator("text=That is no address of a GameBanana page").waitFor();
+    // A page with two files asks which one; the second has no config.
+    await address.fill("gamebanana.com/mods/5001");
+    await address.press("Enter");
+    await dialog.locator("text=This page has 2 files").waitFor();
+    await dialog.locator(".perf-choices li").nth(1).locator("button").click();
+    await dialog.locator("text=There is no performance config in it").waitFor();
+    await dialog.locator(".perf-choices li").nth(0).locator("button").click();
+    await dialog.locator('h2:has-text("2 configs in it")').waitFor();
+    await dialog.locator(".perf-choices li").nth(0).locator("button").click();
+    const author = await dialog.locator('input[placeholder="Who made it"]').inputValue();
+    expect(author !== "", "the author's name");
+    await dialog.locator('input[placeholder="My config"]').fill("From a page");
+    await dialog.locator('button:has-text("Keep and use")').click();
+    await perfRow("From a page").locator("text=In the game").waitFor();
+    expect((await perfRow("From a page").innerText()).includes(`by ${author}`), "said in the list");
+    await perfRow("From a page").locator('button[aria-label="Open the GameBanana page of From a page"]').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.at(-1)?.includes("/mods/5001"));
+    // Where to find more of them.
+    await page.click('.page-head button:has-text("Find configs")');
+    await page.waitForFunction(() => window.__dcmmPreview.listQueries.at(-1)?.search === "fps");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?configdl=only", problems);
+  /** Downloads the first mod of the store that has a single file. */
+  const getMod = async () => {
+    await nav(page, "Mods Store");
+    const free = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") });
+    await free.first().waitFor();
+    for (const name of (await free.locator(".mod-name").allInnerTexts()).map((t) => t.trim()).slice(0, 8)) {
+      await page.locator(".mod-grid .mod-card").filter({ hasText: name }).first().locator(".card-action").click();
+      const handle = await page.waitForFunction((n) => (document.querySelector(".gb-details") ? "details" : [...document.querySelectorAll(".toast")].some((t) => t.textContent?.includes(`Downloading "${n}"`)) ? "download" : null), name);
+      if ((await handle.jsonValue()) === "download") return name;
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".gb-details", { state: "detached" });
+    }
+    throw new Error("no mod with one file among the first eight");
+  };
+  await check("performance: a download that is a config and no mod says so and can be looked at", async () => {
+    const name = await getMod();
+    const toast = page.locator('.toast:has-text("This is a performance config, not a mod")');
+    await toast.waitFor({ timeout: 20_000 });
+    await toast.locator('button:has-text("Look at the config")').click();
+    await page.locator('.modal h2:has-text("2 configs in it")').waitFor();
+    await page.locator(".modal .perf-choices button").first().click();
+    expect((await page.locator('.modal input[placeholder="My config"]').inputValue()).startsWith(name), "named after the page");
+    await page.click('.modal button[aria-label="Close"]');
+    // The same from the Downloads page, any time later.
+    await nav(page, "Downloads");
+    const row = page.locator(".dl-row").filter({ hasText: name });
+    expect((await row.innerText()).includes("Downloaded") && !(await row.innerText()).includes("Installed"), await row.innerText());
+    await row.locator('button:has-text("Look at the config")').click();
+    await page.locator('.modal h2:has-text("2 configs in it")').waitFor();
+    await page.click('.modal button[aria-label="Close"]');
+    expect((await page.locator(".modal").count()) === 0, "closed for good");
+  });
+  await page.context().close();
   page = await openApp(browser, "?perf&gamerunning", problems);
   await check("performance: while Deadlock runs the change waits until it is closed", async () => {
     await nav(page, "Performance");
@@ -4878,6 +4960,49 @@ try {
   });
   await page.context().close();
 
+  // ---- windows over windows ------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("windows: only the one on top can be reached, with the keyboard too, and each gives the focus back", async () => {
+    const reachable = () => page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => !d.closest("[inert]")).map((d) => d.querySelector("h2")?.textContent).join("|"));
+    const inert = () => page.evaluate(() => document.querySelectorAll("[inert]").length);
+    /** Where the focus goes when Tab is pressed again and again. */
+    const walk = async (times) => {
+      const places = new Set();
+      for (let i = 0; i < times; i++) {
+        await page.keyboard.press("Tab");
+        places.add(
+          await page.evaluate(() => {
+            const at = document.activeElement;
+            if (!at || at === document.body || at === document.documentElement) return "none";
+            return at.closest(".titlebar") ? "title bar" : (at.closest('[role="dialog"]')?.querySelector("h2")?.textContent ?? `page: ${at.outerHTML.slice(0, 80)}`);
+          }),
+        );
+      }
+      return [...places].filter((place) => place !== "none" && place !== "title bar").join("|");
+    };
+    expect((await inert()) === 0, "nothing is out of reach without a window");
+    await openMod("Midnight Haze");
+    expect((await reachable()) === "Midnight Haze", `one window: ${await reachable()}`);
+    expect(await page.locator("main.page").evaluate((main) => !!main.closest("[inert]")), "the page under it is out of reach");
+    expect(await page.locator(".titlebar").evaluate((bar) => !bar.closest("[inert]")), "the title bar is not");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    expect((await reachable()) === "Midnight Haze in 3D", `the one on top: ${await reachable()}`);
+    const walked = await walk(45);
+    expect(walked === "Midnight Haze in 3D", `Tab stays in it: ${walked}`);
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    expect((await reachable()) === "Midnight Haze", "the one under it is back");
+    expect((await page.evaluate(() => document.activeElement?.textContent)) === "3D preview", "with the focus where it was");
+    // A question over it, and "no": the window is in reach again.
+    await page.locator('.modal-foot button:has-text("Remove")').click();
+    await page.locator('[role="dialog"]:not([inert] *) button:has-text("Cancel")').click();
+    expect((await reachable()) === "Midnight Haze", `after the question: ${await reachable()}`);
+    await page.keyboard.press("Escape");
+    await page.locator('[role="dialog"]').waitFor({ state: "detached" });
+    expect((await inert()) === 0, "and everything after the last one");
+  });
+  await page.context().close();
   // ---- opening a map -----------------------------------------------------------------
   page = await openApp(browser, "?mapmod", problems);
   const openMapMod = async () => {

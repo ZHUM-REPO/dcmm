@@ -3921,6 +3921,51 @@ button.mod-name:hover {
   resize: vertical;
 }
 
+.perf-page-line {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.perf-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.perf-choices button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.perf-choices button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.perf-choices button:disabled {
+  opacity: 0.6;
+}
+
+.perf-choices .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .perf-left-out ul {
   max-height: 140px;
   margin: 6px 0 0;

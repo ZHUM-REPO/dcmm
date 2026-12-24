@@ -44,6 +44,7 @@ pub mod model;
 pub mod modelfix;
 pub mod paths;
 pub mod perf;
+pub mod perf_files;
 pub mod player;
 pub mod preview;
 pub mod profiles;

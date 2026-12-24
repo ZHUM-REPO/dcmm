@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.81.0",
+    "date": "2026-12-24",
+    "added": [
+      "Performance configs from GameBanana: paste the address of a page and look at the config in its download, with its author and link. \"Find configs\" shows them in the Mods Store.",
+      "Archives (.zip, .7z, .rar) with configs can be opened. When there are several, you choose one; its video.txt comes along.",
+      "A mod that brings settings for gameinfo.gi along says so after the download, with a button to look at them."
+    ],
+    "changed": [
+      "A download that holds a performance config and no mod no longer fails: DCMM says what it is and shows it."
+    ],
+    "fixed": [
+      "With one window open over another, the Tab key and screen readers reached what lay hidden under it. Now only the window on top is in reach."
+    ]
+  },
+  {
     "version": "0.80.0",
     "date": "2026-12-24",
     "added": [
