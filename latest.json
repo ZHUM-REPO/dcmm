@@ -1,12 +1,12 @@
 {
-  "version": "0.91.0",
-  "notes": "The 3D preview moves: a hero stands in the pose of the hero selection, and can run, slide, fight and use each ability.",
+  "version": "0.92.0",
+  "notes": "Old skins move again: skins from before the update of 22 January 2026 get the game's animations, camera and footsteps.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.91.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.91.0-setup.exe",
-    "size": 5454827,
-    "sha256": "99f344653570f685fbfdb122caa8acaffd73dae3d1aa0e3736babce7f0fd87d3"
+    "name": "DCMM-0.92.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.92.0-setup.exe",
+    "size": 5513222,
+    "sha256": "8866e7563b05f96f6f49f0d7b5a1cc9b8c660befd6b179b225dff660dccfb05c"
   },
-  "signature": "MPe9ek4lcCKaD2p1Jr3neJ9oKrzChEwav+40oJ+U4GD/jkI9glQxlQLlIB+Sfb2MzqInpmWBV9ZLmXeFWXwoAg=="
+  "signature": "GbQNUkSwgmgokRqK3PEy7GuU1hHpR5Z4cFV43QT0e0Qbn/DF52usMgrE4zGTKIGHAY4ybzu4A3NaN5CL0E7yBw=="
 }
