@@ -1,12 +1,12 @@
 {
-  "version": "0.108.0",
-  "notes": "Did you know: small hints at features that are easy to miss.",
+  "version": "0.109.0",
+  "notes": "Stats > Live match: see your match while you play.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.108.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.108.0-setup.exe",
-    "size": 5855829,
-    "sha256": "86801c13e10f19a6557290ce65ab1467857ce0414cf8d675d7e8ca5cbed525fe"
+    "name": "DCMM-0.109.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.109.0-setup.exe",
+    "size": 5879141,
+    "sha256": "c995a2f969532e2ee1b06a2a9192ad14bfa596ee7553a1f24346316c99ef498b"
   },
-  "signature": "9urUoIOaWF7Q8h+b5rLPWiurrQXVcyA76e1ScMFgT9NMFQbRzaDKfSZX1CKfcuzl8XLAQAtUYh5MqD8yyN+BAw=="
+  "signature": "hLpG4yAW8kfUM51L6b2Oe+N44o+0MpN/JEznT4Zbk8RmA+9UZn4VIFgyRG1OLkRJQYnnWIB4zXmvZw6GLNWRBQ=="
 }
