@@ -81,9 +81,10 @@ pub async fn save_settings(
     let zoom_before = state.run(|m| Ok(m.settings().zoom)).await?;
     let saved = state
         .run(move |m| {
-            let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods;
+            let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods || m.settings().combine_tables != settings.combine_tables;
             m.update_settings(settings)?;
-            // Fixing outdated mods by itself changes what goes into the game.
+            // Fixing outdated mods by itself, and putting the changes of
+            // several together, changes what goes into the game.
             let apply_error = if fixing_changed { apply_if_auto(m) } else { None };
             Ok(SettingsSaved {
                 settings: m.settings().clone(),

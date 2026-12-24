@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.88.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.89.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 449 tests pass (448 without RAR support) |
+| `cargo test -p dcmm-core` | 450 tests pass (449 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 222 interface checks pass |
+| `npm run test:ui` | 223 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,24 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.89.0: several mods that change the same table.** The game reads the first
+copy of a table it finds, so of two mods that each give a hero another model
+only one works. Since DCMM knows what each mod changed itself (0.88.0), it can
+put these changes onto the game's table one after the other
+(`tables::merge` takes several mods; where two are about the same value, or
+one is inside what the other replaces, the one earlier in the load order
+counts). The result goes into the fixes VPK, also when no copy is outdated.
+
+DMM does this for every mod without asking. In DCMM it is a setting
+(`combine_tables`, off for now, because no list DCMM wrote was tried in the
+running game yet), offered where it matters: a conflict now says which of the
+game's tables both mods have and whether the losing mod changes something the
+other does not (`Conflict::tables`), and the mod's page has a button for it.
+A conflict that is only about such tables counts no more once they are put
+together. A mod set to its original files takes no part; if it is the first
+one, its copy stays the one the game reads. An outdated copy takes part once
+the mod is to be fixed.
 
 **0.88.0: old copies of the game's tables.** The next part of the fix for mods
 made before a game update (0.25.0). A mod that gives a hero another model or

@@ -611,6 +611,20 @@ button.mod-name:hover {
   min-width: 0;
 }
 
+/* A list of the game that two mods change, on a line of its own. */
+.conflict-list li:has(.conflict-lists) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.conflict-lists {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 /* An old list: its file and what is wrong with it, then what the mod changes. */
 .game-version-list .game-version-table {
   flex-wrap: wrap;

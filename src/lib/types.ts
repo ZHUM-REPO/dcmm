@@ -269,6 +269,11 @@ export interface Conflict {
   loser: string;
   files: number;
   examples: string[];
+  /** The game's tables among them of which the loser changes something the
+   *  winner does not: DCMM can put both together. */
+  tables: string[];
+  /** DCMM does put them together. */
+  combined: boolean;
 }
 
 /** What to do with a mod that was made for an older version of the game. */
@@ -628,6 +633,9 @@ export interface Settings {
   storeDownloadCounts: boolean;
   /** Mods a game update left out of date are fixed without asking. */
   autoFixMods: boolean;
+  /** Where several mods change the same list of the game, their changes are
+   *  put together. */
+  combineTables: boolean;
 }
 
 export interface Bootstrap {

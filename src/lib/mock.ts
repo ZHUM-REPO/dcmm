@@ -232,6 +232,7 @@ let settings: Settings = {
   storeDefaultSort: "default",
   storeDownloadCounts: !params.has("nocounts"),
   autoFixMods: params.has("autofix"),
+  combineTables: false,
 };
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
@@ -810,8 +811,15 @@ function conflicts(): Conflict[] {
           loser: b.id,
           files: a.kind === "hud" ? 3 : 27,
           examples: a.kind === "hud" ? ["panorama/layout/hud/hud_health.vxml_c"] : [`models/heroes_staging/${(a.hero ?? "hero").toLowerCase()}/${(a.hero ?? "hero").toLowerCase()}.vmdl_c`],
+          tables: [],
+          combined: false,
         });
       }
+      // ?sharedlists: two skins that both have the game's list of heroes, and
+      // two HUD mods with a list of theirs among other files.
+      const shares = params.has("sharedlists") && (([a.name, b.name].includes("Neon Infernus") && [a.name, b.name].includes("Brass Automaton Abrams")) || clash);
+      if (shares && !clash) out.push({ winner: a.id, loser: b.id, files: 1, examples: ["scripts/heroes.vdata_c"], tables: ["scripts/heroes.vdata_c"], combined: settings.combineTables });
+      else if (shares) Object.assign(out[out.length - 1], { tables: ["scripts/generic_data.vdata_c"], combined: settings.combineTables });
     }
   }
   return out;

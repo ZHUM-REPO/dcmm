@@ -650,6 +650,9 @@ pub struct Settings {
     /// Mods that a game update left out of date are fixed without asking
     /// (unless the user chose their original files).
     pub auto_fix_mods: bool,
+    /// Where several mods change the same table of the game (its list of
+    /// heroes, say), DCMM puts their changes together.
+    pub combine_tables: bool,
 }
 
 impl Default for Settings {
@@ -695,6 +698,7 @@ impl Default for Settings {
             store_default_sort: crate::gamebanana::Sort::Default,
             store_download_counts: true,
             auto_fix_mods: false,
+            combine_tables: false,
         }
     }
 }

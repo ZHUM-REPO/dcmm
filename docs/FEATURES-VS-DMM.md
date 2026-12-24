@@ -66,7 +66,7 @@ Marks used below:
 | "Files missing" detection for files deleted outside the manager | since 0.43.0: such a mod stays in the library marked **Files missing** (badge, notice, filter, a note on its page) and is left out of the game until **Download again** (GameBanana) or **Replace files** (local) puts its files back; before, it was dropped at start without a word |
 | Report a broken mod; broken counts (**S**) | no |
 | Import from and export for other mod managers (Mod Interchange Format, Grimoire) | since 0.44.0: **Export for other mod managers** writes a Mod Interchange bundle (mods with every VPK, keys, origin, on/off state and order; optionally profiles and crosshair presets). Since 0.45.0 **Import from other mod managers** reads a bundle (its folder or `mod-interchange.json`), lists each mod as new, in your library or with files missing, and copies the chosen ones in with their details, origin, unused variants switched off, on/off state and order after your own mods; profiles go into one of the same name or a new one, crosshair presets join the saved ones, DCMM remembers what each bundle mod became (importing again adds nothing), and copies the other manager left in `addons` are found and can be deleted. Not taken over: reading Grimoire's own files directly (DMM's live reader) and DMM's hash lookup for imported local files (**S**); those can be linked to GameBanana by hand |
-| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed, and since 0.27.0 camera and aim points in the old frame are converted to the current one. Since 0.88.0 for the game's tables (heroes, abilities and items, units and so on): the mod's own changes are told from what is only old in its copy and put onto the game's current table. Not yet: putting the changes of several mods to one table together, and DMM's other model repairs (skeletons, animations, missing camera data for even older models) |
+| Mod health after game updates: checks every mod against the game build and applies verified fixes (**L**) | since 0.25.0, for in-game text: every mod's copies of the game's text files are compared with the game's current files; outdated mods get a badge, a "Fix N mods" banner, Fix / Use original files on their page, a question before launching and a setting to fix automatically. The fix is a VPK of DCMM's own ahead of every mod, rebuilt when the game or the mod changes. Since 0.26.0 for hero models too: the footstep sound block of skins made before the 16 October 2026 update is renamed, and since 0.27.0 camera and aim points in the old frame are converted to the current one. Since 0.88.0 for the game's tables (heroes, abilities and items, units and so on): the mod's own changes are told from what is only old in its copy and put onto the game's current table; since 0.89.0 also those of several mods to the same table (a setting). Not yet: DMM's other model repairs (skeletons, animations, missing camera data for even older models) |
 
 ## 4. Hero Skins
 
@@ -174,12 +174,12 @@ performance configs (0.77.0 and 0.79.0 to 0.81.0), the 3D preview (0.78.0) and
 other colors for a skin (0.82.0), pictures (0.83.0) and sounds (0.84.0) of
 your own for a hero, hiding parts of a model (0.85.0), the colors of ability
 effects (0.86.0), and saving a mod as one VPK (0.87.0). 0.88.0 went on with
-the repairs for old mods: the game's tables. Next:
+the repairs for old mods: the game's tables, and 0.89.0 with several mods that
+change the same one. Next:
 
-1. Several mods that change the same table at once.
-2. Patterns on skins.
-3. Animations in the 3D preview.
-4. What is left of DMM's repairs for old models.
+1. Patterns on skins.
+2. Animations in the 3D preview.
+3. What is left of DMM's repairs for old models.
 
 To be decided first: update channels, other interface languages, Discord
 presence, and whether the server picker belongs in DCMM.

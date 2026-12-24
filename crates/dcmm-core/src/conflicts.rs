@@ -56,6 +56,18 @@ pub struct Conflict {
     pub files: u32,
     /// A few of the shared paths.
     pub examples: Vec<String>,
+    /// The game's tables among them of which the loser changes something the
+    /// winner does not: DCMM can put both together.
+    pub tables: Vec<String>,
+    /// DCMM does put them together.
+    pub combined: bool,
+}
+
+impl Conflict {
+    /// Nothing of the losing mod is lost.
+    pub fn is_resolved(&self) -> bool {
+        self.combined && self.files as usize == self.tables.len()
+    }
 }
 
 const MAX_EXAMPLES: usize = 8;
@@ -102,6 +114,8 @@ pub fn find_conflicts(mods: &[(&str, Vec<&IndexEntry>)]) -> Vec<Conflict> {
                 loser: mods[loser].0.to_string(),
                 files,
                 examples: paths.into_iter().map(str::to_string).collect(),
+                tables: Vec::new(),
+                combined: false,
             }
         })
         .collect()
@@ -136,6 +150,8 @@ mod tests {
                 loser: "b".into(),
                 files: 2,
                 examples: vec!["models/x.vmdl_c".into(), "models/y.vmdl_c".into()],
+                tables: Vec::new(),
+                combined: false,
             }
         );
         assert_eq!((conflicts[1].winner.as_str(), conflicts[1].loser.as_str()), ("a", "c"));

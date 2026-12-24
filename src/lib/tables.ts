@@ -2,7 +2,7 @@
 // ship an old copy of one.
 
 import { formatDate, plural } from "./format";
-import type { OutdatedTable } from "./types";
+import type { Conflict, OutdatedTable } from "./types";
 
 /** What a table is a list of, and what one row and several rows are. */
 const WORDS: Record<string, [list: string, one: string, many: string]> = {
@@ -19,6 +19,13 @@ const nameOf = (path: string) => path.replace(/^scripts\//, "").replace(/\.vdata
 
 /** "list of heroes" */
 export const listWords = (path: string) => WORDS[nameOf(path)]?.[0] ?? `"${nameOf(path)}" list`;
+
+/** Two mods with nothing in common but lists DCMM puts together do not get
+ *  in each other's way. */
+export const isResolved = (conflict: Conflict) => conflict.combined && conflict.files === conflict.tables.length;
+
+/** "list of heroes and list of abilities and items" */
+export const listsWords = (paths: string[]) => paths.map(listWords).join(" and ");
 
 /** "8 heroes missing, 312 old values" */
 export function tableProblem(table: OutdatedTable): string {

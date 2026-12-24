@@ -56,7 +56,7 @@ import { logger } from "../lib/log";
 import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
-import { listWords } from "../lib/tables";
+import { isResolved, listWords } from "../lib/tables";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
 import { orderedMods, updateCount, useApp } from "../store/app";
 
@@ -484,9 +484,11 @@ export function Library() {
     const names = new Map(library.mods.map((m) => [m.id, m.name]));
     const out = new Map<string, string[]>();
     for (const c of library.conflicts) {
+      if (isResolved(c)) continue;
       const add = (id: string, line: string) => out.set(id, [...(out.get(id) ?? []), line]);
-      add(c.winner, `Overrides ${plural(c.files, "file")} of "${names.get(c.loser) ?? c.loser}"`);
-      add(c.loser, `${plural(c.files, "file")} overridden by "${names.get(c.winner) ?? c.winner}"`);
+      const files = c.files - (c.combined ? c.tables.length : 0);
+      add(c.winner, `Overrides ${plural(files, "file")} of "${names.get(c.loser) ?? c.loser}"`);
+      add(c.loser, `${plural(files, "file")} overridden by "${names.get(c.winner) ?? c.winner}"`);
     }
     return out;
   }, [library]);

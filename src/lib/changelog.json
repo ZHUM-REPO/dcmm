@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.89.0",
+    "date": "2026-12-24",
+    "added": [
+      "Mods that change the same list of the game can work together: two mods that each change a hero both bring the whole list of heroes along, and so far only one of them counted. \"Put them together\" on the mod's page (under \"Conflicts\") or the switch in Settings > Mods makes one list with the changes of all your mods."
+    ],
+    "changed": [
+      "Conflicts say when the shared file is the game's list of heroes, abilities or items, and which mod's changes do not show."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.88.0",
     "date": "2026-12-24",
     "added": [

@@ -5967,6 +5967,35 @@ try {
   });
   await page.context().close();
 
+  // ---- mods that change the same list -------------------------------------------------
+  page = await openApp(browser, "?sharedlists", problems);
+  await check("shared lists: two mods with the same list of the game: only one counts, until their changes are put together", async () => {
+    await toLibraryList(page);
+    const before = await page.locator('.statusbar button:has-text("conflict")').innerText();
+    await openMod("Brass Automaton Abrams");
+    const row = page.locator('.conflict-list li:has-text("Neon Infernus")');
+    const said = await row.innerText();
+    expect(/Wins over|Overridden by/.test(said) && said.includes("list of heroes") && said.includes("only one counts"), `the page says: ${said}`);
+    await row.locator('button:has-text("Put them together")').click();
+    await row.locator('.badge:has-text("Together with")').waitFor();
+    const now = await row.innerText();
+    expect(now.includes("DCMM puts their changes together") && !now.includes("shared file") && (await row.locator("button").count()) === 0, `the page says: ${now}`);
+    expect((await page.locator('.modal p:has-text("the mod higher up counts")').count()) === 1, "it says whose value counts");
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+    // One conflict less, and none of these two left in the filter.
+    const left = await page.locator('.statusbar button:has-text("conflict")').innerText().catch(() => "0 conflicts");
+    expect(parseInt(left, 10) === parseInt(before, 10) - 1, `${before} -> ${left}`);
+    // It is a setting, and can be turned off again.
+    await settingsSection(page, "Mods");
+    const toggle = page.locator('.toggle[aria-label="Put changes to the same list together"]');
+    expect((await toggle.getAttribute("aria-checked")) === "true", "the setting is on");
+    await toggle.click();
+    await toLibraryList(page);
+    await page.waitForFunction((text) => [...document.querySelectorAll(".statusbar button")].some((b) => b.innerText.trim() === text), before.trim());
+  });
+  await page.context().close();
+
   // ---- mods made for an older version of the game ------------------------------------
   page = await openApp(browser, "?outdated", problems);
   await check("health: a launch with outdated mods asks first: Cancel stops, Launch as they are goes on, Fix and launch fixes them", async () => {

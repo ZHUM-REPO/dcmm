@@ -1,6 +1,7 @@
 import { ArrowUpCircle, CircleAlert, CircleCheck, Download, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
 import type { ReactNode } from "react";
 import { plural } from "../lib/format";
+import { isResolved } from "../lib/tables";
 import { activeProfile, updateCount, useApp } from "../store/app";
 
 type Tone = "ok" | "warn" | "bad" | "plain";
@@ -54,7 +55,7 @@ export function StatusBar() {
   const enabled = activeProfile(library).entries.filter((e) => e.enabled).length;
   const patched = game.gameinfo?.patched ?? false;
   const pending = library.deploy && !library.deploy.inSync ? library.deploy.pending : 0;
-  const conflicts = library.conflicts.length;
+  const conflicts = library.conflicts.filter((c) => !isResolved(c)).length;
   const updates = updateCount(library);
 
   return (

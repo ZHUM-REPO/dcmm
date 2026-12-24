@@ -2817,7 +2817,7 @@ impl Manager {
         let mods = self.active_check_mods();
         let plan = self
             .health
-            .plan(&game.citadel(), &mods, &self.fixes, self.settings.auto_fix_mods);
+            .plan(&game.citadel(), &mods, &self.fixes, self.settings.auto_fix_mods, self.settings.combine_tables);
         if plan.is_empty() {
             if build && self.fixes.built_key.is_some() {
                 // Nothing to fix any more: the old fixes VPK goes too.
@@ -2884,7 +2884,30 @@ impl Manager {
                 (id.as_str(), entries)
             })
             .collect();
-        Ok(conflicts::find_conflicts(&lists))
+        let mut found = conflicts::find_conflicts(&lists);
+        self.mark_tables(&mut found);
+        Ok(found)
+    }
+
+    /// Says of each conflict which of the game's tables DCMM can put
+    /// together, and whether it does.
+    fn mark_tables(&mut self, found: &mut [Conflict]) {
+        if found.is_empty() {
+            return;
+        }
+        let Ok(citadel) = self.game().map(|g| g.citadel()) else { return };
+        let mods = self.active_check_mods();
+        if mods.iter().filter(|m| m.has_tables()).count() < 2 {
+            return;
+        }
+        let shared = self.health.shared_tables(&citadel, &mods, &self.fixes, self.settings.auto_fix_mods);
+        let plan = self.health.plan(&citadel, &mods, &self.fixes, self.settings.auto_fix_mods, self.settings.combine_tables);
+        for conflict in found {
+            let both = |table: &&health::SharedTable| table.mods.iter().any(|(id, _)| *id == conflict.winner) && table.mods.iter().any(|(id, adds)| *id == conflict.loser && *adds > 0);
+            conflict.tables = shared.iter().filter(both).map(|t| t.path.clone()).collect();
+            let made = |path: &String| plan.iter().any(|p| p.path == *path && [&conflict.winner, &conflict.loser].iter().all(|id| p.table_mods().contains(&id.as_str())));
+            conflict.combined = !conflict.tables.is_empty() && conflict.tables.iter().all(made);
+        }
     }
 
     /// How the game is set up right now. Kept for each time it runs, to tell

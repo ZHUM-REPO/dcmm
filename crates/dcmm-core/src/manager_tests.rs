@@ -2760,6 +2760,74 @@ fn an_outdated_table_gets_the_games_new_rows_and_keeps_the_mods_changes() {
 }
 
 #[test]
+fn the_changes_of_several_mods_to_a_table_are_put_together() {
+    use crate::health::FixChoice;
+    use crate::kv3::Node;
+    use crate::tables::{self, tests::compiled};
+    const HEROES: &str = "scripts/heroes.vdata_c";
+    let object = |members: &[(&str, Node)]| Node::Object(members.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect());
+    let table = |a: [i64; 2], b: [i64; 2]| {
+        let row = |v: [i64; 2]| object(&[("speed", Node::Int(v[0])), ("health", Node::Int(v[1]))]);
+        object(&[("test_a", row(a)), ("test_b", row(b))])
+    };
+    let mut w = World::new();
+    let update = |w: &World, build: u32, t: &Node| {
+        crate::vpk::write_vpk(&w.game.citadel().join("pak01_dir.vpk"), &[(HEROES.to_string(), compiled(t))]).unwrap();
+        fs::write(w.game.citadel().join("steam.inf"), format!("ClientVersion={build}\r\nVersionDate=Jan 01 2027\r\n")).unwrap();
+    };
+    update(&w, 9001, &table([1, 1], [1, 1]));
+    w.manager.note_tables();
+    // Both change A's speed, and each something else. The first also has a
+    // file of its own that both have.
+    let one = w.install("One", &[(HEROES, &compiled(&table([5, 5], [1, 1])))]);
+    let two = w.install("Two", &[(HEROES, &compiled(&table([7, 1], [1, 7]))), ("models/x.vmdl_c", b"two")]);
+    let three = w.install("Three", &[(HEROES, &compiled(&table([9, 1], [1, 1])))]);
+    let combine = |w: &mut World, on: bool| w.manager.update_settings(Settings { combine_tables: on, ..w.manager.settings().clone() }).unwrap();
+    let in_game = |w: &mut World| {
+        w.manager.deploy().unwrap();
+        let read = crate::vpk::read_files(&w.game.addons().join("pak01_dir.vpk"), &[], |p| p == HEROES, 1 << 20).unwrap();
+        let t = tables::values(&read[0].1).unwrap();
+        ["test_a", "test_b"].map(|row| [t.at(row).at("speed").number().unwrap() as i64, t.at(row).at("health").number().unwrap() as i64])
+    };
+    let conflict = |w: &mut World, winner: &str, loser: &str| w.manager.conflicts().unwrap().into_iter().find(|c| c.winner == winner && c.loser == loser).unwrap();
+
+    // The newest mod is first in the order: make it One, Two, Three.
+    let order: Vec<String> = [&one, &two, &three].iter().map(|m| m.id.clone()).collect();
+    w.manager.reorder(&order).unwrap();
+    assert_eq!(in_game(&mut w), [[5, 5], [1, 1]], "only the first one counts");
+    let c = conflict(&mut w, &one.id, &two.id);
+    assert_eq!((c.tables, c.combined), (vec![HEROES.to_string()], false));
+
+    combine(&mut w, true);
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    assert_eq!(in_game(&mut w), [[5, 5], [1, 7]], "where both change the same, the first counts");
+    let c = conflict(&mut w, &one.id, &two.id);
+    assert!(c.combined && c.is_resolved());
+    // The third only changes what the first changes, too.
+    let c = conflict(&mut w, &one.id, &three.id);
+    assert_eq!((c.tables.len(), c.combined, c.is_resolved()), (0, false, false));
+
+    // A mod whose original files the user wants takes no part; the first
+    // one then has the table for itself.
+    w.manager.set_fix_choice(std::slice::from_ref(&two.id), FixChoice::Original).unwrap();
+    assert_eq!(in_game(&mut w), [[5, 5], [1, 1]]);
+    assert!(!conflict(&mut w, &one.id, &two.id).combined);
+    w.manager.set_fix_choice(std::slice::from_ref(&two.id), FixChoice::Ask).unwrap();
+    w.manager.set_fix_choice(std::slice::from_ref(&one.id), FixChoice::Original).unwrap();
+    assert_eq!(in_game(&mut w), [[5, 5], [1, 1]]);
+    w.manager.set_fix_choice(std::slice::from_ref(&one.id), FixChoice::Ask).unwrap();
+
+    // The game changes: the copies are old, and wait for the user's word.
+    update(&w, 9002, &table([1, 2], [2, 1]));
+    assert_eq!(in_game(&mut w), [[5, 5], [1, 1]]);
+    let both = [one.id.clone(), two.id.clone()];
+    w.manager.set_fix_choice(&both, FixChoice::Fix).unwrap();
+    assert_eq!(in_game(&mut w), [[5, 5], [2, 7]]);
+    combine(&mut w, false);
+    assert_eq!(in_game(&mut w), [[5, 5], [2, 1]]);
+}
+
+#[test]
 fn outdated_text_is_fixed_in_a_vpk_of_its_own_ahead_of_every_mod() {
     use crate::health::{FixChoice, HealthStatus};
     let mut w = World::new();

@@ -248,8 +248,38 @@ enum FixKind {
     /// The winning mod's model with its footstep block renamed and its
     /// camera points converted, as `report` found them.
     Model { dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: ModelReport },
-    /// The winning mod's changes, put onto the game's table in `pak`.
-    Table { dir_file: PathBuf, chunk_files: Vec<PathBuf>, own: Vec<Own>, pak: PathBuf },
+    /// The changes of one or more mods, put onto the game's table in `pak`.
+    Table { parts: Vec<TablePart>, pak: PathBuf },
+}
+
+/// What a mod has to do with a table: its copy, and its own changes there.
+#[derive(Debug, Clone)]
+pub struct TablePart {
+    pub mod_id: String,
+    unit: usize,
+    dir_file: PathBuf,
+    chunk_files: Vec<PathBuf>,
+    copy_sig: Sig,
+    own: Vec<Own>,
+}
+
+/// A mod that has a copy of a table.
+struct Holder {
+    part: TablePart,
+    /// Its copy is from an older version of the game.
+    outdated: bool,
+    /// It may take part: an outdated copy only when it is to be fixed, and
+    /// none of a mod whose original files the user chose.
+    may: bool,
+    mark: Mark,
+}
+
+/// Which mods have the same table, in load order, and what each would add.
+#[derive(Debug, Clone)]
+pub struct SharedTable {
+    pub path: String,
+    /// The mod, and how many changes of its own nobody before it makes.
+    pub mods: Vec<(String, usize)>,
 }
 
 /// Checks mods and plans fixes. Parsed files are kept between calls and read
@@ -577,9 +607,10 @@ impl Checker {
         mods: &[CheckMod],
         state: &FixesState,
         auto_fix: bool,
+        combine: bool,
     ) -> Vec<PlannedFix> {
         let mut decided: HashSet<String> = HashSet::new();
-        let mut planned = Vec::new();
+        let mut planned = self.plan_tables(citadel, mods, state, auto_fix, combine);
         for m in mods {
             let fix = state.choice(&m.id).effective(auto_fix) == FixChoice::Fix;
             for unit in &m.units {
@@ -616,30 +647,6 @@ impl Checker {
                             }
                         }
                         Err(e) => log::warn!("health: no model fix for mod {}: {e}", m.id),
-                    }
-                }
-                // Tables this VPK wins.
-                let won_tables: Vec<&String> = unit.table_paths.iter().filter(|p| decided.insert((*p).clone())).collect();
-                if fix && !won_tables.is_empty() {
-                    match self.table_copies(citadel, m, unit) {
-                        Ok(copies) => {
-                            for copy in copies.iter().filter(|c| c.compared.is_outdated() && won_tables.contains(&&c.path)) {
-                                // A file that is gone may still be in another mod.
-                                let gone = |files: &[String]| files.iter().any(|f| !mods.iter().any(|other| other.files.contains(f)));
-                                let lost: HashSet<usize> = copy.lost.iter().filter(|(_, files)| gone(files)).map(|(i, _)| *i).collect();
-                                let own = copy.compared.own.iter().enumerate().filter(|(i, _)| !lost.contains(i)).map(|(_, own)| own.clone()).collect();
-                                let Some(copy_sig) = sig(&unit.dir_file) else { continue };
-                                planned.push(PlannedFix {
-                                    path: copy.path.clone(),
-                                    mod_id: m.id.clone(),
-                                    unit: unit.unit,
-                                    kind: FixKind::Table { dir_file: unit.dir_file.clone(), chunk_files: unit.chunk_files.clone(), own, pak: citadel.join("pak01_dir.vpk") },
-                                    copy_sig,
-                                    game_sig: (copy.mark.0, i64::from(copy.mark.1)),
-                                });
-                            }
-                        }
-                        Err(e) => log::warn!("health: no table fix for mod {}: {e}", m.id),
                     }
                 }
                 // Text files this VPK wins.
@@ -681,6 +688,97 @@ impl Checker {
         }
         planned
     }
+
+    /// The tables of switched-on mods, each with the mods that have a copy of
+    /// it, in load order.
+    fn holders(&mut self, citadel: &Path, mods: &[CheckMod], state: &FixesState, auto_fix: bool) -> BTreeMap<String, Vec<Holder>> {
+        let mut out: BTreeMap<String, Vec<Holder>> = BTreeMap::new();
+        for m in mods.iter().filter(|m| m.has_tables()) {
+            let choice = state.choice(&m.id).effective(auto_fix);
+            let mut seen: HashSet<&str> = HashSet::new();
+            for unit in m.units.iter().filter(|u| !u.table_paths.is_empty()) {
+                let first: Vec<&str> = unit.table_paths.iter().map(String::as_str).filter(|p| seen.insert(p)).collect();
+                let copies = match self.table_copies(citadel, m, unit) {
+                    Ok(copies) => copies,
+                    Err(e) => {
+                        log::warn!("health: no table fix for mod {}: {e}", m.id);
+                        continue;
+                    }
+                };
+                let Some(copy_sig) = sig(&unit.dir_file) else { continue };
+                for copy in copies.iter().filter(|c| first.contains(&c.path.as_str())) {
+                    // A file that is gone may still be in another mod.
+                    let gone = |files: &[String]| files.iter().any(|f| !mods.iter().any(|other| other.files.contains(f)));
+                    let lost: HashSet<usize> = copy.lost.iter().filter(|(_, files)| gone(files)).map(|(i, _)| *i).collect();
+                    let own = copy.compared.own.iter().enumerate().filter(|(i, _)| !lost.contains(i)).map(|(_, own)| own.clone()).collect();
+                    let outdated = copy.compared.is_outdated();
+                    let may = match choice {
+                        FixChoice::Fix => true,
+                        FixChoice::Ask => !outdated,
+                        FixChoice::Original => false,
+                    };
+                    let part = TablePart { mod_id: m.id.clone(), unit: unit.unit, dir_file: unit.dir_file.clone(), chunk_files: unit.chunk_files.clone(), copy_sig, own };
+                    out.entry(copy.path.clone()).or_default().push(Holder { part, outdated, may, mark: copy.mark });
+                }
+            }
+        }
+        out
+    }
+
+    /// The tables of the fixes VPK: an outdated one of the mod that wins,
+    /// and with `combine` those of which another mod changes something, too.
+    fn plan_tables(&mut self, citadel: &Path, mods: &[CheckMod], state: &FixesState, auto_fix: bool, combine: bool) -> Vec<PlannedFix> {
+        let mut planned = Vec::new();
+        for (path, holders) in self.holders(citadel, mods, state, auto_fix) {
+            let mut holders = holders.into_iter();
+            // The game reads the first copy. If that is to stay as it is,
+            // there is nothing to put together.
+            let Some(Holder { part: first, outdated, may: true, mark }) = holders.next() else { continue };
+            let (copy_sig, mod_id, unit) = (first.copy_sig, first.mod_id.clone(), first.unit);
+            let mut parts = vec![first];
+            if combine {
+                for Holder { part, may, .. } in holders {
+                    let adds = part.own.iter().any(|own| !parts.iter().flat_map(|p| &p.own).any(|other| tables::clash(own, other)));
+                    if may && adds {
+                        parts.push(part);
+                    }
+                }
+            }
+            if outdated || parts.len() > 1 {
+                planned.push(PlannedFix { path, mod_id, unit, kind: FixKind::Table { parts, pak: citadel.join("pak01_dir.vpk") }, copy_sig, game_sig: (mark.0, i64::from(mark.1)) });
+            }
+        }
+        planned
+    }
+
+    /// The tables that more than one of these mods has.
+    pub fn shared_tables(&mut self, citadel: &Path, mods: &[CheckMod], state: &FixesState, auto_fix: bool) -> Vec<SharedTable> {
+        let holders = self.holders(citadel, mods, state, auto_fix);
+        let shared = holders.into_iter().filter(|(_, list)| list.len() > 1);
+        shared
+            .map(|(path, list)| {
+                let mut before: Vec<&Own> = Vec::new();
+                let mut mods = Vec::new();
+                for holder in &list {
+                    let part = &holder.part;
+                    let adds = part.own.iter().filter(|own| !before.iter().any(|other| tables::clash(own, other))).count();
+                    mods.push((part.mod_id.clone(), adds));
+                    before.extend(&part.own);
+                }
+                SharedTable { path, mods }
+            })
+            .collect()
+    }
+}
+
+impl PlannedFix {
+    /// The mods whose changes go into a table; nothing for other fixes.
+    pub fn table_mods(&self) -> Vec<&str> {
+        match &self.kind {
+            FixKind::Table { parts, .. } => parts.iter().map(|p| p.mod_id.as_str()).collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Identifies what a plan's VPK holds: when it matches the key of the VPK
@@ -692,20 +790,28 @@ pub fn plan_key(plan: &[PlannedFix]) -> String {
             "|{}<{}#{}:{}/{}:{}/{}",
             p.path, p.mod_id, p.unit, p.copy_sig.0, p.copy_sig.1, p.game_sig.0, p.game_sig.1
         ));
-        if let FixKind::Table { own, .. } = &p.kind {
-            // What is missing in the game may be in another mod or not.
-            key.push_str(&format!("+{}", own.len()));
+        if let FixKind::Table { parts, .. } = &p.kind {
+            for part in parts {
+                // What is missing in the game may be in another mod or not,
+                // so the number of changes counts as well.
+                key.push_str(&format!("+{}#{}:{}/{}:{}", part.mod_id, part.unit, part.copy_sig.0, part.copy_sig.1, part.own.len()));
+            }
         }
     }
     key
 }
 
-/// The game's table with a mod's changes, and how many they are.
-fn fixed_table(path: &str, dir_file: &Path, chunk_files: &[PathBuf], own: &[Own], pak: &Path) -> std::result::Result<(Vec<u8>, usize), String> {
+/// The game's table with the changes of these mods, and how many they are.
+fn fixed_table(path: &str, parts: &[TablePart], pak: &Path) -> std::result::Result<(Vec<u8>, usize), String> {
     let most = tables::MAX_TABLE_BYTES;
-    let copy = vpk::read_files(dir_file, chunk_files, |f| f == path, most).map_err(|e| e.to_string())?.pop().ok_or("it is no longer in the mod")?.1;
+    let mut copies = Vec::new();
+    for part in parts {
+        let mut files = vpk::read_files(&part.dir_file, &part.chunk_files, |f| f == path, most).map_err(|e| e.to_string())?;
+        copies.push(files.pop().ok_or_else(|| format!("it is no longer in mod {}", part.mod_id))?.1);
+    }
     let game = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &[path.to_string()], most).map_err(|e| e.to_string())?.pop().ok_or("the game has no such table any more")?.1;
-    tables::merge(&game, &[(&copy, own)])
+    let changes: Vec<(&[u8], &[Own])> = copies.iter().zip(parts).map(|(bytes, part)| (bytes.as_slice(), part.own.as_slice())).collect();
+    tables::merge(&game, &changes)
 }
 
 /// The files of the fixes VPK for a plan.
@@ -724,9 +830,10 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                 );
                 Some((p.path.clone(), merged.bytes))
             }
-            FixKind::Table { dir_file, chunk_files, own, pak } => match fixed_table(&p.path, dir_file, chunk_files, own, pak) {
+            FixKind::Table { parts, pak } => match fixed_table(&p.path, parts, pak) {
                 Ok((bytes, changes)) => {
-                    log::info!("health: fixed {} from mod {}: the game's current table with {changes} change(s) of the mod", p.path, p.mod_id);
+                    let from: Vec<&str> = parts.iter().map(|p| p.mod_id.as_str()).collect();
+                    log::info!("health: made {}: the game's current table with {changes} change(s) of {}", p.path, from.join(", "));
                     Some((p.path.clone(), bytes))
                 }
                 Err(e) => {
@@ -902,18 +1009,18 @@ mod tests {
 
         // "first" wins the names file but is not to be fixed: its copy stays
         // as it is, and "second" only gets its items file fixed.
-        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false);
+        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false, false);
         let paths: Vec<(&str, &str)> = plan.iter().map(|p| (p.path.as_str(), p.mod_id.as_str())).collect();
         assert_eq!(paths, vec![(MODS, "second")]);
 
         state.set("first", FixChoice::Fix);
-        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false);
+        let plan = checker.plan(&w.citadel, &[first.clone(), second.clone()], &state, false, false);
         let paths: Vec<(&str, &str)> = plan.iter().map(|p| (p.path.as_str(), p.mod_id.as_str())).collect();
         assert_eq!(paths, vec![(NAMES, "first"), (MODS, "second")]);
 
         // "Original files" on the winner keeps the fix out of the names file.
         state.set("first", FixChoice::Original);
-        let plan = checker.plan(&w.citadel, &[first, second], &state, true);
+        let plan = checker.plan(&w.citadel, &[first, second], &state, true, false);
         assert_eq!(plan.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), vec![MODS]);
     }
 
@@ -925,7 +1032,7 @@ mod tests {
         let mut checker = Checker::default();
         let mut state = FixesState::default();
         state.set("m", FixChoice::Fix);
-        let plan = checker.plan(&w.citadel, &[m], &state, false);
+        let plan = checker.plan(&w.citadel, &[m], &state, false, false);
         let files = build(&plan);
         assert_eq!(files.len(), 1);
         let fixed = langfile::parse(&files[0].1).unwrap();
@@ -946,10 +1053,10 @@ mod tests {
         let mut checker = Checker::default();
         let mut state = FixesState::default();
         state.set("m", FixChoice::Fix);
-        let key = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false));
-        assert_eq!(key, plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false)));
+        let key = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false, false));
+        assert_eq!(key, plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false, false)));
         w.game(MODS, &[("a", "1"), ("b", "2"), ("c", "3")]);
-        let after_update = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false));
+        let after_update = plan_key(&checker.plan(&w.citadel, std::slice::from_ref(&m), &state, false, false));
         assert_ne!(key, after_update);
         assert!(plan_key(&[]).starts_with("rules "));
     }

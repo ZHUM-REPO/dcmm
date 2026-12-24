@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Several mods, one list** (since 0.89.0): two mods that each change a hero
+  both bring the game's whole list of heroes along, and the game reads only
+  one of them. "Put them together" on either mod's page, or the switch in
+  Settings > Mods, makes one list with the changes of all your mods. Where two
+  change the same value, the mod higher up in the load order counts.
 - **Old lists of heroes and items** (since 0.88.0): a mod that changes a hero
   or an ability ships the game's whole list, and after a game update that copy
   lacks new heroes and items and brings old values back. DCMM tells from which
@@ -1107,9 +1112,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 449 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 450 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 222 interface checks in a real browser
+npm run test:ui             # 223 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1128,7 +1133,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.88.0. The test suites above pass, and the real application was run in
+Version 0.89.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

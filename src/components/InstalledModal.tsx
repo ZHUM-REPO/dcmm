@@ -15,7 +15,7 @@ import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
-import { fromDay, listWords, tableProblem, tableSentence } from "../lib/tables";
+import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -197,6 +197,8 @@ export function InstalledModal() {
   const setLibrary = useApp((s) => s.setLibrary);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
+  const settings = useApp((s) => s.settings);
+  const saveSettings = useApp((s) => s.saveSettings);
   const updateMods = useApp((s) => s.updateMods);
   const reinstallMod = useApp((s) => s.reinstallMod);
   const showMod = useApp((s) => s.showMod);
@@ -235,8 +237,10 @@ export function InstalledModal() {
       .map((c) => ({
         wins: c.winner === mod.id,
         other: nameOf(c.winner === mod.id ? c.loser : c.winner),
-        files: c.files,
-        examples: c.examples,
+        files: c.files - (c.combined ? c.tables.length : 0),
+        examples: c.combined ? c.examples.filter((e) => !c.tables.includes(e)) : c.examples,
+        tables: c.tables,
+        combined: c.combined,
       }));
   }, [library, mod]);
 
@@ -592,15 +596,37 @@ export function InstalledModal() {
           <ul className="conflict-list">
             {conflicts.map((c) => (
               <li key={`${c.other}-${c.wins}`}>
-                <Badge tone={c.wins ? "success" : "warning"}>{c.wins ? "Wins over" : "Overridden by"}</Badge>
+                {c.files > 0 ? <Badge tone={c.wins ? "success" : "warning"}>{c.wins ? "Wins over" : "Overridden by"}</Badge> : <Badge tone="success">Together with</Badge>}
                 <strong>{c.other}</strong>
-                <span className="muted">
-                  {plural(c.files, "shared file")}, e.g. <span className="mono">{c.examples[0]}</span>
-                </span>
+                {c.files > 0 && (
+                  <span className="muted">
+                    {plural(c.files, "shared file")}
+                    {c.examples[0] && (
+                      <>
+                        , e.g. <span className="mono">{c.examples[0]}</span>
+                      </>
+                    )}
+                  </span>
+                )}
+                {c.tables.length > 0 && (
+                  <span className="muted conflict-lists">
+                    {c.combined
+                      ? `Both change the game's ${listsWords(c.tables)}. DCMM puts their changes together.`
+                      : `Both have the game's ${listsWords(c.tables)}, and only one counts: what ${c.wins ? "the other mod" : "this mod"} changes there does not show.${
+                          settings.combineTables ? " DCMM can put them together once neither is outdated without a fix or set to its original files." : ""
+                        }`}
+                    {!c.combined && !settings.combineTables && (
+                      <Button size="sm" busy={busy.settings} onClick={() => void saveSettings({ combineTables: true })}>
+                        Put them together
+                      </Button>
+                    )}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
-          <p className="faint small">The mod higher up in the Mods Library wins. Drag it in the list view to change the order.</p>
+          {conflicts.some((c) => c.files > 0) && <p className="faint small">The mod higher up in the Mods Library wins. Drag it in the list view to change the order.</p>}
+          {conflicts.some((c) => c.combined) && <p className="faint small">Where both change the same value of a list, the mod higher up counts. Settings &gt; Mods turns this off.</p>}
         </section>
       )}
 

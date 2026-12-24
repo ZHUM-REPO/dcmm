@@ -426,6 +426,13 @@ export function SettingsPage() {
         >
           <Toggle checked={settings.autoFixMods} label="Fix outdated mods automatically" onChange={(autoFixMods) => void saveSettings({ autoFixMods })} />
         </Field>
+        <Field
+          inline
+          label="Put changes to the same list together"
+          hint="Mods that change a hero or an item bring the game's whole list of heroes or items along, and the game reads only one of them. With this on, DCMM makes one list with the changes of all your mods; where two change the same value, the mod higher up in the load order counts. The mod files are never changed."
+        >
+          <Toggle checked={settings.combineTables} label="Put changes to the same list together" onChange={(combineTables) => void saveSettings({ combineTables })} />
+        </Field>
         <Field inline label="How mods are placed in the game folder" hint="Hard links are instant and use no extra disk space; DCMM falls back to copying when the drives differ.">
           <select className="input" value={settings.deployMethod} onChange={(e) => void saveSettings({ deployMethod: e.target.value as DeployMethod })}>
             <option value="auto">Hard link when possible</option>

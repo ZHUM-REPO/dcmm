@@ -84,6 +84,11 @@ impl Compared {
     }
 }
 
+/// Whether two changes are about the same thing, or one is inside the other.
+pub fn clash(a: &Own, b: &Own) -> bool {
+    a.way.iter().zip(&b.way).all(|(x, y)| x == y)
+}
+
 /// `known`: the table's earlier versions. Without them every difference
 /// counts as the mod's own, and only missing rows show that a copy is old.
 pub fn compare(game: &Node, copy: &Node, known: Option<&Table>) -> Compared {
@@ -215,7 +220,7 @@ pub fn merge(game: &[u8], mods: &[(&[u8], &[Own])]) -> Result<(Vec<u8>, usize), 
     let links = resource.blocks.iter().position(|b| b.is("RERL"));
     let mut doc = Doc::read(&resource.blocks[block].data)?;
     let mut needed = links.map(|i| Links::read(&resource.blocks[i].data)).transpose()?.unwrap_or_default();
-    let mut done: Vec<&[String]> = Vec::new();
+    let mut done: Vec<&Own> = Vec::new();
     for (bytes, own) in mods {
         let copy = Resource::parse(bytes)?;
         let from = Doc::read(&copy.block("DATA").ok_or("the mod's table has no DATA block")?.data)?;
@@ -225,8 +230,7 @@ pub fn merge(game: &[u8], mods: &[(&[u8], &[Own])]) -> Result<(Vec<u8>, usize), 
         let theirs = copy.block("RERL").and_then(|b| Links::read(&b.data).ok()).unwrap_or_default();
         let earlier = done.len();
         for change in *own {
-            let clash = done[..earlier].iter().any(|d| d.iter().zip(&change.way).all(|(a, b)| a == b));
-            if clash {
+            if done[..earlier].iter().any(|d| clash(d, change)) {
                 continue;
             }
             let way: Vec<&str> = change.way.iter().map(String::as_str).collect();
@@ -243,11 +247,12 @@ pub fn merge(game: &[u8], mods: &[(&[u8], &[Own])]) -> Result<(Vec<u8>, usize), 
                     needed.add_from(&theirs, &picture);
                 }
             }
-            done.push(&change.way);
+            done.push(change);
         }
     }
     let data = doc.to_bytes();
-    check(&kv3::read(&resource.blocks[block].data)?, &kv3::read(&data)?, &done)?;
+    let ways: Vec<&[String]> = done.iter().map(|d| d.way.as_slice()).collect();
+    check(&kv3::read(&resource.blocks[block].data)?, &kv3::read(&data)?, &ways)?;
     resource.blocks[block].data = data;
     if let Some(i) = links {
         resource.blocks[i].data = needed.write();

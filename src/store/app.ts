@@ -608,6 +608,7 @@ const DEFAULT_SETTINGS: Settings = {
   storeDefaultSort: "default",
   storeDownloadCounts: true,
   autoFixMods: false,
+  combineTables: false,
 };
 
 const EMPTY_GAME: GameStatus = {
