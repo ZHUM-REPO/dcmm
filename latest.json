@@ -1,12 +1,12 @@
 {
-  "version": "0.92.0",
-  "notes": "Old skins move again: skins from before the update of 22 January 2026 get the game's animations, camera and footsteps.",
+  "version": "0.93.0",
+  "notes": "Skins for a hero's former model show again: Abrams, Dynamo, Infernus and nine more have got another model since 2024, and the fix puts the skin in its place.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.92.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.92.0-setup.exe",
-    "size": 5513222,
-    "sha256": "8866e7563b05f96f6f49f0d7b5a1cc9b8c660befd6b179b225dff660dccfb05c"
+    "name": "DCMM-0.93.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.93.0-setup.exe",
+    "size": 5519100,
+    "sha256": "713f5861a81e93afd3c04baa8c03d0a053fde7669d44a628c5f6f017d033a715"
   },
-  "signature": "GbQNUkSwgmgokRqK3PEy7GuU1hHpR5Z4cFV43QT0e0Qbn/DF52usMgrE4zGTKIGHAY4ybzu4A3NaN5CL0E7yBw=="
+  "signature": "B8OiFY7RLFd7JePXG10Itvrm92vJ3RrHH3HgV2LD3MrVxa/QjoJ5cppkd+V/iYzbrx4lw29BA5w9T4Iaum/EBA=="
 }
