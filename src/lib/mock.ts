@@ -449,6 +449,8 @@ let mods: InstalledMod[] = [
   }),
   installed(8, "hit_sounds", "sound", null, { source: { type: "local", originalPath: "C:\\Users\\you\\Downloads\\hit_sounds.vpk" }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, units: [{ label: "hit_sounds.vpk", file: "u00_hit_sounds.vpk", chunks: [], enabled: true, size: 3_400_000, entryCount: 53, folders: { sounds: 53 } }] }),
   installed(9, "Clean Minimap", "hud", null),
+  // ?heromods: mods made for one hero that are no skins.
+  ...(params.has("heromods") ? [installed(10, "Haze Noir Voice Lines", "sound", "Haze"), installed(11, "Lash Ground Slam Sparks", "effects", "Lash")] : []),
 ];
 // ?mapmod: a map mod that is switched on.
 if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));

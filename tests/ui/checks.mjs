@@ -2508,6 +2508,34 @@ try {
   });
   await page.context().close();
 
+  // ---- a hero's other mods ----------------------------------------------------------------
+  page = await openApp(browser, "?heromods", problems);
+  await check("hero skins: a hero's mods that are no skins are listed with it and switched on their own; a hero with only such mods has a card", async () => {
+    await nav(page, "Hero Skins");
+    const haze = page.locator('.hero-card:has-text("Haze")');
+    expect((await haze.innerText()).includes("1 other mod"), await haze.innerText());
+    await haze.click();
+    const modal = page.locator(".modal");
+    const voice = modal.locator('.hero-others li:has-text("Haze Noir Voice Lines")');
+    expect((await voice.innerText()).includes("Sounds"), "says what kind of mod it is");
+    const before = (await modal.locator(".skin-options button.active").innerText()).trim();
+    await voice.locator('.toggle[aria-label="Use Haze Noir Voice Lines"]').click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Use Haze Noir Voice Lines"]')?.getAttribute("aria-checked") === "false");
+    expect((await modal.locator(".skin-options button.active").innerText()).trim() === before, "the skin stays as it was");
+    // Picking another skin leaves the voice lines alone.
+    await modal.locator(".skin-options button:not(.active)").filter({ hasNotText: "Default look" }).first().click();
+    await page.waitForFunction((b) => document.querySelector(".skin-options button.active")?.textContent?.trim() !== b, before);
+    expect((await voice.locator(".toggle").getAttribute("aria-checked")) === "false", "still off");
+    await modal.locator('button:has-text("Done")').click();
+    const lash = page.locator('.hero-card:has-text("Lash")');
+    expect((await lash.innerText()).includes("Default look") && !(await lash.innerText()).includes("skin"), await lash.innerText());
+    await lash.click();
+    await modal.locator('p:has-text("No skin for Lash is installed")').waitFor();
+    expect(await modal.locator(".skin-options").isHidden(), "no list of skins without skins");
+    await modal.locator('.hero-others li:has-text("Lash Ground Slam Sparks"):has-text("Effects")').waitFor();
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

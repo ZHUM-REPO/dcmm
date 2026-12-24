@@ -1,6 +1,6 @@
 import { Check, Compass, Shirt } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb } from "../components/ui";
+import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
 import { api } from "../lib/api";
 import { heroKey, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -14,7 +14,14 @@ interface HeroGroup {
   skins: InstalledMod[];
   /** Enabled skins, highest priority first. */
   active: InstalledMod[];
+  /** Mods for this hero that are no skins: voice lines, effects and so on. */
+  others: InstalledMod[];
+  /** How many of them are on. */
+  othersOn: number;
 }
+
+/** What a mod that is no skin is called next to its name. */
+const KIND: Record<string, string> = { sound: "Sounds", hud: "HUD", map: "Map", effects: "Effects", gameplay: "Gameplay", other: "Other" };
 
 export function Skins() {
   const library = useApp((s) => s.library);
@@ -37,19 +44,21 @@ export function Skins() {
     const apiHeroes = new Map((heroes.data ?? []).map((h) => [heroKey(h.name), h]));
     const unassigned: InstalledMod[] = [];
     for (const mod of library.mods) {
-      if (!isSkin(mod)) continue;
       if (!mod.hero) {
-        unassigned.push(mod);
+        if (isSkin(mod)) unassigned.push(mod);
         continue;
       }
       const key = heroKey(mod.hero);
-      const group = byKey.get(key) ?? { key, name: apiHeroes.get(key)?.name ?? mod.hero, hero: apiHeroes.get(key) ?? null, skins: [], active: [] };
-      group.skins.push(mod);
+      const group = byKey.get(key) ?? { key, name: apiHeroes.get(key)?.name ?? mod.hero, hero: apiHeroes.get(key) ?? null, skins: [], active: [], others: [], othersOn: 0 };
+      (isSkin(mod) ? group.skins : group.others).push(mod);
       byKey.set(key, group);
     }
+    const byOrder = (a: InstalledMod, b: InstalledMod) => (order.get(a.id)?.index ?? 1e9) - (order.get(b.id)?.index ?? 1e9);
     for (const group of byKey.values()) {
-      group.skins.sort((a, b) => (order.get(a.id)?.index ?? 1e9) - (order.get(b.id)?.index ?? 1e9));
+      group.skins.sort(byOrder);
+      group.others.sort(byOrder);
       group.active = group.skins.filter((m) => order.get(m.id)?.enabled);
+      group.othersOn = group.others.filter((m) => order.get(m.id)?.enabled).length;
     }
     const groups = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
     return { groups, unassigned };
@@ -58,6 +67,8 @@ export function Skins() {
   const without = (heroes.data ?? []).filter((h) => !groups.some((g) => g.key === heroKey(h.name)));
   const current = groups.find((g) => g.key === open) ?? null;
 
+  const toggleMod = useApp((s) => s.toggleMod);
+  const isOn = (mod: InstalledMod) => activeProfile(library).entries.some((e) => e.modId === mod.id && e.enabled);
   const select = async (hero: string, modId: string | null) => {
     const updated = await run("skin", () => api.selectHeroSkin(hero, modId));
     if (updated) setLibrary(updated);
@@ -67,7 +78,7 @@ export function Skins() {
     <div className="page-inner">
       <PageHead
         title="Hero Skins"
-        sub="Choose one look per hero. Picking a skin enables it and switches the hero's other skins off."
+        sub="Choose one look per hero. Picking a skin enables it and switches the hero's other skins off. A hero's other mods, such as voice lines, are listed with it."
         actions={
           <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>
             Find skins
@@ -93,14 +104,14 @@ export function Skins() {
       {groups.length === 0 ? (
         <Empty
           icon={<Shirt size={34} aria-hidden />}
-          title="No hero skins installed"
+          title="No mods for a hero installed"
           actions={
             <Button variant="primary" onClick={() => browseFor("")}>
               Browse skins on GameBanana
             </Button>
           }
         >
-          Skins you install appear here, grouped by hero.
+Skins and other mods made for one hero appear here, grouped by hero.
         </Empty>
       ) : (
         <div className="hero-grid">
@@ -118,7 +129,12 @@ export function Skins() {
                   <span className="hero-name">{group.name}</span>
                   <span className="muted small truncate">{active ? active.name : "Default look"}</span>
                   <span className="row">
-                    <Badge tone={active ? "accent" : "muted"}>{plural(group.skins.length, "skin")}</Badge>
+                    {group.skins.length > 0 && <Badge tone={active ? "accent" : "muted"}>{plural(group.skins.length, "skin")}</Badge>}
+                    {group.others.length > 0 && (
+                      <Badge tone={group.othersOn > 0 ? "accent" : "muted"} title={`Other mods for ${group.name}: ${group.others.map((m) => m.name).join(", ")}`}>
+                        {plural(group.others.length, "other mod")}
+                      </Badge>
+                    )}
                     {group.active.length > 1 && (
                       <Badge tone="warning" title="More than one skin is enabled; the top one in the Mods Library is used">
                         {group.active.length} enabled
@@ -134,7 +150,7 @@ export function Skins() {
 
       {without.length > 0 && (
         <section>
-          <h2>Heroes without a skin</h2>
+          <h2>Heroes without a mod</h2>
           <div className="chip-list">
             {without.map((hero) => (
               <button key={hero.id} type="button" className="chip" title={`Show ${hero.name} skins in the Mods Store`} onClick={() => void browseHero(hero.name)}>
@@ -149,7 +165,7 @@ export function Skins() {
       {current && (
         <Modal
           size="md"
-          title={`${current.name} · choose a skin`}
+          title={current.skins.length > 0 ? `${current.name} · choose a skin` : `${current.name} · mods`}
           onClose={() => setOpen(null)}
           footer={
             <>
@@ -163,7 +179,8 @@ export function Skins() {
             </>
           }
         >
-          <ul className="skin-options">
+          {current.skins.length === 0 && <p className="faint small">No skin for {current.name} is installed.</p>}
+          <ul className="skin-options" hidden={current.skins.length === 0}>
             <li>
               <button type="button" className={current.active.length === 0 ? "active" : ""} disabled={busy} onClick={() => void select(current.name, null)}>
                 <Thumb src={current.hero?.card ?? current.hero?.icon} alt="" className="skin-thumb" />
@@ -190,6 +207,29 @@ export function Skins() {
               );
             })}
           </ul>
+          {current.others.length > 0 && (
+            <>
+              <h3>Other mods for {current.name}</h3>
+              <p className="faint small">Not skins: they stay on or off whichever skin you pick.</p>
+              <ul className="hero-others">
+                {current.others.map((mod) => (
+                  <li key={mod.id}>
+                    <Thumb src={mod.thumbnail} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="skin-thumb" />
+                    <span className="grow">
+                      <button type="button" className="link" onClick={() => showInstalled(mod.id)}>
+                        {mod.name}
+                      </button>
+                      <span className="muted small">
+                        {KIND[mod.kind] ?? "Other"}
+                        {mod.author ? ` · by ${mod.author}` : " · local mod"}
+                      </span>
+                    </span>
+                    <Toggle checked={isOn(mod)} label={`Use ${mod.name}`} onChange={(enabled) => void toggleMod(mod.id, enabled)} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </Modal>
       )}
     </div>

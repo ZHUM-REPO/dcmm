@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.64.0",
+    "date": "2026-12-23",
+    "added": [
+      "Hero Skins also lists a hero's mods that are no skins, such as voice lines or effects: counted on the hero's card, and in its window below the skins, each with its own switch. Choosing a skin leaves them as they are."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.63.0",
     "date": "2026-12-23",
     "added": [

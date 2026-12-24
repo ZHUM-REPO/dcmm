@@ -1337,6 +1337,10 @@ button.mod-name:hover {
   gap: 8px;
 }
 
+.skin-options[hidden] {
+  display: none;
+}
+
 .skin-options button {
   display: flex;
   align-items: center;
@@ -3713,4 +3717,31 @@ button.mod-name:hover {
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Hero Skins: a hero's mods that are no skins, each with its own switch. */
+.hero-others {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hero-others li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.hero-others .grow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
 }
