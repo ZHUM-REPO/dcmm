@@ -4,6 +4,7 @@
 // and when a mod was added or updated. These are applied to the list in DCMM,
 // while it reads GameBanana's pages one by one.
 
+import { isMature } from "./mature";
 import type { GbCategory, GbSummary } from "./types";
 
 export type DatePeriod = "any" | "day" | "week" | "month" | "quarter" | "year" | "custom";
@@ -127,13 +128,14 @@ export const updatedAt = (mod: GbSummary): number => mod.dateUpdated || mod.date
 const within = (time: number, [from, to]: [number | null, number | null]) => (from === null || time >= from) && (to === null || time <= to);
 const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Whether a mod stays in the list. `outdatedBefore` and `now` are in seconds. */
-export function keeps(mod: GbSummary, n: Narrowing, outdatedBefore: number | null, now: number): boolean {
+/** Whether a mod stays in the list. `outdatedBefore` and `now` are in seconds;
+ *  `likelyOn`: mods that are NSFW by their name count as NSFW. */
+export function keeps(mod: GbSummary, n: Narrowing, outdatedBefore: number | null, now: number, likelyOn: boolean): boolean {
   if (n.categories.length + n.heroes.length > 0) {
     const ticked = n.categories.some((name) => same(mod.rootCategory, name)) || n.heroes.some((name) => same(mod.hero, name) || same(mod.category, name));
     if (n.mode === "include" ? !ticked : ticked) return false;
   }
-  if (n.nsfwOnly && !mod.nsfw) return false;
+  if (n.nsfwOnly && !isMature(mod, likelyOn)) return false;
   if (n.hideOutdated && outdatedBefore !== null && updatedAt(mod) < outdatedBefore) return false;
   if (dateActive(n.added) && !within(mod.dateAdded, dateRange(n.added, now))) return false;
   if (dateActive(n.updated) && !within(updatedAt(mod), dateRange(n.updated, now))) return false;

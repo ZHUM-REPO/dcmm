@@ -971,6 +971,37 @@ input[type="color"] {
   opacity: 0.3;
 }
 
+/* A list with one choice: a ring, filled where it is on. */
+.radio-dot {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 50%;
+}
+
+[aria-checked="true"] > .radio-dot {
+  border: 4.5px solid var(--accent);
+}
+
+.nsfw-list {
+  position: relative;
+}
+
+.nsfw-list .menu {
+  width: 290px;
+}
+
+.nsfw-list > button svg:last-child {
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+
+.nsfw-choice {
+  display: flex;
+  flex-direction: column;
+}
+
 .menu-sep {
   height: 1px;
   margin: 5px 0;

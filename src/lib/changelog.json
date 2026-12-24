@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.103.0",
+    "date": "2026-12-24",
+    "added": [],
+    "changed": [
+      "The store's NSFW button is a list of three now: NSFW Shown, NSFW Hidden and NSFW Only. \"NSFW only\" moved there from the Filters panel, and includes mods that are NSFW only by their name when that is switched on in Settings."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.102.0",
     "date": "2026-12-24",
     "added": [

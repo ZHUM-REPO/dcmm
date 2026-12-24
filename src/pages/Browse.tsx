@@ -1,12 +1,14 @@
-import { Bookmark, ChevronLeft, ChevronRight, Eye, EyeOff, Hammer, Layers, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Hammer, Layers, LayoutGrid, List, Map as MapIcon, Music, Package, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { AuthorHeader } from "../components/AuthorHeader";
 import { Collections } from "./Collections";
 import { ModCard } from "../components/ModCard";
+import { NsfwList, type NsfwChoice } from "../components/NsfwList";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
+import { logger } from "../lib/log";
 import { SORTS } from "../lib/storeSorts";
 import { DATE_PERIODS, NO_NARROWING, dateActive, dateRange, dayStart, effectiveNarrowing, includedCategory, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
 import type { GbCategory, GbPage, GbQuery, GbSort, GbSummary, NsfwMode } from "../lib/types";
@@ -217,6 +219,8 @@ export function Browse() {
   );
   const narrowKey = JSON.stringify(effective);
   const narrowing = narrowingCount(effective) > 0;
+  // What is set in the panel of the Filters button; "NSFW Only" has a list of its own.
+  const inPanel = narrowingCount(effective) - (effective.nsfwOnly ? 1 : 0) + (filters.featured ? 1 : 0);
   const ticks = effective.categories.length + effective.heroes.length;
   // "Show only" needs the section's categories to ask GameBanana for the right one.
   const waitForCategories = narrow.mode === "include" && narrow.categories.length + narrow.heroes.length > 0 && !categories.data && !categories.error;
@@ -228,11 +232,12 @@ export function Browse() {
   const scanning = narrowing && !exactInclude;
   const outdatedDay = useApp((s) => s.settings.outdatedBefore);
   const outdatedBefore = dayStart(outdatedDay);
+  const likelyOn = useApp((s) => s.settings.nsfwLikely);
   const keep = useMemo(() => {
     const now = Math.floor(Date.now() / 1000);
-    return (mod: GbSummary) => keeps(mod, effective, outdatedBefore, now);
+    return (mod: GbSummary) => keeps(mod, effective, outdatedBefore, now, likelyOn);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [narrowKey, outdatedBefore]);
+  }, [narrowKey, outdatedBefore, likelyOn]);
   const live = useAsync<StorePage | null>(
     // Favorites are already here: nothing is asked from GameBanana for them.
     // The Maps tab waits until the Maps category is known.
@@ -303,15 +308,19 @@ export function Browse() {
   /** A change of what is listed starts again at the first page. */
   const change = (patch: Parameters<typeof setFilters>[0]) => setFilters({ ...patch, page: 1 });
 
-  // NSFW mods: the setting decides, the button in the toolbar overrides it
+  // NSFW mods: the setting decides, the list in the toolbar overrides it
   // for the store until DCMM is closed.
   const visibleMode: NsfwMode = defaultNsfw === "hide" ? "blur" : defaultNsfw;
   const nsfwMode: NsfwMode = filters.nsfw === "hide" ? "hide" : filters.nsfw === "show" ? visibleMode : defaultNsfw;
-  const toggleNsfw = () => {
-    const next = nsfwMode === "hide" ? "show" : "hide";
+  const nsfwChoice: NsfwChoice = narrow.nsfwOnly ? "only" : nsfwMode === "hide" ? "hide" : "show";
+  const chooseNsfw = (choice: NsfwChoice) => {
+    logger.debug(`mods store: NSFW ${choice}`);
     // Back at what the setting says: no override left to remember.
-    const sameAsSetting = (next === "hide") === (defaultNsfw === "hide");
-    setFilters({ nsfw: sameAsSetting ? null : next });
+    const sameAsSetting = (choice === "hide") === (defaultNsfw === "hide");
+    const nsfw = sameAsSetting ? null : choice === "hide" ? "hide" : "show";
+    const only = choice === "only";
+    if (only === narrow.nsfwOnly) setFilters({ nsfw });
+    else change({ nsfw, narrow: { ...narrow, nsfwOnly: only } });
   };
 
   const veil = useVeil(nsfwMode);
@@ -330,7 +339,6 @@ export function Browse() {
     onlyFavorites ||
     filters.featured ||
     narrowing;
-  const nsfwLabel = nsfwMode === "hide" ? "NSFW hidden" : nsfwMode === "blur" ? "NSFW blurred" : "NSFW shown";
   const noun = maps ? "map" : model === "Mod" ? "mod" : model === "Sound" ? "sound" : "work in progress";
   const tabs = [
     { key: "mods", model: "Mod", maps: false, label: "Mods", icon: <Package size={15} aria-hidden /> },
@@ -453,11 +461,11 @@ export function Browse() {
             className="narrow-button"
             icon={<SlidersHorizontal size={15} aria-hidden />}
             aria-expanded={filters.narrowOpen}
-            aria-pressed={narrowing || filters.featured}
+            aria-pressed={inPanel > 0}
             title="Leave out categories or heroes, hide outdated mods, or show only what was added or updated in a period"
             onClick={() => setFilters({ narrowOpen: !filters.narrowOpen })}
           >
-            Filters{narrowing || filters.featured ? ` (${narrowingCount(effective) + (filters.featured ? 1 : 0)})` : ""}
+            Filters{inPanel > 0 ? ` (${inPanel})` : ""}
           </Button>
           <Button
             className="favorites-filter"
@@ -472,18 +480,7 @@ export function Browse() {
           >
             Favorites{favoriteCount > 0 ? ` (${favoriteCount})` : ""}
           </Button>
-          <Button
-            icon={nsfwMode === "hide" ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
-            aria-pressed={nsfwMode !== "hide"}
-            title={
-              nsfwMode === "hide"
-                ? "NSFW mods are left out of the store. Click to list them (blurred) until you close DCMM. The default is in Settings > Privacy & Content."
-                : "NSFW mods are listed in the store. Click to leave them out until you close DCMM. The default is in Settings > Privacy & Content."
-            }
-            onClick={toggleNsfw}
-          >
-            {nsfwLabel}
-          </Button>
+          <NsfwList value={nsfwChoice} blurred={visibleMode === "blur"} onChange={chooseNsfw} />
           {changed && (
             <Button icon={<RotateCcw size={15} aria-hidden />} title="Back to all categories, the usual order and no search" onClick={resetFilters}>
               Reset
@@ -509,17 +506,6 @@ export function Browse() {
               <label className={`pick${filters.featured ? " on" : ""}`} title="What GameBanana's staff picked as a featured submission">
                 <input type="checkbox" checked={filters.featured} onChange={() => change({ featured: !filters.featured })} />
                 Featured by GameBanana
-              </label>
-              <label className={`pick${narrow.nsfwOnly ? " on" : ""}`} title="What GameBanana marks as mature (it has a content rating)">
-                <input
-                  type="checkbox"
-                  checked={narrow.nsfwOnly}
-                  onChange={() =>
-                    // Asking for mature mods only while they are hidden would show nothing: they show (blurred, if the setting says so).
-                    change({ narrow: { ...narrow, nsfwOnly: !narrow.nsfwOnly }, ...(!narrow.nsfwOnly && nsfwMode === "hide" ? { nsfw: "show" as const } : {}) })
-                  }
-                />
-                NSFW only
               </label>
             </div>
           </div>
@@ -630,7 +616,7 @@ export function Browse() {
             : hiddenCount > 0
               ? "Everything on this page is hidden."
               : "This category is empty."}
-          {hiddenCount > 0 && ` ${plural(hiddenCount, "NSFW result")} left out: the "NSFW hidden" button lists them.`}
+          {hiddenCount > 0 && ` ${plural(hiddenCount, "NSFW result")} left out: choose "NSFW Shown" above to list them.`}
         </Empty>
       ) : (
         <>

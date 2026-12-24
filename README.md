@@ -203,6 +203,9 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **NSFW Shown, Hidden or Only** (since 0.103.0): the store's NSFW button is a
+  list of the three. It lasts until DCMM is closed; Settings > Privacy &
+  Content says what the store starts with, and whether pictures are blurred.
 - **The library by hero** (since 0.102.0): a list of your mods' heroes beside
   "All kinds" shows one hero's mods. A mod belongs to a hero when it is filed
   under the hero, or when the hero's name is in the mod's name: effects for
@@ -546,8 +549,7 @@ features DCMM does not have are listed under
   GameBanana's list cannot filter itself: categories and heroes (tick as
   many as you like), and whether the ticked ones are **left out** or are
   **the only ones shown** (since 0.18.0); "Show only: Featured by
-  GameBanana" and "NSFW only" (since 0.18.0; it also shows mature mods while
-  they are hidden, blurred if the setting says so); "Hide outdated" (not
+  GameBanana"; "Hide outdated" (not
   updated since the day set in **Settings > Mods Store**, by default 16
   October 2026, the game's last big update); and when a mod was **added** or
   **updated** (last 24 hours, 7, 30, 90 days, 12 months, or between two
@@ -557,7 +559,7 @@ features DCMM does not have are listed under
   list page by page, 50 mods at a time, so then the store shows "Load more"
   and how far it has looked ("24 results shown · looked at 150 of 7903")
   instead of page numbers. The ticks and their mode, and "Hide outdated",
-  are remembered; "NSFW only" and the date filters last until DCMM is
+  are remembered; "NSFW Only" and the date filters last until DCMM is
   closed. Ticks for categories a tab does not have (heroes in Sounds, say)
   do not apply there.
 - **A mod's page (since 0.11.0).** Besides pictures, files and the
@@ -1219,7 +1221,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.102.0. The test suites above pass, and the real application was run in
+Version 0.103.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -2320,21 +2320,32 @@ try {
     await storeShows("the usual first page", (cards) => cards.length === 24 && new Set(cards.map((c) => c.tag)).size > 2);
   });
 
-  await check("store filters: NSFW only lists the mature mods, and shows them even when NSFW is hidden", async () => {
-    if ((await page.locator(".narrow-panel").count()) === 0) await page.click(".toolbar button.narrow-button");
-    await page.waitForSelector(".narrow-panel");
-    // Hidden by the store's own switch first.
-    if ((await page.locator('.toolbar button:has-text("NSFW hidden")').count()) === 0) await page.click('.toolbar button:has-text("NSFW")');
-    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
-    await page.locator('.narrow-panel .pick:has-text("NSFW only") input').check();
-    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+  /** Chooses from the store's NSFW list. */
+  const chooseNsfw = async (label) => {
+    await page.click(".nsfw-list > button");
+    await page.click(`.nsfw-list [role="menuitemradio"]:has-text("${label}")`);
+    await page.waitForFunction((l) => document.querySelector(".nsfw-list > button")?.textContent?.trim() === l, label);
+  };
+  await check("store: NSFW Only lists the mature mods and nothing else, also after they were hidden", async () => {
+    await chooseNsfw("NSFW Hidden");
+    await page.waitForFunction(() => document.querySelectorAll(".mod-card-veil").length === 0);
+    await chooseNsfw("NSFW Only");
     await storeShows("only mature mods", (cards) => cards.length > 0 && cards.length <= 24);
     const flags = await page.locator(".mod-grid .mod-card").evaluateAll((cards) => cards.map((c) => !!c.querySelector(".mod-card-veil, .flag-danger")));
     expect(flags.length > 0 && flags.every(Boolean), `every card is a mature mod: ${flags.join(",")}`);
     await page.waitForSelector('.pager:has-text("looked at")');
+    expect(!/\(\d+\)/.test(await page.locator(".toolbar button.narrow-button").innerText()), "it is not counted as one of the Filters button's");
+    // The list by keyboard: it opens on the choice in use, the arrows move, Escape leaves it.
+    await page.locator(".nsfw-list > button").focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-checked") === "true" && document.activeElement.textContent.includes("NSFW Only"));
+    await page.keyboard.press("ArrowUp");
+    expect((await page.evaluate(() => document.activeElement.textContent)).includes("NSFW Hidden"), "one up");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".nsfw-list .menu", { state: "detached" });
     await page.click('.toolbar button:has-text("Reset")');
     await storeShows("the usual first page", (cards) => cards.length === 24);
-    expect(!(await page.locator('.narrow-panel .pick:has-text("NSFW only") input').isChecked()), "Reset switches NSFW only off");
+    expect((await page.locator(".nsfw-list > button").innerText()).trim() === "NSFW Shown", "Reset ends it");
   });
 
   await check("store filters: by the day a mod was added, and without outdated mods", async () => {
@@ -2376,23 +2387,28 @@ try {
     await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
-  await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has its own switch", async () => {
-    const nsfwButton = page.locator('.toolbar button:has-text("NSFW")');
+  await check("NSFW: the default is chosen in Settings > Privacy & Content, and the store has a list of its own", async () => {
+    const nsfwButton = page.locator(".nsfw-list > button");
+    const says = (label) => page.waitForFunction((l) => document.querySelector(".nsfw-list > button")?.textContent?.trim() === l, label);
     await storeShows("the full first page", (cards) => cards.length === 24);
     // Preview default: blurred.
-    expect((await nsfwButton.innerText()).trim() === "NSFW blurred", `the store button says "${await nsfwButton.innerText()}"`);
+    expect((await nsfwButton.innerText()).trim() === "NSFW Shown", `the store's list says "${await nsfwButton.innerText()}"`);
     const veiled = await page.locator(".mod-card-veil").count();
     expect(veiled > 0, "the first page of the preview has a blurred NSFW mod");
     await nsfwButton.click();
-    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    const choices = await page.locator('.nsfw-list [role="menuitemradio"]').allInnerTexts();
+    expect(choices.map((c) => c.split("\n")[0].trim()).join() === "NSFW Shown,NSFW Hidden,NSFW Only", `three choices: ${choices}`);
+    expect(choices[0].includes("pictures blurred"), "what the settings do with their pictures is said");
+    await page.click('.nsfw-list [role="menuitemradio"]:has-text("NSFW Hidden")');
+    await says("NSFW Hidden");
     await page.waitForFunction(() => document.querySelectorAll(".mod-card-veil").length === 0);
     await page.waitForSelector('.pager:has-text("hidden (NSFW)")');
     // The store's own choice lasts while DCMM is open.
     await nav(page, "Dashboard");
     await nav(page, "Mods Store");
-    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await says("NSFW Hidden");
     await page.click('.toolbar button:has-text("Reset")');
-    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+    await says("NSFW Shown");
 
     // The setting is found by searching for "nsfw".
     await nav(page, "Settings");
@@ -2407,7 +2423,7 @@ try {
       () => document.querySelector('.segmented[aria-label="NSFW mods"] [aria-checked="true"]')?.textContent?.trim() === "Shown",
     );
     await nav(page, "Mods Store");
-    await page.waitForSelector('.toolbar button:has-text("NSFW shown")');
+    await says("NSFW Shown");
     await page.waitForSelector(".mod-grid .mod-card");
     expect((await page.locator(".mod-card-veil").count()) === 0, "shown means not blurred");
     expect((await page.locator('.mod-card .flag:has-text("NSFW")').count()) === veiled, "shown NSFW mods carry a label");
@@ -2418,12 +2434,13 @@ try {
       () => document.querySelector('.segmented[aria-label="NSFW mods"] [aria-checked="true"]')?.textContent?.trim() === "Hidden",
     );
     await nav(page, "Mods Store");
-    await page.waitForSelector('.toolbar button:has-text("NSFW hidden")');
+    await says("NSFW Hidden");
     await page.waitForSelector('.pager:has-text("hidden (NSFW)")');
     expect((await page.locator('.mod-card .flag:has-text("NSFW")').count()) === 0, "hidden by default leaves NSFW mods out");
-    // The store button brings them back, blurred, without touching the setting.
-    await page.click('.toolbar button:has-text("NSFW hidden")');
-    await page.waitForSelector('.toolbar button:has-text("NSFW blurred")');
+    // The store's list brings them back, blurred, without touching the setting.
+    await nsfwButton.click();
+    await page.click('.nsfw-list [role="menuitemradio"]:has-text("NSFW Shown")');
+    await says("NSFW Shown");
     await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n, veiled);
   });
   await page.context().close();

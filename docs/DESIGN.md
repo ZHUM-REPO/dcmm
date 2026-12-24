@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.102.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.103.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -1251,6 +1251,15 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.103.0: one list for NSFW.** The store had a button that switched NSFW mods
+between shown (or blurred) and hidden, and "NSFW only" stood in the Filters
+panel. Now the button opens a list with one choice of three, as asked for:
+NSFW Shown, NSFW Hidden, NSFW Only (`NsfwList.tsx`). What is kept stayed as it
+was: `filters.nsfw` for "other than the settings say", `narrow.nsfwOnly` for
+the third; asking for them only also shows them where the settings hide them.
+"Only" is no longer counted on the Filters button, and with "NSFW by their
+name" (0.61.0) on it includes those as well.
 
 **0.102.0: the library by hero.** Asked for on 24 December 2026, with the rule:
 by the hero category, and by the name ("if there is Silver in the name, then
