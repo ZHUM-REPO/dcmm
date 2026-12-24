@@ -1,12 +1,12 @@
 {
-  "version": "0.97.0",
-  "notes": "Skins without a picture get one, drawn from their 3D model in the pose of the hero selection.",
+  "version": "0.98.0",
+  "notes": "Fonts that come with a mod go into the game with it, and the game's own come back.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.97.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.97.0-setup.exe",
-    "size": 5620504,
-    "sha256": "1ecbf77b60ad8ed01ab785c4ad8a53e2c54370152fc9b388262f61b540d6610f"
+    "name": "DCMM-0.98.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.98.0-setup.exe",
+    "size": 5665207,
+    "sha256": "1cc70e7a69268be98fb6a068013e45430758dbbe51278c95d8d43ee94447348f"
   },
-  "signature": "X6hfeKlUJWuPgJ2hpFBjaGNOJbU1PiAx+GjbD0whg27S+SEq7g4HZ0bqu6NkV+7NP6IYG8a2aE8Rk9ivTTEdDA=="
+  "signature": "EjEjnGsd/zP4cCLG4guDabUXWgJ5vwkn8cdU5/OOctUGrMfICRQveyXpc+JWgAT02loYwdZaYBsf4Lw/s3bKBQ=="
 }
