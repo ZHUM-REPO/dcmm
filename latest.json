@@ -1,12 +1,12 @@
 {
-  "version": "0.82.0",
-  "notes": "Change the colors of a skin or of a hero's own look: click a color on the 3D model, choose what it becomes, and save the result as a skin of its own.",
+  "version": "0.83.0",
+  "notes": "Pictures of your own for a hero: the card, the portrait, the icons and the weapon, placed in the game's frames and saved as one mod. A skin with changed colors can give them to the hero's pictures.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.82.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.82.0-setup.exe",
-    "size": 4757020,
-    "sha256": "4c90a573794c74572be0bd05e397fda6f28c2a9617831c33333ac2c9349ed8dd"
+    "name": "DCMM-0.83.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.83.0-setup.exe",
+    "size": 4790078,
+    "sha256": "4e94395d7d0468d13931d94067fca6084f9daaa52c1f8c80b2d00e6b23d9105c"
   },
-  "signature": "AVO/TTjQpFoOK9BOQGwxIt39Q4J1JOHAZgJ0q5ksCT876X39HWmrm8Tc6n0ZCHuYuLl+NbF/fb9qwUBZEDPjBg=="
+  "signature": "DtGTao6JuZ9Dx6olhGhE7LdQFTe3B9duHwkESE8PwTztVSLttTTvMDgZfG3yfr2WQPVf+baOC50TJH/NCtrKDw=="
 }
