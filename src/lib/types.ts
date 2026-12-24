@@ -561,6 +561,8 @@ export interface Settings {
   nsfwBlur: number;
   /** "Show" and "Hide" on single mods are kept across restarts. */
   nsfwRemember: boolean;
+  /** The size everything in the window is drawn at, in percent. */
+  zoom: number;
   theme: string;
   logLevel: LogLevel;
   concurrentDownloads: number;

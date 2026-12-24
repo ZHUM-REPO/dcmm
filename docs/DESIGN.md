@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.70.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.71.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 69 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 159 interface checks pass |
+| `npm run test:ui` | 161 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,45 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.71.0: keyboard shortcuts and zoom.** DMM 2.4 has shortcuts that can be
+changed, in groups for navigation, the game, folders and the window, with
+zoom among them.
+- **19 actions** in four groups (`src/lib/shortcuts.ts`): the nine pages and
+  the shortcuts page itself, launching with and without mods, three folders,
+  zoom in, out and back, and maximizing. Sixteen start with keys (Ctrl+1 to
+  Ctrl+8 for the pages in the sidebar's order, Ctrl+, for Settings,
+  Ctrl+Shift+L to launch modded, Ctrl+=, Ctrl+- and Ctrl+0 for the zoom, F11
+  to maximize); three start without.
+- **Keys are physical keys.** A combination is the modifiers plus
+  `KeyboardEvent.code`, named as on a US keyboard. With an Arabic, Russian
+  or French layout the letter a key types changes, but Ctrl+L stays the same
+  key, so shortcuts do not depend on the keyboard language.
+- **What can be a shortcut**: Ctrl, Alt or the Windows key with a key, or a
+  function key (with or without modifiers). A key alone or with Shift only is
+  refused, because it would fire while typing; so are the combinations the
+  web view, the window or text fields use (copy, paste, undo, Ctrl+S, Ctrl+F,
+  F5, Ctrl+P, Alt+F4 and the like), each with its reason. AltGr, which many
+  keyboards report as Ctrl+Alt while it types a character, never triggers a
+  shortcut.
+- **Changing them** (Settings > Shortcuts): click an action's keys and press
+  the new ones; Esc leaves them. Keys another action has are taken from it,
+  and that is said. An action can have no keys, be given its own keys again
+  (whoever holds them gives them up) and all can be reset. Only what differs
+  from the defaults is stored (`store/shortcuts.json`), so later defaults
+  still arrive; a stored choice wins over a new default with the same keys.
+- **When they run**: everywhere in the app, also from a text field. While a
+  dialog is open only the window's own (zoom, maximize) run. Launching obeys
+  the same rules as the title bar's buttons and says why when it does not
+  start.
+- **Zoom** is the web view's own zoom (`WebviewWindow::set_zoom`), 70 to
+  160 % in steps of 10, kept in the settings and set before the window draws
+  anything, so there is no jump at the start. The preview zooms the page
+  with CSS instead.
+Tested: both interface checks (the keys for pages, zoom and launch, dialogs;
+changing, refusing, taking over, removing and resetting keys, what is
+stored). Not tested: the real zoom and the keys in the Windows build
+(planned for the PC run; keys cannot be pressed there in the background).
 
 **0.70.0: a background picture.** DMM shows an image of the player's own
 behind the app, from a URL or a file, with opacity, blur and "include

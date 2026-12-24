@@ -10,6 +10,7 @@ import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { newerOf, planWhatsNew, releasesUpTo, type Release } from "../lib/changelog";
 import { logger } from "../lib/log";
 import { readBackdropOptions, saveBackdropOptions, type BackdropOptions } from "../lib/backdrop";
+import { parseChanges, type ShortcutChanges } from "../lib/shortcuts";
 import { readPref, writePref } from "../lib/prefs";
 import { applyNsfwBlur, isMature, itemKey, veilOf, type NsfwChoice } from "../lib/mature";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -50,7 +51,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "network" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 export type LibraryView = "grid" | "list";
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
@@ -528,6 +529,7 @@ const DEFAULT_SETTINGS: Settings = {
   nsfwLikely: true,
   nsfwBlur: 18,
   nsfwRemember: true,
+  zoom: 100,
   theme: DEFAULT_THEME.id,
   logLevel: "info",
   concurrentDownloads: 2,
@@ -597,6 +599,9 @@ interface AppStore {
   steamSigningIn: boolean;
   /** Mods and sounds saved with the heart, newest first. */
   favorites: Favorite[];
+  /** The keyboard shortcuts the player changed (see lib/shortcuts.ts). */
+  shortcutChanges: ShortcutChanges;
+  setShortcutChanges: (changes: ShortcutChanges) => void;
   /** The player's own picture behind the app, as a data URL. */
   backdrop: string | null;
   backdropOptions: BackdropOptions;
@@ -835,6 +840,15 @@ export const useApp = create<AppStore>((set, get) => ({
   gameRunning: false,
   gameUpdate: { state: "none", percent: null, updated: false },
   favorites: [],
+  shortcutChanges: {},
+  setShortcutChanges: (shortcutChanges) => {
+    logger.info(`shortcuts: ${Object.keys(shortcutChanges).length} changed from the defaults`);
+    set({ shortcutChanges });
+    api.storeSet("shortcuts", shortcutChanges).catch((error) => {
+      logger.error("the keyboard shortcuts could not be saved", error);
+      get().toast("error", "The shortcuts could not be saved; they last until DCMM closes.");
+    });
+  },
   backdrop: null,
   backdropOptions: readBackdropOptions(),
   setBackdrop: async (picture) => {
@@ -973,6 +987,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (player) logger.info(`a Steam account is connected (${player.connectedBy})`);
       set({ player, favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
       if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await api.storeGet<unknown>("nsfw-choices").catch(() => null)) });
+      set({ shortcutChanges: parseChanges(await api.storeGet<unknown>("shortcuts").catch(() => null)) });
       applyNsfwBlur(boot.settings.nsfwBlur);
       applyTheme(findTheme(boot.settings.theme, customThemes));
       // The picture behind the app is not needed to start: it follows.

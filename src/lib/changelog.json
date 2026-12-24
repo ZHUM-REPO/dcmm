@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.71.0",
+    "date": "2026-12-24",
+    "added": [
+      "Keyboard shortcuts: Ctrl+1 to Ctrl+8 open the pages in the sidebar's order, Ctrl+, the settings, Ctrl+Shift+L launches modded, F11 maximizes the window. They work with any keyboard language.",
+      "Zoom: Ctrl+= and Ctrl+- make everything in the window larger or smaller (70 to 160 %), Ctrl+0 goes back to normal. The size is kept.",
+      "Settings > Shortcuts shows every shortcut and lets you change its keys, remove it or reset it, and sets the size."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.70.0",
     "date": "2026-12-24",
     "added": [

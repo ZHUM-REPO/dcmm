@@ -486,6 +486,8 @@ pub struct Settings {
     pub nsfw_blur: u32,
     /// "Show" and "Hide" on single mods are kept across restarts.
     pub nsfw_remember: bool,
+    /// The size everything in the window is drawn at, in percent.
+    pub zoom: u32,
     /// How DCMM reaches the internet.
     pub proxy: Proxy,
     /// The name of the GameBanana file server downloads are tried from first
@@ -575,6 +577,7 @@ impl Default for Settings {
             nsfw_likely: true,
             nsfw_blur: 18,
             nsfw_remember: true,
+            zoom: 100,
             proxy: Proxy::default(),
             file_server: String::new(),
             launch: crate::launch::LaunchOptions::default(),
@@ -612,12 +615,17 @@ impl Default for Settings {
     }
 }
 
+/// The smallest and largest size the window's content can be drawn at, in percent.
+pub const ZOOM_MIN: u32 = 70;
+pub const ZOOM_MAX: u32 = 160;
+
 impl Settings {
     /// Clamps values that came from a hand-edited file or the UI.
     pub fn sanitized(mut self) -> Self {
         self.concurrent_downloads = self.concurrent_downloads.clamp(1, 4);
         self.proxy = self.proxy.sanitized();
         self.nsfw_blur = self.nsfw_blur.clamp(4, 32);
+        self.zoom = self.zoom.clamp(ZOOM_MIN, ZOOM_MAX);
         self.file_server = self.file_server.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(63).collect();
         self.max_snapshots = self.max_snapshots.clamp(1, 50);
         self.kept_versions = self.kept_versions.clamp(1, 20);
@@ -673,6 +681,11 @@ mod tests {
         assert_eq!(s.max_snapshots, 1);
         assert_eq!(s.log_level, "info");
         assert_eq!(s.game_path, None);
+        // The zoom stays where the window can still be used, and a settings
+        // file from before it existed means the normal size.
+        assert_eq!(Settings { zoom: 5, ..Settings::default() }.sanitized().zoom, ZOOM_MIN);
+        assert_eq!(Settings { zoom: 4000, ..Settings::default() }.sanitized().zoom, ZOOM_MAX);
+        assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().sanitized().zoom, 100);
     }
 
     #[test]

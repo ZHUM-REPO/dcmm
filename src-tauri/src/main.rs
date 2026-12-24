@@ -128,7 +128,9 @@ fn window_fits(width: f64, height: f64, scale: f64, area: (u32, u32)) -> bool {
 /// A proxy of the player's own is given to the web view, too: it loads the
 /// pictures. That is only possible when the window is made, and only for
 /// plain HTTP and SOCKS proxies.
-fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy) -> Result<(), Box<dyn std::error::Error>> {
+///
+/// The zoom from Settings > Shortcuts is set before anything is drawn.
+fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy, zoom: u32) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
         .app
@@ -176,7 +178,10 @@ fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy) -> Resu
         Err(e) => log::debug!("could not read the display size ({e}); using the default window size"),
     }
 
-    builder.build()?;
+    let window = builder.build()?;
+    if zoom != 100 {
+        commands::appearance::apply_zoom(&window, zoom);
+    }
     Ok(())
 }
 
@@ -231,6 +236,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     downloads.restore();
     downloads.set_limit(manager.settings().concurrent_downloads);
 
+    let zoom = manager.settings().zoom;
     let (mut proxy, password) = (manager.settings().proxy.clone(), manager.proxy_password());
     log::info!("connecting {}", proxy.describe());
     let http = Http::new(&proxy, password.as_deref()).or_else(|e| {
@@ -281,7 +287,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     commands::storage::clear_web_cache_if_asked(app.handle(), &state);
     app.manage(state);
-    create_main_window(app, &proxy)?;
+    create_main_window(app, &proxy, zoom)?;
     let handle = app.handle().clone();
 
     // dcmm: install links. Installed builds register the scheme through

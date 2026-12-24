@@ -1,19 +1,4 @@
-import {
-  AppWindow,
-  DatabaseBackup,
-  EyeOff,
-  Gamepad2,
-  HardDrive,
-  Info,
-  Network,
-  Package,
-  Palette,
-  Rocket,
-  ScrollText,
-  Search,
-  ShoppingBag,
-  SquareTerminal,
-} from "lucide-react";
+import { AppWindow, DatabaseBackup, EyeOff, Gamepad2, HardDrive, Info, Keyboard, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { logger } from "../lib/log";
 import { useApp, type PageId, type SettingsSection } from "../store/app";
@@ -49,6 +34,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
       { label: "Network", keywords: "proxy socks http connection check diagnose internet slow download server fileserver dns blocked firewall vpn", icon: <Network size={15} />, section: "network" },
       { label: "Themes", keywords: "colours colors appearance look dark background picture image wallpaper", icon: <Palette size={15} />, page: "themes" },
+      { label: "Shortcuts", keywords: "keyboard keys hotkeys keybinds zoom size larger smaller scale text ctrl", icon: <Keyboard size={15} />, section: "shortcuts" },
     ],
   },
   {

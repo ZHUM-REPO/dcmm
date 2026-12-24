@@ -1,4 +1,5 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ShortcutSettings } from "../components/Shortcuts";
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
 import { GameInfoTools } from "../components/GameInfoTools";
@@ -637,6 +638,10 @@ export function SettingsPage() {
 
       <Section id="network" title="Network" sub="How DCMM reaches GameBanana and the other services it uses.">
         <NetworkPart />
+      </Section>
+
+      <Section id="shortcuts" title="Shortcuts" sub="Keys for the pages, the game, folders and the window, and the size everything is drawn at.">
+        <ShortcutSettings />
       </Section>
 
       <Section id="storage" title="Storage" sub="What DCMM keeps on this PC, and where.">

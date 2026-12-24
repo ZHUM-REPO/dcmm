@@ -2877,6 +2877,125 @@ try {
   });
   await page.context().close();
 
+  // ---- keyboard shortcuts and zoom ------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("shortcuts: keys open the pages, zoom the window and start the game; while a dialog is open only the window's keys work", async () => {
+    const active = async () => (await page.locator(".nav-item.active").innerText()).trim();
+    const zoom = () => page.evaluate(() => document.documentElement.style.zoom || "1");
+    for (const [keys, name] of [
+      ["Control+3", "Mods Library"],
+      ["Control+4", "Mods Store"],
+      ["Control+8", "Stats"],
+      ["Control+Comma", "Settings"],
+      ["Control+1", "Dashboard"],
+    ]) {
+      await page.keyboard.press(keys);
+      await page.waitForFunction((n) => document.querySelector(".nav-item.active")?.textContent?.includes(n), name);
+    }
+    // A key alone, or with Shift, is typing: nothing happens.
+    await page.keyboard.press("3");
+    await page.keyboard.press("Shift+L");
+    expect((await active()).startsWith("Dashboard"), "plain keys change nothing");
+    await page.keyboard.press("Control+Slash");
+    await page.waitForSelector(".shortcut-settings");
+    expect((await page.locator(".settings-section h2").innerText()) === "Shortcuts", "Ctrl+/ opens the shortcuts");
+
+    // Zoom: in steps, inside its limits, shown and kept in the settings.
+    await page.keyboard.press("Control+Equal");
+    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "110 %");
+    expect((await zoom()) === "1.1", `the page is drawn larger: ${await zoom()}`);
+    await page.keyboard.press("Control+Minus");
+    await page.keyboard.press("Control+Minus");
+    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "90 %");
+    await page.keyboard.press("Control+0");
+    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "100 %");
+    for (let i = 0; i < 8; i += 1) await page.locator('.zoom-row button[aria-label="Larger"]').click({ force: true });
+    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "160 %");
+    expect(await page.locator('.zoom-row button[aria-label="Larger"]').isDisabled(), "160 % is the limit");
+    await page.locator('.zoom-row button:has-text("Normal size")').click();
+    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "100 %");
+    expect((await zoom()) === "1", "normal size again");
+
+    // Launch modded: the launch dialog; under it the pages stay put, the zoom still works.
+    await page.keyboard.press("Control+Shift+L");
+    await page.waitForSelector(".launch-steps");
+    await page.keyboard.press("Control+3");
+    await page.keyboard.press("Control+Equal");
+    await page.waitForFunction(() => document.documentElement.style.zoom === "1.1");
+    expect((await active()).startsWith("Settings"), "no page change under a dialog");
+    await page.keyboard.press("Control+0");
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 20_000 });
+    // Deadlock runs now: the shortcut says so and starts nothing.
+    await page.keyboard.press("Control+Shift+L");
+    await page.waitForSelector('.toast:has-text("Deadlock is running already")');
+    expect((await page.locator(".launch-steps").count()) === 0, "no second launch");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "", problems);
+  await check("shortcuts: keys can be changed, taken over from another action, removed and reset; keys that cannot be used say why; changes are kept", async () => {
+    await settingsSection(page, "Shortcuts");
+    const row = (id) => page.locator(`.shortcut-row[data-shortcut="${id}"]`);
+    const keysOf = async (id) => (await row(id).locator(".shortcut-keys").innerText()).trim();
+    const stored = () => page.evaluate(() => JSON.stringify(window.__dcmmPreview.stored("shortcuts")));
+    expect((await keysOf("page.library")) === "Ctrl+3" && (await keysOf("game.vanilla")) === "None" && (await keysOf("window.maximize")) === "F11", "the keys they start with");
+    expect(await page.locator('.shortcut-head button:has-text("Reset all")').isDisabled(), "nothing is changed yet");
+
+    // New keys for one action: the old ones stop working, the new ones work.
+    await row("page.library").locator(".shortcut-keys").click();
+    expect((await keysOf("page.library")) === "Press keys...", "it waits for keys");
+    await page.keyboard.press("Alt+L");
+    expect((await keysOf("page.library")) === "Alt+L", "the new keys are shown");
+    await page.waitForFunction(() => JSON.stringify(window.__dcmmPreview.stored("shortcuts")) === '{"page.library":"Alt+L"}');
+    await page.keyboard.press("Control+3");
+    expect((await page.locator(".nav-item.active").innerText()).includes("Settings"), "Ctrl+3 does nothing now");
+    await page.keyboard.press("Alt+L");
+    await page.waitForFunction(() => document.querySelector(".nav-item.active")?.textContent?.includes("Mods Library"));
+    await settingsSection(page, "Shortcuts");
+
+    // Keys that cannot be used: the reason is said and the shortcut still waits; Esc leaves it as it was.
+    await row("page.stats").locator(".shortcut-keys").click();
+    await page.keyboard.press("A");
+    expect((await row("page.stats").innerText()).includes("Use Ctrl or Alt together with a key"), "a key alone is refused");
+    await page.keyboard.press("Control+C");
+    expect((await row("page.stats").innerText()).includes("Ctrl+C is kept for copying"), "what the window uses is refused");
+    await page.keyboard.press("Tab");
+    expect((await row("page.stats").innerText()).includes("cannot be part of a shortcut"), "Tab cannot be bound");
+    await page.keyboard.press("Escape");
+    expect((await keysOf("page.stats")) === "Ctrl+8" && (await page.locator(".nav-item.active").innerText()).includes("Settings"), "Esc changes nothing, and no shortcut ran meanwhile");
+
+    // Keys another action has: that one loses them, and it is said.
+    await row("page.stats").locator(".shortcut-keys").click();
+    await page.keyboard.press("Control+1");
+    await page.waitForSelector('.toast:has-text("Ctrl+1 was the shortcut for")');
+    expect((await keysOf("page.stats")) === "Ctrl+1" && (await keysOf("page.dashboard")) === "None", "the keys moved");
+    // A function key with Shift, and a key of the number pad.
+    await row("game.vanilla").locator(".shortcut-keys").click();
+    await page.keyboard.press("Shift+F9");
+    await row("folder.addons").locator(".shortcut-keys").click();
+    await page.keyboard.press("Control+NumpadAdd");
+    expect((await keysOf("game.vanilla")) === "Shift+F9" && (await keysOf("folder.addons")) === "Ctrl+Num+", "function and number pad keys");
+
+    // No shortcut at all for one action.
+    await row("game.modded").locator('button[aria-label="Remove the shortcut for Launch modded"]').click();
+    expect((await keysOf("game.modded")) === "None", "removed");
+    await page.keyboard.press("Control+Shift+L");
+    await page.waitForTimeout(300);
+    expect((await page.locator(".launch-steps").count()) === 0, "the removed shortcut starts nothing");
+
+    // One action back to its own keys: whoever holds them gives them up. Then everything.
+    await row("page.dashboard").locator('button[aria-label="Give Dashboard its original keys again"]').click();
+    expect((await keysOf("page.dashboard")) === "Ctrl+1" && (await keysOf("page.stats")) === "None", "Dashboard has Ctrl+1 again");
+    // Only what differs from the defaults is stored: Dashboard is not in it any more.
+    await page.waitForFunction(() => !("page.dashboard" in (window.__dcmmPreview.stored("shortcuts") ?? { "page.dashboard": 0 })));
+    const kept = JSON.parse(await stored());
+    expect(kept["page.stats"] === null && kept["game.modded"] === null && kept["page.library"] === "Alt+L" && kept["folder.addons"] === "Ctrl+Num+", `what is stored: ${await stored()}`);
+    await page.locator('.shortcut-head button:has-text("Reset all")').click();
+    await page.waitForFunction(() => JSON.stringify(window.__dcmmPreview.stored("shortcuts")) === "{}");
+    expect((await keysOf("page.library")) === "Ctrl+3" && (await keysOf("page.stats")) === "Ctrl+8" && (await keysOf("game.modded")) === "Ctrl+Shift+L" && (await keysOf("game.vanilla")) === "None", "everything as at the start");
+  });
+  await page.context().close();
+
   // ---- about ----------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("about: says what DCMM relies on, shows its license, and lists the packages it ships with their license texts", async () => {

@@ -179,6 +179,7 @@ let settings: Settings = {
   nsfwLikely: true,
   nsfwBlur: 18,
   nsfwRemember: true,
+  zoom: 100,
   theme: params.get("theme") ?? "nocturne",
   logLevel: "info",
   concurrentDownloads: 2,
@@ -1355,7 +1356,7 @@ let backups: Backups = {
 };
 
 /** The small stores the app lets the interface keep (STORES in commands/app.rs). Any other name is refused there, so it is refused here too. */
-const STORES = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices"];
+const STORES = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts"];
 function storeNamed(name: string): string {
   if (!STORES.includes(name)) throw { code: "invalid", message: `unknown store: ${name}` };
   return name;
@@ -1499,7 +1500,9 @@ const commands: Record<string, (args: Args) => unknown> = {
     const steam = a.settings.steamPath?.trim() || null;
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
     if (steam && !/steam/i.test(steam)) throw { code: "invalid", message: `${steam} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.` };
-    settings = { ...a.settings, steamPath: steam, launch: withSwitches(a.settings.launch) };
+    settings = { ...a.settings, steamPath: steam, launch: withSwitches(a.settings.launch), zoom: Math.min(160, Math.max(70, Math.round(a.settings.zoom))) };
+    // The app zooms its web view; the preview does the same to the page.
+    document.documentElement.style.setProperty("zoom", String(settings.zoom / 100));
     Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
     return { settings, game, library: library() };

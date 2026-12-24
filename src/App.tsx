@@ -10,6 +10,7 @@ import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
 import { FilePick } from "./components/FilePick";
 import { Backdrop } from "./components/Backdrop";
+import { useShortcuts } from "./components/Shortcuts";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
@@ -53,6 +54,7 @@ export default function App() {
   const init = useApp((s) => s.init);
   const importPaths = useApp((s) => s.importPaths);
   const [dragging, setDragging] = useState(false);
+  useShortcuts();
 
   useEffect(() => {
     void init();

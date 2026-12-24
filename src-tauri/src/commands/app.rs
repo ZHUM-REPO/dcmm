@@ -11,7 +11,7 @@ use dcmm_core::util;
 use serde::Serialize;
 use serde_json::Value;
 use std::path::PathBuf;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// Everything the UI needs to draw its first frame.
@@ -77,6 +77,7 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
+    let zoom_before = state.run(|m| Ok(m.settings().zoom)).await?;
     let saved = state
         .run(move |m| {
             let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods;
@@ -91,6 +92,11 @@ pub async fn save_settings(
         })
         .await?;
     apply_log_level(&saved.settings.log_level);
+    if saved.settings.zoom != zoom_before {
+        if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+            super::appearance::apply_zoom(&window, saved.settings.zoom);
+        }
+    }
     state.downloads.set_limit(saved.settings.concurrent_downloads);
     // "Switch held mods on" may just have been turned on.
     crate::services::hold::watch_for_release(&app);
@@ -231,7 +237,7 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
 /// The small documents the interface may keep. A name that is not here is
 /// refused, so a new store has to be added (a test compares this list with
 /// what the interface asks for).
-const STORES: [&str; 7] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices"];
+const STORES: [&str; 8] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts"];
 const MAX_STORE_BYTES: usize = 1024 * 1024;
 
 fn store_path(state: &AppState, name: &str) -> CmdResult<PathBuf> {

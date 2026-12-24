@@ -199,6 +199,11 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Keyboard shortcuts and zoom** (since 0.71.0): keys for every page,
+  launching the game, the game's folders, zooming and maximizing, for example
+  Ctrl+3 for the Mods Library and Ctrl+= to zoom in. **Settings > Shortcuts**
+  changes, removes and resets them and sets the size everything is drawn at
+  (70 to 160 %).
 - **Background picture** (since 0.70.0): **Settings > Themes** puts a picture
   of your own behind the pages, from a file or from a link, with any theme.
   How strongly it shows and how much it is blurred can be set, and the
@@ -1012,7 +1017,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 330 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 70 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 159 interface checks in a real browser
+npm run test:ui             # 161 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1031,7 +1036,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.70.0. The test suites above pass, and the real application was run in
+Version 0.71.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

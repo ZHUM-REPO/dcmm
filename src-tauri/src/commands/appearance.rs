@@ -66,6 +66,16 @@ fn picture_link(text: &str) -> Result<url::Url, &'static str> {
     Ok(link)
 }
 
+/// Draws everything in the window at this size, in percent of the normal
+/// one. It is the web view's own zoom, as in a browser: text, pictures and
+/// spacing grow together and the page still fills the window.
+pub fn apply_zoom(window: &tauri::WebviewWindow, percent: u32) {
+    match window.set_zoom(f64::from(percent) / 100.0) {
+        Ok(()) => log::info!("the window's content is drawn at {percent} %"),
+        Err(e) => log::warn!("the zoom could not be set to {percent} %: {e}"),
+    }
+}
+
 /// The saved background picture as a data URL, if there is one.
 #[tauri::command]
 pub async fn background_get(state: State<'_, AppState>) -> CmdResult<Option<String>> {
