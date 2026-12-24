@@ -72,6 +72,8 @@ pub struct AppState {
     pub launch_cancel: std::sync::atomic::AtomicBool,
     /// The console log of the session that was started with a map.
     pub map_log: Mutex<Option<ConsoleLog>>,
+    /// Steam's own log since the last launch.
+    pub steam_log: Mutex<Option<dcmm_core::steamlog::LaunchLog>>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
     pub data_dir: PathBuf,

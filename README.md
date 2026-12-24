@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **What Steam is doing** (since 0.104.0): while Deadlock has not opened yet,
+  the launch window says whether Steam checks the game, updates it, prepares
+  shaders or installs something, and when Windows may be waiting for your
+  permission. DCMM goes on waiting for up to 20 minutes, and puts your mods in
+  place again when the game was updated in between.
 - **NSFW Shown, Hidden or Only** (since 0.103.0): the store's NSFW button is a
   list of the three. It lasts until DCMM is closed; Settings > Privacy &
   Content says what the store starts with, and whether pictures are blurred.
@@ -641,12 +646,12 @@ the other:
 | Switching mods on (or off) in `gameinfo.gi` | "Launch modded" makes sure DCMM's lines are in the file; "Launch without mods" takes exactly those lines out. |
 | Putting your mods into the addons folder | Only for "Launch modded": the folder is made to match the active profile. The step says how many mod files are in place. |
 | Asking Steam to start Deadlock | `steam://run/1422450`. With launch options, `steam.exe -applaunch 1422450` and the options: a link that carries options makes Steam ask for confirmation at every start. |
-| Waiting for Deadlock to open | DCMM looks for the game's process every 1.5 seconds, for up to two minutes. |
+| Waiting for Deadlock to open | DCMM looks for the game's process every 1.5 seconds, for up to 20 minutes, and says what Steam is doing in the meantime (from Steam's own log). |
 
 When the game is open the dialog says so and closes by itself. If a step
 fails, it is marked with the reason and nothing after it is done. If the game
 does not appear within two minutes (Steam is updating it, or asks something),
-the dialog says that and stops watching; the game can still open.
+the dialog says that and goes on waiting.
 
 **Hide**, the X and Escape put the dialog away without stopping the launch:
 the launch button shows a spinner and brings the dialog back, and the outcome
@@ -1200,9 +1205,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 513 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 520 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 76 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 249 interface checks in a real browser
+npm run test:ui             # 251 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1221,7 +1226,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.103.0. The test suites above pass, and the real application was run in
+Version 0.104.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

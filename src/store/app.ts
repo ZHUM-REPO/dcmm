@@ -19,6 +19,7 @@ import { applyNsfwBlur, isMature, itemKey, veilOf, type NsfwChoice } from "../li
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
   SkinOverlap,
+  SteamStep,
   AppUpdateStatus,
   CrashReport,
   DownloadItem,
@@ -288,6 +289,10 @@ export interface Launching {
   message: string | null;
   /** The map the game opens, and what friends type to join it. */
   map: LaunchMap | null;
+  /** The game takes long; DCMM goes on waiting. */
+  late?: string | null;
+  /** Somebody has to answer before the game opens: Windows or Steam. */
+  asks?: string | null;
   /** Cancel was pressed and the shell has not answered yet. */
   cancelling?: boolean;
   /** The dialog is on screen. A launch keeps going when it is hidden. */
@@ -481,6 +486,18 @@ async function searchStep(get: () => AppStore, set: (state: Partial<AppStore>) =
 /** The questions before a launch are being asked. */
 let askingToLaunch = false;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/** What Steam does before the game opens, for the launch window. */
+const STEAM_SAYS: Record<SteamStep, string> = {
+  checking: "Steam is checking the game",
+  updating: "Steam is installing an update of the game",
+  shaders: "Steam is preparing shaders",
+  installing: "Steam is installing what Deadlock needs",
+  syncing: "Steam is synchronizing your settings",
+  asking: "Steam is waiting for your answer",
+  starting: "Steam is starting the game",
+  failed: "Steam reports an error",
+};
 
 function launchSteps(modded: boolean, map: string | null): LaunchStep[] {
   const step = (id: LaunchStepId, label: string): LaunchStep => ({ id, label, state: "pending", detail: null });
@@ -1771,6 +1788,11 @@ export const useApp = create<AppStore>((set, get) => ({
       if (done && get().phase === "ready") {
         set({ game: await api.gameStatus() });
         get().setLibrary(await api.getLibrary());
+        // Repaired mods are made from the game's files, so they are made again.
+        if (get().library.deploy?.inSync === false && get().settings.autoApply) {
+          logger.info("the game was updated: applying what is made from its files");
+          get().setLibrary(await api.applyAfterUpdate());
+        }
       }
     } catch (error) {
       logger.debug("could not ask what Steam is doing with Deadlock", error);
@@ -2083,7 +2105,27 @@ export const useApp = create<AppStore>((set, get) => ({
         if (Date.now() - since > launchTiming.mapMs) return giveUp("nothing in the game's console log");
       }
     };
+    /** Steam updated the game while it was started. That can take DCMM's lines
+     *  out of gameinfo.gi, and repaired mods are made from the older files. */
+    const afterSteamsUpdate = async () => {
+      logger.info(`launch ${kind}: Steam updated the game; putting the mods in place again before it opens`);
+      try {
+        set({ game: await api.setModsEnabled(true) });
+        get().setLibrary(await api.applyAfterUpdate());
+      } catch (error) {
+        logger.warn("launch: the mods could not be put in place again after Steam's update", error);
+      }
+    };
+    /** Says it in the window, or as a message when that is hidden. */
+    const tell = (change: Pick<Launching, "late" | "asks">) => {
+      const now = update((l) => ({ ...l, ...change }));
+      const text = change.asks ?? change.late;
+      if (now && !now.open && text) get().toast("warning", text);
+    };
     const started = Date.now();
+    let steam: SteamStep | null = null;
+    let steamSince = started;
+    let line: string | null = null;
     while (mine === launchNo) {
       await sleep(launchTiming.pollMs);
       if (mine !== launchNo) return;
@@ -2095,7 +2137,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }
       if (running) {
         logger.info(`launch ${kind}: Deadlock is running after ${Math.round((Date.now() - started) / 1000)} s`);
-        setStep("wait", "done");
+        update((l) => ({ ...l, late: null, asks: null, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "done", detail: null } : s)) }));
         set({ gameRunning: true });
         if (map) {
           await waitForMap();
@@ -2107,15 +2149,49 @@ export const useApp = create<AppStore>((set, get) => ({
         if (mine === launchNo && get().launching?.outcome === "running") set({ launching: null });
         return;
       }
-      if (Date.now() - started > launchTiming.waitMs) {
-        const waited = launchTiming.waitMs >= 60_000 ? plural(Math.round(launchTiming.waitMs / 60_000), "minute") : plural(Math.round(launchTiming.waitMs / 1000), "second");
-        logger.warn(`launch ${kind}: Deadlock has not appeared after ${waited}`);
-        setStep("wait", "failed", "not seen yet");
-        finish(
-          "slow",
-          `Deadlock has not opened after ${waited}. Steam may be updating the game or waiting for an answer: have a look at the Steam window. DCMM has stopped watching, but the game can still open.`,
-        );
+      const step = await api.launchStep().catch((error) => {
+        logger.debug("launch: could not ask what Steam is doing", error);
+        return null;
+      });
+      if (mine !== launchNo) return;
+      if (step !== steam) {
+        logger.info(`launch ${kind}: Steam ${step ? `is at "${step}"` : "says nothing"}`);
+        if (steam === "updating" && modded) await afterSteamsUpdate();
+        steam = step;
+        steamSince = Date.now();
+      }
+      if (step === "failed") {
+        const message = "Steam could not start Deadlock. The Steam window says why.";
+        logger.error(`launch ${kind}: ${message}`);
+        setStep("wait", "failed", message);
+        finish("failed", message);
         return;
+      }
+      const percent = step === "updating" ? get().gameUpdate.percent : null;
+      const says = step ? `${STEAM_SAYS[step]}${percent ? ` (${percent} %)` : ""}` : null;
+      if (says !== line) {
+        line = says;
+        setStep("wait", "active", says);
+      }
+      const asks =
+        step === "asking"
+          ? "Steam has a question: have a look at its window. Deadlock opens once you have answered."
+          : step === "installing" && Date.now() - steamSince >= launchTiming.askMs
+            ? "Windows may be asking whether Steam may make changes to this PC. Deadlock opens once that is answered, or after two minutes without an answer."
+            : null;
+      if (asks !== (get().launching?.asks ?? null)) tell({ asks });
+      const waited = (ms: number) => (ms >= 60_000 ? plural(Math.round(ms / 60_000), "minute") : plural(Math.round(ms / 1000), "second"));
+      if (Date.now() - started > launchTiming.giveUpMs) {
+        logger.warn(`launch ${kind}: Deadlock has not appeared after ${waited(launchTiming.giveUpMs)}; no longer waiting`);
+        setStep("wait", "failed", "not seen");
+        finish("slow", `Deadlock has not opened after ${waited(launchTiming.giveUpMs)}. DCMM has stopped watching, but the game can still open.`);
+        return;
+      }
+      if (Date.now() - started > launchTiming.waitMs && !get().launching?.late) {
+        logger.warn(`launch ${kind}: Deadlock has not appeared after ${waited(launchTiming.waitMs)}; still waiting`);
+        tell({
+          late: `Deadlock has not opened after ${waited(launchTiming.waitMs)}. Steam may be updating the game or waiting for an answer: have a look at the Steam window. DCMM goes on waiting.`,
+        });
       }
     }
   },

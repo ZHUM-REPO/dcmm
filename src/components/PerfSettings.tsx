@@ -36,6 +36,9 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
   const names = useMemo(() => draft.settings.map((s) => s.name), [draft.settings]);
   const known = useAsync(() => api.consoleKnown(names), [names.join("\n")], "names the game knows");
   const missing = useMemo(() => new Set(known.data?.checked ? known.data.missing : []), [known.data]);
+  // Known to the game, and still not changed by a line in gameinfo.gi.
+  const refused = useMemo(() => new Set((known.data?.refused ?? []).filter((n) => !missing.has(n))), [known.data, missing]);
+  const saved = useMemo(() => new Set((known.data?.saved ?? []).filter((n) => !missing.has(n))), [known.data, missing]);
   // What the game says to video settings that were added right here.
   const [asked, setAsked] = useState<PerfSetting[]>([]);
   const game = useMemo(
@@ -50,7 +53,7 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
   const video = byMenu(draft.video).map((s) => row(videoName(s), s.value));
   const all = [...settings, ...engine, ...video];
   const isOther = (r: PerfRow) => first.has(lower(r.name)) && first.get(lower(r.name)) !== r.value;
-  const tests: Record<Show, (r: PerfRow) => boolean> = { all: () => true, changed: isOther, differs: (r) => r.game !== r.value, missing: (r) => missing.has(r.name) };
+  const tests: Record<Show, (r: PerfRow) => boolean> = { all: () => true, changed: isOther, differs: (r) => r.game !== r.value, missing: (r) => missing.has(r.name) || refused.has(r.name) || saved.has(r.name) };
   const count = (s: Show) => all.filter(tests[s]).length;
   const needle = filter.trim().toLowerCase();
   // A name is looked for everywhere, whatever is chosen above.
@@ -81,6 +84,16 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
           not in your game
         </Badge>
       )}
+      {refused.has(r.name) && (
+        <Badge tone="warning" title="Deadlock no longer takes this setting from gameinfo.gi and keeps its own value">
+          not taken
+        </Badge>
+      )}
+      {saved.has(r.name) && (
+        <Badge tone="warning" title="Deadlock saves this setting with your own ones, and the saved value counts. Change it in the game's settings">
+          your own counts
+        </Badge>
+      )}
       <span className="perf-values">
         {r.game !== null && r.game !== r.value && <span className="faint">{valueWords(r.name, r.game)} → </span>}
         {r.game === r.value && <span className="faint">as in the game </span>}
@@ -103,7 +116,7 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
     { value: "all", label: `All ${all.length}` },
     { value: "differs", label: `Not as in the game ${count("differs")}` },
     ...(count("changed") > 0 || show === "changed" ? [{ value: "changed" as const, label: `Changed by you ${count("changed")}` }] : []),
-    ...(missing.size > 0 ? [{ value: "missing" as const, label: `Not in your game ${count("missing")}` }] : []),
+    ...(missing.size + refused.size + saved.size > 0 ? [{ value: "missing" as const, label: `Without effect ${count("missing")}` }] : []),
   ];
 
   return (
@@ -118,6 +131,16 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
       {missing.size > 0 && (
         <p className="muted small">
           {plural(missing.size, "setting is", "settings are")} not known to your version of the game{known.data?.build ? ` (${known.data.build})` : ""}: Deadlock ignores {missing.size === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {refused.size > 0 && (
+        <p className="muted small">
+          Deadlock no longer takes {refused.size === 1 ? <span className="mono">{[...refused][0]}</span> : plural(refused.size, "setting", "of these settings")} from gameinfo.gi and keeps its own {refused.size === 1 ? "value" : "values"}.
+        </p>
+      )}
+      {saved.size > 0 && (
+        <p className="muted small">
+          {saved.size === 1 ? <span className="mono">{[...saved][0]}</span> : plural(saved.size, "setting", "of these settings")} {saved.size === 1 ? "is" : "are"} saved with your own settings, and what is saved counts. Change {saved.size === 1 ? "it" : "them"} in the game.
         </p>
       )}
       {groups.map(({ group, rows: list }) => {

@@ -2179,7 +2179,7 @@ fn linking_gives_a_local_mod_its_gamebanana_page() {
     let mut w = World::new();
     let m = local_mod(&mut w, "haze_miku_dir.vpk", &[("models/heroes/haze/haze.vmdl_c", b"model")]);
     assert!(matches!(m.source, ModSource::Local { .. }));
-    assert_eq!(m.name, "haze_miku_dir");
+    assert_eq!(m.name, "haze_miku");
     w.manager.deploy().unwrap();
     let deployed = w.deployed();
 
@@ -3435,4 +3435,42 @@ fn a_broken_mod_is_found_and_everything_else_comes_back() {
     assert_eq!(w.manager.search().unwrap().culprits, Some(vec![]));
     w.manager.end_search(true).unwrap();
     assert_eq!(on(&w), before);
+}
+
+#[test]
+fn mods_from_before_are_looked_at_again() {
+    let mut world = World::new();
+    let coat = world.install("Coat", &[("models/heroes_wip/abrams/abrams.vmdl_c", b"model"), ("panorama/images/a.vtex_c", b"1"), ("panorama/images/b.vtex_c", b"2")]);
+    let hud = world.install("Clean HUD", &[("panorama/layout/hud.vxml_c", b"layout")]);
+    let mine = world.install("Mine", &[("models/heroes_wip/ivy/ivy.vmdl_c", b"model")]);
+    assert_eq!((coat.hero.as_deref(), coat.kind), (Some("Abrams"), ModKind::Skin));
+    assert_eq!((hud.hero.as_deref(), hud.kind), (None, ModKind::Hud));
+    // As an older DCMM saved them; for the last one the player chose no hero.
+    let path = world.dir.path().join("data/library.json");
+    let mut saved: Vec<serde_json::Value> = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    for m in &mut saved {
+        let id = m["id"].as_str().unwrap().to_string();
+        m["hero"] = serde_json::Value::Null;
+        if id == coat.id {
+            m["kind"] = "hud".into();
+        }
+        m["heroEdited"] = (id == mine.id).into();
+    }
+    fs::write(&path, serde_json::to_string(&saved).unwrap()).unwrap();
+    for _ in 0..2 {
+        world.reopen();
+        let find = |id: &str| world.manager.mods().iter().find(|m| m.id == id).cloned().unwrap();
+        assert_eq!((find(&coat.id).hero.as_deref(), find(&coat.id).kind), (Some("Abrams"), ModKind::Skin));
+        assert_eq!((find(&hud.id).hero.as_deref(), find(&hud.id).kind), (None, ModKind::Hud));
+        assert_eq!(find(&mine.id).hero, None, "chosen by the player");
+    }
+}
+
+#[test]
+fn a_vpk_gives_its_name_without_the_ending_for_its_parts() {
+    let mut world = World::new();
+    let path = world.downloads().join("neon_haze_dir.vpk");
+    fs::write(&path, build_vpk(&[("models/heroes_staging/haze/haze.vmdl_c", b"model")])).unwrap();
+    let added = world.manager.install(&path, ModMeta::default(), None).unwrap();
+    assert_eq!(added.name, "neon_haze");
 }

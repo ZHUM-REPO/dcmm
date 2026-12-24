@@ -11,6 +11,7 @@ import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
   SkinOverlap,
+  SteamStep,
   AppUpdateStatus,
   Autoexec,
   Backups,
@@ -246,6 +247,8 @@ let settings: Settings = {
 
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
 // as if the game were open. The interface checks flip it through this hook.
+/** When the last launch reached Steam. */
+let launchedAt = 0;
 let gameRunning = params.has("gamerunning");
 // ?steamupdate=running|paused|waiting|updated: Steam at work on the game, or
 // done with it (then the mods are switched off, as after many updates).
@@ -263,7 +266,9 @@ const WAITING_NOTE = "Waiting for Deadlock to close. The update is installed rig
 const JOINED_OFF_NOTE = 'Added to the mod you already have from this page, not in use yet: it changes the same things as the file in use. Open the mod and choose "Use this one" to switch.';
 const JOINED_USED_NOTE = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
 // ?launchslow: the pretend game never opens, so the wait is cut short.
-if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
+if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, giveUpMs: 7000, pollMs: 500 });
+// ?steamsteps: before the game opens, Steam updates it and installs something.
+if (params.has("steamsteps")) Object.assign(launchTiming, { waitMs: 4500, askMs: 1200, pollMs: 250 });
 // ?mapmod: a map mod in the library; ?mapquiet: the game never writes the map's address.
 if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000 });
 /** The map the pretend game was started with, and when its server is ready. */
@@ -2207,10 +2212,21 @@ const commands: Record<string, (args: Args) => unknown> = {
     launchedMaps.push(a.map);
     openedMap = a.map ? { name: a.map, readyAt: Date.now() + 4000 } : null;
     // The pretend game needs a moment to open, or never does with ?launchslow.
-    if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), 2500);
+    launchedAt = Date.now();
+    if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), params.has("steamsteps") ? 5600 : 2500);
     return { game, library: library() };
   },
   game_running: () => gameRunning,
+  // With ?steamsteps Steam updates the game first and installs something then.
+  launch_step: (): SteamStep | null => {
+    if (!params.has("steamsteps")) return null;
+    const ms = Date.now() - launchedAt;
+    return ms < 700 ? "checking" : ms < 1700 ? "updating" : ms < 4900 ? "installing" : "starting";
+  },
+  apply_after_update: () => {
+    pendingChanges = 0;
+    return library();
+  },
   map_server: () => {
     if (!openedMap) throw { code: "invalid", message: "Deadlock was not started with a map." };
     return Date.now() >= openedMap.readyAt && !params.has("mapquiet") ? "connect [A:1:3695290372:49365]" : null;
@@ -3447,9 +3463,10 @@ const commands: Record<string, (args: Args) => unknown> = {
   console_known: async (a: { names: string[] }): Promise<ConsoleKnown> => {
     await delay(120);
     consoleQueries.push([...a.names]);
-    if (params.has("nodlls")) return { checked: false, build: null, buildDate: null, missing: [] };
+    const rules = { refused: a.names.filter((n) => ["r_shadows", "r_drawskybox"].includes(n)), saved: a.names.filter((n) => ["fps_max", "cl_ragdoll_limit"].includes(n)) };
+    if (params.has("nodlls")) return { checked: false, build: null, buildDate: null, missing: [], ...rules };
     const gone = params.has("oldgame") ? ["zoom_sensitivity_ratio", "citadel_shop_hide_empty_tiers"] : [];
-    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n) || n.startsWith("r_gone")) };
+    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n) || n.startsWith("r_gone")), ...rules };
   },
   autoexec_maps: () => [...autoexec.userContent.matchAll(/^map (\S+)/gm)].map((m) => m[1]),
   autoexec_maps_off: () => {

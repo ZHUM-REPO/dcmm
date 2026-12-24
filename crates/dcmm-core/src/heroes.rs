@@ -1,6 +1,7 @@
 //! Working out what a mod contains from the paths inside its VPKs:
 //! which kind of mod it is and which hero it belongs to.
 
+use crate::heromodels;
 use crate::model::ModKind;
 use std::collections::BTreeMap;
 
@@ -156,7 +157,10 @@ impl HeroTable {
                     continue;
                 }
                 if let Some(next) = segments.peek() {
-                    if let Some(name) = self.lookup(next) {
+                    // Newer models lie in folders with a name of their own
+                    // (`heroes_wip/abrams`; the codename is `atlas`).
+                    let known = heromodels::hero_of_folder(segment, next).and_then(|code| self.name(code));
+                    if let Some(name) = known.or_else(|| self.lookup(next)) {
                         *votes.entry(name).or_default() += 1;
                         total += 1;
                     }
@@ -189,6 +193,22 @@ pub fn folder_counts<'a>(paths: impl IntoIterator<Item = &'a str>) -> BTreeMap<S
         *counts.entry(top.to_string()).or_insert(0) += 1;
     }
     counts
+}
+
+/// The kind of a mod with these files: [`classify`], but the files of a
+/// hero's model make it a skin, however many pictures for the interface or
+/// sounds come along.
+pub fn kind_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> ModKind {
+    let mut of_a_hero = false;
+    let folders = folder_counts(paths.into_iter().inspect(|path| {
+        let mut parts = path.split('/');
+        of_a_hero |= parts.next() == Some("models") && parts.next().is_some_and(|p| HERO_PARENTS.contains(&p));
+    }));
+    match classify(&folders) {
+        ModKind::Map => ModKind::Map,
+        _ if of_a_hero => ModKind::Skin,
+        kind => kind,
+    }
 }
 
 /// Classifies a mod from its per-folder file counts.
@@ -237,6 +257,35 @@ mod tests {
             table.detect(["models/heroes/gigawatt2/a.vmdl_c"]),
             Some("Seven".to_string())
         );
+    }
+
+    #[test]
+    fn the_folders_of_newer_and_former_models_are_known() {
+        let table = HeroTable::builtin();
+        for (path, hero) in [
+            ("models/heroes_wip/abrams/abrams.vmdl_c", "Abrams"),
+            ("models/heroes_wip/abrams/materials/coat_color.vtex_c", "Abrams"),
+            ("models/heroes_staging/atlas_detective_v2/atlas_detective.vmdl_c", "Abrams"),
+            ("models/heroes_wip/mcginnis/mcginnis.vmdl_c", "McGinnis"),
+            ("models/heroes_staging/engineer/engineer.vmdl_c", "McGinnis"),
+            ("models/heroes_staging/prof_dynamo/prof_dynamo.vmdl_c", "Dynamo"),
+            ("models/heroes_wip/geist/geist.vmdl_c", "Lady Geist"),
+            ("models/heroes_wip/ivy/ivy.vmdl_c", "Ivy"),
+            ("models/heroes_wip/pocket/pocket.vmdl_c", "Pocket"),
+        ] {
+            assert_eq!(table.detect([path]).as_deref(), Some(hero), "{path}");
+        }
+        assert_eq!(table.detect(["models/heroes_wip/shared/weapon.vmdl_c"]), None);
+    }
+
+    #[test]
+    fn a_heros_files_make_a_skin_whatever_comes_along() {
+        let skin = ["models/heroes_staging/haze/haze.vmdl_c", "models/heroes_staging/haze/materials/a.vtex_c"];
+        let pictures = ["panorama/images/heroes/haze_card_psd.vtex_c", "panorama/images/heroes/haze_sm_psd.vtex_c", "panorama/images/heroes/haze_mm_psd.vtex_c"];
+        assert_eq!(kind_of(pictures), ModKind::Hud);
+        assert_eq!(kind_of(skin.into_iter().chain(pictures)), ModKind::Skin);
+        assert_eq!(kind_of(["maps/arena.vpk"].into_iter().chain(skin)), ModKind::Map);
+        assert_eq!(kind_of(["models/props/crate.vmdl_c", "sounds/a.vsnd_c", "sounds/b.vsnd_c"]), ModKind::Sound, "a crate is no hero");
     }
 
     #[test]

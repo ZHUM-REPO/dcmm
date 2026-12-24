@@ -84,6 +84,7 @@ pub mod shuffle;
 pub mod sounds;
 pub mod sessions;
 pub mod steam;
+pub mod steamlog;
 pub mod storage;
 pub mod support;
 pub mod tables;

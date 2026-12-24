@@ -4671,6 +4671,8 @@ try {
     expect((await dialog.locator('section[data-group="shadows"] li').count()) === 1 && (await dialog.locator('section[data-group="frames"] li').count()) === 1, "settings stand in their groups");
     const tick = (name) => line(name).locator('input[type="checkbox"]');
     expect(!(await tick("citadel_camera_fov").isChecked()) && (await tick("r_shadows").isChecked()), "the camera is off until it is ticked");
+    await line("r_shadows").locator('.badge:text-is("not taken")').waitFor();
+    await dialog.locator('p:has-text("Deadlock no longer takes r_shadows from gameinfo.gi and keeps its own value.")').waitFor();
     expect(await tick("SceneSystem/MaxAutoPartitions").isDisabled(), "engine sections are off at first");
     await dialog.locator('summary:has-text("1 line is left out")').click();
     await dialog.locator('.perf-left-out li:has-text("bind")').waitFor();
@@ -4715,6 +4717,13 @@ try {
     const line = (name) => dialog.locator(`.perf-rows li:has-text("${name}")`);
     await line("r_gone_with_an_update").locator("text=not in your game").waitFor();
     await dialog.locator("text=1 setting is not known to your version of the game").waitFor();
+    // Settings that gameinfo.gi does not change, though the game knows them.
+    await line("fps_max").locator('.badge:text-is("your own counts")').waitFor();
+    await line("cl_ragdoll_limit").locator('.badge:text-is("your own counts")').waitFor();
+    await dialog.locator('p:has-text("2 of these settings are saved with your own settings, and what is saved counts. Change them in the game.")').waitFor();
+    await dialog.locator('[role="radio"]:has-text("Without effect 3")').click();
+    expect((await dialog.locator(".perf-rows section li").count()) === 3, "the three without effect, by themselves");
+    await dialog.locator('[role="radio"]:has-text("All ")').click();
     expect((await line("cl_interp_ratio").locator(".perf-values").innerText()).includes("as in the game"), "a value the game has already");
     expect(await dialog.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
     await dialog.locator('input[aria-label="Filter settings"]').fill("shadow");
@@ -6245,15 +6254,45 @@ try {
     expect((await page.locator(".launch-steps").count()) === 0 && (await page.locator('.toast:has-text("has not opened")').count()) === 0, "the old wait stays cancelled");
   });
 
-  await check("launch: when Deadlock does not show up the dialog says so and stops waiting", async () => {
+  await check("launch: when Deadlock does not show up the dialog says so and goes on waiting, and much later it stops", async () => {
     await page.click('.titlebar button:has-text("Launch modded")');
     await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
     await page.waitForSelector('.modal h2:has-text("Still waiting for Deadlock")', { timeout: 12_000 });
+    await page.waitForSelector('.modal .notice:has-text("have a look at the Steam window. DCMM goes on waiting.")');
     expect((await stepState("steam")) === "done", "Steam was asked");
+    expect((await stepState("wait")) === "active", "it still looks for the game");
+    expect((await page.locator('.modal-foot button:has-text("Cancel")').count()) === 1, "the waiting can be stopped");
+    await page.waitForSelector('.modal .notice:has-text("DCMM has stopped watching, but the game can still open")', { timeout: 12_000 });
     expect((await stepState("wait")) === "failed", "the wait is marked as not finished");
-    await page.waitForSelector('.modal .notice:has-text("have a look at the Steam window")');
     await page.click('.modal-foot button:has-text("Close")');
     await page.waitForSelector(".launch-steps", { state: "detached" });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?steamsteps", problems);
+  await check("launch: the window says what Steam is doing, asks to look for Windows' question, and closes by itself when the game opens late", async () => {
+    await page.click('.titlebar button:has-text("Launch modded")');
+    const detail = (text) => page.locator('.launch-step[data-step="wait"][data-state="active"] .launch-detail').filter({ hasText: text }).waitFor();
+    await detail("Steam is checking the game");
+    await detail("Steam is installing an update of the game");
+    await detail("Steam is installing what Deadlock needs");
+    await page.waitForSelector('.modal .notice:has-text("Windows may be asking whether Steam may make changes to this PC")');
+    await page.waitForSelector('.modal h2:has-text("Still waiting for Deadlock")');
+    // Later than DCMM used to wait.
+    await page.waitForSelector('.modal h2:has-text("Deadlock is running")', { timeout: 9000 });
+    expect((await stepState("wait")) === "done", "the game is there");
+    expect((await page.locator(".launch-step .launch-detail:has-text(\"Steam is\")").count()) === 0, "what Steam did is no longer said");
+    expect((await page.locator(".modal .notice").count()) === 1, "only that it runs");
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 6000 });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?steamsteps", problems);
+  await check("launch: with the window hidden, Windows' question comes as a message", async () => {
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.launch-step[data-step="wait"][data-state="active"]');
+    await page.click('.modal-foot button:has-text("Hide")');
+    await page.waitForSelector('.toast:has-text("Windows may be asking whether Steam may make changes to this PC")', { timeout: 9000 });
   });
   await page.context().close();
 

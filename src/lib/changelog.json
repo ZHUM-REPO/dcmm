@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.104.0",
+    "date": "2026-12-24",
+    "added": [
+      "The launch window says what Steam is doing before Deadlock opens: checking the game, installing an update, preparing shaders, or installing something the game needs. When Windows may be waiting for your permission, it says so."
+    ],
+    "changed": [
+      "When Deadlock takes long to open, DCMM says so and goes on waiting, for up to 20 minutes, instead of giving up.",
+      "Performance configs mark settings that change nothing from there: those Deadlock no longer takes from gameinfo.gi, and those of which your own saved value counts."
+    ],
+    "fixed": [
+      "When the game was updated, during a launch or in between, repaired mods are put into the game again by themselves.",
+      "Skins from files of your own find their hero more often, a skin with pictures of its own no longer lands under HUD, and names no longer end in \"_dir\"."
+    ]
+  },
+  {
     "version": "0.103.0",
     "date": "2026-12-24",
     "added": [],

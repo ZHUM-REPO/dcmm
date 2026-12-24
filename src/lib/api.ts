@@ -6,6 +6,7 @@ import { readPictures } from "./heroPictures";
 import type { Moves } from "./moves";
 import type {
   SkinOverlap,
+  SteamStep,
   AppUpdateStatus,
   Autoexec,
   Backups,
@@ -263,10 +264,12 @@ export const api = {
   setModsEnabled: (enabled: boolean) => call<GameStatus>("set_mods_enabled", { enabled }),
   /** Applies the active profile; `force` goes ahead while Deadlock runs. */
   applyMods: (force = false) => call<LibraryState>("apply_mods", { force }),
+  applyAfterUpdate: () => call<LibraryState>("apply_after_update"),
   /** With `map` the game opens that map instead of its menu. */
   launchGame: (modded: boolean, map: string | null = null) => call<Launched>("launch_game", { modded, map }),
   /** What friends type to join the map the game was started with; null: not known yet. */
   mapServer: () => call<string | null>("map_server"),
+  launchStep: () => call<SteamStep | null>("launch_step"),
   /** Whether Deadlock's process is running right now. */
   gameRunning: () => call<boolean>("game_running"),
   gameUpdate: () => call<GameUpdate>("game_update"),

@@ -20,6 +20,7 @@ const STATE_WORDS: Record<LaunchStep["state"], string> = {
 function titleOf(launching: Launching): string {
   switch (launching.outcome) {
     case "working":
+      if (launching.late || launching.asks) return "Still waiting for Deadlock";
       if (launching.map) return `Opening ${launching.map.name}`;
       return launching.modded ? "Starting Deadlock with mods" : "Starting Deadlock without mods";
     case "running":
@@ -90,6 +91,7 @@ export function LaunchModal() {
           ))}
         </ol>
         <Progress value={done / steps.length} tone={outcome === "failed" ? "danger" : outcome === "running" ? "success" : "accent"} />
+        {working && (launching.asks || launching.late) && <Notice tone="warning">{launching.asks ?? launching.late}</Notice>}
         {working && <p className="faint small launch-note">Hide keeps the launch going; Cancel stops it.</p>}
         {outcome === "running" && <Notice tone="success">{message}</Notice>}
         {outcome === "running" && map?.connect && <InviteFriends map={{ ...map, connect: map.connect }} />}

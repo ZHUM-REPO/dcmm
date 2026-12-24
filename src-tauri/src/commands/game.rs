@@ -4,12 +4,13 @@ use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
 use crate::services::{hold, sessions};
-use crate::state::{lock, snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::maps::{self, ConsoleLog};
 use dcmm_core::sessions::Report;
+use dcmm_core::steamlog::{LaunchLog, Step};
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -292,6 +293,7 @@ pub async fn game_update_seen(state: State<'_, AppState>) -> CmdResult<()> {
 /// Opens Steam's list of downloads.
 #[tauri::command]
 pub fn open_steam_downloads(app: AppHandle) -> CmdResult<()> {
+    log::info!("opening Steam's downloads");
     app.opener()
         .open_url("steam://open/downloads", None::<&str>)
         .map_err(|e| CmdError::new("open", format!("Steam could not be opened ({e}).")))
@@ -496,12 +498,41 @@ pub async fn launch_game(
     if let Ok(mut log) = state.map_log.lock() {
         *log = map.as_ref().and(folder.as_deref()).map(ConsoleLog::now);
     }
+    if let Ok(mut log) = state.steam_log.lock() {
+        *log = launched.game.steam_path.as_deref().map(|root| LaunchLog::now(Path::new(root)));
+    }
     report(&app, "steam", "active", None);
     start_through_steam(&app, launched.game.steam_path.as_deref(), &options)
         .map_err(|e| fail("steam", e))?;
     state.sessions.launched(options);
     report(&app, "steam", "done", None);
     Ok(launched)
+}
+
+/// What Steam is doing for the last launch, from its own log.
+#[tauri::command]
+pub async fn launch_step(state: State<'_, AppState>) -> CmdResult<Option<Step>> {
+    let Some(log) = state.steam_log.lock().ok().and_then(|log| log.clone()) else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || log.step(dcmm_core::DEADLOCK_APP_ID))
+        .await
+        .map_err(|e| CmdError::new("internal", e.to_string()))
+}
+
+/// The game was updated: what DCMM makes out of the game's own files (repaired
+/// mods, lists put together) is made again and put into place. While Deadlock
+/// runs that waits for it to close, and without "Apply changes by themselves"
+/// it is left to the player.
+#[tauri::command]
+pub async fn apply_after_update(app: AppHandle, state: State<'_, AppState>) -> CmdResult<LibraryState> {
+    let library = state
+        .run(|m| {
+            log::info!("the game was updated: applying what is made from its files");
+            let error = apply_if_auto(m);
+            Ok(snapshot(m, error))
+        })
+        .await?;
+    hold::watch_for_release(&app);
+    Ok(library)
 }
 
 /// What friends type to join the map this session was started with, once the

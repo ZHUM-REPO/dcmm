@@ -45,6 +45,10 @@ const MODULES: [&str; 20] = [
     "bin/win64/worldrenderer.dll",
 ];
 const NEEDED: usize = 2;
+/// Names that a line in `gameinfo.gi` does not change, and why. The game's
+/// files hold names without such marks, so this is a list of its own, from
+/// the public record of what the game's console prints about each setting.
+const RULES: &str = include_str!("data/setting-rules.txt");
 /// A program file larger than this is not one of the game's.
 const MAX_FILE: u64 = 512 * 1024 * 1024;
 /// More names than this are not asked about in one go (a performance config
@@ -65,6 +69,16 @@ pub struct Known {
     pub build_date: Option<String>,
     /// The names the game's files do not contain, in the order asked.
     pub missing: Vec<String>,
+    /// Those the game does not take from `gameinfo.gi`: it keeps its own value.
+    pub refused: Vec<String>,
+    /// Those the game saves with the player's own settings: that value counts.
+    pub saved: Vec<String>,
+}
+
+/// The names among `names` with a mark in [`RULES`].
+fn ruled(names: &[String], mark: &str) -> Vec<String> {
+    let marked: HashSet<String> = RULES.lines().filter_map(|line| line.strip_prefix(mark)?.strip_prefix(' ')).map(str::to_ascii_lowercase).collect();
+    names.iter().filter(|n| marked.contains(&n.to_ascii_lowercase())).cloned().collect()
 }
 
 /// One program file as it was when it was read.
@@ -137,7 +151,8 @@ fn modules(game: &GamePaths) -> Option<Vec<Seen>> {
 /// first time after a game update, so call it off the main thread.
 pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
     let (build, build_date) = version(&game.citadel());
-    let nothing = |build, build_date| Known { checked: false, build, build_date, missing: Vec::new() };
+    let (refused, saved) = (ruled(names, "!"), ruled(names, "="));
+    let nothing = |build, build_date| Known { checked: false, build, build_date, missing: Vec::new(), refused: refused.clone(), saved: saved.clone() };
     let Some(files) = modules(game) else {
         log::info!("console names: the game's program files were not found, nothing is checked");
         return nothing(build, build_date);
@@ -148,6 +163,8 @@ pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
         build: build.clone(),
         build_date: build_date.clone(),
         missing: asked.iter().filter(|n| !found.contains(n.as_str())).map(|n| (*n).clone()).collect(),
+        refused: refused.clone(),
+        saved: saved.clone(),
     };
 
     let old: Cache = util::read_json(cache).ok().flatten().unwrap_or_default();
@@ -218,6 +235,26 @@ mod tests {
             bytes.push(0);
         }
         std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn settings_that_gameinfo_does_not_change_are_told_apart() {
+        let names = ["r_shadows", "FPS_MAX", "cl_ragdoll_limit", "cl_disable_ragdolls", "my_own"].map(String::from);
+        assert_eq!(ruled(&names, "!"), ["r_shadows"]);
+        assert_eq!(ruled(&names, "="), ["FPS_MAX", "cl_ragdoll_limit"], "as they were asked, whatever the case");
+        // Every line is a comment or a mark and one name, and no name has both.
+        let mut seen = HashSet::new();
+        for line in RULES.lines().filter(|l| !l.starts_with('#')) {
+            let (mark, name) = line.split_once(' ').unwrap();
+            assert!(matches!(mark, "!" | "=") && is_name(name), "{line}");
+            assert!(seen.insert(name.to_ascii_lowercase()), "{name} twice");
+        }
+        assert!(seen.len() > 500, "{}", seen.len());
+        // Known even where the game's program files cannot be read.
+        let tmp = tempfile::tempdir().unwrap();
+        let game = crate::testutil::fake_game(tmp.path());
+        let answer = known(&game, &tmp.path().join("names.json"), &names);
+        assert!(!answer.checked && answer.refused == ["r_shadows"], "{answer:?}");
     }
 
     #[test]

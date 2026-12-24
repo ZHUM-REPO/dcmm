@@ -98,6 +98,17 @@ pub fn hero_of(path: &str) -> Option<&'static str> {
     PLACES.iter().find(|(_, p)| *p == place).map(|(hero, _)| *hero)
 }
 
+/// The hero whose model is or was in a folder: `heroes_wip`, `abrams`.
+pub fn hero_of_folder(parent: &str, folder: &str) -> Option<&'static str> {
+    PLACES
+        .iter()
+        .find(|(_, place)| {
+            let mut parts = place.split('/');
+            parts.next().is_some_and(|p| p.eq_ignore_ascii_case(parent)) && parts.next().is_some_and(|p| p.eq_ignore_ascii_case(folder))
+        })
+        .map(|(hero, _)| *hero)
+}
+
 /// The model of a hero in the list, as the game's files name it
 /// (`models/….vmdl`).
 pub fn model_of(list: &Node, hero: &str) -> Option<String> {

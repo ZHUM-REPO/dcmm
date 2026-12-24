@@ -213,6 +213,7 @@ impl Manager {
         if manager.paths.files_ready() {
             manager.repair()?;
             manager.merge_pages()?;
+            manager.look_again()?;
         }
         manager.load_search();
         log::info!(
@@ -259,6 +260,37 @@ impl Manager {
         }
         if profiles_changed || !self.paths.profiles_file().exists() {
             self.save_profiles()?;
+        }
+        Ok(())
+    }
+
+    /// Skins without a hero and mods for the interface are looked at again:
+    /// before 0.100.0 the folders of the newer hero models were not known, and
+    /// a skin that brings more pictures than model files counted as a HUD.
+    fn look_again(&mut self) -> Result<()> {
+        let unsure: Vec<String> = self
+            .mods
+            .iter()
+            .filter(|m| m.kind == ModKind::Hud || (m.kind == ModKind::Skin && m.hero.is_none() && !m.hero_edited))
+            .map(|m| m.id.clone())
+            .collect();
+        let mut changed = false;
+        for id in unsure {
+            // A mod whose files are missing stays as it is.
+            let Ok(index) = self.index(&id) else { continue };
+            let paths: Vec<String> = index.units.iter().flatten().map(|e| e.0.clone()).collect();
+            let kind = heroes::kind_of(paths.iter().map(String::as_str));
+            let hero = self.heroes.detect(paths.iter().map(String::as_str));
+            let m = self.get_mod_mut(&id)?;
+            let hero = if m.hero.is_none() && !m.hero_edited && kind == ModKind::Skin { hero } else { m.hero.clone() };
+            if m.kind != kind || m.hero != hero {
+                log::info!("looked again at \"{}\" ({id}): {:?} for {}", m.name, kind, hero.as_deref().unwrap_or("no hero"));
+                (m.kind, m.hero) = (kind, hero);
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_library()?;
         }
         Ok(())
     }
@@ -507,7 +539,7 @@ impl Manager {
                 *folders.entry(folder.clone()).or_default() += count;
             }
         }
-        merged.kind = heroes::classify(&folders);
+        merged.kind = index.as_ref().map_or_else(|| heroes::classify(&folders), |index| heroes::kind_of(index.units.iter().flatten().map(|e| e.0.as_str())));
         merged.has_variants = match &index {
             Some(index) => index.units_overlap(),
             None => files.len() > 1,
@@ -1151,10 +1183,7 @@ impl Manager {
             }
         }
         let now = util::now_unix();
-        let fallback_name = source
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Mod".into());
+        let fallback_name = suggested_name(source);
         // A name or hero the user set by hand survives updates.
         let name_edited = previous.as_ref().is_some_and(|p| p.name_edited);
         let hero_edited = previous.as_ref().is_some_and(|p| p.hero_edited);
@@ -1236,7 +1265,7 @@ impl Manager {
                     .or_else(|| previous.as_ref().and_then(|p| p.hero.clone()))
                     .or(detected_hero)
             },
-            kind: heroes::classify(&folders),
+            kind: index.as_ref().map_or_else(|| heroes::classify(&folders), |index| heroes::kind_of(index.units.iter().flatten().map(|e| e.0.as_str()))),
             thumbnail: meta
                 .thumbnail
                 .or_else(|| previous.as_ref().and_then(|p| p.thumbnail.clone())),
@@ -1811,10 +1840,7 @@ impl Manager {
         if !m.name_edited {
             // The file's own name, as on import.
             let file = origin.rsplit(['/', '\\']).next().unwrap_or(&origin);
-            let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-            if !stem.trim().is_empty() {
-                m.name = stem.to_string();
-            }
+            m.name = suggested_name(Path::new(file));
         }
         if !m.hero_edited {
             m.hero = detected_hero;
@@ -3230,7 +3256,7 @@ impl Manager {
         match vpk::read_directory(&path) {
             Ok(directory) => {
                 let paths = || directory.entries.iter().map(|e| e.path.as_str());
-                file.kind = Some(heroes::classify(&heroes::folder_counts(paths())));
+                file.kind = Some(heroes::kind_of(paths()));
                 file.hero = self.heroes.detect(paths());
                 file.entries = Some(directory.entries.len());
             }
@@ -3298,7 +3324,7 @@ impl Manager {
             match vpk::read_directory(&p.path) {
                 Ok(directory) => {
                     let names = || directory.entries.iter().map(|e| e.path.as_str());
-                    part.kind = Some(heroes::classify(&heroes::folder_counts(names())));
+                    part.kind = Some(heroes::kind_of(names()));
                     part.hero = self.heroes.detect(names());
                     part.entries = Some(directory.entries.len());
                     all.extend(directory.entries.iter().map(|e| e.path.clone()));
@@ -3315,7 +3341,7 @@ impl Manager {
         Ok(LocalPreview {
             archive: None,
             name: suggested_name(first),
-            kind: (!all.is_empty()).then(|| heroes::classify(&heroes::folder_counts(names()))),
+            kind: (!all.is_empty()).then(|| heroes::kind_of(names())),
             hero: self.heroes.detect(names()),
             parts,
             fonts: fonts::in_folders(paths).iter().map(|p| p.display().to_string()).collect(),

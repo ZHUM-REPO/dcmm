@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.103.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.104.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 513 tests pass (512 without RAR support) |
+| `cargo test -p dcmm-core` | 520 tests pass (519 without RAR support) |
 | `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 249 interface checks pass |
+| `npm run test:ui` | 251 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -375,7 +375,7 @@ one sub-category per hero, 212 mods for Haze against 206 whose name contains
 with the code `already_running`, before changing anything, when the process
 scan finds the game. The store (`launch`, `Launching`) shows the steps in
 `LaunchModal`, then polls the new `game_running` command every 1.5 s for up to
-two minutes (`lib/launchTiming.ts`) until the process appears. Events and the
+two minutes (20 since 0.104.0, `lib/launchTiming.ts`) until the process appears. Events and the
 command's answer travel separately, so a step never moves backwards, and a
 successful answer marks every step before the wait as done. Hiding the dialog
 does not stop anything; the launch button shows a spinner and reopens it, and
@@ -1252,6 +1252,40 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.104.0: what the test in the game found.** DCMM 0.95.0 and 0.96.0 were tried
+in the running game on 24 December 2026 (table at 0.99.0). Put right since:
+
+*The launch window gave up.* Every launch took two minutes on the test PC, and
+DCMM stopped waiting just before the game came. Steam's own log (`logs/console_log.txt`)
+showed why: `LaunchApp changed task to RunningInstallScript`, a question of
+Windows about Steam's service that nobody saw, given up by Steam after two
+minutes. `steamlog::LaunchLog` remembers the length of that log at the launch
+and reads what Steam wrote since: checking, updating, shaders, installing,
+synchronizing, waiting for an answer, starting, failed. The window shows it.
+After 5 seconds of installing it says that Windows may be asking for a
+permission. After 2 minutes it says that this takes long and goes on waiting,
+up to 20 minutes; when the game opens late, it closes by itself. A step that
+failed ends the launch. With the window hidden, both messages come as toasts.
+
+*An update of the game during a launch* can put `gameinfo.gi` back, and what
+DCMM made out of the game's files is out of date then. So once Steam is done
+updating, the mods are switched on and applied again before the game opens.
+After any other update they are applied by themselves as well
+(`apply_after_update`): before, a repaired mod waited for "Apply".
+
+*Settings without effect.* The game prints flags for each of its settings. Those
+with `gameinfo_cannot_override` are not taken from `gameinfo.gi` (127 of them,
+`r_shadows` for one), and those with `archive` are saved with the player's own
+settings, which count (436, `fps_max`). The names are in
+`data/setting-rules.txt`, from the public record of the game's settings. A
+performance config marks them "not taken" and "your own counts", and "Without
+effect" lists them with those the game does not know at all.
+
+*Files of one's own.* A hero's model makes a mod a skin, however many pictures
+for the interface come along; the folders of newer and former models name
+their hero (`heroes_wip/abrams`, `engineer`); a VPK gives its name without
+`_dir`. Entries from before are looked at again once.
+
 **0.103.0: one list for NSFW.** The store had a button that switched NSFW mods
 between shown (or blurred) and hidden, and "NSFW only" stood in the Filters
 panel. Now the button opens a list with one choice of three, as asked for:
@@ -1379,10 +1413,10 @@ locally, without a match:
 | An old copy of a skeleton (0.94.0) | Abrams stands, walks and holds his gun |
 | A followed mod and "Restart Deadlock with it" (0.96.0) | the new build is in the game |
 
-Found there and to be put right: the launch window gives up while Steam still
-installs something; three skins without a hero; a painted skin with pictures
-filed under HUD; repaired mods that wait for "Apply" after a game update; and
-settings of a performance config that the game does not take from
+Found there and put right in 0.104.0: the launch window gave up while Steam
+still installed something; three skins without a hero; a painted skin with
+pictures filed under HUD; repaired mods that waited for "Apply" after a game
+update; and settings of a performance config that the game does not take from
 `gameinfo.gi`. Sounds were not heard by anybody yet.
 
 **0.98.0: fonts of mods.** The game's interface takes its fonts from loose

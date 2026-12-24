@@ -1207,6 +1207,10 @@ export interface ConsoleKnown {
   buildDate: string | null;
   /** The names the game's files do not contain. */
   missing: string[];
+  /** Those the game does not take from gameinfo.gi: it keeps its own value. */
+  refused: string[];
+  /** Those the game saves with the player's own settings: that value counts. */
+  saved: string[];
 }
 
 export interface Autoexec {
@@ -1512,6 +1516,9 @@ export interface ToastMessage {
   /** A button in the notice. */
   action?: { label: string; run: () => void };
 }
+
+/** What Steam is doing between "start Deadlock" and the game's window (its own log says so). */
+export type SteamStep = "checking" | "updating" | "shaders" | "installing" | "syncing" | "asking" | "starting" | "failed";
 
 /** Stable: finished versions that were tried in the running game. Experimental: every version. */
 export type UpdateChannel = "stable" | "experimental";

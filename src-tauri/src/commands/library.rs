@@ -309,7 +309,7 @@ pub async fn inspect_vpk(state: State<'_, AppState>, path: String) -> CmdResult<
                 entries: directory.entries.len(),
                 total_size: directory.total_size(),
                 chunked: directory.max_chunk_index().is_some(),
-                kind: heroes::classify(&folders),
+                kind: heroes::kind_of(paths()),
                 hero: m.heroes().detect(paths()),
                 folders: folder_list,
                 files,
