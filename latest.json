@@ -1,12 +1,12 @@
 {
-  "version": "0.65.0",
-  "notes": "New setting for skins made to be combined: Settings > Mods > Allow several skins per hero. On the Hero Skins page each skin is then switched on or off by itself, and nothing asks about a second one.",
+  "version": "0.66.0",
+  "notes": "Skin shuffle: in a hero's window on the Hero Skins page, switch Shuffle on and tick the skins that take part. \"Launch modded\" then puts another one of them on every time, and its window says which.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.65.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.65.0-setup.exe",
-    "size": 4258355,
-    "sha256": "252932d66f3318bd9bd81c5e96b4f1654731e4304ec78567c40b6dc3b69c4ae5"
+    "name": "DCMM-0.66.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.66.0-setup.exe",
+    "size": 4274032,
+    "sha256": "3805671aa1fa2694c581ef000e3f92fa643e2f2b685053edaffae4a0ed203411"
   },
-  "signature": "G0f61HMXm4q/hg2hheFdujflUl3hmM2E5qjlALXDXZ9gVfzh1i3kDrp9Y3rkg/Jdgr8Iq1BayjSNy5rFmbfJDw=="
+  "signature": "e3pr82FpuiiUoKCufIbw3a0qkRtYkYjuWowiPzciGstwnjtNPcyAxwALGmH+ayAvuHDonJslqMI4TMpgWUcrDg=="
 }
