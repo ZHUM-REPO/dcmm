@@ -83,11 +83,12 @@ pub async fn save_settings(
     let (zoom_before, channel_before, discord_before) = state.run(|m| Ok((m.settings().zoom, m.settings().update_channel, m.settings().discord.clone()))).await?;
     let saved = state
         .run(move |m| {
-            let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods || m.settings().combine_tables != settings.combine_tables;
+            let before = m.settings();
+            let placed_changes = before.auto_fix_mods != settings.auto_fix_mods || before.combine_tables != settings.combine_tables || before.live_view != settings.live_view;
             m.update_settings(settings)?;
-            // Fixing outdated mods by itself, and putting the changes of
-            // several together, changes what goes into the game.
-            let apply_error = if fixing_changed { apply_if_auto(m) } else { None };
+            // Fixing outdated mods by itself, putting the changes of several
+            // together and the live view change what goes into the game.
+            let apply_error = if placed_changes { apply_if_auto(m) } else { None };
             Ok(SettingsSaved {
                 settings: m.settings().clone(),
                 game: m.game_status(),

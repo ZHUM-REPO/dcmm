@@ -57,6 +57,7 @@ import type {
   Launched,
   LibraryState,
   LinkSuggestion,
+  LiveView,
   LocalAccount,
   LocalModRequest,
   LocalPreview,
@@ -253,6 +254,9 @@ export const api = {
   discordStatus: () => call<DiscordStatus>("discord_status"),
   /** The usual texts, and how these settings would look. */
   discordTexts: (settings: DiscordSettings) => call<DiscordTexts>("discord_texts", { settings }),
+
+  /** How the match is going, read from the game's log. */
+  liveView: () => call<LiveView>("live_view"),
 
   // the Server Picker
   /** Every place, and how it stands. `refresh` asks Valve again. */

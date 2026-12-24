@@ -646,6 +646,7 @@ const DEFAULT_SETTINGS: Settings = {
   makeCovers: true,
   heroConflictWarning: true,
   discord: { enabled: false, manager: true, hero: true, mods: true, texts: {} },
+  liveView: false,
   serverPresets: [],
   skinsTogether: true,
   mapModWarning: true,

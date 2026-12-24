@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.108.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.109.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 534 tests pass (533 without RAR support) |
+| `cargo test -p dcmm-core` | 542 tests pass (541 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 262 interface checks pass |
+| `npm run test:ui` | 267 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,49 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.109.0: the live match.** What a match is like right now, only the game
+knows, and the bar at its top shows it. DMM reads it there with a script in a
+HUD mod; so does DCMM, with a script of its own (`live.js`, 80 lines). It runs
+once for each team's part of the bar, looks every two seconds at what the
+labels say (hero, name, level, souls, kills, deaths, assists, damage to
+objectives, dead, disconnected), and prints one line of JSON when something
+changed. In the hideout, where the bar is hidden and lists those who stand
+around, it says nothing. With `-condebug` the game keeps that in `console.log`, where
+`live::Follower` reads on from where it was. The script changes nothing, sends
+nothing, and has nothing that the player does not see.
+
+*What the bar does not know.* Two things only showed in the running game. It
+counts kills, deaths and assists only while the scoreboard (Tab) is open, so
+the script says whether it is, and the page from when the counts are; before
+the first look there are none. Deaths DCMM counts on by itself, as it sees who
+lies dead. And souls are written short: a player's 18,846 is "19k", the same
+for the team "18k", cut off. A team's souls are its players' together, held
+within the thousand that the bar names.
+
+*No mod of the library.* The bar's layout belongs to the game and changes with
+its updates, and HUD mods bring their own. So the VPK is made while mods are
+applied, of the layout that is in use: the first switched-on mod's that has
+one, or the game's. A `SCRIPTS` entry behind the styles is all that is added.
+Its name in DCMM's folder holds the checksums of the layout and of the script,
+so another layout or a new script makes a new one, and it goes in front of
+every mod. It shows in no list and clashes with nothing. The switch is a
+setting, off by default.
+
+*The page* (Stats > Live match) asks every two seconds while it is open. The
+log holds the whole match, so the chart of the lead is there from the start
+even when the page is opened late. After the match its last state stays, also
+once the game is closed; one who comes back into the same match goes on with
+it (same players, and the clock not further back). Each
+thing that can stand in the way has its own words: the game was started without
+mods, without its log, or before the switch was turned on.
+
+Tested: in the running game on a map of its own with a practice bot (levels,
+souls, a death on each side, the scoreboard, the hideout). Making the VPK of a
+layout (also one that has a script already), which layout is used while mods
+are switched and the game is updated, numbers as the bar writes them, deaths
+between two looks at the scoreboard, a match from its start over a break and
+its end to the next one; eight interface checks.
 
 **0.108.0: "Did you know".** DMM points at features with hints. DCMM has twelve
 (`lib/hints.ts`), each about one control, with a rule for when it is worth
@@ -3185,7 +3228,7 @@ application code was involved.
 
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: moving
-effects and cloth in the 3D preview, a live match view, other languages,
+effects and cloth in the 3D preview, other languages,
 plugins and other mod sources; and what
 needs a server: community crosshairs, cloud backup, a server directory,
 squads, broken-mod reports. Left out on purpose: next-match skins and match

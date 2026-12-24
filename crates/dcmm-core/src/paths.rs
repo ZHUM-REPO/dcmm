@@ -127,4 +127,10 @@ impl AppPaths {
     pub fn fixes_vpk(&self) -> PathBuf {
         self.root.join("fixes").join("dcmm_fixes.vpk")
     }
+
+    /// Where the VPK for the live view of a match is made. Its name says what
+    /// it was made of.
+    pub fn live_dir(&self) -> PathBuf {
+        self.root.join("live")
+    }
 }

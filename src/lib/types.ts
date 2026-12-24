@@ -698,6 +698,8 @@ export interface Settings {
   launch: LaunchOptions;
   /** What friends see in Discord. */
   discord: DiscordSettings;
+  /** The game's top bar writes what it shows into the log. */
+  liveView: boolean;
   /** Choices of places for the Server Picker. */
   serverPresets: ServerPreset[];
   autoApply: boolean;
@@ -2097,4 +2099,56 @@ export interface RelayPing {
 export interface ServerPreset {
   name: string;
   blocked: string[];
+}
+
+// ---- the live view of a match (crates/dcmm-core/src/live.rs) ----
+
+export interface LivePlayer {
+  /** As the game writes it, in its language. */
+  hero: string;
+  name: string;
+  level: number | null;
+  souls: number | null;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  objectiveDamage: number | null;
+  me: boolean;
+  dead: boolean;
+  /** Seconds until a dead player is back. */
+  backIn: number | null;
+  disconnected: boolean;
+}
+
+export interface LiveTeam {
+  players: LivePlayer[];
+  souls: number;
+  kills: number;
+}
+
+export interface LiveGame {
+  /** Seconds on the game's clock. */
+  clock: number | null;
+  /** The clock when the game last counted kills, deaths and assists: it does only while its scoreboard is open. */
+  counted: number | null;
+  friends: LiveTeam;
+  enemies: LiveTeam;
+  /** The lead of the player's team, and their own souls, every few seconds. */
+  moments: { at: number; lead: number; mine: number | null }[];
+  /** The player has left it: this is how it was at last. */
+  over: boolean;
+}
+
+export interface LiveView {
+  /** The switch is on. */
+  on: boolean;
+  /** Deadlock is started with its console log switched on. */
+  logging: boolean;
+  /** The bar with the script is in the game folder. */
+  applied: boolean;
+  running: boolean;
+  /** Deadlock loads mods. */
+  modded: boolean;
+  /** null: the game writes no log, or it has not run since DCMM was opened. */
+  live: { scene: { phase: DiscordPhase; hero: string | null; map: string | null }; game: LiveGame | null } | null;
 }

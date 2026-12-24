@@ -3474,3 +3474,49 @@ fn a_vpk_gives_its_name_without_the_ending_for_its_parts() {
     let added = world.manager.install(&path, ModMeta::default(), None).unwrap();
     assert_eq!(added.name, "neon_haze");
 }
+
+#[test]
+fn the_live_view_is_made_of_the_top_bar_in_use() {
+    use crate::layouts::{parts, testing::layout};
+    use crate::live;
+    let mut w = World::new();
+    let pak = w.game.citadel().join("pak01_dir.vpk");
+    fs::write(&pak, build_vpk(&[(live::LAYOUT, &layout(&["OfTheGame"], &[])), ("readme.txt", b"x")])).unwrap();
+    w.install("plain", &[("a/a.txt", b"PLAIN")]);
+    let set = |w: &mut World, live_view: bool| {
+        let settings = Settings { live_view, ..w.manager.settings().clone() };
+        w.manager.update_settings(settings).unwrap();
+    };
+    /// The parts of the bar in the first VPK of the game folder, with how many VPKs there are.
+    fn bar(w: &mut World) -> (usize, Vec<String>, bool) {
+        assert!(!w.manager.deploy_status().unwrap().in_sync, "there is something to apply");
+        w.manager.deploy().unwrap();
+        assert!(w.manager.deploy_status().unwrap().in_sync);
+        let first = w.game.addons().join("pak01_dir.vpk");
+        let found = crate::preview::Sources { archives: vec![crate::preview::Archive { dir: first, chunks: Vec::new() }] };
+        let bar = found.one(live::LAYOUT).map(|bytes| parts(&bytes).unwrap().into_iter().collect()).unwrap_or_default();
+        (dir_entries(&w.game.addons()).iter().filter(|n| n.ends_with(".vpk")).count(), bar, found.one(live::SCRIPT_FILE).is_some())
+    }
+    set(&mut w, true);
+    assert_eq!(bar(&mut w), (2, vec!["OfTheGame".to_string()], true));
+    assert!(w.manager.conflicts().unwrap().is_empty(), "it is no mod that could be in another's way");
+
+    // A HUD mod with a bar of its own: that is what is seen in the game.
+    let hud = w.install("hud", &[(live::LAYOUT, &layout(&["OfTheMod"], &[]))]);
+    assert_eq!(bar(&mut w), (3, vec!["OfTheMod".to_string()], true));
+    w.manager.set_enabled(&hud.id, false).unwrap();
+    assert_eq!(bar(&mut w).1, ["OfTheGame"]);
+    // The game was updated.
+    fs::write(&pak, build_vpk(&[(live::LAYOUT, &layout(&["OfTheGame", "New"], &[])), ("readme.txt", b"xyz")])).unwrap();
+    assert_eq!(bar(&mut w).1, ["New", "OfTheGame"]);
+    assert_eq!(dir_entries(&w.dir.path().join("data").join("live")).len(), 1, "only the present one is kept");
+    set(&mut w, false);
+    assert_eq!(bar(&mut w), (1, vec![], false));
+    assert!(dir_entries(&w.dir.path().join("data").join("live")).is_empty());
+
+    // Without the bar the mods still get into the game.
+    fs::write(&pak, build_vpk(&[("readme.txt", b"1")])).unwrap();
+    set(&mut w, true);
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "PLAIN")]));
+}

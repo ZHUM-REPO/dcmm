@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.109.0",
+    "date": "2026-12-24",
+    "added": [
+      "Stats > Live match: your match while you play, for example on a second screen. Souls, levels, kills and damage of all twelve players, how the lead went, and your own pace. After the match its last state stays to be seen.",
+      "It is off until you switch it on there. A small script in the bar at the top of the game's screen writes what the bar shows into the game's log on your PC, and DCMM reads it. It also works with a HUD mod that has a bar of its own.",
+      "Kills and assists are from your last look at the scoreboard (Tab): Deadlock counts them only while it is open. Souls, levels and deaths are always up to date."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.108.0",
     "date": "2026-12-24",
     "added": [

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import { LiveMatch } from "../components/LiveMatch";
 import { Button, Empty, PageHead, Segmented, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatCount, percent } from "../lib/format";
@@ -22,7 +23,41 @@ const RANKS: { label: string; min: number | null }[] = [
 
 const kda = (s: HeroStat) => (s.avgKills + s.avgAssists) / Math.max(1, s.avgDeaths);
 
+const TABS = [
+  { id: "heroes", label: "Heroes" },
+  { id: "live", label: "Live match" },
+] as const;
+
+/** Which one was open last, for as long as the window is. */
+let lastTab: (typeof TABS)[number]["id"] = "heroes";
+
 export function Stats() {
+  const [tab, setTab] = useState(lastTab);
+  return (
+    <div className="page-inner">
+      <div className="tabs" role="tablist" aria-label="Statistics">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`tab${tab === t.id ? " active" : ""}`}
+            onClick={() => {
+              lastTab = t.id;
+              setTab(t.id);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "heroes" ? <HeroStats /> : <LiveMatch />}
+    </div>
+  );
+}
+
+function HeroStats() {
   const [period, setPeriod] = useState<Period>("14");
   const [rank, setRank] = useState(0);
   const [sort, setSort] = useState<SortKey>("winRate");
@@ -65,7 +100,7 @@ export function Stats() {
   );
 
   return (
-    <div className="page-inner">
+    <>
       <PageHead
         title="Stats"
         sub={stats.data ? `About ${formatCount(totalMatches)} matches in the selected window. Data: deadlock-api.com` : "Win and pick rates from public match data."}
@@ -151,6 +186,6 @@ export function Stats() {
         </div>
       )}
       {heroes.error && <p className="faint small">Hero names could not be loaded ({heroes.error}); showing ids.</p>}
-    </div>
+    </>
   );
 }

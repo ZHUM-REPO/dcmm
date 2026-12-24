@@ -133,6 +133,9 @@ import type {
   RelayPlace,
   RelayPlaces,
   RelayRegion,
+  LiveGame,
+  LivePlayer,
+  LiveView,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -245,6 +248,7 @@ let settings: Settings = {
   makeCovers: params.has("covers"),
   heroConflictWarning: true,
   // ?discord: switched on, with texts of the player's own for matches.
+  liveView: params.has("live"),
   serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, texts: params.has("discord") ? { match: { top: "Losing as {hero}", bottom: "" } } : {} },
   skinsTogether: true,
@@ -882,6 +886,43 @@ const DISCORD_USUAL: DiscordTexts["usual"] = {
   watching: { top: "Watching a match", bottom: "{mods}" },
 };
 /** What the program would say, in short. */
+// The live view of a match. ?live=closed, nolog, vanilla, hideout, waiting,
+// match or over; a match goes on a little with every look. &uncounted: nobody
+// has opened the scoreboard yet.
+let liveLooks = 0;
+function livePlayer(hero: string, name: string, at: number, richness: number, more: Partial<LivePlayer> = {}): LivePlayer {
+  const souls = Math.round(600 + at * 9.5 * richness);
+  return { hero, name, level: 1 + Math.floor(at / 75), souls, kills: Math.floor(at / 210), deaths: Math.floor(at / 320), assists: Math.floor(at / 150), objectiveDamage: Math.round(at * 2.4 * richness), me: false, dead: false, backIn: null, disconnected: false, ...more };
+}
+function liveGame(at: number, over: boolean): LiveGame {
+  const team = (players: LivePlayer[]) => ({ players, souls: players.reduce((n, p) => n + (p.souls ?? 0), 0), kills: players.reduce((n, p) => n + (p.kills ?? 0), 0) });
+  const friends = (t: number) =>
+    team([
+      livePlayer("Haze", "velvetfox", t, 1.32, { me: true, kills: 7 }),
+      livePlayer("Abrams", "kiln", t, 0.94),
+      livePlayer("Ivy", "ashgrove", t, 0.9, { dead: true, backIn: 14 }),
+      livePlayer("Dynamo", "nightowl", t, 0.8),
+      livePlayer("Seven", "brassworks", t, 1.1),
+      livePlayer("Kelvin", "someone with quite a long name", t, 0.72, { disconnected: true }),
+    ]);
+  const enemies = (t: number) => team(["Wraith", "Infernus", "Bebop", "Lash", "Warden", "Vindicta"].map((hero, i) => livePlayer(hero, `player ${i + 1}`, t, 1.12 - i * 0.055 + 0.12 * Math.sin(t / 210))));
+  const moments = Array.from({ length: Math.floor(at / 5) }, (_, i) => (i + 1) * 5).map((t) => {
+    const mine = friends(t);
+    return { at: t, lead: mine.souls - enemies(t).souls, mine: mine.players[0].souls };
+  });
+  return { clock: at, counted: params.has("uncounted") ? null : at - (at % 60), friends: friends(at), enemies: enemies(at), moments, over };
+}
+function liveView(): LiveView {
+  const what = params.get("live") || "closed";
+  const running = what !== "closed";
+  const scene = (phase: DiscordPhase) => ({ phase, hero: null, map: null });
+  const view = { on: settings.liveView, logging: settings.launch.consoleLog || params.has("live"), applied: settings.liveView, running, modded: what !== "vanilla", live: null } as LiveView;
+  if (!settings.liveView || !running || what === "vanilla" || what === "nolog") return view;
+  if (what === "hideout") return { ...view, live: { scene: scene("hideout"), game: null } };
+  if (what === "waiting") return { ...view, live: { scene: scene("match"), game: null } };
+  return { ...view, live: { scene: scene(what === "over" ? "hideout" : "match"), game: liveGame(1180 + (what === "over" ? 0 : liveLooks++ * 5), what === "over") } };
+}
+
 // The Server Picker. ?relayblocks: some are blocked already, in every way
 // there is; ?relayoff: Windows' firewall is off for private networks;
 // ?nowindows: no such firewall; ?nogame: Deadlock was not found; ?relayno: the
@@ -3409,6 +3450,10 @@ const commands: Record<string, (args: Args) => unknown> = {
     return null;
   },
   discord_status: () => discordStatus(),
+  live_view: async (): Promise<LiveView> => {
+    await delay(20);
+    return liveView();
+  },
   relay_places: async (a: { refresh: boolean }): Promise<RelayPlaces> => {
     await delay(60);
     if (params.has("norelays")) throw { code: "network", message: "api.steampowered.com could not be reached." };

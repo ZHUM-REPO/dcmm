@@ -5300,6 +5300,83 @@ try {
   });
   await page.context().close();
 
+  // ---- live match ------------------------------------------------------------------------
+  const liveTab = async () => {
+    await nav(page, "Stats");
+    await page.click('.tab:has-text("Live match")');
+  };
+  page = await openApp(browser, "", problems);
+  await check("live match: explained, then switched on together with the console log; switched off again", async () => {
+    await liveTab();
+    const intro = page.locator('.live-intro:has-text("nothing leaves your PC")');
+    await intro.locator('button:has-text("Switch it on")').click();
+    await page.locator('.empty:has-text("Deadlock is not running")').waitFor();
+    expect((await page.locator('.notice:has-text("console log")').count()) === 0, "the log was switched on with it");
+    await page.click('button:has-text("Switch the live view off")');
+    await intro.waitFor();
+    // The tab stays the open one, and the hero statistics are still there.
+    await nav(page, "Downloads");
+    await nav(page, "Stats");
+    await intro.waitFor();
+    await page.click('.tab:has-text("Heroes")');
+    await page.waitForSelector(".stats-table");
+  });
+  await page.context().close();
+
+  for (const [state, said] of [
+    ["nolog", "Deadlock writes no log"],
+    ["vanilla", "Deadlock runs without mods"],
+    ["hideout", "You are in the hideout."],
+    ["waiting", "Waiting for the first numbers"],
+  ]) {
+    page = await openApp(browser, `?live=${state}`, problems);
+    await check(`live match: "${said}" while there is nothing to show`, async () => {
+      await liveTab();
+      await page.locator(`.empty:has-text("${said}")`).waitFor();
+    });
+    await page.context().close();
+  }
+
+  page = await openApp(browser, "?live=match", problems);
+  await check("live match: both teams, the lead and the player's own numbers, going on by themselves", async () => {
+    await liveTab();
+    await page.waitForSelector(".live-head");
+    const clock = () => page.locator(".live-clock strong").innerText();
+    const before = await clock();
+    expect(before === "19:40" || before === "19:45", `the clock says ${before}`);
+    expect((await page.locator(".live-team").count()) === 2 && (await page.locator(".live-team tbody tr").count()) === 12, "six players on each side");
+    const mine = page.locator(".live-team tr.me");
+    expect((await mine.count()) === 1 && (await mine.innerText()).includes("velvetfox (you)"), await mine.innerText());
+    expect((await page.locator('.live-team[aria-label="Your team"] tbody tr').first().getAttribute("class")).includes("me"), "the richest comes first");
+    expect((await page.locator('.live-team tr.dead:has-text("Ivy") .badge:has-text("14 s")').count()) === 1, "a dead player says when they are back");
+    expect((await page.locator('.live-team tr:has-text("Kelvin") .badge:has-text("away")').count()) === 1, "one without a connection is marked");
+    expect(/7 \/ 3 \/ 7/.test(await mine.innerText()), `the counts: ${await mine.innerText()}`);
+    await page.locator("text=are from 19:00, your last look at the scoreboard").waitFor();
+    expect((await page.locator(".live-me dd").count()) === 3 && Number(await page.locator(".live-me dd").first().innerText()) > 300, "souls a minute");
+    expect(/^Your team is [\d.]+k? souls (ahead|behind) after 19:/.test(await page.locator(".balance-chart svg").getAttribute("aria-label")), await page.locator(".balance-chart svg").getAttribute("aria-label"));
+    await page.waitForFunction((was) => document.querySelector(".live-clock strong").textContent !== was, before, { timeout: 8000 });
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?live=match&uncounted", problems);
+  await check("live match: no kills and assists are claimed before the game has counted them", async () => {
+    await liveTab();
+    await page.locator("text=come with your first look at the scoreboard").waitFor();
+    const mine = await page.locator(".live-team tr.me").innerText();
+    expect(/– \/ 3 \/ –/.test(mine), `deaths are known all the time: ${mine}`);
+    expect(!/kills/.test(await page.locator(".live-head").innerText()), "no kills of the teams either");
+    expect((await page.locator('.live-me div:has-text("Kills you had a part in") dd').innerText()) === "–", "nor a share of them");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?live=over", problems);
+  await check("live match: after the match its last state stays to be seen", async () => {
+    await liveTab();
+    await page.locator('.live-clock .badge:has-text("Over")').waitFor();
+    expect((await page.locator(".live-team tbody tr").count()) === 12, "the teams as they were");
+  });
+  await page.context().close();
+
   // ---- maps in the way of a launch ---------------------------------------------------
   page = await openApp(browser, "?automap&mapmod", problems);
   await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {

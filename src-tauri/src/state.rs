@@ -76,6 +76,8 @@ pub struct AppState {
     pub steam_log: Mutex<Option<dcmm_core::steamlog::LaunchLog>>,
     /// What Discord shows, and whether it does.
     pub discord: crate::services::discord::Discord,
+    /// The match that is going on, for the live view.
+    pub live: Mutex<crate::commands::live::Watched>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
     pub data_dir: PathBuf,

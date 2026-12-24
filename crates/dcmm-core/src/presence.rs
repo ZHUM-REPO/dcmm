@@ -7,14 +7,11 @@
 //! changed by the player; how it reaches Discord is the shell's part.
 
 use crate::heroes::HeroTable;
+use crate::logtail::{Step, Tail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// A log grows to some megabytes in an evening; it is read in pieces.
-const CHUNK: u64 = 1 << 20;
 /// Discord cuts longer lines off, and refuses ones of a single character.
 const MAX_LINE: usize = 128;
 
@@ -184,8 +181,8 @@ fn map_words(map: &str) -> String {
 
 /// What the game's log has said so far in this session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Seen {
-    map: Option<String>,
+pub(crate) struct Seen {
+    pub(crate) map: Option<String>,
     /// The folder of the hero whose camera was set up last: the player's own.
     hero: Option<String>,
     queue: bool,
@@ -201,7 +198,7 @@ fn between<'a>(line: &'a str, before: &str, after: &str) -> Option<&'a str> {
 }
 
 impl Seen {
-    fn line(&mut self, line: &str) {
+    pub(crate) fn line(&mut self, line: &str) {
         if let Some(map) = between(line, "[Client] Map: \"", "\"") {
             let map = (map != "<empty>" && !map.is_empty()).then(|| map.to_string());
             // Another map: another hero, and no queue any more once it is no hideout.
@@ -228,7 +225,7 @@ impl Seen {
         }
     }
 
-    fn scene(&self, heroes: &HeroTable) -> Scene {
+    pub(crate) fn scene(&self, heroes: &HeroTable) -> Scene {
         let Some(map) = &self.map else { return Scene::only(if self.queue { Phase::Queue } else { Phase::Menu }) };
         let phase = if self.watching {
             Phase::Watching
@@ -257,53 +254,24 @@ fn is_hideout(map: &str) -> bool {
 /// Follows the console log of a running game.
 #[derive(Debug, Clone)]
 pub struct Follower {
-    path: PathBuf,
-    from: u64,
-    /// How the file began: the game starts it anew with every session.
-    head: Vec<u8>,
+    log: Tail,
     seen: Seen,
-    /// The end of the last piece, when its line was not finished.
-    rest: String,
 }
 
 impl Follower {
-    /// `citadel` is the game's folder of that name. The log is read from its
-    /// beginning: the game empties it when it starts.
+    /// `citadel` is the game's folder of that name.
     pub fn new(citadel: &Path) -> Follower {
-        Follower { path: citadel.join("console.log"), from: 0, head: Vec::new(), seen: Seen::default(), rest: String::new() }
+        Follower { log: Tail::new(citadel.join("console.log")), seen: Seen::default() }
     }
 
     /// Reads on. `None`: the game writes no log, or this one is older than
     /// `started` (seconds since 1970) and belongs to an earlier session.
     pub fn scene(&mut self, heroes: &HeroTable, started: i64) -> Option<Scene> {
-        let mut file = File::open(&self.path).ok()?;
-        let about = file.metadata().ok()?;
-        if crate::util::mtime_millis(&about) / 1000 < started {
-            return None;
-        }
-        let length = about.len();
-        let mut head = vec![0; 64.min(length as usize)];
-        file.read_exact(&mut head).ok()?;
-        if length < self.from || !head.starts_with(&self.head) {
-            (self.from, self.seen, self.rest) = (0, Seen::default(), String::new());
-        }
-        self.head = head;
-        file.seek(SeekFrom::Start(self.from)).ok()?;
-        while self.from < length {
-            let mut piece = Vec::new();
-            let read = (&mut file).take(CHUNK.min(length - self.from)).read_to_end(&mut piece).ok()?;
-            if read == 0 {
-                break;
-            }
-            self.from += read as u64;
-            let text = std::mem::take(&mut self.rest) + &String::from_utf8_lossy(&piece);
-            let (whole, rest) = text.rsplit_once('\n').unwrap_or(("", &text));
-            for line in whole.lines() {
-                self.seen.line(line);
-            }
-            // A line without an end is no line of a log.
-            self.rest = if rest.len() > 4096 { String::new() } else { rest.to_string() };
-        }
+        let seen = &mut self.seen;
+        self.log.read(started, |step| match step {
+            Step::Anew => *seen = Seen::default(),
+            Step::Line(line) => seen.line(line),
+        })?;
         Some(self.seen.scene(heroes))
     }
 }

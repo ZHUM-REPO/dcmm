@@ -14,6 +14,7 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::heropics::{self, PicturesRequest};
+use crate::live;
 use crate::model::{
     DeployMethod, HeroEffects, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
     UnmanagedFile, UpdateInfo, VpkUnit,
@@ -156,6 +157,9 @@ pub struct Manager {
     pub(crate) search: Option<Search>,
     /// Fonts of mods that could not be put into the game, and why.
     pub(crate) font_problems: Vec<(String, String)>,
+    /// The checksum of the top bar's layout in the game's own archive, with
+    /// that archive's time and size.
+    game_bar: Option<((i64, u64), Option<u32>)>,
 }
 
 impl Manager {
@@ -209,6 +213,7 @@ impl Manager {
             merged_on_open: 0,
             search: None,
             font_problems: Vec::new(),
+            game_bar: None,
         };
         if manager.paths.files_ready() {
             manager.repair()?;
@@ -2749,6 +2754,10 @@ impl Manager {
         let game = self.game()?;
         self.files_ready()?;
         let mut desired = Vec::new();
+        match self.live_unit(&game, true) {
+            Ok(unit) => desired.extend(unit.map(|(unit, _)| unit)),
+            Err(e) => log::warn!("live view: its VPK could not be made, deploying without it: {e}"),
+        }
         match self.fixes_unit(&game, true) {
             Ok(Some((unit, _))) => desired.push(unit),
             Ok(None) => {}
@@ -2777,9 +2786,13 @@ impl Manager {
         }
         let mut desired = Vec::new();
         let mut stale_fixes = false;
-        if let Ok(Some((unit, current))) = self.fixes_unit(&game, false) {
+        if let Ok(Some((unit, current))) = self.live_unit(&game, false) {
             desired.push(unit);
             stale_fixes = !current;
+        }
+        if let Ok(Some((unit, current))) = self.fixes_unit(&game, false) {
+            desired.push(unit);
+            stale_fixes |= !current;
         }
         desired.extend(self.desired_units());
         let mut status = deploy::status(&game.addons(), &desired);
@@ -3036,6 +3049,64 @@ impl Manager {
             },
             current,
         )))
+    }
+
+    /// The VPK that makes the game's top bar write down what it shows, `None`
+    /// while the live view is switched off. With `build`, it is made if it is
+    /// missing; without, the flag says whether it is there.
+    fn live_unit(&mut self, game: &GamePaths, build: bool) -> Result<Option<(DesiredUnit, bool)>> {
+        let folder = self.paths.live_dir();
+        let others = |but: Option<&str>| {
+            let files = fs::read_dir(&folder).into_iter().flatten().flatten();
+            files.filter(|f| but != f.file_name().to_str()).filter_map(|f| util::remove_file_if_exists(&f.path()).err()).for_each(|e| log::warn!("live view: {e}"));
+        };
+        if !self.settings.live_view {
+            if build {
+                others(None);
+            }
+            return Ok(None);
+        }
+        let Some((crc, from, archives)) = self.top_bar(game) else {
+            return Err(Error::invalid("the game has no top bar as DCMM knows it"));
+        };
+        let name = live::file_name(crc);
+        let file = folder.join(&name);
+        if build && !file.is_file() {
+            let layout = crate::preview::Sources { archives }.one(live::LAYOUT).ok_or_else(|| Error::invalid(format!("{} could not be read", live::LAYOUT)))?;
+            let files = live::files(&layout).map_err(Error::invalid)?;
+            fs::create_dir_all(&folder).ctx("create folder", &folder)?;
+            vpk::write_vpk(&file, &files)?;
+            others(Some(&name));
+            log::info!("live view: made {name} of the top bar of {}", from.as_deref().map_or("the game".to_string(), |id| format!("mod {id}")));
+        }
+        let made = file.is_file();
+        Ok(Some((DesiredUnit { mod_id: live::UNIT_ID.to_string(), unit: 0, dir_file: file, chunk_files: Vec::new() }, made)))
+    }
+
+    /// The top bar's layout that the game uses: that of the first mod which
+    /// brings one, or the game's own. Its checksum, the mod, and where to read
+    /// it.
+    fn top_bar(&mut self, game: &GamePaths) -> Option<(u32, Option<String>, Vec<crate::preview::Archive>)> {
+        let ids: Vec<String> = self.profiles.active().entries.iter().filter(|e| e.enabled).map(|e| e.mod_id.clone()).collect();
+        for id in ids {
+            let Ok(m) = self.get_mod(&id) else { continue };
+            let units: Vec<usize> = m.enabled_units().map(|(i, _)| i).collect();
+            let Ok(index) = self.index(&id) else { continue };
+            let found = units.iter().find_map(|u| index.units.get(*u)?.iter().find(|e| e.0 == live::LAYOUT).map(|e| (*u, e.1)));
+            if let Some((unit, crc)) = found {
+                let archive = self.preview_archives(&id).ok()?.swap_remove(unit);
+                return Some((crc, Some(id), vec![archive]));
+            }
+        }
+        let dir = game.citadel().join("pak01_dir.vpk");
+        let about = fs::metadata(&dir).ok()?;
+        let stamp = (util::mtime_millis(&about), about.len());
+        if self.game_bar.is_none_or(|(known, _)| known != stamp) {
+            let entries = vpk::list_in(&dir, |folder, kind| folder == "panorama/layout" && kind == "vxml_c").unwrap_or_default();
+            self.game_bar = Some((stamp, entries.iter().find(|e| e.path == live::LAYOUT).map(|e| e.crc)));
+        }
+        let crc = self.game_bar?.1?;
+        Some((crc, None, vec![crate::preview::Archive { dir, chunks: Vec::new() }]))
     }
 
     /// Files that fixes put where the mod itself has none, by mod: a hero's
