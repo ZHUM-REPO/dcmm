@@ -1,12 +1,12 @@
 {
-  "version": "0.66.0",
-  "notes": "Skin shuffle: in a hero's window on the Hero Skins page, switch Shuffle on and tick the skins that take part. \"Launch modded\" then puts another one of them on every time, and its window says which.",
+  "version": "0.67.0",
+  "notes": "A profile can say what it is for: the pencil in the profile menu (now \"Edit\") takes the text, the menu shows it under the name, and an export for other mod managers carries it.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.66.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.66.0-setup.exe",
-    "size": 4274032,
-    "sha256": "3805671aa1fa2694c581ef000e3f92fa643e2f2b685053edaffae4a0ed203411"
+    "name": "DCMM-0.67.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.67.0-setup.exe",
+    "size": 4277318,
+    "sha256": "fcaeb55e8b7fd6c826af46363a21defb11c3b5f9399f47bb5dfc21481f4f01a5"
   },
-  "signature": "e3pr82FpuiiUoKCufIbw3a0qkRtYkYjuWowiPzciGstwnjtNPcyAxwALGmH+ayAvuHDonJslqMI4TMpgWUcrDg=="
+  "signature": "pxr0IMweytB81zH3lS7wMeyL+X9uS7jAJAzcChPcgFo+8IOBtunGN2+z/WPZz4Rl7DwUZbabT8zQ/OdON4SWDg=="
 }
