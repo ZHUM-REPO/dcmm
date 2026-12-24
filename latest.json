@@ -1,12 +1,12 @@
 {
-  "version": "0.67.0",
-  "notes": "A profile can say what it is for: the pencil in the profile menu (now \"Edit\") takes the text, the menu shows it under the name, and an export for other mod managers carries it.",
+  "version": "0.68.0",
+  "notes": "Share a profile: the profile menu makes a code (or a file) of the mods that are on, in their order. Whoever pastes it gets a new profile with those mods: the ones they lack are downloaded from GameBanana and take their place as they arrive. Mods added from your own files are left out.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.67.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.67.0-setup.exe",
-    "size": 4277318,
-    "sha256": "fcaeb55e8b7fd6c826af46363a21defb11c3b5f9399f47bb5dfc21481f4f01a5"
+    "name": "DCMM-0.68.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.68.0-setup.exe",
+    "size": 4311076,
+    "sha256": "27bdd0b25a286f8eba8cde35904e14ac96b3ca7e09a57715f26b843b78812eb4"
   },
-  "signature": "pxr0IMweytB81zH3lS7wMeyL+X9uS7jAJAzcChPcgFo+8IOBtunGN2+z/WPZz4Rl7DwUZbabT8zQ/OdON4SWDg=="
+  "signature": "im4HT5Hai1FaDgpbm1B+edjpUTEuyqZOYNDEZRtTGstVutlZkW3xdER3PscBMzexXRylL6G5a//6XMO0odWHDg=="
 }
