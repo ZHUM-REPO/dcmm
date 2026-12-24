@@ -1,4 +1,7 @@
-import type { ModHealth, OutdatedModel } from "./types";
+import type { ModHealth, OutdatedModel, OutdatedSkeleton } from "./types";
+
+/** The game's own file can take the place of the mod's old copy. */
+export const canReplace = (s: OutdatedSkeleton) => s.copy && s.clips === 0;
 
 /** "Abrams", "Abrams and Dynamo": the heroes whose former models these are. */
 export function formerHeroes(models: OutdatedModel[]): string {
@@ -10,11 +13,13 @@ export function formerHeroes(models: OutdatedModel[]): string {
  *  "a skin does not move, and its camera is stuck, or new heroes ...". */
 export function effectsOf(mods: ModHealth[]): string {
   const models = mods.flatMap((h) => h.outdatedModels);
+  const wrong = mods.some((h) => h.outdatedSkeletons.length > 0);
   const parts = [
     mods.some((h) => h.outdatedText.length > 0) && "some text can show up as raw names (of new heroes or items, for example)",
     models.some((m) => m.former) && "a skin does not show",
     models.some((m) => m.animations) && "a skin does not move and its camera is stuck",
-    models.some((m) => !m.animations && !m.former) && "a skin can be silent or have its camera in the wrong place",
+    wrong && "a hero's animations move the wrong bones",
+    models.some((m) => m.footsteps || m.camera) && "a skin can be silent or have its camera in the wrong place",
     mods.some((h) => h.outdatedTables.length > 0) && "new heroes, abilities or items can be missing or have old values",
   ].filter((p): p is string => !!p);
   return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;

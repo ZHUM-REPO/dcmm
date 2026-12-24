@@ -302,6 +302,19 @@ export interface OutdatedModel {
   camera: boolean;
   /** ...and DCMM can convert them. */
   cameraFixable: boolean;
+  /** Its bones hang on others than those of the game do now. */
+  bones: boolean;
+}
+
+/** A skeleton of the game that a mod is not up to date with. */
+export interface OutdatedSkeleton {
+  path: string;
+  /** The mod brings a copy of the file with other bones than the game's. */
+  copy: boolean;
+  /** How many of the game's bones that copy lacks. */
+  lacks: number;
+  /** Animations of the mod's own that are not for the game's bones. */
+  clips: number;
 }
 
 /** A text file whose copy in the mod is older than the game's. */
@@ -337,6 +350,7 @@ export interface ModHealth {
   outdatedText: OutdatedText[];
   outdatedModels: OutdatedModel[];
   outdatedTables: OutdatedTable[];
+  outdatedSkeletons: OutdatedSkeleton[];
   note: string | null;
 }
 

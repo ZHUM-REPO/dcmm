@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-24",
+    "added": [
+      "Mods that bring an old copy of a hero's skeleton are found: since Valve added bones, the game's animations move the wrong ones of such a copy. The fix gives the game its own file back and hangs the skin's bones where that needs them.",
+      "Mods with animations of their own for an older skeleton are marked as needing an update."
+    ],
+    "changed": [],
+    "fixed": [
+      "The 3D preview can move skins that bring an old copy of a skeleton."
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-24",
     "added": [

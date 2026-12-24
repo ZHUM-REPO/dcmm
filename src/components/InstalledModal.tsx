@@ -15,7 +15,7 @@ import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { saveAsVpk } from "./SaveVpk";
-import { formerHeroes } from "../lib/health";
+import { canReplace, formerHeroes } from "../lib/health";
 import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
@@ -58,6 +58,10 @@ function problemWords(health: ModHealth, which: "fixable" | "all"): string {
   }
   const stiff = health.outdatedModels.filter((m) => m.animations && (which === "all" || !m.misfit));
   if (stiff.length > 0) parts.push(`${stiff.length === 1 ? "a skin does" : `${stiff.length} skins do`} not move, as ${stiff.length === 1 ? "it is" : "they are"} from before the game's present animations`);
+  const skeletons = health.outdatedSkeletons.filter((s) => which === "all" || canReplace(s));
+  if (skeletons.some((s) => s.copy)) parts.push("it brings an old copy of a skeleton, so the game's animations move the wrong bones");
+  const clips = skeletons.reduce((n, s) => n + s.clips, 0);
+  if (clips > 0) parts.push(`${plural(clips, "animation")} of its own ${clips === 1 ? "is" : "are"} for an older skeleton`);
   const silent = health.outdatedModels.filter((m) => m.footsteps);
   const camera = health.outdatedModels.filter((m) => m.camera && (which === "all" || m.cameraFixable));
   const before = "from before the 16 October 2026 update";
@@ -102,6 +106,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   const fixes: string[] = [];
   if (health.outdatedText.length > 0) fixes.push("the missing text");
   if (health.outdatedModels.some((m) => m.animations && !m.misfit)) fixes.push("the animations, camera and footstep sounds");
+  if (health.outdatedSkeletons.some(canReplace)) fixes.push("the skeleton");
   if (health.outdatedModels.some((m) => m.footsteps)) fixes.push("the footstep sounds");
   if (health.outdatedModels.some((m) => m.camera && m.cameraFixable)) fixes.push("the camera and aim points");
   fixes.push(...health.outdatedTables.map((t) => `the ${listWords(t.path)}`));
@@ -113,7 +118,8 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
   const misfits = health.outdatedModels.filter((m) => m.misfit);
   const reasons = [...new Set(misfits.map((m) => m.misfit))].join("; ");
   const misfit = misfits.length > 0 && `DCMM cannot ${misfits.some((m) => m.former) ? "put it in the place of the hero's present model" : "give it the present ones"}: ${reasons}.`;
-  const left = `${cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : ""}${misfit ? ` ${misfit}` : ""}`;
+  const ownClips = health.outdatedSkeletons.some((s) => s.clips > 0) && "DCMM cannot carry the mod's own animations over to the present skeleton.";
+  const left = `${cameraLeft ? " DCMM cannot convert the camera and aim points of this model; an update of the mod from its author would." : ""}${[misfit, ownClips].map((why) => (why ? ` ${why}` : "")).join("")}`;
   return (
     <section className="game-version">
       <h3>
@@ -147,7 +153,7 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
       {health.status === "needsUpdate" && (
         <Notice tone="warning">
           This mod was made for an older version of Deadlock: {problemWords(health, "all")}.{" "}
-          {misfit || "DCMM cannot convert these points, so the camera can sit in the wrong place with this skin."}{" "}
+          {[misfit, ownClips].filter(Boolean).join(" ") || "DCMM cannot convert these points, so the camera can sit in the wrong place with this skin."}{" "}
           An update of the mod from its author fixes it.
         </Notice>
       )}
@@ -173,9 +179,19 @@ function GameVersion({ mod, health }: { mod: InstalledMod; health: ModHealth }) 
               {fileName(m.path)}
             </span>
             <span className="faint small nowrap" title={m.misfit ?? undefined}>
-              {[m.former && `former model of ${m.former}${m.misfit ? " (not fixable)" : ""}`, m.animations && (m.misfit ? "does not move (not fixable)" : "does not move"), m.footsteps && "no footstep sounds", m.camera && (m.cameraFixable ? "old camera and aim points" : "old camera and aim points (not fixable)")]
+              {[m.former && `former model of ${m.former}${m.misfit ? " (not fixable)" : ""}`, m.animations && (m.misfit ? "does not move (not fixable)" : "does not move"), m.footsteps && "no footstep sounds", m.camera && (m.cameraFixable ? "old camera and aim points" : "old camera and aim points (not fixable)"), m.bones && "bones of an older skeleton"]
                 .filter(Boolean)
                 .join(", ")}
+            </span>
+          </li>
+        ))}
+        {health.outdatedSkeletons.map((s) => (
+          <li key={s.path}>
+            <span className="mono truncate" title={s.path}>
+              {fileName(s.path)}
+            </span>
+            <span className="faint small nowrap">
+              {[s.copy && (s.lacks > 0 ? `old copy, ${plural(s.lacks, "bone")} missing` : "old copy with other bones"), s.clips > 0 && `${plural(s.clips, "animation")} for other bones (not fixable)`].filter(Boolean).join(", ")}
             </span>
           </li>
         ))}

@@ -207,19 +207,23 @@ pub struct Lack {
     /// Blocks of settings, by their names.
     pub settings: Vec<String>,
     pub points: Vec<String>,
+    /// Its bones hang on others than the game's do now.
+    pub bones: bool,
     /// Why the game's animations do not fit it.
     pub misfit: Option<String>,
 }
 
 impl Lack {
     pub fn is_something(&self) -> bool {
-        self.moves || !self.settings.is_empty() || !self.points.is_empty()
+        self.moves || self.bones || !self.settings.is_empty() || !self.points.is_empty()
     }
 }
 
 /// Compares a mod's model with the game's own. `gone` says of a file, by its
-/// path, that neither the game nor the mod has it.
-pub fn compare(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool) -> Result<Lack, String> {
+/// path, that neither the game nor the mod has it. `old`: it was made for an
+/// older skeleton, so its bones may hang elsewhere. Otherwise other bones are
+/// taken for the author's choice.
+pub fn compare(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool, old: bool) -> Result<Lack, String> {
     let resource = Resource::parse(bytes)?;
     let root = kv3::read(&resource.block("DATA").ok_or("the model has no DATA block")?.data)?;
     let named = Present::names(&root);
@@ -253,7 +257,10 @@ pub fn compare(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool) -> 
         missing.extend(lacking.map(|p| p.name.clone()));
     }
     lack.points = missing.into_iter().collect();
-    if moves {
+    if old && !moves {
+        lack.bones = !rig::build(&mesh::bones_of(bytes)?, &present.bones, |name| present.moves(name), &[]).is_ok_and(|rig| rig.is_same());
+    }
+    if moves || lack.bones {
         lack.misfit = match mesh::read(bytes, |_| None) {
             Ok(model) => misfit(&model, present),
             Err(e) => Some(format!("its shape could not be read: {e}")),
@@ -280,7 +287,7 @@ pub fn revive(bytes: &[u8], lack: &Lack, present: &Present) -> Result<Vec<u8>, S
     let mut meshes = meshes(&resource, &root, lack, present)?;
     // Bones that its points hang on and it lacks come along.
     let wanted: Vec<String> = meshes.iter().flat_map(|m| m.new.iter().flat_map(|i| present.points[*i].on.iter().map(|(bone, _)| bone.clone()))).filter(|bone| !bone.is_empty()).collect();
-    let rig = rig::build(&skin, &present.bones, |name| lack.moves && present.moves(name), &wanted)?;
+    let rig = rig::build(&skin, &present.bones, |name| (lack.moves || lack.bones) && present.moves(name), &wanted)?;
     if !rig.is_same() {
         put_bones(&mut data, &rig, present)?;
     }
@@ -320,9 +327,9 @@ pub fn revive(bytes: &[u8], lack: &Lack, present: &Present) -> Result<Vec<u8>, S
     // Read it back before it is used: nothing of this is missing any more,
     // and what it looks like is the same.
     let out = resource.to_bytes();
-    let left = compare(&out, present, &|_| false)?;
+    let left = compare(&out, present, &|_| false, lack.bones)?;
     let still = |left: &[String], was: &[String]| left.iter().any(|name| was.contains(name));
-    if left.moves || still(&left.settings, &lack.settings) || still(&left.points, &lack.points) {
+    if left.moves || left.bones || still(&left.settings, &lack.settings) || still(&left.points, &lack.points) {
         return Err(format!("something would still be missing: {left:?}"));
     }
     if let Some(what) = difference(&mesh::read(bytes, |_| None)?, &mesh::read(&out, |_| None)?) {
@@ -792,13 +799,13 @@ mod tests {
         let (old, present) = (yesterday(), present());
         assert_eq!((is_whole(&old), is_whole(&today()), moved_by(&old)), (Ok(false), Ok(true), Ok(Vec::new())));
         assert_eq!(moved_by(&today()).unwrap(), [format!("{GRAPH}_c"), format!("{SKELETON}_c")]);
-        let lack = compare(&old, &present, &|_| false).unwrap();
+        let lack = compare(&old, &present, &|_| false, false).unwrap();
         assert!(lack.moves && lack.misfit.is_none(), "{lack:?}");
         assert_eq!(lack.settings, [CAMERA, CAMERAS, CURRENT_SOUNDS, "CitadelUnitStatusSettings_t"]);
         assert_eq!(lack.points, ["crouching_pivot", "healthbar", "near_00", "portrait_camera_attach", "standing_pivot"]);
 
         let new = revive(&old, &lack, &present).unwrap();
-        assert!(!compare(&new, &present, &|_| false).unwrap().is_something() && is_whole(&new).unwrap());
+        assert!(!compare(&new, &present, &|_| false, false).unwrap().is_something() && is_whole(&new).unwrap());
         assert_eq!(moved_by(&new), moved_by(&today()));
         // Its settings: those of the game it lacked, its own as they were, and no files that are gone.
         let settings = text(&new);
@@ -835,8 +842,8 @@ mod tests {
     #[test]
     fn animations_that_are_gone_are_replaced() {
         let (skin, present) = (hero(&BONES, true, TODAY, &POINTS_TODAY), present());
-        assert!(!compare(&skin, &present, &|_| false).unwrap().is_something());
-        let lack = compare(&skin, &present, &|f| f.ends_with(".vnmskel_c")).unwrap();
+        assert!(!compare(&skin, &present, &|_| false, false).unwrap().is_something());
+        let lack = compare(&skin, &present, &|f| f.ends_with(".vnmskel_c"), false).unwrap();
         assert!(lack.moves && lack.settings.is_empty() && lack.points.is_empty() && lack.misfit.is_none(), "{lack:?}");
         assert_eq!(text(&revive(&skin, &lack, &present).unwrap()).matches("m_UIAnimGraph").count(), 1);
     }
@@ -847,7 +854,7 @@ mod tests {
         let settings = "{ CCitadelHeroModelGameData_t = { m_flTurnDuration = 1.0 } }";
         let skin = hero(&BONES, true, settings, &POINTS_TODAY[..2]);
         assert_eq!(is_whole(&skin), Ok(false));
-        let lack = compare(&skin, &present, &|_| false).unwrap();
+        let lack = compare(&skin, &present, &|_| false, false).unwrap();
         assert_eq!(lack, Lack { settings: vec![CAMERA.into(), CURRENT_SOUNDS.into()], points: vec!["crouching_pivot".into(), "near_00".into()], ..Lack::default() });
         let new = revive(&skin, &lack, &present).unwrap();
         let text = text(&new);
@@ -856,16 +863,16 @@ mod tests {
         // The cameras it speaks of itself are the ones it has to have.
         let own = "{ CitadelCameraSettings_t = {} TaggedSoundSettings_t = {} AttachmentCameraData = [ { attachment_name = \"far_00\" }, { attachment_name = \"portrait_camera\" } ] }";
         let skin = hero(&BONES, true, own, &[POINTS_TODAY[1], POINTS_TODAY[2], ("far_00", "head", [0.0; 3], STRAIGHT)]);
-        assert_eq!((is_whole(&skin), compare(&skin, &present, &|_| false).unwrap()), (Ok(true), Lack::default()));
+        assert_eq!((is_whole(&skin), compare(&skin, &present, &|_| false, false).unwrap()), (Ok(true), Lack::default()));
         // What cannot be put right with the rest is left as it is.
         let some = Lack { settings: vec![CURRENT_SOUNDS.into()], ..Lack::default() };
         let skin = hero(&BONES, true, settings, &POINTS_TODAY[..2]);
         let new = revive(&skin, &some, &present).unwrap();
         assert_eq!(points(&part(&new, "MDAT")).len(), 2);
-        assert_eq!(compare(&new, &present, &|_| false).unwrap(), Lack { settings: vec![CAMERA.into()], points: lack.points, ..Lack::default() });
+        assert_eq!(compare(&new, &present, &|_| false, false).unwrap(), Lack { settings: vec![CAMERA.into()], points: lack.points, ..Lack::default() });
         // Without any points all of the game's come in.
         let bare = hero(&BONES, true, own, &[]);
-        let new = revive(&bare, &compare(&bare, &present, &|_| false).unwrap(), &present).unwrap();
+        let new = revive(&bare, &compare(&bare, &present, &|_| false, false).unwrap(), &present).unwrap();
         assert_eq!(points(&part(&new, "MDAT")).len(), POINTS_TODAY.len());
     }
 
@@ -874,7 +881,7 @@ mod tests {
         let present = present();
         let why = |bones: &[Boned]| {
             let skin = hero(bones, false, YESTERDAY, &[]);
-            let lack = compare(&skin, &present, &|_| false).unwrap();
+            let lack = compare(&skin, &present, &|_| false, false).unwrap();
             if let Some(why) = &lack.misfit {
                 assert_eq!(revive(&skin, &lack, &present).unwrap_err(), *why);
             }
@@ -891,9 +898,9 @@ mod tests {
         round.bones.push(Bone { name: "braid".into(), on: Some(2), rest: Stand::default() });
         round.moved.insert("braid".into());
         let skin = hero(&[BONES[0], BONES[1], ("braid", 1, [0.0; 3]), ("head", 2, [0.0; 3])], false, YESTERDAY, &[]);
-        assert!(compare(&skin, &round, &|_| false).unwrap().misfit.is_none(), "both hang where the game's do");
+        assert!(compare(&skin, &round, &|_| false, false).unwrap().misfit.is_none(), "both hang where the game's do");
         round.moved.remove("head");
-        assert!(compare(&skin, &round, &|_| false).unwrap().misfit.unwrap().contains("circle"));
+        assert!(compare(&skin, &round, &|_| false, false).unwrap().misfit.unwrap().contains("circle"));
     }
 
     #[test]
@@ -902,7 +909,7 @@ mod tests {
         // The head hangs on the first bone, the hips are on their own, and it writes the hand in other letters.
         let bones = [("pelvis", -1, [0.0, 0.0, 40.0]), ("Hand_R", 0, [10.0, 0.0, 0.0]), ("root_motion", -1, [0.0; 3]), ("head", 2, [0.0, 0.0, 70.0]), ("braid", 3, [0.0, -3.0, 0.0])];
         let skin = hero(&bones, false, YESTERDAY, &[("aim", "root_motion", [0.0, 60.0, 0.0], BEFORE), ("spark", "braid", [1.0, 0.0, 0.0], STRAIGHT)]);
-        let lack = compare(&skin, &present, &|_| false).unwrap();
+        let lack = compare(&skin, &present, &|_| false, false).unwrap();
         assert_eq!(lack.misfit, None);
         let new = revive(&skin, &lack, &present).unwrap();
         let skeleton = part(&new, "DATA").at(MODEL_BONES).clone();

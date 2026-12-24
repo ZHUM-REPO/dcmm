@@ -3098,6 +3098,68 @@ fn a_skin_for_a_heros_former_model_takes_the_place_of_the_present_one() {
 }
 
 #[test]
+fn an_old_copy_of_a_skeleton_makes_way_for_the_games_own() {
+    use crate::anim::testing::{clip, skeleton as bones_file};
+    use crate::health::{FixChoice, HealthStatus, OutdatedSkeleton};
+    use crate::revive::testing as hero;
+    let mut w = World::new();
+    let (path, skeleton, graph) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON), format!("{}_c", hero::GRAPH));
+    let (today, bones) = (hero::today(), hero::skeleton());
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), crate::testutil::build_vpk(&[(path, &today), (&skeleton, &bones), (&graph, b"graph")])).unwrap();
+
+    // When the skin was made, the head hung on the first bone, and there was no bone for the weapon.
+    let mut then = hero::BONES;
+    then[2] = ("head", 0, [0.0, 0.0, 70.0]);
+    let (skin, old) = (hero::hero(&then, true, hero::TODAY, &hero::POINTS_TODAY), bones_file(&then));
+    let bent = w.install("Bent", &[(path, &skin), (&skeleton, &old)]);
+    // The same skin without the skeleton: other bones may be what its author wanted.
+    let alone = w.install("Alone", &[(path, &skin)]);
+    let same = w.install("Same", &[(path, &today), (&skeleton, &bones)]);
+    // Two animations of its own, for two bones each: with an old copy, without one, and for a skeleton only the mod has.
+    let two = bones_file(&[("root_motion", -1, [0.0; 3]), ("pelvis", 0, [0.0, 0.0, 40.0])]);
+    let dance = "models/heroes_staging/haze/clips/dance.vnmclip_c";
+    let dances = w.install("Dances", &[(&skeleton, &two), (dance, &clip(hero::SKELETON, false))]);
+    let dances_alone = w.install("Dances alone", &[(dance, &clip(hero::SKELETON, false)), ("models/heroes_staging/haze/clips/wave.vnmclip_c", &clip("Models/Heroes_Staging/Haze/haze.vnmskel", true))]);
+    let puppet = w.install("Puppet", &[("models/puppet/puppet.vnmskel_c", &two), ("models/puppet/dance.vnmclip_c", &clip("models/puppet/puppet.vnmskel", false))]);
+
+    let health = |w: &mut World, id: &str| w.manager.mod_health().into_iter().find(|h| h.mod_id == id).unwrap();
+    for id in [&alone.id, &same.id, &puppet.id] {
+        assert_eq!(health(&mut w, id).status, HealthStatus::Works, "{id}");
+    }
+    let found = health(&mut w, &bent.id);
+    assert_eq!(found.status, HealthStatus::Fixable);
+    let outdated = |copy: bool, lacks: usize, clips: usize| OutdatedSkeleton { path: skeleton.clone(), copy, lacks, clips };
+    assert_eq!(found.outdated_skeletons, [outdated(true, 1, 0)]);
+    assert!(found.outdated_models.len() == 1 && found.outdated_models[0].bones && !found.outdated_models[0].animations, "{found:?}");
+    for (id, want) in [(&dances.id, outdated(true, 4, 1)), (&dances_alone.id, outdated(false, 0, 2))] {
+        let found = health(&mut w, id);
+        assert_eq!((found.status, &found.outdated_skeletons[..]), (HealthStatus::NeedsUpdate, &[want][..]));
+    }
+
+    // Fixed, the game reads its own skeleton, and the skin's bones hang where that says.
+    for id in [&alone.id, &same.id, &dances.id, &dances_alone.id] {
+        w.manager.set_enabled(id, false).unwrap();
+    }
+    w.manager.set_fix_choice(&[bent.id.clone(), dances.id.clone()], FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    let fixes = crate::vpk::read_files(&w.manager.paths.fixes_vpk(), &[], |_| true, 1 << 20).unwrap();
+    let file = |name: &str| &fixes.iter().find(|f| f.0 == name).unwrap_or_else(|| panic!("no {name}")).1;
+    assert_eq!((fixes.len(), file(&skeleton)), (2, &bones));
+    let made = crate::mesh::bones_of(file(path)).unwrap();
+    let head = made.iter().find(|b| b.name == "head").unwrap();
+    assert_eq!((made[head.on.unwrap()].name.as_str(), head.rest.place), ("pelvis", [0.0, 0.0, 30.0]));
+    assert_eq!(health(&mut w, &bent.id).status, HealthStatus::Fixed);
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+
+    // The copy of the mod higher in the order is the one that counts.
+    w.manager.set_enabled(&dances.id, true).unwrap();
+    w.manager.reorder(&[dances.id.clone(), bent.id.clone()]).unwrap();
+    w.manager.deploy().unwrap();
+    let left = crate::vpk::read_files(&w.manager.paths.fixes_vpk(), &[], |_| true, 1 << 20).unwrap();
+    assert_eq!(left.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), [path]);
+}
+
+#[test]
 fn a_skin_may_bring_its_own_animations() {
     use crate::health::HealthStatus;
     use crate::revive::testing as hero;

@@ -2681,19 +2681,27 @@ impl Manager {
         let pick = |entries: &[IndexEntry], keep: fn(&str) -> bool| -> Vec<String> {
             entries.iter().filter(|IndexEntry(path, _, _)| keep(path)).map(|IndexEntry(path, _, _)| path.clone()).collect()
         };
-        let found: Vec<[Vec<String>; 3]> = self
+        let found: Vec<[Vec<String>; 5]> = self
             .index(id)?
             .units
             .iter()
-            .map(|entries| [pick(entries, crate::langfile::is_text_path), pick(entries, crate::modelfix::is_hero_model), pick(entries, crate::tables::is_table)])
+            .map(|entries| {
+                [
+                    pick(entries, crate::langfile::is_text_path),
+                    pick(entries, crate::modelfix::is_hero_model),
+                    pick(entries, crate::tables::is_table),
+                    pick(entries, |p| p.ends_with(".vnmskel_c")),
+                    pick(entries, |p| p.ends_with(".vnmclip_c")),
+                ]
+            })
             .collect();
         let dir = self.paths.mod_dir(id);
         let units: Vec<CheckUnit> = self
             .get_mod(id)?
             .enabled_units()
             .map(|(i, unit)| {
-                let [text_paths, model_paths, table_paths] = found.get(i).cloned().unwrap_or_default();
-                CheckUnit { unit: i, dir_file: dir.join(&unit.file), chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(), text_paths, model_paths, table_paths }
+                let [text_paths, model_paths, table_paths, skeleton_paths, clip_paths] = found.get(i).cloned().unwrap_or_default();
+                CheckUnit { unit: i, dir_file: dir.join(&unit.file), chunk_files: unit.chunks.iter().map(|c| dir.join(c)).collect(), text_paths, model_paths, table_paths, skeleton_paths, clip_paths }
             })
             .collect();
         let mut m = CheckMod { id: id.to_string(), units, files: HashSet::new() };
@@ -2744,6 +2752,7 @@ impl Manager {
                         outdated_text: Vec::new(),
                         outdated_models: Vec::new(),
                         outdated_tables: Vec::new(),
+                        outdated_skeletons: Vec::new(),
                         note: Some(format!("Its files could not be read: {e}")),
                     });
                 }

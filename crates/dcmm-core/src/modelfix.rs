@@ -103,11 +103,10 @@ pub fn check(bytes: &[u8]) -> Result<ModelReport, String> {
     Ok(report)
 }
 
-/// The same beside the game's own model. `gone` says of a file, by its path,
-/// that neither the game nor the mod has it.
-pub fn check_beside(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool) -> Result<ModelReport, String> {
+/// The same beside the game's own model; for the rest see [`revive::compare`].
+pub fn check_beside(bytes: &[u8], present: &Present, gone: &dyn Fn(&str) -> bool, old: bool) -> Result<ModelReport, String> {
     let mut report = check(bytes)?;
-    report.lack = revive::compare(bytes, present, gone)?;
+    report.lack = revive::compare(bytes, present, gone, old)?;
     if report.lack.moves {
         // Its points become the game's own then.
         (report.old_camera, report.camera_fixable) = (false, false);

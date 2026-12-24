@@ -25,7 +25,12 @@
 //! game's own one ([`revive`]). That is the one at the same place, or for a
 //! hero that has got another model since, that one ([`heromodels`]): then the
 //! fixed model takes its place.
+//!
+//! The game's animations go by the numbers of the bones in a skeleton file. A
+//! mod that brings an old copy of one has them play on the wrong bones, so
+//! the game's own file takes its place.
 
+use crate::anim;
 use crate::gametables::{self, GameTables, Mark};
 use crate::heromodels::{self, Former};
 use crate::langfile::{self, LangFile};
@@ -41,7 +46,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 5;
+pub const RULES_VERSION: u32 = 6;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -53,6 +58,10 @@ const MAX_TEXT_BYTES: u64 = 32 << 20;
 /// Models larger than this are not read; the game's largest hero model is
 /// about 13 MB.
 const MAX_MODEL_BYTES: u64 = 96 << 20;
+
+/// Skeletons and animations larger than this are not read; those of the game
+/// have at most a few MB.
+const MAX_ANIMATION_BYTES: u64 = 32 << 20;
 
 /// How many of the missing lines are named as examples.
 const EXAMPLES: usize = 3;
@@ -132,6 +141,8 @@ pub struct OutdatedModel {
     pub camera: bool,
     /// ...and DCMM can put that right.
     pub camera_fixable: bool,
+    /// Its bones hang on others than those of the game do now.
+    pub bones: bool,
 }
 
 impl OutdatedModel {
@@ -139,7 +150,7 @@ impl OutdatedModel {
         let lack = &report.lack;
         if let Some(former) = &report.former {
             let hero = Some(format!("hero_{}", former.hero));
-            return OutdatedModel { path: path.to_string(), former: hero, animations: false, misfit: lack.misfit.clone(), footsteps: false, camera: false, camera_fixable: false };
+            return OutdatedModel { path: path.to_string(), former: hero, animations: false, misfit: lack.misfit.clone(), footsteps: false, camera: false, camera_fixable: false, bones: false };
         }
         let silent = lack.settings.iter().any(|name| name == modelfix::CURRENT_SOUNDS);
         // A model that nothing moves gets all it lacks with the animations.
@@ -152,6 +163,7 @@ impl OutdatedModel {
             footsteps: report.legacy_footsteps || silent && !lack.moves,
             camera: report.old_camera || bare,
             camera_fixable: report.camera_fixable || bare,
+            bones: lack.bones,
         }
     }
 }
@@ -177,6 +189,28 @@ pub struct OutdatedTable {
     pub lost: usize,
 }
 
+/// A skeleton of the game that a mod is not up to date with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutdatedSkeleton {
+    /// Path inside a VPK, e.g. `models/heroes_staging/haze/haze.vnmskel_c`.
+    pub path: String,
+    /// The mod brings a copy of the file with other bones than the game's.
+    pub copy: bool,
+    /// How many of the game's bones that copy lacks.
+    pub lacks: usize,
+    /// Animations of the mod's own that are not for the game's bones.
+    pub clips: usize,
+}
+
+impl OutdatedSkeleton {
+    /// The game's own file can take the place of the copy. The mod's own
+    /// animations would then play on the wrong bones, though.
+    pub fn is_fixable(&self) -> bool {
+        self.copy && self.clips == 0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModHealth {
@@ -186,6 +220,7 @@ pub struct ModHealth {
     pub outdated_text: Vec<OutdatedText>,
     pub outdated_models: Vec<OutdatedModel>,
     pub outdated_tables: Vec<OutdatedTable>,
+    pub outdated_skeletons: Vec<OutdatedSkeleton>,
     /// Why the mod could not be checked.
     pub note: Option<String>,
 }
@@ -225,6 +260,12 @@ pub struct CheckMod {
     pub files: HashSet<String>,
 }
 
+impl CheckUnit {
+    fn has_animation(&self) -> bool {
+        !self.skeleton_paths.is_empty() || !self.clip_paths.is_empty()
+    }
+}
+
 impl CheckMod {
     pub fn has_tables(&self) -> bool {
         self.units.iter().any(|u| !u.table_paths.is_empty())
@@ -247,6 +288,9 @@ pub struct CheckUnit {
     pub model_paths: Vec<String>,
     /// The game's tables in this VPK.
     pub table_paths: Vec<String>,
+    /// The skeletons in this VPK, and the animations.
+    pub skeleton_paths: Vec<String>,
+    pub clip_paths: Vec<String>,
 }
 
 /// The game's own model at a place; `None`: there is none that the present
@@ -305,6 +349,8 @@ enum FixKind {
     Model { from: String, dir_file: PathBuf, chunk_files: Vec<PathBuf>, report: Box<ModelReport>, pak: PathBuf },
     /// The changes of one or more mods, put onto the game's table in `pak`.
     Table { parts: Vec<TablePart>, pak: PathBuf },
+    /// The game's own file in `pak` in place of the mod's old copy.
+    Games { pak: PathBuf },
 }
 
 /// What a mod has to do with a table: its copy, and its own changes there.
@@ -340,6 +386,9 @@ pub struct SharedTable {
 /// The hero models in a VPK, and what each needs.
 type Models = Arc<Vec<(String, ModelReport)>>;
 
+/// The skeletons that a VPK of a mod is not up to date with.
+type Skeletons = Arc<Vec<OutdatedSkeleton>>;
+
 /// What a mod's models were checked with: its file as it was, the game's, and
 /// how many files the mod had switched on.
 type With = (Sig, Option<Sig>, usize);
@@ -355,6 +404,7 @@ pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
     models: HashMap<(String, usize), (With, Models)>,
+    skeletons: HashMap<(String, usize), (With, Skeletons)>,
     tables: GameTables,
     table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
 }
@@ -374,6 +424,7 @@ impl Checker {
     pub fn forget(&mut self, mod_id: &str) {
         self.copies.retain(|(id, _), _| id != mod_id);
         self.models.retain(|(id, _), _| id != mod_id);
+        self.skeletons.retain(|(id, _), _| id != mod_id);
         self.table_copies.retain(|(id, _), _| id != mod_id);
     }
 
@@ -426,6 +477,76 @@ impl Checker {
         Ok(copies)
     }
 
+    /// The skeletons of the game that one of a mod's VPKs has an old copy of
+    /// or old animations for.
+    fn skeletons(&mut self, citadel: &Path, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Skeletons, String> {
+        let key = (m.id.clone(), unit.unit);
+        let s = sig(&unit.dir_file).ok_or_else(|| format!("{} is missing", unit.dir_file.display()))?;
+        let pak = citadel.join(PAK);
+        let with: With = (s, sig(&pak), m.files.len());
+        if let Some((_, found)) = self.skeletons.get(&key).filter(|(then, _)| *then == with) {
+            return Ok(found.clone());
+        }
+        let read = |unit: &CheckUnit, paths: &[String]| {
+            let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| paths.iter().any(|path| path == p), MAX_ANIMATION_BYTES);
+            files.map_err(|e| e.to_string())
+        };
+        let copies = read(unit, &unit.skeleton_paths)?;
+        // Its own animations, by the skeleton they are for: the numbers of
+        // their bones. A copy of a skeleton counts for those in all its VPKs.
+        let mut clips: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for other in m.units.iter().filter(|u| !u.clip_paths.is_empty() && (u.unit == unit.unit || !copies.is_empty())) {
+            for (path, bytes) in read(other, &other.clip_paths)? {
+                match anim::made_for(&bytes) {
+                    Ok((skeleton, bones)) if other.unit == unit.unit || copies.iter().any(|(p, _)| *p == skeleton) => clips.entry(skeleton).or_default().push(bones),
+                    Ok(_) => {}
+                    Err(e) => log::debug!("health: {path} in mod {} was not checked: {e}", m.id),
+                }
+            }
+        }
+        let asked: Vec<String> = copies.iter().map(|(p, _)| p).chain(clips.keys()).cloned().collect::<HashSet<_>>().into_iter().collect();
+        let theirs = vpk::read_named(&pak, |i| vpk::chunk_beside(&pak, i), &asked, MAX_ANIMATION_BYTES).map_err(|e| e.to_string())?;
+        let mut found = Vec::new();
+        for (path, bytes) in theirs {
+            let Ok(game) = anim::skeleton(&bytes).inspect_err(|e| log::warn!("health: the game's {path} could not be read: {e}")) else { continue };
+            let mine = copies.iter().find(|(p, _)| *p == path).map(|(_, bytes)| anim::skeleton(bytes));
+            let copy = match &mine {
+                Some(Ok(mine)) => !game.takes_clips_of(mine),
+                Some(Err(e)) => {
+                    log::debug!("health: {path} in mod {} could not be read: {e}", m.id);
+                    continue;
+                }
+                None => false,
+            };
+            let mine = mine.and_then(|m| m.ok()).filter(|_| copy);
+            // As many bones as the copy, or not as many as the game's.
+            let off = |bones: &usize| *bones != game.bones.len() || mine.as_ref().is_some_and(|m| m.bones.len() == *bones);
+            let clips = clips.get(&path).map_or(0, |all| all.iter().filter(|b| off(b)).count());
+            if copy || clips > 0 {
+                let lacks = mine.as_ref().map_or(0, |m| m.lacks_of(&game));
+                log::info!("health: mod {} has {} for {path}, and {clips} animation(s) for other bones than the game's {}", m.id, if copy { format!("an old copy without {lacks} of the bones") } else { "no old copy".into() }, game.bones.len());
+                found.push(OutdatedSkeleton { path, copy, lacks, clips });
+            }
+        }
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        let found: Skeletons = Arc::new(found);
+        self.skeletons.insert(key, (with, found.clone()));
+        Ok(found)
+    }
+
+    /// The old copies of the game's skeletons in a mod that are to make way
+    /// for the game's own.
+    fn old_skeletons(&mut self, citadel: &Path, m: &CheckMod) -> HashSet<String> {
+        let mut out = HashSet::new();
+        for unit in m.units.iter().filter(|u| !u.skeleton_paths.is_empty()) {
+            match self.skeletons(citadel, m, unit) {
+                Ok(found) => out.extend(found.iter().filter(|s| s.is_fixable()).map(|s| s.path.clone())),
+                Err(e) => log::warn!("health: skeletons of mod {} could not be checked: {e}", m.id),
+            }
+        }
+        out
+    }
+
     /// What each hero model in one of a mod's VPKs needs.
     fn models(&mut self, citadel: Option<&Path>, m: &CheckMod, unit: &CheckUnit) -> std::result::Result<Models, String> {
         let key = (m.id.clone(), unit.unit);
@@ -439,10 +560,11 @@ impl Checker {
         let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).collect();
         let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| wanted.contains(p), MAX_MODEL_BYTES)
             .map_err(|e| e.to_string())?;
+        let old = citadel.map(|citadel| self.old_skeletons(citadel, m)).unwrap_or_default();
         let mut reports = Vec::new();
         for (path, bytes) in files {
             let checked = match (citadel, &pak, game) {
-                (Some(citadel), Some(pak), Some(_)) => self.beside_the_games(citadel, pak, m, &path, &bytes),
+                (Some(citadel), Some(pak), Some(_)) => self.beside_the_games(citadel, pak, m, &path, &bytes, &old),
                 _ => modelfix::check(&bytes),
             };
             match checked {
@@ -469,13 +591,14 @@ impl Checker {
         heromodels::former(path, &list.values).filter(|f| !m.files.contains(&f.now))
     }
 
-    /// Checks a hero model, and beside the game's own one when that can tell more.
-    fn beside_the_games(&mut self, citadel: &Path, pak: &Path, m: &CheckMod, path: &str, bytes: &[u8]) -> std::result::Result<ModelReport, String> {
+    /// Checks a hero model, and beside the game's own one when that can tell
+    /// more. `old`: the mod's old copies of skeletons.
+    fn beside_the_games(&mut self, citadel: &Path, pak: &Path, m: &CheckMod, path: &str, bytes: &[u8], old: &HashSet<String>) -> std::result::Result<ModelReport, String> {
         if let Some(former) = self.former(citadel, m, path) {
             log::debug!("health: {path} in mod {} is the former model of {}, which is {} now", m.id, former.hero, former.now);
             let mut report = match games_model(pak, &former.now) {
                 // What moved the former model may still be there, but is for that one.
-                Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| !m.files.contains(f) && !present.moved_by.iter().any(|p| p == f))?,
+                Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| !m.files.contains(f) && !present.moved_by.iter().any(|p| p == f), false)?,
                 other => {
                     log::warn!("health: the game's own {} could not be compared: {other:?}", former.now, other = other.err());
                     let mut report = modelfix::check(bytes)?;
@@ -486,13 +609,14 @@ impl Checker {
             report.former = Some(former);
             return Ok(report);
         }
-        let named: Vec<String> = revive::moved_by(bytes)?.into_iter().filter(|f| !m.files.contains(f)).collect();
+        let (own, named): (Vec<String>, Vec<String>) = revive::moved_by(bytes)?.into_iter().partition(|f| m.files.contains(f));
         let gone: HashSet<String> = self.tables.missing(citadel, named).into_iter().collect();
-        if gone.is_empty() && revive::is_whole(bytes)? {
+        let old: Vec<String> = own.into_iter().filter(|f| old.contains(f)).collect();
+        if gone.is_empty() && old.is_empty() && revive::is_whole(bytes)? {
             return modelfix::check(bytes);
         }
         match games_model(pak, path) {
-            Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| gone.contains(f)),
+            Ok(Some(present)) => modelfix::check_beside(bytes, &present, &|f| gone.contains(f), present.moved_by.iter().any(|f| old.contains(f))),
             // Not a hero, or one the game does not move that way.
             Ok(None) => modelfix::check(bytes),
             Err(e) => {
@@ -602,12 +726,14 @@ impl Checker {
             outdated_text: Vec::new(),
             outdated_models: Vec::new(),
             outdated_tables: Vec::new(),
+            outdated_skeletons: Vec::new(),
             note: Some(note),
         };
         let mut outdated: Vec<OutdatedText> = Vec::new();
         let mut models: Vec<OutdatedModel> = Vec::new();
         let mut model_fix = false;
         let mut old_tables: Vec<OutdatedTable> = Vec::new();
+        let mut skeletons: Vec<OutdatedSkeleton> = Vec::new();
         for unit in m.units.iter().filter(|u| !u.model_paths.is_empty()) {
             match self.models(citadel, m, unit) {
                 Ok(reports) => {
@@ -621,6 +747,17 @@ impl Checker {
                 Err(e) => {
                     log::warn!("health: models of mod {} could not be checked: {e}", m.id);
                     return unchecked(format!("Its files could not be read: {e}"));
+                }
+            }
+        }
+        if let Some(citadel) = citadel {
+            for unit in m.units.iter().filter(|u| u.has_animation()) {
+                match self.skeletons(citadel, m, unit) {
+                    Ok(found) => skeletons.extend(found.iter().filter(|s| !skeletons.iter().any(|o| o.path == s.path)).cloned().collect::<Vec<_>>()),
+                    Err(e) => {
+                        log::warn!("health: skeletons of mod {} could not be checked: {e}", m.id);
+                        return unchecked(format!("Its files could not be read: {e}"));
+                    }
                 }
             }
         }
@@ -681,14 +818,14 @@ impl Checker {
                 }
             }
         }
-        let fixable = !outdated.is_empty() || !old_tables.is_empty() || model_fix;
+        let fixable = !outdated.is_empty() || !old_tables.is_empty() || model_fix || skeletons.iter().any(OutdatedSkeleton::is_fixable);
         let status = if fixable {
             match choice.effective(auto_fix) {
                 FixChoice::Ask => HealthStatus::Fixable,
                 FixChoice::Fix => HealthStatus::Fixed,
                 FixChoice::Original => HealthStatus::OriginalFiles,
             }
-        } else if !models.is_empty() {
+        } else if !models.is_empty() || !skeletons.is_empty() {
             HealthStatus::NeedsUpdate
         } else {
             HealthStatus::Works
@@ -700,6 +837,7 @@ impl Checker {
             outdated_text: outdated,
             outdated_models: models,
             outdated_tables: old_tables,
+            outdated_skeletons: skeletons,
             note: None,
         }
     }
@@ -749,6 +887,18 @@ impl Checker {
                         copy_sig,
                         game_sig,
                     });
+                }
+                // Skeletons this VPK wins.
+                let won: Vec<&String> = unit.skeleton_paths.iter().filter(|p| decided.insert((*p).clone())).collect();
+                if fix && !won.is_empty() {
+                    match self.skeletons(citadel, m, unit) {
+                        Ok(found) => {
+                            let (copy_sig, game_sig) = (sig(&unit.dir_file).unwrap_or_default(), sig(&pak).unwrap_or_default());
+                            let old = found.iter().filter(|s| s.is_fixable() && won.contains(&&s.path));
+                            planned.extend(old.map(|s| PlannedFix { path: s.path.clone(), mod_id: m.id.clone(), unit: unit.unit, kind: FixKind::Games { pak: pak.clone() }, copy_sig, game_sig }));
+                        }
+                        Err(e) => log::warn!("health: no skeleton fix for mod {}: {e}", m.id),
+                    }
                 }
                 // Text files this VPK wins.
                 let won: Vec<&String> = unit
@@ -959,6 +1109,16 @@ pub fn build(plan: &[PlannedFix]) -> Vec<(String, Vec<u8>)> {
                     None
                 }
             },
+            FixKind::Games { pak } => match vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), std::slice::from_ref(&p.path), MAX_ANIMATION_BYTES) {
+                Ok(mut files) if !files.is_empty() => {
+                    log::info!("health: the game's own {} takes the place of the old copy in mod {}", p.path, p.mod_id);
+                    files.pop()
+                }
+                other => {
+                    log::warn!("health: the game's own {} could not be read, so the copy in mod {} stays: {:?}", p.path, p.mod_id, other.err());
+                    None
+                }
+            },
             FixKind::Model { from, dir_file, chunk_files, report, pak } => {
                 let read = vpk::read_files(dir_file, chunk_files, |f| f == from, MAX_MODEL_BYTES);
                 let bytes = match read {
@@ -1052,6 +1212,8 @@ mod tests {
                 text_paths: files.iter().map(|(p, _)| p.to_string()).collect(),
                 model_paths: Vec::new(),
                 table_paths: Vec::new(),
+                skeleton_paths: Vec::new(),
+                clip_paths: Vec::new(),
             }
         }
     }

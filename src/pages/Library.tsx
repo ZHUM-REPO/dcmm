@@ -82,6 +82,10 @@ function problemsText(health: ModHealth): string {
   if (former) parts.push(`made for a former model of ${former}`);
   const stiff = health.outdatedModels.filter((m) => m.animations).length;
   if (stiff > 0) parts.push(stiff === 1 ? "a skin that does not move" : `${stiff} skins that do not move`);
+  const copies = health.outdatedSkeletons.filter((s) => s.copy).length;
+  if (copies > 0) parts.push(copies === 1 ? "an old copy of a skeleton" : `old copies of ${copies} skeletons`);
+  const clips = health.outdatedSkeletons.reduce((n, s) => n + s.clips, 0);
+  if (clips > 0) parts.push(`${plural(clips, "animation")} for an older skeleton`);
   const silent = health.outdatedModels.filter((m) => m.footsteps).length;
   if (silent > 0) parts.push(silent === 1 ? "a model without footstep sounds" : `${silent} models without footstep sounds`);
   const camera = health.outdatedModels.filter((m) => m.camera).length;
@@ -91,7 +95,8 @@ function problemsText(health: ModHealth): string {
 }
 
 /** What an update of the mod would do and DCMM cannot. */
-function cannot({ outdatedModels: models }: ModHealth): string {
+function cannot({ outdatedModels: models, outdatedSkeletons: skeletons }: ModHealth): string {
+  if (skeletons.length > 0) return "carry its animations over";
   if (models.some((m) => m.misfit && m.former)) return "put it in the place of the present model";
   return models.some((m) => m.misfit) ? "give it the game's animations" : "convert its camera points";
 }

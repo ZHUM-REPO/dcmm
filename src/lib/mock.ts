@@ -4,6 +4,7 @@
 // touches the network or the disk, and all "mods" are made up.
 
 import { heroKey } from "./format";
+import { canReplace } from "./health";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
@@ -68,6 +69,7 @@ import type {
   MetPerson,
   ModFile,
   ModHealth,
+  OutdatedSkeleton,
   OutdatedTable,
   ModKind,
   ModMark,
@@ -839,6 +841,14 @@ const STIFF_SKINS: Record<string, string | null> = params.has("stiffskins") ? { 
 // ?formerskins: skins for heroes that have got another model since; one of
 // them has another body now.
 const FORMER_SKINS: Record<string, string | null> = params.has("formerskins") ? { "Neon Infernus": null, "Brass Automaton Abrams": "the hero's body was changed since: the skin would be stretched by 3.1% of its height at the joints" } : {};
+// ?oldskeletons: a skin with an old copy of a skeleton, and one with
+// animations of its own for an older one.
+const OLD_SKELETONS: Record<string, OutdatedSkeleton> = params.has("oldskeletons")
+  ? {
+      "Noir Detective Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: true, lacks: 2, clips: 0 },
+      "Midnight Haze": { path: "models/heroes_staging/haze/haze.vnmskel_c", copy: false, lacks: 0, clips: 3 },
+    }
+  : {};
 // ?oldtables: a mod with an old list of heroes, and one with an old list of
 // abilities that nobody can tell the version of.
 const OLD_TABLES: Record<string, OutdatedTable> = params.has("oldtables")
@@ -863,12 +873,13 @@ function health(): ModHealth[] {
               footsteps: m.name === SILENT_SKIN,
               camera: true,
               cameraFixable: m.name !== STUCK_CAMERA_SKIN,
+              bones: false,
             },
           ]
         : m.name in STIFF_SKINS
-          ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: null, animations: true, misfit: STIFF_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
+          ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: null, animations: true, misfit: STIFF_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false, bones: false }]
           : m.name in FORMER_SKINS
-            ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: m.hero, animations: false, misfit: FORMER_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false }]
+            ? [{ path: `models/heroes_staging/${hero}/${hero}.vmdl_c`, former: m.hero, animations: false, misfit: FORMER_SKINS[m.name], footsteps: false, camera: false, cameraFixable: false, bones: false }]
             : [];
     const outdatedText = OUTDATED.includes(m.name)
       ? [
@@ -882,17 +893,18 @@ function health(): ModHealth[] {
     const choice = fixChoices.get(m.id) ?? "ask";
     const effective = choice === "ask" && settings.autoFixMods ? "fix" : choice;
     const outdatedTables = OLD_TABLES[m.name] ? [OLD_TABLES[m.name]] : [];
-    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedModels.some((o) => !o.misfit && (o.former || o.animations || o.footsteps || o.cameraFixable));
+    const outdatedSkeletons = OLD_SKELETONS[m.name] ? [OLD_SKELETONS[m.name]] : [];
+    const fixable = outdatedText.length > 0 || outdatedTables.length > 0 || outdatedSkeletons.some(canReplace) || outdatedModels.some((o) => !o.misfit && (o.former || o.animations || o.footsteps || o.cameraFixable));
     const status: ModHealth["status"] = fixable
       ? effective === "fix"
         ? "fixed"
         : effective === "original"
           ? "originalFiles"
           : "fixable"
-      : outdatedModels.length > 0
+      : outdatedModels.length > 0 || outdatedSkeletons.length > 0
         ? "needsUpdate"
         : "works";
-    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, note: null };
+    return { modId: m.id, status, choice, outdatedText, outdatedModels, outdatedTables, outdatedSkeletons, note: null };
   });
 }
 

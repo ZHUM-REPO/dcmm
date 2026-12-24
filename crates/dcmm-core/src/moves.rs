@@ -1,7 +1,7 @@
 //! The animations a model can be shown in: which there are, and one of them
 //! as the matrices the window moves the vertices with (see `anim.rs`).
 
-use crate::anim;
+use crate::anim::{self, Clip, Skeleton};
 use crate::kv3;
 use crate::mesh;
 use crate::preview::{self, compiled, Sources};
@@ -46,7 +46,7 @@ fn skeletons(sources: &Sources, model: &str) -> Result<(Vec<String>, bool), Stri
     let game = Sources { archives: sources.archives.last().cloned().into_iter().collect() };
     let place = preview::former(&game, &path).map_or(path, |former| former.now);
     let Some(theirs) = game.one(&place) else { return Ok((own, false)) };
-    let fits = Present::read(&theirs, |name| game.one(name)).and_then(|present| present.map_or(Ok(false), |p| Ok(revive::compare(&bytes, &p, &|_| false)?.misfit.is_none())));
+    let fits = Present::read(&theirs, |name| game.one(name)).and_then(|present| present.map_or(Ok(false), |p| Ok(revive::compare(&bytes, &p, &|_| false, false)?.misfit.is_none())));
     match fits {
         Ok(true) => Ok((named(&theirs)?, true)),
         Ok(false) => Ok((own, false)),
@@ -90,6 +90,22 @@ pub fn list(sources: &Sources, model: &str) -> Result<Moves, String> {
     Ok(Moves { list: moves, lent })
 }
 
+/// The skeleton file a clip is for. A mod may bring an old copy of one with
+/// other bones; the clips of the game are for the game's own.
+fn skeleton_of(sources: &Sources, clip: &Clip) -> Result<Skeleton, String> {
+    let path = compiled(&clip.skeleton);
+    let mut first = None;
+    for archive in &sources.archives {
+        let Some(bytes) = (Sources { archives: vec![archive.clone()] }).one(&path) else { continue };
+        let skeleton = anim::skeleton(&bytes)?;
+        if skeleton.bones.len() == clip.bones() {
+            return Ok(skeleton);
+        }
+        first.get_or_insert(skeleton);
+    }
+    first.ok_or_else(|| format!("{path} is not there"))
+}
+
 /// An animation for a model: `DCMA`, the number of frames and of bones, how
 /// many seconds it takes, and for each frame and bone the matrix as 32-bit
 /// numbers.
@@ -97,8 +113,7 @@ pub fn poses(sources: &Sources, model: &str, path: &str) -> Result<Vec<u8>, Stri
     let begun = std::time::Instant::now();
     let bones = mesh::bones_of(&sources.one(&compiled(model)).ok_or_else(|| format!("{model} is not there"))?)?;
     let clip = anim::clip(&sources.one(&compiled(path)).ok_or_else(|| format!("{path} is not there"))?)?;
-    let skeleton = compiled(&clip.skeleton);
-    let skeleton = anim::skeleton(&sources.one(&skeleton).ok_or_else(|| format!("{skeleton} is not there"))?)?;
+    let skeleton = skeleton_of(sources, &clip)?;
     let matrices = anim::poses(&bones, &skeleton, &clip)?;
     let frames = matrices.len() / (bones.len() * anim::MATRIX).max(1);
     // A clip cut short ends earlier.

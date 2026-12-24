@@ -55,7 +55,7 @@ pub fn dumps(game_root: &Path) -> (PathBuf, Vec<Dump>) {
                 .filter_map(|entry| {
                     let name = entry.file_name().to_string_lossy().into_owned();
                     let meta = entry.metadata().ok()?;
-                    (meta.is_file() && name.to_ascii_lowercase().ends_with(".mdmp")).then(|| Dump { name, modified: util::mtime_millis(&meta) / 1000, size: meta.len() })
+                    (meta.is_file() && name.to_ascii_lowercase().ends_with(".mdmp")).then_some(Dump { name, modified: util::mtime_millis(&meta) / 1000, size: meta.len() })
                 })
                 .collect()
         })

@@ -6366,6 +6366,38 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?oldskeletons", problems);
+  await check("health: an old copy of a skeleton makes way for the game's; animations of a mod's own need an update", async () => {
+    await toLibraryList(page);
+    const badge = page.locator('.mod-row:has-text("Noir Detective Haze") .badge:has-text("Outdated")');
+    await badge.waitFor();
+    expect((await badge.getAttribute("title")).includes("an old copy of a skeleton"), await badge.getAttribute("title"));
+    const banner = await page.locator('.notice:has-text("made for an older version of Deadlock")').innerText();
+    expect(banner.includes("so in the game a hero's animations move the wrong bones") && !banner.includes("silent"), banner);
+    const stuck = await page.locator('.mod-row:has-text("Midnight Haze") .badge:has-text("Needs update")').getAttribute("title");
+    expect(stuck.includes("3 animations for an older skeleton") && stuck.includes("DCMM cannot carry its animations over; an update of the mod would"), stuck);
+
+    await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
+    await page.waitForSelector(".game-version");
+    const said = await page.locator(".game-version .notice").innerText();
+    expect(said.includes("it brings an old copy of a skeleton, so the game's animations move the wrong bones. DCMM can fix the skeleton without changing the mod files."), `the page says: ${said}`);
+    const line = await page.locator(".game-version-list li").first().innerText();
+    expect(line.includes("haze.vnmskel_c") && line.includes("old copy, 2 bones missing"), `the line says: ${line}`);
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.installed-head .badge:has-text("Fixed")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+
+    await page.click('.mod-row:has-text("Midnight Haze") .row-open');
+    await page.waitForSelector(".game-version");
+    const why = await page.locator(".game-version").innerText();
+    expect(why.includes("3 animations of its own are for an older skeleton. DCMM cannot carry the mod's own animations over to the present skeleton. An update"), `the page says: ${why}`);
+    expect(why.includes("3 animations for other bones (not fixable)") && (await page.locator(".game-version button").count()) === 0, "nothing to press");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await page.context().close();
+
   page = await openApp(browser, "?oldtables", problems);
   await check("health: old lists of heroes and abilities: what is missing, what the mod changes itself, and the fix", async () => {
     await toLibraryList(page);

@@ -10,7 +10,7 @@
 
 use crate::kv3::{self, Node};
 use crate::resource::Resource;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// More frames than this are not needed to look at something.
 const MAX_FRAMES: usize = 1200;
@@ -102,6 +102,20 @@ pub struct Bone {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Skeleton {
     pub bones: Vec<Bone>,
+}
+
+impl Skeleton {
+    /// Whether the clips made for one of two skeletons are right for the
+    /// other: they go by the numbers of the bones, and by what each hangs on.
+    pub fn takes_clips_of(&self, other: &Skeleton) -> bool {
+        self.bones.len() == other.bones.len() && self.bones.iter().zip(&other.bones).all(|(a, b)| a.on == b.on && a.name.eq_ignore_ascii_case(&b.name))
+    }
+
+    /// How many bones of the other one are not in this one.
+    pub fn lacks_of(&self, other: &Skeleton) -> usize {
+        let has: HashSet<String> = self.bones.iter().map(|b| b.name.to_ascii_lowercase()).collect();
+        other.bones.iter().filter(|b| !has.contains(&b.name.to_ascii_lowercase())).count()
+    }
 }
 
 /// The bones in the order that each comes after the one it hangs on.
@@ -209,6 +223,14 @@ fn turn([a, b, c]: [u16; 3]) -> [f32; 4] {
     std::array::from_fn(|i| if i == place { missing } else { rest.next().unwrap_or(0.0) })
 }
 
+/// The skeleton file a clip is for, by its path in a VPK, and how many bones
+/// it is for.
+pub fn made_for(clip: &[u8]) -> Result<(String, usize), String> {
+    let data = kv3::read(&Resource::parse(clip)?.block("DATA").ok_or("the clip has no DATA block")?.data)?;
+    let skeleton = data.at("m_skeleton").text().replace('\\', "/").to_ascii_lowercase();
+    Ok((format!("{}_c", skeleton.trim_end_matches("_c")), data.at("m_trackCompressionSettings").list().len()))
+}
+
 /// Reads a `.vnmclip_c`.
 pub fn clip(bytes: &[u8]) -> Result<Clip, String> {
     let resource = Resource::parse(bytes)?;
@@ -250,6 +272,11 @@ pub fn clip(bytes: &[u8]) -> Result<Clip, String> {
 }
 
 impl Clip {
+    /// How many bones it is for.
+    pub fn bones(&self) -> usize {
+        self.tracks.len()
+    }
+
     /// How each bone of its skeleton stands on the one above it in a frame.
     fn frame(&self, number: usize) -> Result<Vec<Stand>, String> {
         let mut rest = self.starts.get(number).and_then(|s| self.data.get(*s..)).ok_or("a frame lies outside the clip")?;

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.93.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.94.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 494 tests pass (493 without RAR support) |
+| `cargo test -p dcmm-core` | 495 tests pass (494 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 231 interface checks pass |
+| `npm run test:ui` | 232 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,34 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.94.0: old copies of skeletons.** The third of DMM's repairs for old models.
+A skeleton file (`.vnmskel_c`) lists a hero's bones, and a clip
+(`.vnmclip_c`) says for each bone in this order how it stands. The two go by
+numbers, not by names. Skins that were compiled from a decompiled model often
+bring the skeleton along. When Valve adds a bone in an update, all clips of the
+game are for the new list, and with the mod's old copy they move the wrong
+bones.
+
+*Found* by reading both files: other names, another order, or bones that hang
+on others (`Skeleton::takes_clips_of`). What else is in the file does not
+count; the masks, for example, are by name.
+
+*The fix* puts the game's own file into DCMM's VPK, as it is. A model in the
+mod that names this skeleton was made for the old one, so its bones are hung
+where those of the game's model hang now, as for old skins (0.92.0). For a skin
+without a skeleton of its own that is not done: when its bones hang elsewhere,
+its author may have wanted that.
+
+*Animations of the mod's own* are for a number of bones as well
+(`anim::made_for`). When that is not the number of the game's, or they were
+made for the mod's copy, the mod "needs an update": giving it the game's
+skeleton would only move the fault to them. DMM can carry some clips over by
+finding out the order of the old bones; DCMM cannot yet.
+
+The 3D preview takes the skeleton with as many bones as the clip has, so such a
+skin is shown as it looks with the fix. Tried with copies of the game's own
+skeletons with bones left out; no real mod of this kind was at hand.
 
 **0.93.0: skins for a hero's former model.** What was left of DMM's repairs for
 old models, second part. The game's list of heroes names the model of each
