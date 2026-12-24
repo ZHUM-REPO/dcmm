@@ -1,12 +1,12 @@
 {
-  "version": "0.79.0",
-  "notes": "Change the values of a performance config, add settings of your own, and undo or bring back what was done before.",
+  "version": "0.80.0",
+  "notes": "Performance configs can carry video settings: from a shared video.txt or as your game has them now; your own values come back when the config is turned off.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.79.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.79.0-setup.exe",
-    "size": 4625327,
-    "sha256": "7ff9f46a148a6a80e622c4f4da9063862ca9ec9a2357561507d9655a4b7db20e"
+    "name": "DCMM-0.80.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.80.0-setup.exe",
+    "size": 4664277,
+    "sha256": "73419df563470a3b7a3c42851135bb6586b61fd353a3949085b0852aa3c53bcf"
   },
-  "signature": "gYmINHkCLpybk7ErJuL3jF+m0fXzE94CB0E11sYIhgC2qA5orQZOoYpFNXnuBO1nrhvFDeOpt1JQgenvzdAqCg=="
+  "signature": "zeUn6UTiHoIvJt2R4QTZQZqNaOrYDQ+iqqyz3LhO4j5DizjUMxXiKbA0y0nz5IQ1uvEiTFF4SEpl/yA0+ZWzDg=="
 }
