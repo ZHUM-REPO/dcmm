@@ -102,6 +102,8 @@ export interface Profile {
   id: string;
   name: string;
   createdAt: number;
+  /** What the profile is for; empty in profiles made before 0.67.0. */
+  description?: string;
   entries: ProfileEntry[];
 }
 

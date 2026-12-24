@@ -1996,12 +1996,17 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   inspect_vpk: (a: { path: string }): VpkReport => ({ fileName: a.path.split(/[\\/]/).pop() ?? "file.vpk", version: 2, entries: SAMPLE_FILES.length, totalSize: SAMPLE_FILES.reduce((n, f) => n + f[1], 0), chunked: false, kind: "skin", hero: "Haze", folders: [["materials", 3], ["models", 2], ["panorama", 1]], files: SAMPLE_FILES }),
 
-  create_profile: (a: { name: string; copyFrom: string | null; activate: boolean }) => {
+  create_profile: (a: { name: string; copyFrom: string | null; activate: boolean; description: string | null }) => {
     const source = profiles.profiles.find((p) => p.id === a.copyFrom);
-    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name, createdAt: now(), entries: (source ?? activeProfile()).entries.map((e) => ({ ...e, enabled: source ? e.enabled : false })) };
+    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name, createdAt: now(), description: (a.description ?? "").trim(), entries: (source ?? activeProfile()).entries.map((e) => ({ ...e, enabled: source ? e.enabled : false })) };
     profiles.profiles.push(profile);
     if (a.activate) profiles.active = profile.id;
     return changed();
+  },
+  edit_profile: (a: { id: string; name: string; description: string }) => {
+    const profile = profiles.profiles.find((p) => p.id === a.id);
+    if (profile) Object.assign(profile, { name: a.name, description: a.description.replace(/\s+/g, " ").trim().slice(0, 200) });
+    return library();
   },
   rename_profile: (a: { id: string; name: string }) => {
     const profile = profiles.profiles.find((p) => p.id === a.id);

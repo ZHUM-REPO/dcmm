@@ -1347,3 +1347,15 @@ input[type="color"] {
   margin: 4px 6px;
   background: var(--border);
 }
+
+/* A profile in the title bar's menu: its name and what it is for. */
+.profile-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-about {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}

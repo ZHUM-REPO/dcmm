@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.67.0",
+    "date": "2026-12-24",
+    "added": [
+      "A profile can say what it is for. The pencil in the profile menu (now \"Edit\") takes the text, the menu shows it under the name, and an export for other mod managers carries it."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.66.0",
     "date": "2026-12-24",
     "added": [

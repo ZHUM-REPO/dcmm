@@ -17,6 +17,9 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub created_at: i64,
+    /// What the profile is for, in the player's words.
+    #[serde(default)]
+    pub description: String,
     /// Load order. Index 0 has the highest priority: it is deployed as the
     /// lowest `pakNN` number, which wins when two mods replace the same file.
     pub entries: Vec<ProfileEntry>,
@@ -28,6 +31,7 @@ impl Profile {
             id: util::new_id("profile"),
             name: clean_name(name),
             created_at: util::now_unix(),
+            description: String::new(),
             entries: Vec::new(),
         }
     }
@@ -123,6 +127,12 @@ fn clean_name(name: &str) -> String {
     }
 }
 
+/// A description as it is kept: one line, without control characters.
+pub fn clean_description(text: &str) -> String {
+    let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
+    words.join(" ").chars().take(200).collect::<String>().trim_end().to_string()
+}
+
 /// Contents of `profiles.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,6 +147,7 @@ impl Default for ProfilesState {
             id: "default".into(),
             name: "Default".into(),
             created_at: util::now_unix(),
+            description: String::new(),
             entries: Vec::new(),
         };
         ProfilesState {
@@ -215,6 +226,12 @@ impl ProfilesState {
     pub fn rename(&mut self, id: &str, name: &str) -> Result<()> {
         let name = self.unique_name(&clean_name(name), Some(id));
         self.get_mut(id)?.name = name;
+        Ok(())
+    }
+
+    /// Sets what a profile is for: one paragraph of at most 200 characters.
+    pub fn describe(&mut self, id: &str, text: &str) -> Result<()> {
+        self.get_mut(id)?.description = clean_description(text);
         Ok(())
     }
 
@@ -348,6 +365,10 @@ mod tests {
 
     #[test]
     fn names_are_cleaned() {
+        assert_eq!(clean_description("  For ranked:\n\tno   sounds \u{7} "), "For ranked: no sounds");
+        assert_eq!(clean_description(&"word ".repeat(100)).chars().count(), 199);
+        let old: Profile = serde_json::from_str(r#"{"id":"p","name":"Old","createdAt":1,"entries":[]}"#).unwrap();
+        assert_eq!(old.description, "", "a profile saved before 0.67.0");
         assert_eq!(Profile::new("   ").name, "Profile");
         assert_eq!(Profile::new("a\u{7}b").name, "ab");
         assert_eq!(Profile::new(&"x".repeat(100)).name.len(), 48);

@@ -286,10 +286,14 @@ pub async fn create_profile(
     name: String,
     copy_from: Option<String>,
     activate: bool,
+    description: Option<String>,
 ) -> CmdResult<LibraryState> {
     state
         .change(move |m| {
             let id = m.create_profile(&name, copy_from.as_deref())?;
+            if let Some(description) = description.filter(|d| !d.trim().is_empty()) {
+                m.edit_profile(&id, &name, &description)?;
+            }
             if activate {
                 m.set_active_profile(&id)?;
             }
@@ -305,6 +309,12 @@ pub async fn rename_profile(
     name: String,
 ) -> CmdResult<LibraryState> {
     state.change(move |m| m.rename_profile(&id, &name)).await
+}
+
+/// Sets a profile's name and its description.
+#[tauri::command]
+pub async fn edit_profile(state: State<'_, AppState>, id: String, name: String, description: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.edit_profile(&id, &name, &description)).await
 }
 
 #[tauri::command]

@@ -211,11 +211,19 @@ try {
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector(".profile-button")?.textContent?.includes("Copy A"));
     await page.click(".profile-button");
-    await page.click('button[aria-label="Rename Copy A"]');
+    await page.click('button[aria-label="Edit Copy A"]');
     await page.waitForSelector(".modal input");
     await page.keyboard.type("Copy B", { delay: 10 });
+    // What the profile is for is kept with it and shown in the menu.
+    await page.locator('.modal input[placeholder*="tournaments"]').fill("  Only   what is allowed in ranked  ");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector(".profile-button")?.textContent?.includes("Copy B"));
+    expect((await page.locator(".profile-button").getAttribute("title")) === "Copy B: Only what is allowed in ranked", "the button says what the profile is for");
+    await page.click(".profile-button");
+    expect((await page.locator('.menu-row:has-text("Copy B") .profile-about').innerText()) === "Only what is allowed in ranked", "the menu shows it");
+    await page.click('button[aria-label="Edit Copy B"]');
+    expect((await page.locator('.modal input[placeholder*="tournaments"]').inputValue()) === "Only what is allowed in ranked", "it can be changed");
+    await page.click('.modal button:has-text("Cancel")');
     await page.click(".profile-button");
     await page.click('button[aria-label="Delete Copy B"]');
     await page.waitForSelector(".modal");

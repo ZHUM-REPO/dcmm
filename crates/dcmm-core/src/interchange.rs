@@ -387,7 +387,7 @@ fn write_bundle(
                 key: format!("profile:{}", p.id),
                 name: p.name.clone(),
                 active: p.id == profiles.active,
-                description: None,
+                description: Some(p.description.clone()).filter(|d| !d.is_empty()),
                 mods: p
                     .entries
                     .iter()
@@ -1138,6 +1138,10 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
             manager.place_in_profile(&target, &moving)?;
             ledger.profiles.insert(p.key.clone(), target.clone());
             if created {
+                // A new profile brings what it is for; one of the player's own keeps its words.
+                if let Some(about) = p.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                    manager.edit_profile(&target, &p.name, about)?;
+                }
                 result.profiles_created.push(p.name.clone());
             } else {
                 result.profiles_updated.push(p.name.clone());

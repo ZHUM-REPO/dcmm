@@ -2119,6 +2119,15 @@ impl Manager {
         Ok(())
     }
 
+    /// Sets a profile's name and what it is for.
+    pub fn edit_profile(&mut self, id: &str, name: &str, description: &str) -> Result<()> {
+        self.profiles.rename(id, name)?;
+        self.profiles.describe(id, description)?;
+        self.save_profiles()?;
+        log::info!("profile {id} is now \"{}\"{}", name.trim(), if description.trim().is_empty() { "" } else { ", with a description" });
+        Ok(())
+    }
+
     pub fn delete_profile(&mut self, id: &str) -> Result<()> {
         self.not_while_searching()?;
         self.profiles.delete(id)?;

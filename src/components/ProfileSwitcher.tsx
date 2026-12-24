@@ -21,6 +21,7 @@ export function ProfileSwitcher() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
 
   const active = activeProfile(library);
@@ -40,9 +41,10 @@ export function ProfileSwitcher() {
     };
   }, [open]);
 
-  const startEdit = (next: Editing, initial: string) => {
+  const startEdit = (next: Editing, initial: string, about = "") => {
     setOpen(false);
     setName(initial);
+    setDescription(about);
     setEditing(next);
   };
 
@@ -51,8 +53,8 @@ export function ProfileSwitcher() {
     if (!editing || !trimmed) return;
     const result =
       editing.mode === "create"
-        ? await run("profile", () => api.createProfile(trimmed, editing.copyFrom, true), `Profile "${trimmed}" created`)
-        : await run("profile", () => api.renameProfile(editing.id, trimmed));
+        ? await run("profile", () => api.createProfile(trimmed, editing.copyFrom, true, description), `Profile "${trimmed}" created`)
+        : await run("profile", () => api.editProfile(editing.id, trimmed, description));
     if (result) {
       setLibrary(result);
       setEditing(null);
@@ -80,7 +82,7 @@ export function ProfileSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy}
-        title="Profiles: each has its own enabled mods and load order"
+        title={active.description ? `${active.name}: ${active.description}` : "Profiles: each has its own enabled mods and load order"}
         onClick={() => setOpen((v) => !v)}
       >
         <Users size={14} aria-hidden />
@@ -103,15 +105,22 @@ export function ProfileSwitcher() {
                 }}
               >
                 <span className="menu-check">{profile.id === active.id && <Check size={14} aria-hidden />}</span>
-                <span className="truncate">{profile.name}</span>
+                <span className="profile-lines">
+                  <span className="truncate">{profile.name}</span>
+                  {profile.description && (
+                    <span className="profile-about truncate" title={profile.description}>
+                      {profile.description}
+                    </span>
+                  )}
+                </span>
                 <span className="faint">{profile.entries.filter((e) => e.enabled).length} on</span>
               </button>
               <button
                 type="button"
                 className="menu-icon"
-                title="Rename"
-                aria-label={`Rename ${profile.name}`}
-                onClick={() => startEdit({ mode: "rename", id: profile.id }, profile.name)}
+                title="Rename, or say what it is for"
+                aria-label={`Edit ${profile.name}`}
+                onClick={() => startEdit({ mode: "rename", id: profile.id }, profile.name, profile.description ?? "")}
               >
                 <Pencil size={13} aria-hidden />
               </button>
@@ -152,7 +161,7 @@ export function ProfileSwitcher() {
         <Modal
           size="sm"
           sticky
-          title={editing.mode === "rename" ? "Rename profile" : editing.copyFrom ? "Duplicate profile" : "New profile"}
+          title={editing.mode === "rename" ? "Edit profile" : editing.copyFrom ? "Duplicate profile" : "New profile"}
           onClose={() => setEditing(null)}
           footer={
             <>
@@ -160,7 +169,7 @@ export function ProfileSwitcher() {
                 Cancel
               </Button>
               <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={() => void submit()}>
-                {editing.mode === "rename" ? "Rename" : "Create"}
+                {editing.mode === "rename" ? "Save" : "Create"}
               </Button>
             </>
           }
@@ -184,6 +193,12 @@ export function ProfileSwitcher() {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
+            <label className="field">
+              <span className="field-label">What it is for (optional)</span>
+              <input className="input" value={description} maxLength={200} placeholder="e.g. Only what is allowed in tournaments" onChange={(e) => setDescription(e.target.value)} />
+            </label>
+            {/* With two fields, Enter only submits a form that has a submit button. */}
+            <button type="submit" hidden tabIndex={-1} aria-hidden />
             {editing.mode === "create" && (
               <p className="muted small">
                 {editing.copyFrom

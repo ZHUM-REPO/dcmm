@@ -285,9 +285,9 @@ export const api = {
   inspectVpk: (path: string) => call<VpkReport>("inspect_vpk", { path }),
 
   // profiles
-  createProfile: (name: string, copyFrom: string | null, activate: boolean) =>
-    call<LibraryState>("create_profile", { name, copyFrom, activate }),
-  renameProfile: (id: string, name: string) => call<LibraryState>("rename_profile", { id, name }),
+  createProfile: (name: string, copyFrom: string | null, activate: boolean, description: string | null = null) =>
+    call<LibraryState>("create_profile", { name, copyFrom, activate, description }),
+  editProfile: (id: string, name: string, description: string) => call<LibraryState>("edit_profile", { id, name, description }),
   deleteProfile: (id: string) => call<LibraryState>("delete_profile", { id }),
   setActiveProfile: (id: string) => call<LibraryState>("set_active_profile", { id }),
 

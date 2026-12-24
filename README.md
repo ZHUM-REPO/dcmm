@@ -199,6 +199,8 @@ compared with side by side on Windows:
   profile link. The page shows rank, wins and losses, play time, KDA, streaks,
   most played heroes, the last 13 weeks and the matches, for all matches or
   per kind. Match data comes from the community Deadlock API.
+- **Profile descriptions** (since 0.67.0): a profile can say what it is for;
+  the profile menu shows it, and an export carries it.
 - **Skin shuffle** (since 0.66.0): on the Hero Skins page a hero's skins can
   take turns. "Launch modded" then puts another of the ticked skins on every
   time.
@@ -1013,7 +1015,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.66.0. The test suites above pass, and the real application was run in
+Version 0.67.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

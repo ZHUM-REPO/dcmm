@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.66.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.67.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -1251,6 +1251,15 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.67.0: profile descriptions.** DMM's profiles have a description. A
+`Profile` has one line of up to 200 characters (`clean_description`), set
+with the name in "Edit profile" (the former Rename) or when a profile is
+created. The menu shows it under the name and the title bar button in its
+tooltip. The Mod Interchange export fills the format's `description` field,
+and a profile created by an import takes it over; one of the player's own
+keeps its words. Tested: cleaning the text, an old `profiles.json`, and the
+dialog and the menu in the preview.
 
 **0.66.0: skin shuffle.** DMM's skin randomizer shuffles chosen skins at
 every launch.

@@ -512,6 +512,7 @@ fn main() {
             commands::library::inspect_vpk,
             commands::library::create_profile,
             commands::library::rename_profile,
+            commands::library::edit_profile,
             commands::library::delete_profile,
             commands::library::set_active_profile,
             commands::linking::link_suggest,
