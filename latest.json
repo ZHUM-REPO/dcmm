@@ -1,12 +1,12 @@
 {
-  "version": "0.87.0",
-  "notes": "Save any mod as one VPK, for a friend or another mod manager.",
+  "version": "0.88.0",
+  "notes": "Mods with an old list of heroes, abilities or items can be fixed: the mod's own changes go onto the game's current list.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.87.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.87.0-setup.exe",
-    "size": 4965445,
-    "sha256": "faad23253ea10020f484ee2c1bac415e2a75c5fec7f754db48c7556a87ae3eff"
+    "name": "DCMM-0.88.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.88.0-setup.exe",
+    "size": 5368753,
+    "sha256": "036c3f8e336582a1ed87487fcf73e158b83ecb794c3d358fe19af305c7225f3f"
   },
-  "signature": "HcHH4foZiYFop8/V4rLPs0uzm6LzC1fZX5b7x5Xjl7r8DxbPFWSqzcAsHNPUDK658cML4S4xEqIa2YM8s++PCA=="
+  "signature": "rUCtt31tYH3FdYXH3iSSXgls0jGk5CBFaWLqhLML4MppMKHZ4ovDLnEhRaNAU3K5rhK0dEBiul6RN5u/Hci/AA=="
 }
