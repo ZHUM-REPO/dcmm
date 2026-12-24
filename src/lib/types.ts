@@ -1303,6 +1303,9 @@ export interface HeroRecord {
   kills: number;
   deaths: number;
   assists: number;
+  souls: number;
+  lastHits: number;
+  denies: number;
   timeS: number;
 }
 
@@ -1313,6 +1316,7 @@ export interface PlayerRecord {
   kills: number;
   deaths: number;
   assists: number;
+  souls: number;
   timeS: number;
   /** Won (positive) or lost (negative) in a row up to the newest match. */
   streak: number;
@@ -1331,6 +1335,49 @@ export interface PlayerOverview {
   /** Matches per day of the last 13 weeks, oldest first; the last one is today. */
   activity: number[];
   notes: string[];
+}
+
+// -- the tabs of the player page --------------------------------------------------
+
+/** What the match history does not say about the matches on a hero. */
+export interface HeroNumbers {
+  heroId: number;
+  matches: number;
+  damagePerMin: number;
+  objectiveDamagePerMin: number;
+  accuracy: number;
+  headshots: number;
+  /** Matches as the most valuable player, out of `rated`. */
+  mvp: number;
+  rated: number;
+}
+
+/** The matches in which the player bought an item. */
+export interface ItemRecord {
+  item: number;
+  matches: number;
+  wins: number;
+  /** Seconds into the match, on average. */
+  boughtAt: number;
+}
+
+export interface PlayerItems {
+  items: ItemRecord[];
+  shop: ShopItem[];
+}
+
+/** Somebody the player met more than once; `wins` are the player's own. */
+export interface MetPerson {
+  accountId: number;
+  matches: number;
+  wins: number;
+  name: string | null;
+  avatar: string | null;
+}
+
+export interface PlayerPeople {
+  mates: MetPerson[];
+  opponents: MetPerson[];
 }
 
 // -- one match in detail ----------------------------------------------------------

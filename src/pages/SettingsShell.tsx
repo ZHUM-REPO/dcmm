@@ -1,5 +1,5 @@
 import { AppWindow, DatabaseBackup, EyeOff, Gamepad2, HardDrive, Info, Keyboard, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logger } from "../lib/log";
 import { useApp, type PageId, type SettingsSection } from "../store/app";
 import { Autoexec } from "./Autoexec";
@@ -10,6 +10,8 @@ interface Entry {
   label: string;
   /** More words the settings search finds this part by. */
   keywords: string;
+  /** The names of its settings, as the page shows them. */
+  settings?: string[];
   icon: ReactNode;
   /** A part of the Settings page, or a page of its own shown inside it. */
   section?: SettingsSection;
@@ -20,29 +22,29 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Game",
     entries: [
-      { label: "Game", keywords: "folder path steam gameinfo load mods", icon: <Gamepad2 size={15} />, section: "game" },
-      { label: "Launch options", keywords: "arguments parameters novid intro console condebug log high priority vulkan directx dx11 graphics window full screen borderless vsync controller autoexec start", icon: <Rocket size={15} />, section: "launch" },
-      { label: "Autoexec.cfg", keywords: "console commands config binds", icon: <SquareTerminal size={15} />, page: "autoexec" },
-      { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite download counts downloads", icon: <ShoppingBag size={15} />, section: "store" },
-      { label: "Mods", keywords: "apply automatically update check previous version downloads running game hold hard links copy", icon: <Package size={15} />, section: "mods" },
+      { label: "Game", keywords: "folder path steam gameinfo load mods", settings: ["Steam folder", "Load mods (gameinfo.gi)"], icon: <Gamepad2 size={15} />, section: "game" },
+      { label: "Launch options", keywords: "arguments parameters novid intro console condebug log high priority vulkan directx dx11 graphics window full screen borderless vsync controller autoexec start", settings: ["Skip the intro", "Developer console", "Write a console log", "High priority", "No controllers", "VSync off", "Run autoexec.cfg once more", "Graphics", "Window", "Use them without mods, too"], icon: <Rocket size={15} />, section: "launch" },
+      { label: "Autoexec.cfg", keywords: "console commands config binds", settings: ["Your commands", "Command library"], icon: <SquareTerminal size={15} />, page: "autoexec" },
+      { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite download counts downloads", settings: ["Maps tab", "Outdated means not updated since", "Default order", "Continuous scrolling", "Download counts on cards", "Volume of sound previews"], icon: <ShoppingBag size={15} />, section: "store" },
+      { label: "Mods", keywords: "apply automatically update check previous version downloads running game hold hard links copy", settings: ["Apply changes automatically", "Keep new mods out of a running game", "Switch new mods on", "Switch held mods on when Deadlock closes", "Wait for Deadlock to close before changing its files", "Ask when a second skin for a hero is switched on", "Allow several skins per hero", "Ask before launching with map mods on", "Check for crashes after a launch", "Check for mod updates on start", "Keep the previous version when updating a mod", "Fix outdated mods automatically", "How mods are placed in the game folder", "Faster downloads", "Simultaneous downloads"], icon: <Package size={15} />, section: "mods" },
     ],
   },
   {
     title: "Application",
     entries: [
-      { label: "Application", keywords: "dcmm update version welcome what's new whats new changelog release notes changes", icon: <AppWindow size={15} />, section: "application" },
-      { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", icon: <EyeOff size={15} />, section: "content" },
-      { label: "Network", keywords: "proxy socks http connection check diagnose internet slow download server fileserver dns blocked firewall vpn", icon: <Network size={15} />, section: "network" },
-      { label: "Themes", keywords: "colours colors appearance look dark background picture image wallpaper", icon: <Palette size={15} />, page: "themes" },
-      { label: "Shortcuts", keywords: "keyboard keys hotkeys keybinds zoom size larger smaller scale text ctrl", icon: <Keyboard size={15} />, section: "shortcuts" },
+      { label: "Application", keywords: "dcmm update version welcome what's new whats new changelog release notes changes", settings: ["Update DCMM automatically", "Background pattern", "Movement"], icon: <AppWindow size={15} />, section: "application" },
+      { label: "Privacy & Content", keywords: "nsfw mature 18+ adult hide blur show content data telemetry", settings: ["NSFW mods", "Also when only the name says so", "Blur strength", "Remember what I show or hide"], icon: <EyeOff size={15} />, section: "content" },
+      { label: "Network", keywords: "proxy socks http connection check diagnose internet slow download server fileserver dns blocked firewall vpn", settings: ["Connection check", "Download from", "Proxy"], icon: <Network size={15} />, section: "network" },
+      { label: "Themes", keywords: "colours colors appearance look dark background picture image wallpaper", settings: ["Your themes", "Background picture"], icon: <Palette size={15} />, page: "themes" },
+      { label: "Shortcuts", keywords: "keyboard keys hotkeys keybinds zoom size larger smaller scale text ctrl", settings: ["Size"], icon: <Keyboard size={15} />, section: "shortcuts" },
     ],
   },
   {
     title: "Advanced",
     entries: [
-      { label: "Storage", keywords: "space disk drive folder move another location clear cache delete old logs size reinstall place again repair remove all mods addons", icon: <HardDrive size={15} />, section: "storage" },
-      { label: "Backups", keywords: "snapshot restore roll back addons previous version", icon: <DatabaseBackup size={15} />, section: "backups" },
-      { label: "Logging", keywords: "log file debug detail troubleshooting bundle support help report crash dump zip", icon: <ScrollText size={15} />, section: "logging" },
+      { label: "Storage", keywords: "space disk drive folder move another location clear cache delete old logs size reinstall place again repair remove all mods addons", settings: ["Where your mods are", "What takes up space", "Place every mod into the game again", "Reinstall your mods", "Remove all mods"], icon: <HardDrive size={15} />, section: "storage" },
+      { label: "Backups", keywords: "snapshot restore roll back addons previous version", settings: ["Take one before updating", "Snapshots kept", "Versions kept of each mod"], icon: <DatabaseBackup size={15} />, section: "backups" },
+      { label: "Logging", keywords: "log file debug detail troubleshooting bundle support help report crash dump zip", settings: ["Detail level", "Troubleshooting bundle", "Deadlock crash reports"], icon: <ScrollText size={15} />, section: "logging" },
       { label: "About", keywords: "information about license licenses credits thanks third-party notices open source version help", icon: <Info size={15} />, section: "information" },
     ],
   },
@@ -64,12 +66,39 @@ export function SettingsShell() {
     else if (entry.section) openSettings(entry.section);
   };
 
-  const needle = filter.trim().toLowerCase();
-  // The search looks at a part's name and at words for what is inside it.
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const hasAll = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  // The search looks at a part's name, its settings and words for what is
+  // inside it; every word typed has to be there, in any order.
   const groups = GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) => `${e.label} ${e.keywords}`.toLowerCase().includes(needle)),
+    entries: g.entries
+      .map((e) => ({ ...e, found: words.length > 0 ? (e.settings ?? []).filter(hasAll) : [] }))
+      .filter((e) => e.found.length > 0 || hasAll(`${e.label} ${e.keywords}`)),
   })).filter((g) => g.entries.length > 0);
+
+  // A setting picked in the search is brought into view and marked briefly.
+  const wanted = useRef<string | null>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (!wanted.current) return;
+    let tries = 0;
+    // Some parts load their contents first.
+    const timer = window.setInterval(() => {
+      const label = [...document.querySelectorAll<HTMLElement>(".settings-body :is(.field-label, h2, h3)")].find((l) => l.textContent?.trim().startsWith(wanted.current ?? ""));
+      const field = label?.closest<HTMLElement>(".field") ?? label;
+      if (field) {
+        field.scrollIntoView({ block: "center" });
+        field.classList.add("setting-found");
+        window.setTimeout(() => field.classList.remove("setting-found"), 1800);
+      }
+      if (field || ++tries >= 30) {
+        window.clearInterval(timer);
+        wanted.current = null;
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [asked]);
 
   return (
     <div className="page-inner settings-shell">
@@ -96,18 +125,33 @@ export function SettingsShell() {
             <div key={group.title} className="settings-nav-group">
               <div className="settings-nav-title">{group.title}</div>
               {group.entries.map((entry) => (
-                <button
-                  key={entry.label}
-                  type="button"
-                  className={`settings-nav-item${isActive(entry) ? " active" : ""}`}
-                  aria-current={isActive(entry) ? "true" : undefined}
-                  onClick={() => open(entry)}
-                >
-                  <span aria-hidden className="nav-icon">
-                    {entry.icon}
-                  </span>
-                  {entry.label}
-                </button>
+                <div key={entry.label} className="settings-nav-entry">
+                  <button
+                    type="button"
+                    className={`settings-nav-item${isActive(entry) ? " active" : ""}`}
+                    aria-current={isActive(entry) ? "true" : undefined}
+                    onClick={() => open(entry)}
+                  >
+                    <span aria-hidden className="nav-icon">
+                      {entry.icon}
+                    </span>
+                    {entry.label}
+                  </button>
+                  {entry.found.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="settings-nav-found"
+                      onClick={() => {
+                        open(entry);
+                        wanted.current = name;
+                        setAsked((n) => n + 1);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           ))}

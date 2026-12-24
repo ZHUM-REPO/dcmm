@@ -28,6 +28,7 @@ pub mod fileservers;
 pub mod game;
 pub mod gamebanana;
 pub mod gameinfo;
+pub mod habits;
 pub mod health;
 pub mod heroes;
 pub mod interchange;

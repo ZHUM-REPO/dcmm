@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../components/Avatar";
 import { KIND_NAMES, MatchDialog } from "../components/MatchDialog";
 import { steamPage } from "../components/PlayerButton";
+import { Form, HeroesTab, ItemsTab, PeopleTab } from "../components/PlayerStats";
 import { Badge, Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, matchLength, percent, playTime, plural, timeAgo } from "../lib/format";
@@ -13,6 +14,13 @@ import { useApp } from "../store/app";
 import { Moon } from "../wrapped/shapes";
 
 type Kind = "all" | MatchKind;
+type Tab = "overview" | "heroes" | "items" | "people";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "heroes", label: "Heroes" },
+  { id: "items", label: "Items" },
+  { id: "people", label: "People" },
+];
 
 export function PlayerPage() {
   const player = useApp((s) => s.player);
@@ -159,6 +167,7 @@ function Profile() {
   const [problem, setProblem] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<Kind>("all");
+  const [tab, setTab] = useState<Tab>("overview");
 
   const load = async (refresh: boolean) => {
     setLoading(true);
@@ -258,7 +267,23 @@ function Profile() {
               { value: "streetBrawl", label: `Street Brawl (${counts.streetBrawl.matches})` },
             ]}
           />
-          <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />
+          {counts[kind].matches === 0 ? (
+            <Empty title="No matches of this kind">Pick another kind above.</Empty>
+          ) : (
+            <>
+              <div className="tabs player-tabs" role="tablist" aria-label="About your matches">
+                {TABS.map((t) => (
+                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {tab === "overview" && <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />}
+              {tab === "heroes" && <HeroesTab record={counts[kind]} kind={kind === "all" ? null : kind} heroes={byId} />}
+              {tab === "items" && <ItemsTab key={kind} record={counts[kind]} kind={kind === "all" ? null : kind} heroes={byId} />}
+              {tab === "people" && <PeopleTab kind={kind === "all" ? null : kind} />}
+            </>
+          )}
         </>
       )}
       <p className="faint small">
@@ -272,7 +297,6 @@ function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: Pla
   const [shown, setShown] = useState(10);
   const [open, setOpen] = useState<PlayerMatch | null>(null);
   useEffect(() => setShown(10), [kind]);
-  if (record.matches === 0) return <Empty title="No matches of this kind">Pick another kind above.</Empty>;
   const losses = record.matches - record.wins;
   const share = record.wins / record.matches;
   const matches = data.matches.filter((m) => kind === "all" || m.kind === kind);
@@ -307,9 +331,13 @@ function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: Pla
           <span>played</span>
         </div>
         <div className="player-tile">
+          <strong>{Math.round((record.souls * 60) / Math.max(1, record.timeS)).toLocaleString("en-US")}</strong>
+          <span>souls a minute</span>
+        </div>
+        <div className="player-tile">
           <strong>{kdaOf(record).toFixed(2)}</strong>
-          <span>
-            KDA · {each(record.kills)} / {each(record.deaths)} / {each(record.assists)} a match
+          <span title="Kills / deaths / assists in a match, on average">
+            KDA · {each(record.kills)} / {each(record.deaths)} / {each(record.assists)}
           </span>
         </div>
         <div className="player-tile">
@@ -323,6 +351,8 @@ function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: Pla
           <span>most wins in a row</span>
         </div>
       </div>
+
+      <Form matches={matches} record={record} heroName={heroName} />
 
       <div className="player-columns">
         <div className="col">

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.73.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.74.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 334 tests pass (333 without RAR support) |
-| `cargo test -p dcmm` | 69 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 338 tests pass (337 without RAR support) |
+| `cargo test -p dcmm` | 70 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 166 interface checks pass |
+| `npm run test:ui` | 172 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,42 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.74.0: the tabs of the player page.** DMM's Stats has a form chart and
+pages for heroes, items and a squad. DCMM's player page gets the same as tabs;
+the kind of match picked above them applies to all of them.
+- **Form**: wins minus losses over the newest 50 matches as a line above or
+  below zero (the chart of the match window, now a component of its own that
+  draws at the width it has on screen).
+- **Heroes**: matches, wins, KDA, souls and time are added up from the match
+  history, so they are there for every match; damage, accuracy, headshots and
+  MVPs come from `/v1/players/hero-stats`, which counts the matches with a
+  record. If that request fails, the rest of the table stays.
+- **Items**: `/v1/analytics/item-stats` for this account, from the first match
+  on (the API's default is 30 days) and with the shop's names and prices
+  from 0.73.0. "vs. usual" is the share of wins with an item minus the share
+  of all the matches picked, or of that hero's. The page says that the side
+  that is ahead buys more, because expensive items look too good otherwise.
+  The API's count of sold items is not shown: it is not clear whether items
+  used up as components are in it.
+- **People**: `/v1/players/{id}/mate-stats` and `enemy-stats`, met at least
+  twice, 20 a side; "Steam friends only" is the API's `same_party`. A name
+  Steam does not show is said to be unknown rather than left out.
+- The API leaves Street Brawl out unless `game_mode` names it. The four
+  filters were compared with the match history of a real account on 24
+  December 2026: 13 matches in all, 11 standard, none ranked, 2 Street Brawl
+  in both.
+Tested: addresses, parsers and sorting with made-up answers, five interface
+checks (the form agrees with the list; sums and sorting of the heroes; items
+by kind, hero and number of matches; people on both sides; failed requests).
+
+**Also in 0.74.0: the settings search.** Seen on the PC while trying 0.65.0:
+"several skins" found nothing, because the search only knew a few words for
+each part of Settings; of 50 settings it missed 40 by name. Now it knows every
+setting's name, lists the ones that match under their part, takes any order of
+words, and a click opens the part and brings the setting into view. An
+interface check goes through all parts and searches for every name it finds, so
+a new setting that is left out fails the check.
 
 **0.73.0: match details.** DMM's Stats page opens a match with a scoreboard
 and the build of each player over time. DCMM's profile listed matches only.

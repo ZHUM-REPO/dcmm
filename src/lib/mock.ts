@@ -40,6 +40,7 @@ import type {
   GbTopSub,
   GbUpdateNotes,
   Hero,
+  HeroNumbers,
   HeroStat,
   ImportDone,
   ImportModPreview,
@@ -54,8 +55,10 @@ import type {
   LocalModRequest,
   LocalPart,
   LocalPreview,
+  MatchKind,
   MatchPlayer,
   MatchView,
+  MetPerson,
   ModFile,
   ModHealth,
   ModKind,
@@ -64,8 +67,10 @@ import type {
   OwnLaunchOption,
   Patch,
   Player,
+  PlayerItems,
   PlayerMatch,
   PlayerOverview,
+  PlayerPeople,
   PlayerRecord,
   Profile,
   Proxy,
@@ -244,6 +249,8 @@ const collectionQueries: { page: number; perPage?: number; sort: GbSort; search:
 const consoleQueries: string[][] = [];
 /** The matches whose details were asked for. */
 const matchQueries: number[] = [];
+/** ?statsfail: the player page's tabs get no numbers until the check allows it. */
+let statsFail = new URLSearchParams(location.search).has("statsfail");
 /** The saved background picture; undefined until it is first asked for. */
 let backdropPicture: string | null | undefined;
 /** A drawn picture for the preview: a sunset in bands. */
@@ -273,6 +280,9 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   countQueries,
   consoleQueries,
   matchQueries,
+  allowStats: () => {
+    statsFail = false;
+  },
   backdrop: () => backdropPicture ?? null,
   openedLinks,
   crashAnswers,
@@ -1213,10 +1223,10 @@ function recordOf(list: PlayerMatch[]): PlayerRecord {
   }
   const heroes = [...new Set(list.map((m) => m.heroId))].map((heroId) => {
     const of = list.filter((m) => m.heroId === heroId);
-    return { heroId, matches: of.length, wins: of.filter((m) => m.won).length, kills: total((m) => m.kills, of), deaths: total((m) => m.deaths, of), assists: total((m) => m.assists, of), timeS: total((m) => m.durationS, of) };
+    return { heroId, matches: of.length, wins: of.filter((m) => m.won).length, kills: total((m) => m.kills, of), deaths: total((m) => m.deaths, of), assists: total((m) => m.assists, of), souls: total((m) => m.souls, of), lastHits: total((m) => m.lastHits, of), denies: total((m) => m.denies, of), timeS: total((m) => m.durationS, of) };
   });
   heroes.sort((a, b) => b.matches - a.matches);
-  return { matches: list.length, wins: list.filter((m) => m.won).length, kills: total((m) => m.kills), deaths: total((m) => m.deaths), assists: total((m) => m.assists), timeS: total((m) => m.durationS), streak, longestWins, longestLosses, heroes };
+  return { matches: list.length, wins: list.filter((m) => m.won).length, kills: total((m) => m.kills), deaths: total((m) => m.deaths), assists: total((m) => m.assists), souls: total((m) => m.souls), timeS: total((m) => m.durationS), streak, longestWins, longestLosses, heroes };
 }
 function playerOverview(): PlayerOverview {
   if (!player) throw { code: "invalid", message: "no Steam account is connected" };
@@ -1321,6 +1331,33 @@ function matchView(id: number): MatchView {
     people: players.filter((p) => p.accountId !== 700_007).map((p) => ({ accountId: p.accountId, name: p.accountId < 700_000 || p.accountId > 700_011 ? (player?.name ?? "You") : `Player ${p.accountId - 700_000}`, avatar: null })),
     ranks: known.kind === "ranked" ? [{ badge: 82, name: "Oracle 2", color: "#955138", image: null }, { badge: 84, name: "Oracle 4", color: "#955138", image: null }] : [null, null],
   };
+}
+
+/** The matches of one kind (null: all) and, when asked for, on one hero. */
+const playedAs = (kind: MatchKind | null, hero: number | null = null) => PLAYED.filter((m) => (kind === null || m.kind === kind) && (hero === null || m.heroId === hero));
+/** What was bought in a made-up match: twelve items, the same ones each time. */
+const boughtIn = (m: PlayerMatch) => [...new Set(Array.from({ length: 12 }, (_, n) => Math.floor(rand(m.id + n * 13) ** 1.6 * SHOP.length)))].map((i) => SHOP[i]);
+function playerItems(kind: MatchKind | null, hero: number | null): PlayerItems {
+  const list = playedAs(kind, hero);
+  const items = SHOP.map((item) => {
+    const matches = list.filter((m) => boughtIn(m).includes(item));
+    return { item: item.id, matches: matches.length, wins: matches.filter((m) => m.won).length, boughtAt: 150 + Math.floor((item.cost / 6400) * 1100 + rand(item.id) * 300) };
+  }).filter((i) => i.matches > 0);
+  items.sort((a, b) => b.matches - a.matches || b.wins - a.wins);
+  return { items, shop: SHOP.filter((i) => items.some((r) => r.item === i.id)) };
+}
+/** Fourteen people of the preview's matches; the third has no name to show. */
+function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
+  const list = playedAs(kind);
+  const side = (from: number, often: number): MetPerson[] =>
+    Array.from({ length: 7 }, (_, i) => {
+      const matches = list.filter((m) => rand(m.id + from + i) < often / (i + 1));
+      return { accountId: 710_000 + from + i, matches: matches.length, wins: matches.filter((m) => m.won).length, name: i === 2 ? null : `${from === 0 ? "Teammate" : "Rival"} ${i + 1}`, avatar: null };
+    })
+      .filter((p) => p.matches >= 2)
+      .sort((a, b) => b.matches - a.matches);
+  const mates = side(0, 0.4);
+  return { mates: friends ? mates.slice(0, 2) : mates, opponents: side(100, 0.15) };
 }
 
 /** What the interface asked to save as a picture. */
@@ -1823,6 +1860,26 @@ const commands: Record<string, (args: Args) => unknown> = {
   player_overview: async () => {
     await delay(150);
     return playerOverview();
+  },
+  // ?statsfail: the numbers of the player page's tabs cannot be loaded, until ?statsfail is switched off again.
+  player_heroes: async (a: { kind: MatchKind | null }) => {
+    await delay(150);
+    if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
+    return [...new Set(playedAs(a.kind).map((m) => m.heroId))].map((heroId): HeroNumbers => {
+      const matches = playedAs(a.kind, heroId).length;
+      const r = (n: number) => rand(heroId * 17 + n);
+      return { heroId, matches, damagePerMin: 500 + r(1) * 700, objectiveDamagePerMin: 60 + r(2) * 200, accuracy: 0.4 + r(3) * 0.25, headshots: 0.05 + r(4) * 0.2, mvp: Math.floor(matches * 0.12), rated: matches };
+    });
+  },
+  player_items: async (a: { kind: MatchKind | null; hero: number | null }) => {
+    await delay(150);
+    if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
+    return playerItems(a.kind, a.hero);
+  },
+  player_people: async (a: { kind: MatchKind | null; friends: boolean }) => {
+    await delay(150);
+    if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
+    return playerPeople(a.kind, a.friends);
   },
   // ?nomatch: the API has no record of any match; ?matchfail: it does not answer the first time.
   match_details: async (a: { id: number }) => {

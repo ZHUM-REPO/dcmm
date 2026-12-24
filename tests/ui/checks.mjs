@@ -1073,6 +1073,45 @@ try {
 
   await page.context().close();
 
+  // ---- the settings search ---------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("settings: the search finds every setting by its name", async () => {
+    await nav(page, "Settings");
+    const search = page.locator('input[aria-label="Search settings"]');
+    const parts = await page.locator(".settings-nav-item").allInnerTexts();
+    const missing = [];
+    let settings = 0;
+    for (const part of parts.map((t) => t.trim())) {
+      await search.fill("");
+      await page.click(`.settings-nav-item:text-is("${part}")`);
+      await page.locator(`.settings-nav-item.active:text-is("${part}")`).waitFor();
+      await page.waitForTimeout(150);
+      const names = (await page.locator(".settings-body .field-label").allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      for (const name of names) {
+        settings += 1;
+        await search.fill(name);
+        if ((await page.locator(`.settings-nav-entry:has(.settings-nav-item:text-is("${part}")) .settings-nav-found:text-is("${name}")`).count()) !== 1) missing.push(`${part}: ${name}`);
+      }
+    }
+    expect(settings > 45 && missing.length === 0, `not found by name (of ${settings}): ${missing.join("; ")}`);
+    // The words may come in any order; a click leads to the setting.
+    await search.fill("skins several");
+    expect((await page.locator(".settings-nav-item").allInnerTexts()).join() === "Mods", "only the part it is in");
+    await page.click('.settings-nav-found:text-is("Allow several skins per hero")');
+    const field = page.locator('.field.setting-found:has-text("Allow several skins per hero")');
+    await field.waitFor();
+    const [box, height] = [await field.boundingBox(), page.viewportSize().height];
+    expect(box.y > 0 && box.y + box.height < height, `the setting is in view: ${Math.round(box.y)} of ${height}`);
+    await field.waitFor({ state: "detached" });
+    // Headings are found as well.
+    await search.fill("proxy");
+    await page.click('.settings-nav-found:text-is("Proxy")');
+    await page.locator('h3.setting-found:has-text("Proxy")').waitFor();
+    await search.fill("no such setting");
+    await page.locator("text=No setting matches.").waitFor();
+  });
+  await page.context().close();
+
   // ---- DCMM's own updates -------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("app update: with nothing new, the check says this is the newest version", async () => {
@@ -3353,6 +3392,124 @@ try {
     await page.locator(".match-details").waitFor();
     const asked = await page.evaluate(() => window.__dcmmPreview.matchQueries);
     expect(asked.length === 2 && asked[0] === asked[1], `the same match twice: ${asked}`);
+  });
+  await page.context().close();
+
+  // ---- the tabs of the player page ----------------------------------------------------
+  page = await openApp(browser, "?player", problems);
+  const openPlayer = async () => {
+    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+    await page.click('.player-menu button:has-text("Your profile")');
+    await page.locator(".player-tiles").waitFor();
+  };
+  const playerTab = (name) => page.click(`.player-tabs [role="tab"]:has-text("${name}")`);
+  const kindOfMatch = (name) => page.click(`[aria-label="Kind of match"] button:has-text("${name}")`);
+  const numberIn = (text) => Number(String(text).replace(/[^0-9.-]/g, ""));
+  const column = async (table, index) => page.locator(`table[aria-label="${table}"] tbody tr td:nth-child(${index})`).allInnerTexts();
+  await check("player tabs: the form of the newest matches agrees with the list, for each kind of match", async () => {
+    await openPlayer();
+    const form = page.locator(".player-form");
+    for (const kind of ["All", "Ranked"]) {
+      await kindOfMatch(kind);
+      const [, sign, n, of, wins, losses] = (await form.locator("header span").innerText()).match(/^([+−]?)(\d+) over the last (\d+) matches: (\d+) W · (\d+) L/) ?? [];
+      const total = (sign === "−" ? -1 : 1) * Number(n);
+      expect(Number(wins) + Number(losses) === Number(of) && Number(wins) - Number(losses) === total, `${kind}: ${total} from ${wins} and ${losses} in ${of}`);
+      while (await page.locator('.player-matches button:has-text("Show more")').count()) await page.click('.player-matches button:has-text("Show more")');
+      const ends = (await page.locator(".match-open strong:first-child").allInnerTexts()).filter((t) => t === "Won" || t === "Lost").slice(0, Number(of));
+      expect(ends.filter((t) => t === "Won").length === Number(wins), `${kind}: the list has ${ends.filter((t) => t === "Won").length} wins`);
+    }
+    // The last point is the newest match.
+    await form.scrollIntoViewIfNeeded();
+    const box = await form.locator("svg").boundingBox();
+    await page.mouse.move(box.x + box.width - 14, box.y + box.height / 2);
+    const newest = (await page.locator(".match-open").first().innerText()).startsWith("Won") ? "won as" : "lost as";
+    await form.locator(`header:has-text("${newest}")`).waitFor();
+    await page.mouse.move(box.x, box.y - 40);
+    await form.locator('header:has-text("over the last")').waitFor();
+  });
+  await check("player tabs: the heroes add up to the matches, and a column's name sorts by it", async () => {
+    await kindOfMatch("All");
+    await playerTab("Heroes");
+    await page.waitForFunction(() => !document.querySelector(".table-wrap.loading") && document.querySelector('table[aria-label="Your heroes"] tbody td:nth-child(6)')?.textContent !== "–");
+    const matches = (await column("Your heroes", 2)).map(numberIn);
+    expect(matches.reduce((a, b) => a + b, 0) === 160 && matches.every((n, i) => i === 0 || matches[i - 1] >= n), `most played first, 160 in all: ${matches}`);
+    const heading = (name) => page.locator(`table[aria-label="Your heroes"] th:has(button:has-text("${name}"))`);
+    for (const [name, index] of [["Souls/min", 5], ["Accuracy", 8]]) {
+      await heading(name).locator("button").click();
+      expect((await heading(name).getAttribute("aria-sort")) === "descending", `${name} sorts, largest first`);
+      const down = (await column("Your heroes", index)).map(numberIn);
+      expect(down.every((n, i) => i === 0 || down[i - 1] >= n), `${name}: ${down}`);
+      await heading(name).locator("button").click();
+      const up = (await column("Your heroes", index)).map(numberIn);
+      expect((await heading(name).getAttribute("aria-sort")) === "ascending" && up.every((n, i) => i === 0 || up[i - 1] <= n), `${name} the other way: ${up}`);
+    }
+    await heading("Hero").locator("button").click();
+    const names = await column("Your heroes", 1);
+    expect(names.length === matches.length && [...names].sort((a, b) => a.localeCompare(b)).join() === names.join(), `names from A to Z: ${names}`);
+    await page.selectOption('select[aria-label="Fewest matches"]', "50");
+    const often = (await column("Your heroes", 2)).map(numberIn);
+    expect(often.length > 0 && often.length < matches.length && often.every((n) => n >= 50), `only heroes with 50 matches: ${often}`);
+    await kindOfMatch("Street Brawl");
+    await page.waitForFunction(() => [...document.querySelectorAll('table[aria-label="Your heroes"] tbody td:nth-child(2)')].length === 0);
+    await page.selectOption('select[aria-label="Fewest matches"]', "1");
+    expect((await column("Your heroes", 2)).map(numberIn).reduce((a, b) => a + b, 0) === 18, "the 18 matches of Street Brawl");
+  });
+  await check("player tabs: items by kind, hero and number of matches, compared with the usual share of wins", async () => {
+    await kindOfMatch("All");
+    await playerTab("Items");
+    await page.locator('table[aria-label="Your items"]').waitFor();
+    const all = await column("Your items", 1);
+    await page.click('[aria-label="Kind of item"] button:has-text("Spirit")');
+    const spirit = await column("Your items", 2);
+    expect(spirit.length > 0 && spirit.length < all.length && spirit.every((k) => k === "Spirit"), `spirit items only: ${spirit.length} of ${all.length}`);
+    await page.click('[aria-label="Kind of item"] button:has-text("All items")');
+    const usual = Number((await page.locator('table[aria-label="Your items"] th:has(button:has-text("vs. usual"))').getAttribute("title")).match(/the (\d+)%/)[1]);
+    const [won, against] = [await column("Your items", 5), await column("Your items", 6)];
+    won.forEach((w, i) => {
+      const share = Number(w.match(/^(\d+)%/)[1]);
+      const points = numberIn(against[i].replace("−", "-"));
+      expect(Math.abs(share - usual - points) <= 1, `${all[i]}: ${w} against ${usual} % is ${against[i]}`);
+    });
+    // One hero: fewer matches, and the number behind the hero's name is the most an item can have.
+    const option = page.locator('select[aria-label="Hero"] option').nth(1);
+    const most = numberIn((await option.innerText()).match(/\((\d+)\)/)[1]);
+    const before = numberIn((await column("Your items", 4))[0]);
+    await page.selectOption('select[aria-label="Hero"]', await option.getAttribute("value"));
+    await page.waitForFunction((n) => Number(document.querySelector('table[aria-label="Your items"] tbody td:nth-child(4)')?.textContent) < n, before);
+    expect((await column("Your items", 4)).map(numberIn).every((n) => n <= most && n >= 3), `at most ${most} matches with each item`);
+    await page.click('table[aria-label="Your items"] th button:has-text("Bought at")');
+    const times = (await column("Your items", 7)).map((t) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0));
+    expect(times.every((n, i) => i === 0 || times[i - 1] >= n), `latest first: ${times}`);
+  });
+  await check("player tabs: the people met on both sides, Steam friends alone, and their Steam page", async () => {
+    await playerTab("People");
+    const sides = page.locator(".player-people section");
+    await sides.nth(1).locator("li").first().waitFor();
+    const mates = await sides.first().locator("li").count();
+    expect(mates > 2 && (await sides.first().locator('li:has-text("Name not known")').count()) === 1, `${mates} teammates, one without a name`);
+    for (const row of await page.locator(".player-people li").allInnerTexts()) {
+      const [, n, wins, losses] = row.replace(/\s+/g, " ").match(/(\d+) matche?s? \d+% (\d+) W · (\d+) L/) ?? [];
+      expect(Number(wins) + Number(losses) === Number(n), row.replace(/\s+/g, " "));
+    }
+    await page.click('label:has-text("Steam friends only")');
+    await page.waitForFunction((n) => document.querySelector(".player-people section").querySelectorAll("li").length < n, mates);
+    await sides.first().locator('button[aria-label="Steam page of Teammate 1"]').click();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.at(-1)?.startsWith("https://steamcommunity.com/profiles/7656"));
+  });
+  await page.context().close();
+  page = await openApp(browser, "?player&statsfail", problems);
+  await check("player tabs: numbers that cannot be loaded can be asked for again; the heroes keep what the match list knows", async () => {
+    await openPlayer();
+    await playerTab("Heroes");
+    await page.locator('text=Damage, accuracy and awards could not be loaded').waitFor();
+    expect((await column("Your heroes", 2)).length > 0 && (await column("Your heroes", 8)).every((t) => t === "–"), "matches are there, accuracy is not");
+    await playerTab("Items");
+    await page.locator('.empty:has-text("Your items could not be loaded")').waitFor();
+    await playerTab("People");
+    await page.locator('.empty:has-text("The people you met could not be loaded")').waitFor();
+    await page.evaluate(() => window.__dcmmPreview.allowStats());
+    await page.click('.empty button:has-text("Try again")');
+    await page.locator(".player-people li").first().waitFor();
   });
   await page.context().close();
 

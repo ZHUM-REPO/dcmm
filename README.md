@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Player page tabs** (since 0.74.0): next to the overview, which now shows
+  your form over the last 50 matches, **Heroes** (won, KDA, souls, damage,
+  accuracy, headshots and MVP per hero), **Items** (how the matches with each
+  item ended compared with your usual share of wins, per hero if you like)
+  and **People** (who was on your team or against you most often). Each
+  follows the kind of match picked above, and a column's name sorts by it.
 - **Preview volume and movement** (since 0.72.0): sound previews start at a
   volume of your choice (**Settings > Mods Store**), and **Settings >
   Application > Movement** reduces animations and stops the dashboard's
@@ -1023,9 +1029,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 334 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 70 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 166 interface checks in a real browser
+cargo test -p dcmm-core     # 338 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 71 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 172 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1044,7 +1050,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.73.0. The test suites above pass, and the real application was run in
+Version 0.74.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

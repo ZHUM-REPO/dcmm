@@ -2579,6 +2579,30 @@ button.mod-name:hover {
   text-transform: uppercase;
 }
 
+/* A setting the search found, below the part it is in. */
+.settings-nav-found {
+  display: block;
+  width: 100%;
+  padding: 4px 10px 4px 35px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.settings-nav-found:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.setting-found {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+
 .settings-nav-item {
   display: flex;
   align-items: center;
@@ -3674,7 +3698,7 @@ button.mod-name:hover {
 
 .player-tiles {
   display: grid;
-  grid-template-columns: minmax(230px, 1.4fr) repeat(4, minmax(130px, 1fr));
+  grid-template-columns: minmax(214px, 1.5fr) repeat(5, minmax(118px, 1fr));
   gap: 10px;
 }
 
@@ -3768,6 +3792,52 @@ button.mod-name:hover {
 .player-matches li {
   border-left-width: 3px;
   padding: 0;
+}
+
+.page-inner > .segmented {
+  align-self: flex-start;
+}
+
+.player-tabs {
+  border-bottom: 1px solid var(--border);
+}
+
+.player-form > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.player-filters {
+  gap: 10px;
+}
+
+.player-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+
+.player-people.loading {
+  opacity: 0.55;
+}
+
+.player-people header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+
+.player-people .grow {
+  min-width: 0;
+}
+
+.player-people .grow > * {
+  display: block;
 }
 
 /* The whole row opens the match. */
@@ -3988,10 +4058,13 @@ button.mod-name:hover {
   border-color: #9a6bd0;
 }
 
-.soul-lead svg {
-  display: block;
+.balance-chart {
   width: 100%;
-  height: auto;
+  overflow: hidden;
+}
+
+.balance-chart svg {
+  display: block;
   touch-action: pan-y;
 }
 

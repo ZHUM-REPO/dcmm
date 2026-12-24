@@ -7,6 +7,7 @@ import { api, AppError } from "../lib/api";
 import { formatDateTime, matchLength, percent, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import type { Building, Hero, MatchDetails, MatchPerson, MatchPlayer, MatchSoulsAt, MatchView, PlayerMatch, Purchase, ShopItem, ShopSlot } from "../lib/types";
+import { BalanceChart } from "./BalanceChart";
 import { Button, Empty, Modal, Spinner } from "./ui";
 
 export const KIND_NAMES = { standard: "Standard", ranked: "Ranked", streetBrawl: "Street Brawl" } as const;
@@ -276,7 +277,7 @@ function Row({ player, person, hero, you, chosen, items, durationS, onChoose }: 
   );
 }
 
-function ItemIcon({ item, note }: { item: ShopItem; note?: string }) {
+export function ItemIcon({ item, note }: { item: ShopItem; note?: string }) {
   const title = `${item.name}${note ? `, ${note}` : ""} (${whole(item.cost)} souls)`;
   return (
     <span className={`shop-item ${item.slot}`} title={title} role="img" aria-label={title}>
@@ -286,16 +287,6 @@ function ItemIcon({ item, note }: { item: ShopItem; note?: string }) {
 }
 
 // -- who was ahead ----------------------------------------------------------------
-
-// Drawn at the width it has in a wide window, so its text is as large as the page's.
-const CHART = { width: 1078, height: 190, left: 46, right: 10, top: 10, bottom: 22 } as const;
-
-/** A round number at or above `n` for the end of an axis. */
-export function niceTop(n: number): number {
-  if (n <= 0) return 1000;
-  const unit = 10 ** Math.floor(Math.log10(n));
-  return [1, 2, 2.5, 5, 10].map((k) => k * unit).find((k) => k >= n) ?? 10 * unit;
-}
 
 function SoulLead({ details, mine, teamName }: { details: MatchDetails; mine: number; teamName: (team: number) => string }) {
   const [at, setAt] = useState<number | null>(null);
@@ -307,12 +298,6 @@ function SoulLead({ details, mine, teamName }: { details: MatchDetails; mine: nu
   if (points.length < 2) return null;
 
   const last = points[points.length - 1].at;
-  const top = niceTop(Math.max(...points.map((p) => p.lead), 0) || Math.max(...points.map((p) => -p.lead)) / 4);
-  const low = -niceTop(Math.max(...points.map((p) => -p.lead), 0) || top / 4);
-  const x = (t: number) => CHART.left + (t / last) * (CHART.width - CHART.left - CHART.right);
-  const y = (lead: number) => CHART.top + ((top - lead) / (top - low)) * (CHART.height - CHART.top - CHART.bottom);
-  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.at).toFixed(1)} ${y(p.lead).toFixed(1)}`).join(" ");
-  const area = `${line} L${x(last).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
   const best = points.reduce((a, b) => (b.lead > a.lead ? b : a));
   const worst = points.reduce((a, b) => (b.lead < a.lead ? b : a));
   const says = (lead: number) => (lead === 0 ? "even" : `${lead > 0 ? teamName(mine) : teamName(1 - mine)} ahead by ${whole(Math.abs(lead))}`);
@@ -333,60 +318,16 @@ function SoulLead({ details, mine, teamName }: { details: MatchDetails; mine: nu
           {table ? "Hide the numbers" : "Show the numbers"}
         </Button>
       </header>
-      <svg
-        viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-        role="img"
-        aria-label={summary}
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          const time = (((e.clientX - box.left) / box.width) * CHART.width - CHART.left) / (CHART.width - CHART.left - CHART.right);
-          let nearest = 0;
-          points.forEach((p, i) => {
-            if (Math.abs(p.at / last - time) < Math.abs(points[nearest].at / last - time)) nearest = i;
-          });
-          setAt(nearest);
-        }}
-        onPointerLeave={() => setAt(null)}
-      >
-        <defs>
-          <clipPath id="lead-ahead">
-            <rect x="0" y="0" width={CHART.width} height={y(0)} />
-          </clipPath>
-          <clipPath id="lead-behind">
-            <rect x="0" y={y(0)} width={CHART.width} height={CHART.height - y(0)} />
-          </clipPath>
-        </defs>
-        {Array.from({ length: Math.floor(last / step) }, (_, i) => (i + 1) * step).map((t) => (
-          <g key={t}>
-            <line className="lead-grid" x1={x(t)} x2={x(t)} y1={CHART.top} y2={CHART.height - CHART.bottom} />
-            <text className="lead-label" x={Math.min(x(t), CHART.width - 20)} y={CHART.height - 6} textAnchor="middle">
-              {matchLength(t)}
-            </text>
-          </g>
-        ))}
-        {[top, 0, low].map((value) => (
-          <text key={value} className="lead-label" x={CHART.left - 6} y={y(value) + (value === top ? 8 : value === low ? 0 : 4)} textAnchor="end">
-            {value === 0 ? "0" : `+${short(Math.abs(value))}`}
-          </text>
-        ))}
-        <path className="lead-area ahead" d={area} clipPath="url(#lead-ahead)" />
-        <path className="lead-area behind" d={area} clipPath="url(#lead-behind)" />
-        <line className="lead-zero" x1={CHART.left} x2={CHART.width - CHART.right} y1={y(0)} y2={y(0)} />
-        <path className="lead-line ahead" d={line} clipPath="url(#lead-ahead)" />
-        <path className="lead-line behind" d={line} clipPath="url(#lead-behind)" />
-        <text className="lead-side" x={CHART.left + 6} y={CHART.top + 9}>
-          {teamName(mine)} ahead
-        </text>
-        <text className="lead-side" x={CHART.left + 6} y={CHART.height - CHART.bottom - 4}>
-          {teamName(1 - mine)} ahead
-        </text>
-        {shown && (
-          <>
-            <line className="lead-cross" x1={x(shown.at)} x2={x(shown.at)} y1={CHART.top} y2={CHART.height - CHART.bottom} />
-            <circle className={`lead-dot ${shown.lead >= 0 ? "ahead" : "behind"}`} cx={x(shown.at)} cy={y(shown.lead)} r="4.5" />
-          </>
-        )}
-      </svg>
+      <BalanceChart
+        points={points.map((p) => ({ at: p.at, value: p.lead }))}
+        height={190}
+        sides={[`${teamName(mine)} ahead`, `${teamName(1 - mine)} ahead`]}
+        summary={summary}
+        ticks={Array.from({ length: Math.floor(last / step) }, (_, i) => ({ at: (i + 1) * step, label: matchLength((i + 1) * step) }))}
+        axis={(value) => (value === 0 ? "0" : `+${short(Math.abs(value))}`)}
+        chosen={at}
+        onChoose={setAt}
+      />
       {table && (
         <table className="table lead-table">
           <thead>

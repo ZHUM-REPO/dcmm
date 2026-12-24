@@ -37,6 +37,7 @@ import type {
   GbTopSub,
   GbUpdateNotes,
   Hero,
+  HeroNumbers,
   HeroStat,
   ImportDone,
   ImportOptions,
@@ -49,6 +50,7 @@ import type {
   LocalAccount,
   LocalModRequest,
   LocalPreview,
+  MatchKind,
   MatchView,
   ModSearch,
   MoveCheck,
@@ -57,7 +59,9 @@ import type {
   OneClick,
   Patch,
   Player,
+  PlayerItems,
   PlayerOverview,
+  PlayerPeople,
   Proxy,
   ReinstallRow,
   ReplaceRequest,
@@ -194,6 +198,10 @@ export const api = {
   /** Writes a PNG to `path`; returns where it went. */
   savePicture: (path: string, data: number[]) => call<string>("save_picture", { path, data }),
   playerOverview: (refresh: boolean) => call<PlayerOverview>("player_overview", { refresh }),
+  /** `kind` null: all kinds of matches. */
+  playerHeroes: (kind: MatchKind | null) => call<HeroNumbers[]>("player_heroes", { kind }),
+  playerItems: (kind: MatchKind | null, hero: number | null) => call<PlayerItems>("player_items", { kind, hero }),
+  playerPeople: (kind: MatchKind | null, friends: boolean) => call<PlayerPeople>("player_people", { kind, friends }),
   /** One match in detail; the error's code is `not_found` when the API lacks it. */
   matchDetails: (id: number) => call<MatchView>("match_details", { id }),
   readLog: (lines = 400) => call<string>("read_log", { lines }),

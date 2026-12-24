@@ -32,6 +32,11 @@ fn read_player(file: &Path) -> Option<Player> {
     }
 }
 
+/// The connected account's id, for what the player page asks about it.
+pub(crate) fn connected_account(state: &AppState) -> CmdResult<u32> {
+    read_player(&player_file(state)).map(|p| p.account_id).ok_or_else(|| CmdError::invalid("no Steam account is connected"))
+}
+
 /// The connected account, if there is one.
 #[tauri::command]
 pub fn player_get(state: State<'_, AppState>) -> Option<Player> {

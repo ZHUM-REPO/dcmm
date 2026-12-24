@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.74.0",
+    "date": "2026-12-24",
+    "added": [
+      "The player page has tabs. Heroes: won, KDA, souls, damage, accuracy, headshots and MVP for every hero you played. Items: how your matches with each item ended compared with your usual share of wins, for one hero or all. People: who was on your team or against you most often.",
+      "The overview shows your form: wins minus losses over the last 50 matches, and your souls a minute."
+    ],
+    "changed": [],
+    "fixed": [
+      "The settings search finds every setting by its name (before, most were missed), lists the matches and takes you to the one you click."
+    ]
+  },
+  {
     "version": "0.73.0",
     "date": "2026-12-24",
     "added": [

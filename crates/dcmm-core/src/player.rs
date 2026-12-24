@@ -475,6 +475,9 @@ pub struct HeroRecord {
     pub kills: u32,
     pub deaths: u32,
     pub assists: u32,
+    pub souls: u64,
+    pub last_hits: u64,
+    pub denies: u64,
     pub time_s: u64,
 }
 
@@ -487,6 +490,7 @@ pub struct Record {
     pub kills: u32,
     pub deaths: u32,
     pub assists: u32,
+    pub souls: u64,
     pub time_s: u64,
     /// Matches won (positive) or lost (negative) in a row up to the newest.
     pub streak: i32,
@@ -508,6 +512,7 @@ pub fn record<'a>(matches: impl IntoIterator<Item = &'a Match>) -> Record {
         r.kills += m.kills;
         r.deaths += m.deaths;
         r.assists += m.assists;
+        r.souls += u64::from(m.souls);
         r.time_s += u64::from(m.duration_s);
         run = match (m.won, run) {
             (true, n) if n >= 0 => n + 1,
@@ -528,6 +533,9 @@ pub fn record<'a>(matches: impl IntoIterator<Item = &'a Match>) -> Record {
         h.kills += m.kills;
         h.deaths += m.deaths;
         h.assists += m.assists;
+        h.souls += u64::from(m.souls);
+        h.last_hits += u64::from(m.last_hits);
+        h.denies += u64::from(m.denies);
         h.time_s += u64::from(m.duration_s);
     }
     r.heroes = heroes.into_values().collect();

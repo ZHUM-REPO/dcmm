@@ -3,6 +3,7 @@
 //! already loaded; the shell fetches it and the interface tells the story.
 
 use crate::deadlock_api::API_BASE;
+use crate::habits::{self, Met};
 use crate::player::{self, HeroRecord, Match, MatchKind};
 use serde::Serialize;
 use serde_json::Value;
@@ -361,28 +362,9 @@ pub fn medals(hero_stats: &Value) -> Medals {
     out
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Mate {
-    pub account_id: u32,
-    pub matches: u32,
-    pub wins: u32,
-}
-
 /// The players most often on the same team, at least twice.
-pub fn mates(v: &Value, me: u32, limit: usize) -> Vec<Mate> {
-    let mut out: Vec<Mate> = v
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
-            let int = |k: &str| m.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
-            Some(Mate { account_id: int("mate_id")?, matches: int("matches_played")?, wins: int("wins")? })
-        })
-        .filter(|m| m.account_id != me && m.account_id != 0 && m.matches >= 2)
-        .collect();
-    out.sort_by_key(|m| (std::cmp::Reverse((m.matches, m.wins)), m.account_id));
-    out.truncate(limit);
-    out
+pub fn mates(v: &Value, me: u32, limit: usize) -> Vec<Met> {
+    habits::met(v, "mate_id", me, 2, limit)
 }
 
 // -- addresses -----------------------------------------------------------------------
