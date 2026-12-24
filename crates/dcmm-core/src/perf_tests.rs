@@ -253,7 +253,7 @@ fn the_chosen_config_is_kept_in_the_game_through_updates_and_mod_switches() {
     let fast = m.perf_add(config(vec![set("r_shadows", "0"), set("rate", "500000")])).unwrap();
     let slow = m.perf_add(Config { name: "  ".into(), ..config(vec![set("fps_max", "30")]) }).unwrap();
     assert_eq!(slow.name, "unnamed");
-    assert!(m.perf_add(Config::default()).is_err());
+    assert!(m.perf_add(config(vec![set("two words", "1")])).unwrap_err().to_string().contains("two words"));
     assert_eq!(m.perf_view().configs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["unnamed", "Fast"], "newest first");
     assert!(!m.perf_sync().unwrap() && text() == STOCK_GAMEINFO, "keeping one changes nothing");
 
@@ -308,4 +308,95 @@ fn without_a_game_configs_can_still_be_kept() {
     let view = m.perf_view();
     assert!(view.in_game == InGame::No && view.problem.is_some());
     assert!(m.perf_sync().is_err());
+}
+
+#[test]
+fn a_changed_value_is_remembered_with_the_one_it_came_with() {
+    let (_dir, game, mut m) = world();
+    let mut shared = config(vec![set("r_shadows", "0"), set("fps_max", "240")]);
+    shared.engine = vec![EngineSetting { path: vec!["RenderSystem".into(), "MinStreamingPoolSizeMB".into()], value: "1024".into() }];
+    shared.engine_on = true;
+    let id = m.perf_add(shared).unwrap().id;
+    m.perf_choose(Some(&id)).unwrap();
+    m.perf_sync().unwrap();
+    let now = |m: &mut Manager| m.perf_view().configs[0].clone();
+
+    // Another value, a setting of one's own, and an engine setting.
+    let engine = vec![EngineSetting { path: vec!["RenderSystem".into(), "MinStreamingPoolSizeMB".into()], value: "2048".into() }];
+    m.perf_change(&id, Change { settings: Some(vec![set("r_shadows", "0"), set("fps_max", "165"), set("cl_mine", "1")]), engine: Some(engine), ..Change::default() }).unwrap();
+    let came = now(&mut m).came;
+    assert_eq!(came.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), [("RenderSystem/MinStreamingPoolSizeMB", "1024"), ("fps_max", "240")]);
+    assert!(m.perf_sync().unwrap());
+    let text = std::fs::read_to_string(game.gameinfo()).unwrap();
+    assert_eq!((value_in(&text, "fps_max").as_deref(), value_in(&text, "cl_mine").as_deref()), (Some("165"), Some("1")));
+
+    // Changed again it still knows the first value; put back it forgets it.
+    m.perf_change(&id, Change { settings: Some(vec![set("r_shadows", "0"), set("fps_max", "144")]), ..Change::default() }).unwrap();
+    assert_eq!(now(&mut m).came["fps_max"], "240");
+    m.perf_change(&id, Change { settings: Some(vec![set("r_shadows", "0"), set("fps_max", "240")]), ..Change::default() }).unwrap();
+    assert!(!now(&mut m).came.contains_key("fps_max"));
+    // What cannot be written is refused, and changes nothing.
+    let bad = |engine: &str| Change { engine: Some(vec![EngineSetting { path: vec![engine.into()], value: "1".into() }]), ..Change::default() };
+    assert!(m.perf_change(&id, bad("RenderSystem")).is_err());
+    assert_eq!(now(&mut m).engine[0].value, "2048");
+}
+
+#[test]
+fn steps_can_be_undone_and_older_versions_brought_back() {
+    let (_dir, _game, mut m) = world();
+    assert!(m.perf_undo().is_err() && m.perf_history().is_empty());
+    let a = m.perf_add(config(vec![set("fps_max", "240"), set("r_shadows", "0")])).unwrap();
+    let b = m.perf_add(Config { name: "Other".into(), ..config(vec![set("fps_max", "60")]) }).unwrap();
+    m.perf_choose(Some(&a.id)).unwrap();
+    m.perf_choose(Some(&a.id)).unwrap();
+    m.perf_change(&a.id, Change { settings: Some(vec![set("fps_max", "165"), set("r_shadows", "0")]), off: Some(vec!["R_Shadows".into()]), ..Change::default() }).unwrap();
+    m.perf_change(&a.id, Change::default()).unwrap();
+    m.perf_choose(Some(&b.id)).unwrap();
+    m.perf_remove(&b.id).unwrap();
+    m.perf_remove("gone").unwrap();
+    let done = |m: &Manager| m.perf_history().into_iter().map(|s| (s.done, s.name)).collect::<Vec<_>>();
+    let step = |d: Done, n: &str| (d, n.to_string());
+    let all = [step(Done::Removed, "Other"), step(Done::Used, "Other"), step(Done::Changed, "Fast"), step(Done::Used, "Fast"), step(Done::Added, "Other"), step(Done::Added, "Fast")];
+    assert_eq!(done(&m), all, "newest first; choosing the same again or changing nothing is no step");
+    let history = m.perf_history();
+    let diff = |n: &str, b: Option<&str>, a: Option<&str>| Diff { name: n.into(), before: b.map(str::to_string), after: a.map(str::to_string) };
+    assert_eq!(history[2].diffs, [diff("fps_max", Some("240"), Some("165")), diff("r_shadows", Some("0"), None)]);
+    assert_eq!(history.iter().map(|s| (s.kept, s.same)).collect::<Vec<_>>(), [(false, false), (false, false), (true, false), (true, false), (false, false), (true, false)]);
+
+    // An older version of a kept config comes back under today's name.
+    m.perf_change(&a.id, Change { name: Some("Mine".into()), ..Change::default() }).unwrap();
+    let back = m.perf_back(&history[2].id).unwrap();
+    assert_eq!((back.name.as_str(), back.settings.clone(), back.off.len()), ("Mine", a.settings.clone(), 0));
+    assert!(m.perf_history()[0].done == Done::Changed && m.perf_history()[0].diffs.len() == 2);
+    m.perf_undo().unwrap();
+    m.perf_undo().unwrap();
+    assert_eq!((m.perf_view().configs[0].name.as_str(), m.perf_view().configs[0].settings[0].value.as_str()), ("Fast", "165"));
+    assert!(m.perf_back("gone").is_err());
+
+    // Undone step by step: the deleted one is back, in use and in its place…
+    assert_eq!(m.perf_undo().unwrap().done, Done::Removed);
+    let view = m.perf_view();
+    assert_eq!((view.active.as_deref(), view.configs[0].name.as_str()), (Some(b.id.as_str()), "Other"));
+    assert_eq!(m.perf_undo().unwrap().done, Done::Used);
+    assert_eq!(m.perf_view().active.as_deref(), Some(a.id.as_str()));
+    // …then the values, then that it was used, then that it was added.
+    m.perf_undo().unwrap();
+    assert_eq!(m.perf_view().configs.iter().find(|c| c.id == a.id).unwrap().settings, a.settings);
+    m.perf_undo().unwrap();
+    assert_eq!(m.perf_view().active, None);
+    m.perf_undo().unwrap();
+    m.perf_undo().unwrap();
+    assert!(m.perf_view().configs.is_empty() && m.perf_history().is_empty());
+
+    // It does not grow without end.
+    for n in 0..HISTORY + 5 {
+        m.perf_add(config(vec![set("fps_max", &n.to_string())])).unwrap();
+    }
+    assert_eq!(m.perf_history().len(), HISTORY);
+    // A deleted config comes back from any of its steps.
+    let id = m.perf_view().configs[0].id.clone();
+    m.perf_remove(&id).unwrap();
+    let step = m.perf_history()[0].id.clone();
+    assert_eq!(m.perf_back(&step).unwrap().id, id);
+    assert_eq!((m.perf_view().configs[0].id.clone(), m.perf_history()[0].done), (id, Done::Added));
 }

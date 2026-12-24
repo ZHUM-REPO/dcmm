@@ -62,6 +62,7 @@ import type {
   PerfConfig,
   PerfReview,
   PerfRows,
+  PerfStep,
   PerfView,
   PlayableMaps, PreviewModel, PreviewWith,
   Player,
@@ -429,6 +430,12 @@ export const api = {
   /** null: none, the game's own settings. */
   perfUse: (id: string | null) => call<PerfView>("perf_use", { id }),
   perfAgain: () => call<PerfView>("perf_again"),
+  /** What was done with the configs, newest first. */
+  perfHistory: () => call<PerfStep[]>("perf_history"),
+  /** Takes the last step back. */
+  perfUndo: () => call<PerfView>("perf_undo"),
+  /** Gives a config back as it was before a step. */
+  perfBack: (step: string) => call<PerfView>("perf_back", { step }),
   perfRows: (id: string) => call<PerfRows>("perf_rows", { id }),
   perfText: (id: string) => call<string>("perf_text", { id }),
   autoexecMaps: () => call<string[]>("autoexec_maps"),

@@ -70,6 +70,7 @@ import type {
   PerfConfig,
   PerfReview,
   PerfRows,
+  PerfStep,
   PerfView,
   Player,
   PlayerItems,
@@ -264,8 +265,9 @@ let perfConfigs: PerfConfig[] = params.has("perf")
         engine: [{ path: ["SceneSystem", "MaxAutoPartitions"], value: "2" }],
         engineOn: false,
         off: ["citadel_camera_fov"],
+        came: {},
       },
-      { id: "perf-2", name: "Potato", author: null, page: null, addedAt: now() - 20 * DAY, settings: [{ name: "fps_max", value: "0" }, { name: "r_shadows", value: "0" }], engine: [], engineOn: false, off: [] },
+      { id: "perf-2", name: "Potato", author: null, page: null, addedAt: now() - 20 * DAY, settings: [{ name: "fps_max", value: "0" }, { name: "r_shadows", value: "0" }], engine: [], engineOn: false, off: [], came: {} },
     ]
   : [];
 /** The config the player chose, and the one that is in the pretend file. */
@@ -278,14 +280,25 @@ const perfRowsOf = (c: Pick<PerfConfig, "settings" | "engine" | "off">): PerfRow
 });
 function perfView(): PerfView {
   const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
-  const want = chosen ? JSON.stringify([chosen.id, chosen.off, chosen.engineOn]) : null;
+  const want = chosen ? inFile(chosen) : null;
   return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null };
+}
+const inFile = (c: PerfConfig) => JSON.stringify([c.id, c.off, c.engineOn, c.settings, c.engine]);
+/** What was done, newest last, each with the config and the one in use as they were before. */
+let perfPast: { step: Omit<PerfStep, "kept" | "same">; config: PerfConfig; place: number; active: string | null }[] = [];
+function perfNote(done: PerfStep["done"], config: PerfConfig, diffs: PerfStep["diffs"] = []) {
+  perfPast.push({ step: { id: `step-${perfPast.length}-${Date.now().toString(36)}`, at: now(), done, name: config.name, diffs }, config, place: Math.max(0, perfConfigs.findIndex((c) => c.id === config.id)), active: perfActive });
+}
+const perfForce = (c: PerfConfig) => new Map(c.settings.filter((s) => !c.off.includes(s.name)).map((s) => [s.name, s.value]));
+function perfDiffs(before: PerfConfig, after: PerfConfig): PerfStep["diffs"] {
+  const [a, b] = [perfForce(before), perfForce(after)];
+  return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).map((name) => ({ name, before: a.get(name) ?? null, after: b.get(name) ?? null }));
 }
 let perfWaits = false;
 function perfSync(): PerfView {
   const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
   perfWaits = gameRunning;
-  if (!gameRunning) perfInFile = chosen ? JSON.stringify([chosen.id, chosen.off, chosen.engineOn]) : null;
+  if (!gameRunning) perfInFile = chosen ? inFile(chosen) : null;
   return perfView();
 }
 /** A much simpler reader than the real one: one setting a line. */
@@ -2864,24 +2877,65 @@ const commands: Record<string, (args: Args) => unknown> = {
     return perfReview('ConVars\n{\n"r_shadows" "0"\n"fps_max" "165"\n}\n');
   },
   perf_add: (a: { config: Partial<PerfConfig> }) => {
-    const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, off: [], ...a.config, id: `perf-${Date.now().toString(36)}`, addedAt: now() };
+    const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, off: [], came: {}, ...a.config, id: `perf-${perfConfigs.length}-${Date.now().toString(36)}`, addedAt: now() };
+    perfNote("added", config);
     perfConfigs = [config, ...perfConfigs];
     return config;
   },
   perf_change: (a: { id: string; change: PerfChange }) => {
-    const c = perfNeed(a.id);
-    Object.assign(c, a.change, a.change.author !== undefined ? { author: a.change.author.trim() || null } : {});
+    const before = perfNeed(a.id);
+    const after: PerfConfig = { ...before, ...a.change, author: a.change.author === undefined ? before.author : a.change.author || null };
+    const old = new Map(before.settings.map((s) => [s.name, s.value]));
+    after.came = Object.fromEntries(after.settings.flatMap((s) => {
+      const first = before.came[s.name] ?? old.get(s.name);
+      return first !== undefined && first !== s.value ? [[s.name, first]] : [];
+    }));
+    perfNote("changed", before, perfDiffs(before, after));
+    perfConfigs = perfConfigs.map((c) => (c.id === a.id ? after : c));
     return perfSync();
   },
   perf_remove: (a: { id: string }) => {
+    perfNote("removed", perfNeed(a.id));
     perfConfigs = perfConfigs.filter((c) => c.id !== a.id);
     if (perfActive === a.id) perfActive = null;
     return perfSync();
   },
   perf_use: async (a: { id: string | null }) => {
-    if (a.id) perfNeed(a.id);
+    const was = perfActive;
+    if (a.id !== was) perfNote(a.id ? "used" : "turnedOff", perfNeed(a.id ?? was ?? ""));
     perfActive = a.id;
     await delay(150);
+    return perfSync();
+  },
+  perf_history: (): PerfStep[] =>
+    perfPast
+      .map(({ step, config }) => {
+        const kept = perfConfigs.find((c) => c.id === config.id);
+        return { ...step, kept: !!kept, same: !!kept && perfDiffs(kept, config).length === 0 };
+      })
+      .reverse(),
+  perf_undo: () => {
+    const last = perfPast.pop();
+    if (!last) throw { code: "invalid", message: "There is nothing to undo." };
+    const { step, config, place, active } = last;
+    if (step.done === "added") perfConfigs = perfConfigs.filter((c) => c.id !== config.id);
+    if (step.done === "changed") perfConfigs = perfConfigs.map((c) => (c.id === config.id ? config : c));
+    if (step.done === "removed") perfConfigs = [...perfConfigs.slice(0, place), config, ...perfConfigs.slice(place)];
+    if (step.done !== "changed") perfActive = active;
+    return perfSync();
+  },
+  perf_back: (a: { step: string }) => {
+    const past = perfPast.find((p) => p.step.id === a.step);
+    if (!past) throw { code: "invalid", message: "This step is no longer in the history." };
+    const now = perfConfigs.find((c) => c.id === past.config.id);
+    if (now) {
+      const after = { ...past.config, name: now.name, author: now.author };
+      perfNote("changed", now, perfDiffs(now, after));
+      perfConfigs = perfConfigs.map((c) => (c.id === now.id ? after : c));
+    } else {
+      perfNote("added", past.config);
+      perfConfigs = [...perfConfigs.slice(0, past.place), past.config, ...perfConfigs.slice(past.place)];
+    }
     return perfSync();
   },
   perf_again: () => perfSync(),

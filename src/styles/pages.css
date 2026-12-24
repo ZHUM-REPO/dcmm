@@ -3994,8 +3994,111 @@ button.mod-name:hover {
   opacity: 0.5;
 }
 
+.perf-filter {
+  gap: 10px;
+}
+
+.perf-value {
+  flex: none;
+  width: 150px;
+  height: 28px;
+  padding: 0 8px;
+  text-align: right;
+}
+
+span.perf-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+select.perf-value {
+  text-align: left;
+}
+
+.input.invalid {
+  border-color: var(--danger);
+}
+
+.perf-row-tools {
+  flex: none;
+  width: 26px;
+}
+
+.mini.quiet {
+  opacity: 0;
+}
+
+li:hover > .perf-row-tools > .mini.quiet,
+.mini.quiet:focus-visible {
+  opacity: 1;
+}
+
+.perf-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.perf-add .row {
+  gap: 8px;
+}
+
+.perf-add .input {
+  height: 34px;
+}
+
+.perf-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.perf-history h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.perf-history ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  list-style: none;
+}
+
+.perf-history li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.perf-history li + li {
+  border-top: 1px solid var(--border);
+}
+
+.perf-history li > .grow {
+  min-width: 0;
+}
+
+.perf-diffs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perf-history > .btn {
+  align-self: flex-start;
+}
+
 .perf-values {
-  max-width: 45%;
+  flex: none;
+  max-width: 30%;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
   text-align: right;

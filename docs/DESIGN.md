@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.78.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.79.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 376 tests pass (375 without RAR support) |
+| `cargo test -p dcmm-core` | 378 tests pass (377 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 188 interface checks pass |
+| `npm run test:ui` | 190 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,31 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.79.0: a config of your own.** The second part of the performance configs
+(0.77.0): DMM has an editor for the config in use and a history.
+- **Values** are changed where they are shown, when a config is brought in or
+  opened later. A setting gets a switch when its value is `true` or `false`
+  or the command library (0.69.0) knows it as on or off, the game's own
+  choices when the library has them, and a field otherwise. Quotes,
+  backslashes and line breaks cannot stand in the file and are refused.
+- **What a setting came with** is kept (`Config::came`) when its value is
+  changed, so it can be put back after any number of changes. The list can
+  be narrowed to what differs from the game, what was changed, and what the
+  game does not know.
+- **Own settings** can be added (`fps_max 240` typed as in a `.cfg` works),
+  taken out, and a config can start empty or as a copy of another.
+- **History** (`store/performance-history.json`, 40 steps): bringing in,
+  using, turning off, changing and deleting a config are steps, each kept
+  with the config and the one in use as they were before. "Undo the last
+  step" takes the newest off the list and puts both back. "As before this"
+  and "Bring it back" give one config back as it was at any step; that is a
+  step of its own. Choosing the same config again or saving without a change
+  is none.
+- Every change goes into the game's file through the same path as before, or
+  waits while Deadlock runs.
+Tested: values, what they came with and refused ones, and a chain of steps
+undone and brought back one by one; two more interface checks.
+
 **0.78.0: 3D preview.** DMM shows skins in 3D with animations, cloth and
 effects, by converting the model to glTF for three.js. DCMM reads the game's
 files itself and draws them with a small WebGL 2 program of its own; the
@@ -2230,9 +2255,8 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: editing
-performance configs with `video.txt` and a history, recoloring skins (DMM's Mod
-Foundry), animations in the 3D preview, a live match view, repairs for old
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: `video.txt`
+in performance configs, recoloring skins (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
 VData tables, other languages, Discord presence, the server picker, update
 channels, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports.

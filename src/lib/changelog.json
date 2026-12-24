@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.79.0",
+    "date": "2026-12-24",
+    "added": [
+      "Performance configs can be edited: change any value with a switch, a choice or a field, put it back to what it came with, add settings of your own or take some out.",
+      "Start an empty config of your own, or keep a copy of one to try changes on.",
+      "A history on the Performance page lists what was done and which values changed. Undo the last step, give a config its older values back, or bring back one you deleted.",
+      "The settings of a config can be narrowed to those that differ from the game, those you changed, and those your game does not know."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.78.0",
     "date": "2026-12-24",
     "added": [

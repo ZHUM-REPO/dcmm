@@ -1394,6 +1394,8 @@ export interface PerfConfig {
   engineOn: boolean;
   /** Names of the settings that are left out. */
   off: string[];
+  /** What the settings with another value came with, by name. */
+  came: Record<string, string>;
 }
 
 export interface PerfRow {
@@ -1430,6 +1432,27 @@ export interface PerfChange {
   engineOn?: boolean;
   off?: string[];
   settings?: PerfSetting[];
+  engine?: PerfEngineSetting[];
+}
+
+/** A setting a change gave another value; null: not there, or left out. */
+export interface PerfDiff {
+  name: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** Something that was done with the configs. */
+export interface PerfStep {
+  id: string;
+  at: number;
+  done: "added" | "used" | "turnedOff" | "changed" | "removed";
+  name: string;
+  diffs: PerfDiff[];
+  /** The config is still among the kept ones. */
+  kept: boolean;
+  /** It is as it was before this step: nothing to bring back. */
+  same: boolean;
 }
 
 // -- the tabs of the player page --------------------------------------------------

@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Your own performance config** (since 0.79.0): change the values of a
+  config with a switch, a choice or a field, put one back to what it came
+  with, add settings, start an empty config or keep a copy. The history lists
+  every step with what changed, undoes the last one, and brings an older
+  version or a deleted config back.
 - **3D preview** (since 0.78.0): the models in a mod can be looked at before
   playing with them, from the mod's page, the right-click menu and Hero Skins.
   Turn it, zoom, and compare it with the game's own model or with what all
@@ -688,17 +693,14 @@ DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
 application are **not** in DCMM:
 
-- 3D preview of skins, and "Mod Foundry" (importing a model to make a skin).
-- Accounts and sync, plugins, Discord presence, match history, favourites,
-  collections and the region/server picker.
-- The "Performance" page (community performance configs written into
-  `gameinfo.gi`), community crosshair presets, WiPs, and the locally synced
-  GameBanana catalogue with its hero filter. DCMM asks GameBanana directly, so
-  cards show likes and views instead of download counts.
-- A hosted server directory: the server page is a list you maintain yourself.
-- Per-hero crosshairs (the game's `citadel_hero_settings.lst`); DCMM sets one
-  global crosshair through `autoexec.cfg`.
-- Sharing profiles as a file or code.
+- "Mod Foundry" (recoloring and editing skins), and animations, cloth and
+  effects in the 3D preview.
+- A live match view and the region/server picker.
+- What needs DMM's own servers or an account there: cloud backup of profiles,
+  a community crosshair library, squads, reports of broken mods, and a hosted
+  server directory (DCMM's server page is a list you maintain yourself).
+- Plugins, mod sources besides GameBanana, Discord presence, update channels,
+  and an interface in other languages than English.
 - GameBanana's "1-Click Install" buttons do not open DCMM, because those
   buttons only exist for mod managers registered with GameBanana.
 
@@ -1049,9 +1051,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 376 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 378 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 188 interface checks in a real browser
+npm run test:ui             # 190 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1070,7 +1072,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.78.0. The test suites above pass, and the real application was run in
+Version 0.79.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

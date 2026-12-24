@@ -14,6 +14,7 @@ use crate::gameinfo;
 use crate::manager::Manager;
 use crate::util;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The first of DCMM's lines in a block; the config's name follows.
 const BEGIN: &str = "// >>> Performance config (DCMM): ";
@@ -234,6 +235,9 @@ pub struct Config {
     pub engine_on: bool,
     /// Names of settings (and of engine settings) that are left out.
     pub off: Vec<String>,
+    /// What the settings that were given another value came with, by their
+    /// names.
+    pub came: BTreeMap<String, String>,
 }
 
 impl Config {
@@ -765,6 +769,110 @@ pub struct Change {
     pub engine_on: Option<bool>,
     pub off: Option<Vec<String>>,
     pub settings: Option<Vec<Setting>>,
+    pub engine: Option<Vec<EngineSetting>>,
+}
+
+/// How many steps the history goes back.
+const HISTORY: usize = 40;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Done {
+    Added,
+    Used,
+    TurnedOff,
+    Changed,
+    Removed,
+}
+
+/// Something that was done with the configs, kept so it can be undone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Past {
+    id: String,
+    at: i64,
+    done: Done,
+    /// The config it was done with, as it was before.
+    config: Config,
+    /// Where that one stood in the list.
+    place: usize,
+    /// The config that was in use before.
+    active: Option<String>,
+    /// For a change: what it did to the settings.
+    #[serde(default)]
+    diffs: Vec<Diff>,
+}
+
+/// A setting that a change gave another value; `None` is a setting that is
+/// not there, or left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diff {
+    pub name: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// A step of the history as the page shows it, newest first.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub id: String,
+    pub at: i64,
+    pub done: Done,
+    pub name: String,
+    pub diffs: Vec<Diff>,
+    /// The config is still among the kept ones.
+    pub kept: bool,
+    /// The config is as it was before this step, so there is nothing to
+    /// bring back.
+    pub same: bool,
+}
+
+/// What a config writes: the settings that are on, by name.
+fn in_force(config: &Config) -> BTreeMap<String, (String, String)> {
+    let settings = config.settings.iter().filter(|s| config.is_on(&s.name)).map(|s| (s.name.clone(), s.value.clone()));
+    let engine = config.engine.iter().filter(|s| config.engine_on && config.is_on(&s.name())).map(|s| (s.name(), s.value.clone()));
+    settings.chain(engine).map(|(name, value)| (name.to_ascii_lowercase(), (name, value))).collect()
+}
+
+fn diffs(before: &Config, after: &Config) -> Vec<Diff> {
+    let (old, new) = (in_force(before), in_force(after));
+    let names: std::collections::BTreeSet<&String> = old.keys().chain(new.keys()).collect();
+    names
+        .into_iter()
+        .filter(|n| old.get(*n).map(|v| &v.1) != new.get(*n).map(|v| &v.1))
+        .map(|n| Diff { name: new.get(n).or(old.get(n)).expect("it is in one of them").0.clone(), before: old.get(n).map(|v| v.1.clone()), after: new.get(n).map(|v| v.1.clone()) })
+        .collect()
+}
+
+/// Every name and value of a config can stand in the game's file.
+fn writable(config: &Config) -> Result<()> {
+    let bad = config
+        .settings
+        .iter()
+        .find(|s| !is_name(&s.name) || !is_value(&s.value))
+        .map(|s| s.name.clone())
+        .or_else(|| config.engine.iter().find(|s| s.path.len() < 2 || !s.path.iter().all(|p| is_name_of_part(p)) || !is_value(&s.value)).map(EngineSetting::name));
+    match bad {
+        Some(name) => Err(Error::invalid(format!("\"{name}\" cannot be written into gameinfo.gi with that value."))),
+        None if config.settings.len() + config.engine.len() > MAX_SETTINGS => Err(Error::invalid("A performance config cannot have that many settings.")),
+        None => Ok(()),
+    }
+}
+
+/// What the changed settings of a config came with: known from before, or
+/// the value they had until this change.
+fn came(before: &Config, now: &Config) -> BTreeMap<String, String> {
+    let values = |c: &Config| -> BTreeMap<String, String> { c.settings.iter().map(|s| (s.name.clone(), s.value.clone())).chain(c.engine.iter().map(|s| (s.name(), s.value.clone()))).collect() };
+    let old = values(before);
+    values(now)
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let first = before.came.get(&name).or_else(|| old.get(&name))?;
+            (*first != value).then(|| (name, first.clone()))
+        })
+        .collect()
 }
 
 impl Manager {
@@ -783,6 +891,97 @@ impl Manager {
 
     fn perf_save(&self, saved: &Saved) -> Result<()> {
         util::write_json(&self.perf_file(), saved)
+    }
+
+    fn perf_history_file(&self) -> std::path::PathBuf {
+        self.paths.store_dir().join("performance-history.json")
+    }
+
+    /// Oldest first.
+    fn perf_past(&self) -> Vec<Past> {
+        util::read_json(&self.perf_history_file())
+            .unwrap_or_else(|e| {
+                log::warn!("the history of the performance configs could not be read: {e}");
+                None
+            })
+            .unwrap_or_default()
+    }
+
+    /// Notes what is about to be done with a config. Without the note there
+    /// is no undo, but that is no reason to stop.
+    fn perf_note(&self, done: Done, config: &Config, place: usize, active: Option<&str>, diffs: Vec<Diff>) {
+        let mut past = self.perf_past();
+        past.push(Past { id: util::new_id("step"), at: util::now_unix(), done, config: config.clone(), place, active: active.map(str::to_string), diffs });
+        let over = past.len().saturating_sub(HISTORY);
+        past.drain(..over);
+        if let Err(e) = util::write_json(&self.perf_history_file(), &past) {
+            log::warn!("the history of the performance configs could not be written: {e}");
+        }
+    }
+
+    /// What was done with the configs, newest first.
+    pub fn perf_history(&self) -> Vec<Step> {
+        let saved = self.perf_saved();
+        self.perf_past()
+            .into_iter()
+            .rev()
+            .map(|p| {
+                let now = saved.configs.iter().find(|c| c.id == p.config.id);
+                Step { kept: now.is_some(), same: now.is_some_and(|c| c.settings == p.config.settings && diffs(c, &p.config).is_empty()), id: p.id, at: p.at, done: p.done, name: p.config.name, diffs: p.diffs }
+            })
+            .collect()
+    }
+
+    /// Takes the last step back. What it was, for the message.
+    pub fn perf_undo(&mut self) -> Result<Step> {
+        let step = self.perf_history().into_iter().next().ok_or_else(|| Error::invalid("There is nothing to undo."))?;
+        let mut past = self.perf_past();
+        let last = past.pop().ok_or_else(|| Error::invalid("There is nothing to undo."))?;
+        let mut saved = self.perf_saved();
+        let at = saved.configs.iter().position(|c| c.id == last.config.id);
+        match (last.done, at) {
+            (Done::Added, Some(at)) => {
+                saved.configs.remove(at);
+            }
+            (Done::Changed, Some(at)) => saved.configs[at] = last.config.clone(),
+            (Done::Changed | Done::Removed, None) => saved.configs.insert(last.place.min(saved.configs.len()), last.config.clone()),
+            _ => {}
+        }
+        // A change does not touch which one is in use.
+        if last.done != Done::Changed {
+            saved.active = last.active.clone();
+        }
+        saved.active = saved.active.filter(|id| saved.configs.iter().any(|c| &c.id == id));
+        log::info!("performance configs: took back that \"{}\" was {:?}", last.config.name, last.done);
+        self.perf_save(&saved)?;
+        util::write_json(&self.perf_history_file(), &past)?;
+        Ok(step)
+    }
+
+    /// Gives a config the settings it had before a step of the history, or
+    /// brings a deleted one back. This is a step of its own.
+    pub fn perf_back(&mut self, step: &str) -> Result<Config> {
+        let past = self.perf_past().into_iter().find(|p| p.id == step).ok_or_else(|| Error::invalid("This step is no longer in the history."))?;
+        let mut saved = self.perf_saved();
+        let config = match saved.configs.iter_mut().find(|c| c.id == past.config.id) {
+            Some(now) => {
+                let before = now.clone();
+                // Its name and author stay as they are today.
+                *now = Config { name: now.name.clone(), author: now.author.clone(), ..past.config };
+                let now = now.clone();
+                let place = saved.configs.iter().position(|c| c.id == now.id).unwrap_or(0);
+                self.perf_note(Done::Changed, &before, place, saved.active.as_deref(), diffs(&before, &now));
+                now
+            }
+            None => {
+                self.perf_note(Done::Added, &past.config, 0, saved.active.as_deref(), Vec::new());
+                saved.configs.insert(past.place.min(saved.configs.len()), past.config.clone());
+                past.config
+            }
+        };
+        log::info!("performance config \"{}\" is back as it was: {} setting(s)", config.name, config.settings.len());
+        self.perf_save(&saved)?;
+        Ok(config)
     }
 
     /// The configs, and how the chosen one stands in the game's file.
@@ -816,16 +1015,16 @@ impl Manager {
         Ok(remove(&gameinfo::text_of(&game)?))
     }
 
-    /// Keeps a new config; it is not used before it is chosen.
+    /// Keeps a new config; it is not used before it is chosen. One without
+    /// settings is somebody's own, to be filled.
     pub fn perf_add(&mut self, mut config: Config) -> Result<Config> {
-        if config.settings.is_empty() && config.engine.is_empty() {
-            return Err(Error::invalid("This config has no settings."));
-        }
+        writable(&config)?;
         let mut saved = self.perf_saved();
         config.id = util::new_id("perf");
         config.added_at = util::now_unix();
         config.name = config.label();
         log::info!("performance config \"{}\" kept: {} setting(s), {} engine setting(s)", config.name, config.settings.len(), config.engine.len());
+        self.perf_note(Done::Added, &config, 0, saved.active.as_deref(), Vec::new());
         saved.configs.insert(0, config.clone());
         self.perf_save(&saved)?;
         Ok(config)
@@ -833,7 +1032,9 @@ impl Manager {
 
     pub fn perf_change(&mut self, id: &str, change: Change) -> Result<()> {
         let mut saved = self.perf_saved();
-        let config = saved.configs.iter_mut().find(|c| c.id == id).ok_or_else(|| Error::invalid("This performance config is no longer there."))?;
+        let place = saved.configs.iter().position(|c| c.id == id).ok_or_else(|| Error::invalid("This performance config is no longer there."))?;
+        let before = saved.configs[place].clone();
+        let config = &mut saved.configs[place];
         if let Some(name) = change.name {
             config.name = name;
             config.name = config.label();
@@ -848,19 +1049,36 @@ impl Manager {
             config.off = off;
         }
         if let Some(settings) = change.settings {
-            if let Some(bad) = settings.iter().find(|s| !is_name(&s.name) || !is_value(&s.value)) {
-                return Err(Error::invalid(format!("\"{}\" cannot be written into gameinfo.gi with that value.", bad.name)));
-            }
             config.settings = settings;
         }
-        log::info!("performance config \"{}\" changed: {} off, engine sections {}", config.name, config.off.len(), if config.engine_on { "on" } else { "off" });
+        if let Some(engine) = change.engine {
+            config.engine = engine;
+        }
+        writable(config)?;
+        config.came = came(&before, config);
+        if *config == before {
+            return Ok(());
+        }
+        let changed = diffs(&before, config);
+        log::info!(
+            "performance config \"{}\" changed: {} setting(s) differ now{}, {} left out, engine sections {}",
+            config.name,
+            changed.len(),
+            changed.iter().take(12).map(|d| format!("; {} {} -> {}", d.name, d.before.as_deref().unwrap_or("-"), d.after.as_deref().unwrap_or("-"))).collect::<String>(),
+            config.off.len(),
+            if config.engine_on { "on" } else { "off" }
+        );
+        self.perf_note(Done::Changed, &before, place, saved.active.as_deref(), changed);
         self.perf_save(&saved)
     }
 
     /// Forgets a config. The one in use is taken out of the game first.
     pub fn perf_remove(&mut self, id: &str) -> Result<()> {
         let mut saved = self.perf_saved();
-        saved.configs.retain(|c| c.id != id);
+        let Some(place) = saved.configs.iter().position(|c| c.id == id) else { return Ok(()) };
+        self.perf_note(Done::Removed, &saved.configs[place], place, saved.active.as_deref(), Vec::new());
+        log::info!("performance config \"{}\" deleted", saved.configs[place].name);
+        saved.configs.remove(place);
         if saved.active.as_deref() == Some(id) {
             saved.active = None;
         }
@@ -871,11 +1089,19 @@ impl Manager {
     /// writes it.
     pub fn perf_choose(&mut self, id: Option<&str>) -> Result<()> {
         let mut saved = self.perf_saved();
+        if saved.active.as_deref() == id {
+            return Ok(());
+        }
+        let place_of = |id: &str| saved.configs.iter().position(|c| c.id == id);
         if let Some(id) = id {
-            let config = saved.configs.iter().find(|c| c.id == id).ok_or_else(|| Error::invalid("This performance config is no longer there."))?;
-            log::info!("performance config \"{}\" chosen", config.name);
+            let place = place_of(id).ok_or_else(|| Error::invalid("This performance config is no longer there."))?;
+            log::info!("performance config \"{}\" chosen", saved.configs[place].name);
+            self.perf_note(Done::Used, &saved.configs[place], place, saved.active.as_deref(), Vec::new());
         } else {
             log::info!("performance config: none any more");
+            if let Some(place) = saved.active.as_deref().and_then(place_of) {
+                self.perf_note(Done::TurnedOff, &saved.configs[place], place, saved.active.as_deref(), Vec::new());
+            }
         }
         saved.active = id.map(str::to_string);
         self.perf_save(&saved)

@@ -4,7 +4,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::hold;
 use crate::state::AppState;
-use dcmm_core::perf::{self, Change, Config, Found, Rows, View};
+use dcmm_core::perf::{self, Change, Config, Found, Rows, Step, View};
 use dcmm_core::Manager;
 use serde::Serialize;
 use std::path::Path;
@@ -109,6 +109,26 @@ pub async fn perf_remove(app: AppHandle, state: State<'_, AppState>, id: String)
 #[tauri::command]
 pub async fn perf_use(app: AppHandle, state: State<'_, AppState>, id: Option<String>) -> CmdResult<View> {
     state.run(move |m| m.perf_choose(id.as_deref())).await?;
+    sync(&app, &state).await
+}
+
+/// What was done with the configs, newest first.
+#[tauri::command]
+pub async fn perf_history(state: State<'_, AppState>) -> CmdResult<Vec<Step>> {
+    state.run(|m| Ok(m.perf_history())).await
+}
+
+/// Takes the last step of the history back.
+#[tauri::command]
+pub async fn perf_undo(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
+    state.run(|m| m.perf_undo()).await?;
+    sync(&app, &state).await
+}
+
+/// A config as it was before a step of the history.
+#[tauri::command]
+pub async fn perf_back(app: AppHandle, state: State<'_, AppState>, step: String) -> CmdResult<View> {
+    state.run(move |m| m.perf_back(&step)).await?;
     sync(&app, &state).await
 }
 

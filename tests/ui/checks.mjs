@@ -4374,11 +4374,12 @@ try {
     await dialog.locator('h2:has-text("What this config changes")').waitFor();
     // Next to the game's own values, in groups; what changes the view of a match starts unticked.
     const line = (name) => dialog.locator(`.perf-rows li:has-text("${name}")`);
-    expect((await line("fps_max").locator(".perf-values").innerText()).replace(/\s+/g, " ") === "400 → 240", "the game's value and the new one");
-    expect((await line("r_shadows").locator(".perf-values").innerText()) === "0", "the game's file does not mention this one");
+    expect((await line("fps_max").locator(".perf-values").innerText()).trim() === "400 →" && (await line("fps_max").locator(".perf-value").inputValue()) === "240", "the game's value and the new one");
+    expect((await line("r_shadows").locator(".perf-values").innerText()).trim() === "" && (await line("r_shadows").locator(".perf-value").inputValue()) === "0", "the game's file does not mention this one");
     expect((await dialog.locator('section[data-group="shadows"] li').count()) === 1 && (await dialog.locator('section[data-group="frames"] li').count()) === 1, "settings stand in their groups");
-    expect(!(await line("citadel_camera_fov").locator("input").isChecked()) && (await line("r_shadows").locator("input").isChecked()), "the camera is off until it is ticked");
-    expect(await line("SceneSystem/MaxAutoPartitions").locator("input").isDisabled(), "engine sections are off at first");
+    const tick = (name) => line(name).locator('input[type="checkbox"]');
+    expect(!(await tick("citadel_camera_fov").isChecked()) && (await tick("r_shadows").isChecked()), "the camera is off until it is ticked");
+    expect(await tick("SceneSystem/MaxAutoPartitions").isDisabled(), "engine sections are off at first");
     await dialog.locator('summary:has-text("1 line is no setting")').click();
     await dialog.locator('.perf-left-out li:has-text("bind")').waitFor();
     await dialog.locator('input[placeholder="My config"]').fill("Night config");
@@ -4423,17 +4424,96 @@ try {
     await line("r_gone_with_an_update").locator("text=not in your game").waitFor();
     await dialog.locator("text=1 setting is not known to your version of the game").waitFor();
     expect((await line("cl_interp_ratio").locator(".perf-values").innerText()).includes("as in the game"), "a value the game has already");
-    expect(await dialog.locator('button:has-text("Save")').isDisabled(), "nothing to save yet");
+    expect(await dialog.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
     await dialog.locator('input[aria-label="Filter settings"]').fill("shadow");
     expect((await dialog.locator(".perf-rows li").count()) === 2, "the filter leaves the two shadow settings");
     await dialog.locator('section[data-group="shadows"] button:has-text("Untick all")').click();
     await dialog.locator('input[aria-label="Filter settings"]').fill("");
     await dialog.locator('.toggle[aria-label="Change engine sections as well"]').click();
-    await dialog.locator('button:has-text("Save")').click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     // Four are left of seven, one of them as in the game; and one engine setting.
     await page.locator(".notice:has-text('Smooth and plain is in the game: 4 settings changed')").waitFor();
     expect((await perfRow("Smooth and plain").innerText()).includes("4 settings (3 left out)"), await perfRow("Smooth and plain").innerText());
+  });
+  await page.context().close();
+  page = await openApp(browser, "?perf", problems);
+  await check("performance: values are changed, put back and added to, and a copy leaves the config alone", async () => {
+    await nav(page, "Performance");
+    await perfRow("Smooth and plain").locator('button:has-text("Details")').click();
+    const dialog = page.locator(".modal");
+    const line = (name) => dialog.locator(`.perf-rows li:has(.mono:text-is("${name}"))`);
+    const value = (name) => line(name).locator("input.perf-value");
+    await value("fps_max").fill("165");
+    await dialog.locator('.segmented button:has-text("Changed by you 1")').click();
+    expect((await dialog.locator(".perf-rows li").count()) === 1, "only what was changed");
+    await line("fps_max").locator('button[aria-label="Give fps_max its first value back"]').click();
+    await dialog.locator("text=None of the settings.").waitFor();
+    await dialog.locator('.segmented button:has-text("All 8")').click();
+    expect((await value("fps_max").inputValue()) === "240" && (await dialog.getByRole("button", { name: "Save", exact: true }).isDisabled()), "as it was shared");
+    // What cannot stand in the file cannot be saved.
+    await value("cl_ragdoll_limit").fill('a"b');
+    expect((await value("cl_ragdoll_limit").getAttribute("aria-invalid")) === "true" && (await dialog.getByRole("button", { name: "Save", exact: true }).isDisabled()), "no quotes");
+    await value("cl_ragdoll_limit").fill("4");
+    // One of the player's own, typed as in a .cfg file; true and false get a switch.
+    const add = async (name, v) => {
+      await dialog.locator('input[aria-label="Name of the new setting"]').fill(name);
+      await dialog.locator('input[aria-label="Value of the new setting"]').fill(v);
+      await dialog.locator('.perf-add button:has-text("Add")').click();
+    };
+    await add("what is this", "1");
+    await dialog.locator('.perf-add [role="alert"]:has-text("no name of a setting")').waitFor();
+    await add("FPS_max", "1");
+    await dialog.locator('.perf-add [role="alert"]:has-text("in this config already")').waitFor();
+    await add("fps_max_ui 90", "");
+    expect((await value("fps_max_ui").inputValue()) === "90", "both from one line");
+    await add("cl_aggregate_particles", "true");
+    await line("cl_aggregate_particles").locator(".toggle").click();
+    await line("cl_aggregate_particles").locator('.toggle[aria-label="cl_aggregate_particles: off (false)"]').waitFor();
+    await line("cl_interp_ratio").hover();
+    await line("cl_interp_ratio").locator('button[aria-label="Take cl_interp_ratio out of the config"]').click();
+    expect((await line("cl_interp_ratio").count()) === 0, "it is gone from the list");
+    await dialog.locator('button:has-text("Save as a copy")').click();
+    await page.locator('.modal h2:text-is("Smooth and plain (copy)")').waitFor();
+    expect((await value("cl_ragdoll_limit").inputValue()) === "4" && (await value("fps_max_ui").inputValue()) === "90", "the copy has the values");
+    await page.click('.modal button:has-text("Close")');
+    // The first one has its seven settings, one of them left out, as before.
+    expect((await perfRow("nightowl").allInnerTexts()).some((t) => t.includes("6 settings (1 left out)")), (await perfRow("nightowl").allInnerTexts()).join(" | "));
+    // An empty one of one's own opens at once.
+    await page.click('.page-head button:has-text("Import config")');
+    await page.click('.modal button:has-text("Start an empty one")');
+    await page.locator('.modal h2:text-is("My config")').waitFor();
+    await page.locator(".modal >> text=This config has no settings yet").waitFor();
+    await page.click('.modal button:has-text("Close")');
+  });
+  await check("performance: the history undoes the last step and brings older versions back", async () => {
+    const history = page.locator(".perf-history");
+    const step = (text) => history.locator(`li:has-text("${text}")`);
+    await perfRow("Potato").locator('button:has-text("Use")').click();
+    await perfRow("Potato").locator("text=In the game").waitFor();
+    await perfRow("Potato").locator('button:has-text("Details")').click();
+    const dialog = page.locator(".modal");
+    await dialog.locator('input[aria-label="Value of fps_max"]').fill("144");
+    await dialog.locator('li:has-text("r_shadows") input[type="checkbox"]').click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await step("Potato changed").locator("text=fps_max 0 → 144 · r_shadows left out").waitFor();
+    await page.locator(".notice:has-text('Potato is in the game: 1 setting changed')").waitFor();
+    // Back to the values before that change, and that is a step as well.
+    await step("Potato changed").locator('button:has-text("As before this")').click();
+    await page.locator('.toast:has-text("is as it was then")').waitFor();
+    await page.locator(".notice:has-text('Potato is in the game: 2 settings changed')").waitFor();
+    await history.locator('button:has-text("Undo the last step")').click();
+    await page.locator(".notice:has-text('Potato is in the game: 1 setting changed')").waitFor();
+    // A deleted config comes back, and is in use again when the step is undone.
+    await perfRow("Potato").locator('button[aria-label="Delete Potato"]').click();
+    await page.locator(".modal").locator('button:has-text("Delete")').click();
+    await page.locator("text=No performance config is in use").waitFor();
+    await step("Potato deleted").locator('button:has-text("Bring it back")').waitFor();
+    await history.locator('button:has-text("Undo the last step")').click();
+    await perfRow("Potato").locator("text=In the game").waitFor();
+    await step("Potato deleted").waitFor({ state: "detached" });
+    expect((await history.locator("li").count()) === 4, `${await history.locator("li").count()} steps: copy, own one, used, changed`);
   });
   await page.context().close();
   page = await openApp(browser, "?perf&gamerunning", problems);

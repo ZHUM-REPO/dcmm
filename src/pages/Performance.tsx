@@ -1,18 +1,19 @@
 // Performance configs: tunings of gameinfo.gi that players share. One of them
 // at a time is in the game; DCMM puts it in, keeps it in, and takes it out.
 
-import { Check, ClipboardCopy, FileUp, Gauge, Import, Power, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner, Toggle } from "../components/ui";
+import { Check, ClipboardCopy, Copy, FilePlus2, FileUp, Gauge, Import, Power, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { PerfHistory } from "../components/PerfHistory";
+import { PerfSettings } from "../components/PerfSettings";
+import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner } from "../components/ui";
 import { api, copyText, pickConfigFile } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import { grouped, groupOf } from "../lib/perfGroups";
-import type { PerfChange, PerfConfig, PerfReview, PerfRow, PerfRows, PerfView } from "../lib/types";
+import { draftOf, engineName, isChanged, isSettingValue, lower, offNames, type PerfDraft } from "../lib/perfDraft";
+import { groupOf } from "../lib/perfGroups";
+import type { PerfChange, PerfConfig, PerfReview, PerfView } from "../lib/types";
 import { useApp } from "../store/app";
-
-const shown = (value: string) => (value === "" ? "(empty)" : value);
 
 export function PerformancePage() {
   const run = useApp((s) => s.run);
@@ -69,6 +70,15 @@ export function PerformancePage() {
     if (text === undefined) return;
     const ok = await copyText(text);
     toast(ok ? "success" : "error", ok ? "Copied as text. Whoever pastes it into DCMM gets the same config." : "Could not copy to the clipboard");
+  };
+
+  /** A new config of the player's own: opened at once, to be filled. */
+  const start = async (config: Partial<PerfConfig>) => {
+    const kept = await run("perf:add", () => api.perfAdd(config));
+    if (!kept) return;
+    load();
+    setImporting(false);
+    setOpen(kept.id);
   };
 
   const active = view?.configs.find((c) => c.id === view.active) ?? null;
@@ -146,6 +156,12 @@ export function PerformancePage() {
               ))}
             </ul>
           )}
+          <PerfHistory
+            mark={view}
+            busy={!!busy["perf:history"]}
+            onUndo={() => void change("perf:history", api.perfUndo, () => "Undone.")}
+            onBack={(step) => void change("perf:history", () => api.perfBack(step.id), () => (step.kept ? `"${step.name}" is as it was then.` : `"${step.name}" is back.`))}
+          />
           <p className="faint small">
             Deadlock reads these settings when it starts. If it does not let you join a match, turn the config's engine sections off, or the whole config: some changes to them are refused by Valve's matchmaking. If the game crashes, turn it
             off as well.
@@ -155,6 +171,7 @@ export function PerformancePage() {
       {importing && (
         <ImportConfig
           onClose={() => setImporting(false)}
+          onOwn={() => void start({ name: "My config" })}
           onKept={async (config, useIt) => {
             setImporting(false);
             if (useIt) await use(config);
@@ -164,8 +181,10 @@ export function PerformancePage() {
       )}
       {opened && (
         <ConfigDetails
+          key={opened.id}
           config={opened}
           onClose={() => setOpen(null)}
+          onCopy={(copy) => void start(copy)}
           onSave={async (next) => {
             if (await change(`perf:${opened.id}`, () => api.perfChange(opened.id, next), () => (opened.id === view?.active && !running ? "Saved, and written into the game." : "Saved."))) setOpen(null);
           }}
@@ -221,108 +240,27 @@ function Status({ view, active, running, busy, onOff, onAgain }: StatusProps) {
 
 // -- the settings of a config -----------------------------------------------------
 
-interface RowsProps {
-  rows: PerfRows;
-  off: Set<string>;
-  onOff: (off: Set<string>) => void;
-  engineOn: boolean;
-  onEngine: (on: boolean) => void;
+/** Every value of the draft can be written into the game's file. */
+const writable = (draft: PerfDraft) => [...draft.settings, ...draft.engine].every((s) => isSettingValue(s.value));
+
+interface ConfigDetailsProps {
+  config: PerfConfig;
+  onClose: () => void;
+  onSave: (change: PerfChange) => Promise<void>;
+  /** Keeps what is shown as a config of its own. */
+  onCopy: (config: Partial<PerfConfig>) => void;
 }
 
-/** A config's settings in groups, each with a tick box, next to the game's values. */
-function SettingRows({ rows, off, onOff, engineOn, onEngine }: RowsProps) {
-  const [filter, setFilter] = useState("");
-  const names = useMemo(() => rows.settings.map((r) => r.name), [rows]);
-  const known = useAsync(() => api.consoleKnown(names), [names], "names the game knows");
-  const missing = useMemo(() => new Set(known.data?.checked ? known.data.missing : []), [known.data]);
-  const needle = filter.trim().toLowerCase();
-  const matches = (r: PerfRow) => !needle || r.name.toLowerCase().includes(needle);
-  const groups = grouped(rows.settings.filter(matches));
-  const engine = rows.engine.filter(matches);
-  const flip = (list: PerfRow[], on: boolean) => {
-    const next = new Set(off);
-    for (const r of list) {
-      if (on) next.delete(r.name.toLowerCase());
-      else next.add(r.name.toLowerCase());
-    }
-    onOff(next);
-  };
-  const line = (r: PerfRow, disabled = false) => {
-    const on = !off.has(r.name.toLowerCase());
-    return (
-      <li key={r.name} className={on && !disabled ? "" : "off"}>
-        <label>
-          <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => flip([r], e.target.checked)} />
-          <span className="mono truncate" title={r.name}>
-            {r.name}
-          </span>
-        </label>
-        {missing.has(r.name) && (
-          <Badge tone="warning" title="Your version of Deadlock has no setting of this name and ignores it">
-            not in your game
-          </Badge>
-        )}
-        <span className="perf-values">
-          {r.game !== null && r.game !== r.value && <span className="faint">{shown(r.game)} → </span>}
-          <strong>{shown(r.value)}</strong>
-          {r.game === r.value && <span className="faint"> as in the game</span>}
-        </span>
-      </li>
-    );
-  };
-  return (
-    <div className="perf-rows">
-      <div className="search-box">
-        <Search size={14} aria-hidden />
-        <input className="input" type="search" placeholder="Filter settings" aria-label="Filter settings" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      </div>
-      {missing.size > 0 && (
-        <p className="muted small">
-          {plural(missing.size, "setting is", "settings are")} not known to your version of the game{known.data?.build ? ` (${known.data.build})` : ""}: Deadlock ignores {missing.size === 1 ? "it" : "them"}.
-        </p>
-      )}
-      {groups.map(({ group, rows: list }) => {
-        const on = list.filter((r) => !off.has(r.name.toLowerCase())).length;
-        return (
-          <section key={group.id} data-group={group.id}>
-            <header>
-              <h3>{group.label}</h3>
-              <span className="faint small">
-                {on} of {list.length}
-              </span>
-              <Button size="sm" variant="ghost" onClick={() => flip(list, on < list.length)}>
-                {on < list.length ? "Tick all" : "Untick all"}
-              </Button>
-            </header>
-            {group.care && <p className="muted small">{group.care}</p>}
-            <ul>{list.map((r) => line(r))}</ul>
-          </section>
-        );
-      })}
-      {engine.length > 0 && (
-        <section data-group="engine-sections">
-          <header>
-            <h3>Engine sections</h3>
-            <span className="faint small">{engine.length}</span>
-            <Toggle checked={engineOn} label="Change engine sections as well" onChange={onEngine} />
-          </header>
-          <p className="muted small">Parts of gameinfo.gi outside its settings block. Valve's matchmaking can refuse to let you play with some of them changed.</p>
-          <ul>{engine.map((r) => line(r, !engineOn))}</ul>
-        </section>
-      )}
-      {groups.length === 0 && engine.length === 0 && <p className="muted">No setting has that in its name.</p>}
-    </div>
-  );
-}
-
-function ConfigDetails({ config, onClose, onSave }: { config: PerfConfig; onClose: () => void; onSave: (change: PerfChange) => Promise<void> }) {
+function ConfigDetails({ config, onClose, onSave, onCopy }: ConfigDetailsProps) {
   const rows = useAsync(() => api.perfRows(config.id), [config.id], "settings of a performance config");
   const [name, setName] = useState(config.name);
   const [author, setAuthor] = useState(config.author ?? "");
-  const [off, setOff] = useState(() => new Set(config.off.map((o) => o.toLowerCase())));
-  const [engineOn, setEngineOn] = useState(config.engineOn);
+  const [draft, setDraft] = useState(() => draftOf(config));
+  // What a changed value came with: known from before, or its value until now.
+  const [came] = useState(() => ({ ...Object.fromEntries([...config.settings.map((s) => [s.name, s.value]), ...config.engine.map((s) => [engineName(s), s.value])]), ...config.came }));
   const [saving, setSaving] = useState(false);
-  const changed = name.trim() !== config.name || author.trim() !== (config.author ?? "") || engineOn !== config.engineOn || off.size !== config.off.length || config.off.some((o) => !off.has(o.toLowerCase()));
+  const changed = name.trim() !== config.name || author.trim() !== (config.author ?? "") || isChanged(draft, config);
+  const edits = { settings: draft.settings, engine: draft.engine, engineOn: draft.engineOn, off: offNames(draft) };
   return (
     <Modal
       size="lg"
@@ -331,16 +269,26 @@ function ConfigDetails({ config, onClose, onSave }: { config: PerfConfig; onClos
       onClose={onClose}
       footer={
         <>
+          <Button
+            variant="ghost"
+            icon={<Copy size={15} aria-hidden />}
+            disabled={!writable(draft)}
+            title="Keeps what you see here as a config of its own and leaves this one as it is"
+            onClick={() => onCopy({ ...edits, name: `${name.trim() === config.name || !name.trim() ? `${config.name} (copy)` : name.trim()}`, author: author.trim() || null, page: config.page })}
+          >
+            Save as a copy
+          </Button>
+          <span className="grow" />
           <Button variant="ghost" onClick={onClose}>
             {changed ? "Discard" : "Close"}
           </Button>
           <Button
             variant="primary"
             busy={saving}
-            disabled={!changed || !name.trim()}
+            disabled={!changed || !name.trim() || !writable(draft)}
             onClick={() => {
               setSaving(true);
-              void onSave({ name, author, engineOn, off: [...off] }).finally(() => setSaving(false));
+              void onSave({ name, author, ...edits }).finally(() => setSaving(false));
             }}
           >
             Save
@@ -358,14 +306,21 @@ function ConfigDetails({ config, onClose, onSave }: { config: PerfConfig; onClos
           <input className="input" value={author} maxLength={80} placeholder="Who made it" onChange={(e) => setAuthor(e.target.value)} />
         </label>
       </div>
-      {rows.data ? <SettingRows rows={rows.data} off={off} onOff={setOff} engineOn={engineOn} onEngine={setEngineOn} /> : rows.error ? <Notice tone="warning">{rows.error}</Notice> : <Spinner />}
+      {rows.data ? <PerfSettings draft={draft} onDraft={setDraft} rows={rows.data} came={came} /> : rows.error ? <Notice tone="warning">{rows.error}</Notice> : <Spinner />}
     </Modal>
   );
 }
 
 // -- importing ----------------------------------------------------------------------
 
-function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (config: PerfConfig, use: boolean) => Promise<void> }) {
+interface ImportConfigProps {
+  onClose: () => void;
+  onKept: (config: PerfConfig, use: boolean) => Promise<void>;
+  /** Starts an empty config instead. */
+  onOwn: () => void;
+}
+
+function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
   const run = useApp((s) => s.run);
   const [text, setText] = useState("");
   const [review, setReview] = useState<PerfReview | null>(null);
@@ -373,8 +328,7 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
   const [reading, setReading] = useState(false);
   const [name, setName] = useState("");
   const [author, setAuthor] = useState("");
-  const [off, setOff] = useState<Set<string>>(new Set());
-  const [engineOn, setEngineOn] = useState(false);
+  const [draft, setDraft] = useState<PerfDraft>(() => draftOf({ settings: [], engine: [], engineOn: false, off: [] }));
   const [keeping, setKeeping] = useState(false);
 
   const read = async (from: () => Promise<PerfReview>, called: string) => {
@@ -385,7 +339,7 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
       setReview(answer);
       setName(called);
       // What changes the view of a match is off until it is wanted.
-      setOff(new Set(answer.found.settings.filter((s) => groupOf(s.name).care).map((s) => s.name.toLowerCase())));
+      setDraft(draftOf({ settings: answer.found.settings, engine: answer.found.engine, engineOn: false, off: answer.found.settings.filter((s) => groupOf(s.name).care).map((s) => s.name) }));
     } catch (e) {
       logger.info("a performance config could not be read", e);
       setError(e instanceof Error ? e.message : String(e));
@@ -400,7 +354,11 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
   const keep = async (use: boolean) => {
     if (!review) return;
     setKeeping(true);
-    const config = await run("perf:add", () => api.perfAdd({ name: name.trim() || "My config", author: author.trim() || null, settings: review.found.settings, engine: review.found.engine, engineOn, off: [...off] }));
+    // A value that was changed right here is remembered with the shared one.
+    const shared = new Map([...review.found.settings.map((s) => [lower(s.name), s.value] as const), ...review.found.engine.map((s) => [lower(engineName(s)), s.value] as const)]);
+    const now = [...draft.settings.map((s) => [s.name, s.value] as const), ...draft.engine.map((s) => [engineName(s), s.value] as const)];
+    const came = Object.fromEntries(now.flatMap(([n, value]) => (shared.has(lower(n)) && shared.get(lower(n)) !== value ? [[n, shared.get(lower(n)) ?? ""]] : [])));
+    const config = await run("perf:add", () => api.perfAdd({ name: name.trim() || "My config", author: author.trim() || null, settings: draft.settings, engine: draft.engine, engineOn: draft.engineOn, off: offNames(draft), came }));
     setKeeping(false);
     if (config) await onKept(config, use);
   };
@@ -416,6 +374,9 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
           <>
             <Button variant="ghost" icon={<FileUp size={15} aria-hidden />} onClick={() => void file()}>
               Open a file…
+            </Button>
+            <Button variant="ghost" icon={<FilePlus2 size={15} aria-hidden />} title="An empty config, to put your own settings in" onClick={onOwn}>
+              Start an empty one
             </Button>
             <span className="grow" />
             <Button variant="ghost" onClick={onClose}>
@@ -436,7 +397,7 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
       </Modal>
     );
   }
-  const on = review.found.settings.filter((s) => !off.has(s.name.toLowerCase())).length;
+  const on = draft.settings.filter((s) => !draft.off.has(lower(s.name))).length + (draft.engineOn ? draft.engine.filter((s) => !draft.off.has(lower(engineName(s)))).length : 0);
   return (
     <Modal
       size="lg"
@@ -449,10 +410,10 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
             Back
           </Button>
           <span className="grow" />
-          <Button busy={keeping} onClick={() => void keep(false)}>
+          <Button busy={keeping} disabled={!writable(draft)} onClick={() => void keep(false)}>
             Keep for later
           </Button>
-          <Button variant="primary" icon={<Check size={15} aria-hidden />} busy={keeping} disabled={on === 0 && !(engineOn && review.found.engine.length > 0)} onClick={() => void keep(true)}>
+          <Button variant="primary" icon={<Check size={15} aria-hidden />} busy={keeping} disabled={on === 0 || !writable(draft)} onClick={() => void keep(true)}>
             Keep and use
           </Button>
         </>
@@ -461,7 +422,7 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
       <p>
         {plural(review.found.settings.length, "setting")}
         {review.found.engine.length > 0 && ` and ${plural(review.found.engine.length, "engine setting")}`}
-        {review.found.wholeFile && ", which is what differs from your game's gameinfo.gi"}. Untick what you do not want.
+        {review.found.wholeFile && ", which is what differs from your game's gameinfo.gi"}. Untick what you do not want, and change values as you like.
       </p>
       <div className="form-grid">
         <label className="field">
@@ -486,7 +447,12 @@ function ImportConfig({ onClose, onKept }: { onClose: () => void; onKept: (confi
           </ul>
         </details>
       )}
-      <SettingRows rows={review.rows} off={off} onOff={setOff} engineOn={engineOn} onEngine={setEngineOn} />
+      <PerfSettings
+        draft={draft}
+        onDraft={setDraft}
+        rows={review.rows}
+        came={Object.fromEntries([...review.found.settings.map((s) => [s.name, s.value]), ...review.found.engine.map((s) => [engineName(s), s.value])])}
+      />
     </Modal>
   );
 }
