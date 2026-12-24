@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-24",
+    "added": [
+      "Fonts that come with a mod, inside it or beside it in the download, are put into the game's folder of fonts while the mod is on. The game does not find them otherwise.",
+      "A font of the game that has to make way is kept, and comes back when the mod is off.",
+      "A mod's page shows its fonts with a line in each, and a switch that keeps them out of the game."
+    ],
+    "changed": [
+      "\"Add local mod\" takes the fonts in a chosen folder along."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-24",
     "added": [

@@ -101,6 +101,26 @@ export interface InstalledMod {
   sounds?: { hero: string; count: number } | null;
   /** Set for a mod DCMM made of colors the player chose for a hero's effects. */
   effects?: { hero: string; count: number; colors: Record<string, Recolor> } | null;
+  /** The mod's fonts are kept out of the game. */
+  fontsOff?: boolean;
+}
+
+/** A font a mod brings. */
+export interface ModFont {
+  file: string;
+  family: string;
+  /** `Bold`, `Regular`, and the like. */
+  style: string;
+  size: number;
+  /** The game has one of this name, which it takes the place of. */
+  replaces: boolean;
+  /** It is the game's own font. */
+  same: boolean;
+  /** The mod higher up whose font of the same name is used instead. */
+  beatenBy: string | null;
+  inGame: boolean;
+  /** Why it could not be put into the game. */
+  problem: string | null;
 }
 
 export interface ProfileEntry {
@@ -139,6 +159,8 @@ export interface LocalPreview {
   name: string;
   kind: ModKind | null;
   hero: string | null;
+  /** Font files in the chosen folders. */
+  fonts: string[];
 }
 
 export interface LocalPart {
@@ -167,6 +189,8 @@ export interface LocalModRequest {
   description: string | null;
   /** Each VPK becomes a mod of its own. */
   separate: boolean;
+  /** Font files that go with one mod of VPKs. */
+  fonts: string[];
 }
 
 /** A Mod Interchange bundle that was written. */
@@ -244,6 +268,7 @@ export interface ReplaceRequest {
   id: string;
   archive: string | null;
   parts: { label: string; path: string }[];
+  fonts: string[];
 }
 
 /** A VPK in the addons folder that DCMM did not put there, for reviewing. */

@@ -534,14 +534,15 @@ fn extract_rar(_source: &Path, sink: &mut Sink<'_>) -> Result<()> {
 // Small files, read into memory
 // ---------------------------------------------------------------------------
 
-/// Limits of [`read_small`]: a file, all of them together, and how many.
+/// Limits of [`read_small`]: a file, and how many. All of them together may
+/// have eight times as many bytes as one.
 const SMALL_FILE: u64 = 4 * 1024 * 1024;
-const SMALL_TOTAL: u64 = 32 * 1024 * 1024;
 const SMALL_COUNT: usize = 100;
 
 /// Collects what [`read_small`] takes.
 struct Small<'a> {
     wanted: &'a dyn Fn(&str) -> bool,
+    most: u64,
     total: u64,
     out: Vec<(String, Vec<u8>)>,
 }
@@ -551,19 +552,19 @@ impl Small<'_> {
     fn takes(&self, member: &str, size: u64) -> bool {
         let lower = member.to_ascii_lowercase();
         let of_macos = lower.starts_with("__macosx/") || lower.contains("/__macosx/") || lower.rsplit('/').next().is_some_and(|n| n.starts_with("._"));
-        !of_macos && size <= SMALL_FILE && self.total + size <= SMALL_TOTAL && self.out.len() < SMALL_COUNT && (self.wanted)(member)
+        !of_macos && size <= self.most && self.total + size <= 8 * self.most && self.out.len() < SMALL_COUNT && (self.wanted)(member)
     }
 
     /// The size an archive names is not trusted.
     fn read(&mut self, member: String, reader: &mut dyn Read) -> io::Result<()> {
         let mut bytes = Vec::new();
-        reader.take(SMALL_FILE + 1).read_to_end(&mut bytes)?;
+        reader.take(self.most + 1).read_to_end(&mut bytes)?;
         self.put(member, bytes);
         Ok(())
     }
 
     fn put(&mut self, member: String, bytes: Vec<u8>) {
-        if bytes.len() as u64 <= SMALL_FILE {
+        if bytes.len() as u64 <= self.most {
             self.total += bytes.len() as u64;
             self.out.push((member, bytes));
         }
@@ -573,9 +574,14 @@ impl Small<'_> {
 /// The small files of an archive that `wanted` says yes to, by their paths
 /// inside it. They are read into memory; nothing is written to disk.
 pub fn read_small(source: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
+    read_some(source, SMALL_FILE, wanted)
+}
+
+/// The same for files of at most `most` bytes.
+pub fn read_some(source: &Path, most: u64, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
     let err = |reason: String| Error::Archive { path: source.to_path_buf(), reason };
     let locked = || err("password-protected archives are not supported".into());
-    let mut small = Small { wanted, total: 0, out: Vec::new() };
+    let mut small = Small { wanted, most, total: 0, out: Vec::new() };
     match sniff(source)? {
         ArchiveKind::Vpk => {}
         ArchiveKind::Zip => {

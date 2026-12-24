@@ -761,6 +761,8 @@ interface AppStore {
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
   toggleMod: (id: string, enabled: boolean) => Promise<void>;
+  /** Puts a mod's fonts into the game with it, or keeps them out. */
+  setModFonts: (id: string, on: boolean) => Promise<void>;
   /** Fix outdated mods, keep their original files, or ask again. */
   setFixChoice: (ids: string[], choice: FixChoice) => Promise<boolean>;
   removeMod: (mod: InstalledMod) => Promise<void>;
@@ -1586,6 +1588,11 @@ export const useApp = create<AppStore>((set, get) => ({
       }
     }
     const library = await get().run(`mod:${id}`, () => api.setModEnabled(id, enabled));
+    if (library) get().setLibrary(library);
+  },
+
+  setModFonts: async (id, on) => {
+    const library = await get().run(`fonts:${id}`, () => api.setModFonts(id, on));
     if (library) get().setLibrary(library);
   },
 

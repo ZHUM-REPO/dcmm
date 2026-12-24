@@ -18,6 +18,7 @@ import { saveAsVpk } from "./SaveVpk";
 import { canReplace, formerHeroes, isOld, needsWhat } from "../lib/health";
 import { fromDay, listsWords, listWords, tableProblem, tableSentence } from "../lib/tables";
 import { Badge, Button, Modal, Notice, Spinner, Toggle } from "./ui";
+import { ModFonts } from "./ModFonts";
 import { ModThumb } from "./ModThumb";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -607,6 +608,7 @@ export function InstalledModal() {
       {health && <LostFiles mod={mod} health={health} />}
 
       {mod.kind === "map" && <PlayMap mod={mod} />}
+      <ModFonts mod={mod} />
 
       <div className="form-grid">
         <label className="field">

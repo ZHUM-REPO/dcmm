@@ -68,6 +68,8 @@ pub struct LocalPreview {
     /// What the files look like together, and their hero.
     pub kind: Option<ModKind>,
     pub hero: Option<String>,
+    /// Font files in the chosen folders.
+    pub fonts: Vec<String>,
 }
 
 /// One VPK of a selection for "Add local mod" (with its chunk files).
@@ -105,6 +107,8 @@ pub struct LocalModRequest {
     pub description: Option<String>,
     /// Each VPK becomes a mod of its own, named after its file.
     pub separate: bool,
+    /// Font files that go with one mod of VPKs.
+    pub fonts: Vec<String>,
 }
 
 /// "Replace files" on a mod added from files: the new files, given the way
@@ -116,6 +120,7 @@ pub struct ReplaceRequest {
     pub archive: Option<String>,
     /// In this order: the first wins where two change the same file.
     pub parts: Vec<LocalPartRef>,
+    pub fonts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -330,6 +335,22 @@ pub struct InstalledMod {
     /// Set for a mod DCMM made of colors the player chose for a hero's effects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<HeroEffects>,
+    /// Fonts that lay beside the VPKs in the download; those in the VPKs are
+    /// not listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<LooseFont>,
+    /// The mod's fonts, also those in its VPKs, are kept out of the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fonts_off: bool,
+}
+
+/// A font in the folder of a mod.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LooseFont {
+    pub file: String,
+    pub crc: u32,
+    pub size: u64,
 }
 
 /// The colors a mod made by DCMM gives a hero's abilities and weapon.

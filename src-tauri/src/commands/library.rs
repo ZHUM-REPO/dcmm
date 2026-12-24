@@ -3,6 +3,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
 use crate::state::{lock, snapshot, AppState, LibraryState};
+use dcmm_core::fonts::ModFont;
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
 use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, ReplaceRequest, UnmanagedFile};
@@ -23,6 +24,24 @@ pub async fn set_mod_enabled(
     enabled: bool,
 ) -> CmdResult<LibraryState> {
     state.change(move |m| m.set_enabled(&id, enabled)).await
+}
+
+/// The fonts a mod brings, and whether the game has them.
+#[tauri::command]
+pub async fn mod_fonts(state: State<'_, AppState>, id: String) -> CmdResult<Vec<ModFont>> {
+    state.run(move |m| m.mod_fonts(&id)).await
+}
+
+/// One of them, to show what it looks like.
+#[tauri::command]
+pub async fn mod_font_bytes(state: State<'_, AppState>, id: String, file: String) -> CmdResult<tauri::ipc::Response> {
+    state.run(move |m| Ok(tauri::ipc::Response::new(m.mod_font_bytes(&id, &file)?))).await
+}
+
+/// Puts a mod's fonts into the game with it, or keeps them out.
+#[tauri::command]
+pub async fn set_mod_fonts(state: State<'_, AppState>, id: String, on: bool) -> CmdResult<LibraryState> {
+    state.change(move |m| m.set_mod_fonts(&id, on)).await
 }
 
 /// Skips a mod's pending update until the author publishes a newer file.

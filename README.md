@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Fonts of mods** (since 0.98.0): the game does not find a font inside a mod.
+  DCMM puts the fonts a mod brings, in its VPKs or beside them in the download,
+  into the game's folder of fonts while the mod is on, and takes them out with
+  it. A font of the game that has to make way is kept and comes back. A mod's
+  page shows its fonts and can keep them out of the game.
 - **Pictures for skins without one** (since 0.97.0): a skin you added from a
   file often has no picture. DCMM draws its 3D model for the card, in the pose
   of the hero selection, one skin after another while Deadlock is closed. A
@@ -1147,9 +1152,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 503 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 510 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 239 interface checks in a real browser
+npm run test:ui             # 241 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1168,7 +1173,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.97.0. The test suites above pass, and the real application was run in
+Version 0.98.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

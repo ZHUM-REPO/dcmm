@@ -3,6 +3,7 @@
 // developed and previewed without building the desktop app. Nothing here
 // touches the network or the disk, and all "mods" are made up.
 
+import sampleFont from "@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url";
 import { heroKey } from "./format";
 import { canReplace } from "./health";
 import { LAUNCH_SWITCHES } from "./launchOptions";
@@ -67,6 +68,7 @@ import type {
   MatchPlayer,
   MatchView,
   MetPerson,
+  ModFont,
   ModFile,
   ModHealth,
   Follow,
@@ -720,6 +722,24 @@ const bare = (n: number, name: string, hero: string | null, units: { label: stri
   installed(n, name, "skin", hero, { source: { type: "local", originalPath: `D:\\Mods\\${name}.vpk` }, author: null, category: null, thumbnail: null, images: [], description: null, version: null, hasVariants: units.length > 1, units: units.map((u, i) => ({ label: u.label, file: `u0${i}_${u.label}`, chunks: [], enabled: u.enabled, size: 9_000_000, entryCount: 40, folders: { models: 10, materials: 30 } })) });
 if (params.has("covers")) {
   mods.push(bare(20, "My Old Haze Skin", "Haze", [{ label: "haze.vpk", enabled: true }]), bare(21, "Seven in Red or Green", "Seven", [{ label: "red.vpk", enabled: true }, { label: "green.vpk", enabled: false }]), bare(22, "Empty Props", null, [{ label: "props.vpk", enabled: true }]));
+}
+// ?fonts: a HUD mod with fonts, one of them for one of the game's own, and
+// another mod below it that brings one of the same name.
+if (params.has("fonts")) mods.push(installed(23, "Gothic HUD", "hud", null), installed(24, "Fancy Timer", "hud", null));
+const FONTS: Record<string, [file: string, family: string, style: string, games: boolean][]> = {
+  "Gothic HUD": [
+    ["gothic-bold.ttf", "Gothic", "Bold", false],
+    ["retaildemo-bold.otf", "Gothic", "Black", true],
+  ],
+  "Fancy Timer": [["gothic-bold.ttf", "Other Gothic", "Regular", false], ...["one", "two", "three", "four"].map((n): [string, string, string, boolean] => [`fancy-${n}.ttf`, `Fancy ${n}`, "Regular", false])],
+};
+function modFonts(mod: InstalledMod): ModFont[] {
+  const on = (m: InstalledMod | undefined) => !!m && !m.fontsOff && !!game.gameinfo?.patched && activeProfile().entries.some((e) => e.modId === m.id && e.enabled);
+  const above = mods.find((m) => m.name === "Gothic HUD");
+  return (FONTS[mod.name] ?? []).map(([file, family, style, games]) => {
+    const beaten = mod !== above && on(above) && FONTS["Gothic HUD"].some((f) => f[0] === file);
+    return { file, family, style, size: 60_000, replaces: games, same: false, beatenBy: beaten ? (above?.name ?? null) : null, inGame: on(mod) && !beaten, problem: null };
+  });
 }
 // ?mapmod: a map mod that is switched on.
 if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));
@@ -2313,6 +2333,12 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (entry) entry.enabled = a.enabled;
     return changed();
   },
+  mod_fonts: (a: { id: string }) => modFonts(need(a.id)),
+  mod_font_bytes: async () => (await fetch(sampleFont)).arrayBuffer(),
+  set_mod_fonts: (a: { id: string; on: boolean }) => {
+    need(a.id).fontsOff = !a.on;
+    return changed();
+  },
   set_all_enabled: (a: { enabled: boolean }) => {
     for (const entry of activeProfile().entries) entry.enabled = a.enabled;
     return changed();
@@ -2630,7 +2656,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(150);
     const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
     if (a.paths.length === 1 && /\.(zip|7z|rar)$/i.test(a.paths[0])) {
-      return { archive: a.paths[0], parts: [], name: base(a.paths[0]).replace(/\.\w+$/, ""), kind: null, hero: null };
+      return { archive: a.paths[0], parts: [], name: base(a.paths[0]).replace(/\.\w+$/, ""), kind: null, hero: null, fonts: [] };
     }
     const parts: LocalPart[] = [];
     for (const path of a.paths) {
@@ -2649,7 +2675,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     const readable = parts.filter((p) => !p.problem);
     const heroes = new Set(readable.map((p) => p.hero));
-    return { archive: null, parts, name: base(a.paths[0]).replace(/(_dir)?\.vpk$/i, ""), kind: readable[0]?.kind ?? null, hero: heroes.size === 1 ? [...heroes][0] : null };
+    return { archive: null, parts, name: base(a.paths[0]).replace(/(_dir)?\.vpk$/i, ""), kind: readable[0]?.kind ?? null, hero: heroes.size === 1 ? [...heroes][0] : null, fonts: a.paths.filter((p) => /font/i.test(p) && !/\.vpk$/i.test(p)).map((p) => `${p}\\fonts\\gothic-bold.ttf`) };
   },
   add_local_mod: async (a: { request: LocalModRequest }) => {
     await delay(300);

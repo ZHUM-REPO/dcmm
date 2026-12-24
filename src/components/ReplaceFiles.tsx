@@ -50,7 +50,7 @@ export function ReplaceFiles({ mod }: { mod: InstalledMod }) {
     if (!preview || !ready) return;
     const library = await run(
       `replace:${mod.id}`,
-      () => api.replaceLocalMod({ id: mod.id, archive: preview.archive, parts: preview.archive ? [] : readable.map((p) => ({ label: p.label, path: p.path })) }),
+      () => api.replaceLocalMod({ id: mod.id, archive: preview.archive, parts: preview.archive ? [] : readable.map((p) => ({ label: p.label, path: p.path })), fonts: preview.fonts }),
       `The files of "${mod.name}" were replaced`,
     );
     if (library) {

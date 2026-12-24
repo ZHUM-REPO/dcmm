@@ -6215,6 +6215,62 @@ try {
   });
   await page.context().close();
 
+  // ---- fonts of a mod ------------------------------------------------------------------
+  page = await openApp(browser, "?fonts", problems);
+  await check("fonts: a mod's page shows its fonts, what became of them, and a switch for them", async () => {
+    await toLibraryList(page);
+    const open = async (name) => {
+      await page.locator(".mod-row").filter({ hasText: name }).locator(".row-open").click();
+      await page.waitForSelector(".mod-fonts");
+    };
+    await open("Gothic HUD");
+    const rows = page.locator(".mod-fonts .mod-font");
+    await page.waitForSelector('.mod-font-sample[data-shown="true"]');
+    const texts = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+    expect(texts.length === 2 && /Gothic Bold gothic-bold\.ttf In the game/.test(texts[0]) && /Gothic Black retaildemo-bold\.otf In place of the game's own/.test(texts[1]), texts.join(" | "));
+    expect(/1 font has the name of one of the game's own/.test(await page.locator(".mod-fonts .notice").innerText()), "what that means is said");
+    // The line is drawn in the font itself.
+    const used = await page.locator(".mod-font-sample").first().evaluate((el) => ({ family: getComputedStyle(el).fontFamily, there: [...document.fonts].some((f) => f.status === "loaded" && getComputedStyle(el).fontFamily.includes(f.family.replaceAll('"', ""))) }));
+    expect(used.there && used.family.includes("mod-font-"), JSON.stringify(used));
+
+    const toggle = page.locator('.toggle[aria-label="Use the fonts of this mod"]');
+    await toggle.click();
+    await page.locator(".mod-font", { hasText: "Not in the game now" }).first().waitFor();
+    expect((await toggle.getAttribute("aria-checked")) === "false" && (await page.locator(".mod-fonts .notice").count()) === 0, "kept out");
+    await toggle.click();
+    await page.locator(".mod-font", { hasText: "In the game" }).first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await page.evaluate(() => [...document.fonts].filter((f) => f.family.includes("mod-font-")).length)) === 0, "the window forgets them again");
+
+    // A mod below with one of the same name, and more of them than are shown.
+    await open("Fancy Timer");
+    await rows.first().waitFor();
+    expect(/"Gothic HUD" is higher up and has one of this name/.test(await rows.first().innerText()), await rows.first().innerText());
+    expect((await rows.count()) === 4, "four at first");
+    await page.click('.mod-fonts button:has-text("Show all 5")');
+    expect((await rows.count()) === 5, "then all");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.locator(".mod-row").filter({ hasText: "Neon Infernus" }).locator(".row-open").click();
+    await page.waitForSelector(".modal .installed-head");
+    expect((await page.locator(".mod-fonts").count()) === 0, "nothing for a mod without fonts");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+  });
+  await check("fonts: those in a chosen folder go with a local mod", async () => {
+    await page.click('button:has-text("Add local mod")');
+    await page.evaluate(() => { window.__dcmmNextPick = ["D:\\Mods\\HUD with fonts"]; });
+    await page.click('.modal button:has-text("Choose a folder")');
+    const line = page.locator(".local-fonts");
+    await line.waitFor();
+    expect(/1 font in the folder goes with the mod: gothic-bold\.ttf\./.test(await line.innerText()), await line.innerText());
+    await page.click('.modal .segmented button:has-text("separate mods")');
+    expect((await line.count()) === 0, "not for separate mods");
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
+
   // ---- making mods ---------------------------------------------------------------------
   const makingLogged = [];
   page = await openApp(browser, "", makingLogged);

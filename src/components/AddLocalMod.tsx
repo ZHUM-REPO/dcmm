@@ -110,6 +110,7 @@ export function AddLocalMod({ onClose }: { onClose: () => void }) {
         thumbnail: cover,
         description: description.trim() || null,
         separate: separate && !preview.archive,
+        fonts: preview.fonts,
       }),
     );
     if (outcome && outcome.installed.length > 0) onClose();
@@ -196,6 +197,16 @@ export function AddLocalMod({ onClose }: { onClose: () => void }) {
             </Field>
           )}
           {several && !separate && <p className="small faint">The VPKs load in the order shown: a higher one wins where two change the same file. Any of them can be switched off later under Manage files.</p>}
+          {preview.fonts.length > 0 && !separate && (
+            <p className="small faint local-fonts">
+              {plural(preview.fonts.length, "font")} in the folder {preview.fonts.length === 1 ? "goes" : "go"} with the mod:{" "}
+              {preview.fonts
+                .slice(0, 4)
+                .map((f) => f.split(/[\\/]/).pop())
+                .join(", ")}
+              {preview.fonts.length > 4 ? " and more" : ""}. Its page shows them, and can keep them out of the game.
+            </p>
+          )}
           {separate && <p className="small faint">Each VPK is added as a mod of its own, named after its file (or its folder). The details below apply to all of them.</p>}
         </>
       )}

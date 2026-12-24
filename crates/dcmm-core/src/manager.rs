@@ -8,6 +8,7 @@ use crate::archive::{self, ExtractedVpk, Limits};
 use crate::conflicts::{self, Conflict, IndexEntry, ModIndex};
 use crate::deploy::{self, DeployReport, DeployStatus, DesiredUnit};
 use crate::error::{Error, IoContext, Result};
+use crate::fonts;
 use crate::game::GamePaths;
 use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
@@ -153,6 +154,8 @@ pub struct Manager {
     merged_on_open: usize,
     /// The search for a broken mod that is going on.
     pub(crate) search: Option<Search>,
+    /// Fonts of mods that could not be put into the game, and why.
+    pub(crate) font_problems: Vec<(String, String)>,
 }
 
 impl Manager {
@@ -205,6 +208,7 @@ impl Manager {
             fixes,
             merged_on_open: 0,
             search: None,
+            font_problems: Vec::new(),
         };
         if manager.paths.files_ready() {
             manager.repair()?;
@@ -510,6 +514,11 @@ impl Manager {
         };
         merged.units = units;
         merged.files = files;
+        for other in others {
+            let more = fonts::carry(&self.paths.mod_dir(&other.id), &target_dir, other.fonts.iter().filter(|f| !merged.fonts.iter().any(|m| m.file.eq_ignore_ascii_case(&f.file))).cloned().collect());
+            merged.fonts.extend(more);
+        }
+        merged.fonts_off = entries.iter().all(|m| m.fonts_off);
         // Several files make a regular page entry, also when one of them
         // was a file from disk linked by hand.
         merged.link_kind = None;
@@ -589,7 +598,7 @@ impl Manager {
             .ok_or_else(|| Error::ModNotFound(id.to_string()))
     }
 
-    fn get_mod_mut(&mut self, id: &str) -> Result<&mut InstalledMod> {
+    pub(crate) fn get_mod_mut(&mut self, id: &str) -> Result<&mut InstalledMod> {
         self.mods
             .iter_mut()
             .find(|m| m.id == id)
@@ -753,13 +762,17 @@ impl Manager {
     /// Patches gameinfo.gi so the game loads the addons folder.
     pub fn enable_mods(&mut self) -> Result<bool> {
         let game = self.game()?;
-        gameinfo::ensure_patched(&game, &self.gameinfo_backup_dir())
+        let changed = gameinfo::ensure_patched(&game, &self.gameinfo_backup_dir())?;
+        self.sync_fonts(&game);
+        Ok(changed)
     }
 
     /// Restores vanilla search paths (mods stay installed but are not loaded).
     pub fn disable_mods(&mut self) -> Result<bool> {
         let game = self.game()?;
-        gameinfo::ensure_unpatched(&game, &self.gameinfo_backup_dir())
+        let changed = gameinfo::ensure_unpatched(&game, &self.gameinfo_backup_dir())?;
+        self.sync_fonts(&game);
+        Ok(changed)
     }
 
     /// What a check of the game's gameinfo.gi finds.
@@ -838,7 +851,7 @@ impl Manager {
     /// first wins where two change the same file): `(name in the mod, path)`,
     /// each `*_dir.vpk` with the chunk files next to it.
     pub fn install_parts(&mut self, parts: &[(String, PathBuf)], meta: ModMeta, enable_new: bool) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::Parts(parts), meta, None, None, enable_new)
+        self.install_from(InstallFrom::Parts(parts, &[]), meta, None, None, enable_new)
     }
 
     fn install_from(
@@ -932,9 +945,14 @@ impl Manager {
         // the first starts switched on. VPKs chosen by hand are all wanted.
         let pick_one = matches!(from, InstallFrom::File(_));
         let build = matches!(from, InstallFrom::Build(..));
+        let new_fonts = match &from {
+            InstallFrom::File(path) => fonts::beside(path),
+            InstallFrom::Parts(_, files) => fonts::read(files),
+            InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
+        };
         let extracted = match from {
             InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
-            InstallFrom::Parts(parts) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Parts(parts, _) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Build(part, _) => archive::copy_vpk_parts(std::slice::from_ref(part), &tmp.join("extract"), Limits::default())?,
         };
@@ -1096,6 +1114,13 @@ impl Manager {
             Some(index) => index.units_overlap(),
             None => fresh_alternatives || previous.as_ref().is_some_and(|p| p.has_variants),
         };
+        // Fonts beside the VPKs. Those of a file that stays do too; a new
+        // version of a whole archive says which there are now.
+        let old_fonts = previous.as_ref().filter(|_| keeps_units || !pick_one).map(|p| p.fonts.clone()).unwrap_or_default();
+        let fonts = fonts::keep(new_fonts, &staging_dir, fonts::carry(&final_dir, &staging_dir, old_fonts)).unwrap_or_else(|e| {
+            log::warn!("fonts: those of {} could not be kept: {e}", source.display());
+            Vec::new()
+        });
 
         // Swap the new files in. The version an update replaces is kept when
         // the setting asks for it; adding a file replaces nothing.
@@ -1244,6 +1269,8 @@ impl Manager {
             pictures: None,
             sounds: None,
             effects: None,
+            fonts,
+            fonts_off: previous.as_ref().is_some_and(|p| p.fonts_off),
         };
         installed.sync_files();
         match &plan {
@@ -1810,7 +1837,7 @@ impl Manager {
         Ok(updated)
     }
 
-    fn index(&mut self, id: &str) -> Result<&ModIndex> {
+    pub(crate) fn index(&mut self, id: &str) -> Result<&ModIndex> {
         if !self.index_cache.contains_key(id) {
             let m = self.get_mod(id)?;
             let dir = self.paths.mod_dir(id);
@@ -2638,12 +2665,9 @@ impl Manager {
         }
         desired.extend(self.desired_units());
         let prefer_link = self.settings.deploy_method == DeployMethod::Auto;
-        deploy::deploy(
-            &game.addons(),
-            &self.profiles.active().name,
-            &desired,
-            prefer_link,
-        )
+        let report = deploy::deploy(&game.addons(), &self.profiles.active().name, &desired, prefer_link)?;
+        self.sync_fonts(&game);
+        Ok(report)
     }
 
     /// Would [`Manager::deploy`] change anything? `None` if the game is unknown.
@@ -2669,6 +2693,10 @@ impl Manager {
         let mut status = deploy::status(&game.addons(), &desired);
         if stale_fixes && status.in_sync {
             // The fixes VPK has to be built again (the game or a mod changed).
+            status.in_sync = false;
+            status.pending += 1;
+        }
+        if status.in_sync && !self.fonts_right(&game) {
             status.in_sync = false;
             status.pending += 1;
         }
@@ -3184,6 +3212,7 @@ impl Manager {
                 name: suggested_name(first),
                 kind: None,
                 hero: None,
+                fonts: Vec::new(),
             });
         }
         let planned = archive::plan_vpk_parts(paths)?;
@@ -3223,6 +3252,7 @@ impl Manager {
             kind: (!all.is_empty()).then(|| heroes::classify(&heroes::folder_counts(names()))),
             hero: self.heroes.detect(names()),
             parts,
+            fonts: fonts::in_folders(paths).iter().map(|p| p.display().to_string()).collect(),
         })
     }
 
@@ -3279,7 +3309,8 @@ impl Manager {
             return Err(Error::invalid("the mod needs a name"));
         }
         let origin = parts[0].1.parent().unwrap_or(&parts[0].1).display().to_string();
-        added.mods.push(self.install_parts(&parts, meta(name, origin), enable_new)?);
+        let font_files: Vec<PathBuf> = request.fonts.iter().map(PathBuf::from).collect();
+        added.mods.push(self.install_from(InstallFrom::Parts(&parts, &font_files), meta(name, origin), None, None, enable_new)?);
         Ok(added)
     }
 
@@ -3309,12 +3340,13 @@ impl Manager {
             (None, None) => return Err(Error::invalid("no files were chosen")),
         };
         log::info!("replacing the files of \"{name}\" ({id}) with files from {origin}");
+        let font_files: Vec<PathBuf> = request.fonts.iter().map(PathBuf::from).collect();
         let meta = ModMeta {
             source: Some(ModSource::Local { original_path: origin.clone() }),
             ..ModMeta::default()
         };
         match from {
-            Some(parts) => self.install_from(InstallFrom::Parts(&parts), meta, Some(&id), None, true),
+            Some(parts) => self.install_from(InstallFrom::Parts(&parts, &font_files), meta, Some(&id), None, true),
             None => self.install_as(Path::new(&origin), meta, Some(&id), true),
         }
     }
@@ -3360,7 +3392,7 @@ impl Manager {
 
     /// Whether some of a mod's files are gone from DCMM's storage (deleted
     /// outside DCMM): a VPK or one of its chunk files.
-    fn files_missing(&self, m: &InstalledMod) -> bool {
+    pub(crate) fn files_missing(&self, m: &InstalledMod) -> bool {
         let dir = self.paths.mod_dir(&m.id);
         m.units.iter().any(|u| !dir.join(&u.file).is_file() || u.chunks.iter().any(|c| !dir.join(c).is_file()))
     }
@@ -3414,7 +3446,8 @@ enum InstallFrom<'a> {
     /// A downloaded or chosen archive, or one bare VPK.
     File(&'a Path),
     /// VPKs chosen by hand, in order, with their names in the mod.
-    Parts(&'a [(String, PathBuf)]),
+    /// The second: fonts that go with them.
+    Parts(&'a [(String, PathBuf)], &'a [PathBuf]),
     /// VPKs from DCMM's own storage, for a mod made out of others.
     Own(&'a [archive::VpkPart]),
     /// The VPK of a mod that is being made, with its name in the mod, and
@@ -3427,7 +3460,7 @@ impl InstallFrom<'_> {
     fn origin(&self) -> PathBuf {
         match self {
             InstallFrom::File(path) => path.to_path_buf(),
-            InstallFrom::Parts(parts) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
+            InstallFrom::Parts(parts, _) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
             InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
             InstallFrom::Build(_, origin) => origin.to_path_buf(),
         }

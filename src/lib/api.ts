@@ -82,6 +82,7 @@ import type {
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
+  ModFont,
   PreviewModel,
   PreviewWith,
   Proxy,
@@ -499,6 +500,10 @@ export const api = {
     call<void>("connect_server", { address, password, withMods }),
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
+  /** The fonts a mod brings, and whether the game has them. */
+  modFonts: (id: string) => call<ModFont[]>("mod_fonts", { id }),
+  modFontBytes: (id: string, file: string) => bytesOf("mod_font_bytes", { id, file }),
+  setModFonts: (id: string, on: boolean) => call<LibraryState>("set_mod_fonts", { id, on }),
   previewModels: (id: string) => call<PreviewModel[]>("preview_models", { id }),
   /** The model of a hero as the game has it. */
   previewHero: (hero: string) => call<PreviewModel[]>("preview_hero", { hero }),

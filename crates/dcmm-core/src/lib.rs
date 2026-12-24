@@ -29,6 +29,7 @@ pub mod deploy;
 pub mod error;
 pub mod fileservers;
 pub mod follow;
+pub mod fonts;
 pub mod game;
 pub mod gamebanana;
 pub mod gameinfo;
