@@ -1,12 +1,12 @@
 {
-  "version": "0.105.0",
-  "notes": "HUD mods are checked for parts that came to the game since.",
+  "version": "0.106.0",
+  "notes": "Show your friends in Discord what you play.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.105.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.105.0-setup.exe",
-    "size": 5754015,
-    "sha256": "ad4bfe9af2c792e100b9c1d314c13c13c62a50a2e0e8d38edaafde9e759ca25c"
+    "name": "DCMM-0.106.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.106.0-setup.exe",
+    "size": 5788697,
+    "sha256": "41a4c74a638584c02061a9657e4ccc2910e226bcb79ea74530964fb1cdcc5845"
   },
-  "signature": "8HdqXXtzQGst7stcxE1weNAM8ooAtzMTzl7gBwmBHZsatOKZhYZ2iysgPloA9t4uRuC7wcX7jPDIPvRRABNXAg=="
+  "signature": "qYKuujVBuxjdpVsX55gmUwXLjKc0EjSTQUfIMsswY0q0lJUo9GWXAByF4l4s9rjIhbdziY0NTvXQEH1gpY4kDQ=="
 }
