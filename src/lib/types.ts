@@ -663,6 +663,8 @@ export interface Settings {
   onboarded: boolean;
   /** Fetch new DCMM versions in the background and install them at the next start. */
   autoUpdateApp: boolean;
+  /** Which versions of DCMM are fetched. */
+  updateChannel: UpdateChannel;
   /** While Deadlock is running: new mods are added switched off, updates wait. */
   holdWhileGameRuns: boolean;
   /** Switch held mods on once Deadlock has been closed. */
@@ -1494,16 +1496,21 @@ export interface ToastMessage {
   action?: { label: string; run: () => void };
 }
 
+/** Stable: finished versions that were tried in the running game. Experimental: every version. */
+export type UpdateChannel = "stable" | "experimental";
+
 /** What is known about DCMM's own updates (see `services/updater.rs`). */
 export type AppUpdatePhase = "idle" | "checking" | "upToDate" | "available" | "downloading" | "ready" | "failed";
 
 export interface AppUpdateStatus {
   current: string;
+  /** The channel the last check looked at. */
+  channel: UpdateChannel;
   /** This copy installs updates by itself (installed with the setup program on Windows). */
   canInstall: boolean;
   cannotInstallReason: string | null;
   phase: AppUpdatePhase;
-  /** The newest version known. */
+  /** The newest version of the channel. With "upToDate" it can be older than the running one, or missing: nothing is Stable yet. */
   version: string | null;
   notes: string | null;
   error: string | null;

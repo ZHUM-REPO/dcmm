@@ -222,7 +222,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // DCMM's own updates. A downloaded update is installed here, before any
     // window exists: the installer replaces the program and starts it again.
     let install_kind = updater::install_kind(portable_dir().is_some());
-    let update_start = updater::at_start(&data_dir, &install_kind, manager.settings().auto_update_app);
+    let update_start = updater::at_start(&data_dir, &install_kind, manager.settings().auto_update_app, manager.settings().update_channel);
     if update_start.exit {
         log::info!("leaving so the update can be installed");
         std::process::exit(0);
@@ -376,7 +376,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    updater::spawn_background(handle.clone());
+    updater::opened(&handle);
+    services::game_watch::spawn(handle.clone());
 
     log::info!("startup complete");
     Ok(())
@@ -437,6 +438,7 @@ fn main() {
         // (install links, mod files) to the running instance and exits.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             log::info!("another instance was started; taking over its arguments");
+            updater::opened_again(app);
             links::focus_main_window(app);
             let rest = args.get(1..).unwrap_or(&[]);
             links::handle_args(app, rest, Some(std::path::Path::new(&cwd)));
@@ -446,6 +448,13 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .setup(setup)
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if updater::before_closing(window) {
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app::bootstrap,
             commands::app::save_settings,

@@ -1196,8 +1196,17 @@ try {
     await page.waitForSelector('.app-updates [role="status"]:has-text("will be installed the next time you start DCMM")');
     await page.waitForSelector(`.app-update-notes:has-text("New in ${NEXT}")`);
     await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} installs at next start")`);
-    await page.waitForSelector(`.toast:has-text("DCMM ${NEXT} was downloaded")`);
     await page.waitForSelector('button:has-text("Restart and install now")');
+    // The bar is on every page, until it is put off.
+    const bar = page.locator(".app-update-bar");
+    await nav(page, "Mods Library");
+    await bar.filter({ hasText: `DCMM ${NEXT} is ready. You are using ${VERSION}. Restarting takes a few seconds.` }).waitFor();
+    await bar.locator('button:has-text("Restart now")').click();
+    await page.waitForSelector('.toast:has-text("the desktop app would close and install now")');
+    await bar.locator('button:has-text("Later")').click();
+    await bar.waitFor({ state: "detached" });
+    await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} installs at next start")`);
+    await settingsSection(page, "Application");
   });
 
   await check("app update: with automatic updates off, a newer version is only announced", async () => {
@@ -1211,6 +1220,34 @@ try {
     await page.waitForSelector('.app-updates [role="status"]:has-text("Switch automatic updates on")');
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "nothing is downloaded, so nothing can be installed");
     await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} is available")`);
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?appupdate", problems);
+  await check("app update: Stable is looked at as soon as it is chosen, and an Experimental version that was fetched is not installed", async () => {
+    await settingsSection(page, "Application");
+    const channel = (name) => page.locator(`[role="radiogroup"][aria-label="Update channel"] [role="radio"]:has-text("${name}")`);
+    const line = page.locator('.app-updates [role="status"]');
+    expect((await channel("Experimental").getAttribute("aria-checked")) === "true", "who had DCMM before keeps getting every version");
+    await page.click('button:has-text("Check for a new version")');
+    await page.waitForSelector('button:has-text("Restart and install now")');
+    await channel("Stable").click();
+    await line.filter({ hasText: `DCMM ${VERSION} is newer than the newest Stable version (${minorStep(VERSION, -2)}) and stays until a newer one is Stable.` }).waitFor();
+    await page.locator('.app-updates .field-hint:has-text("tried in the running game")').waitFor();
+    expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "the Experimental version is not offered any more");
+    expect((await page.locator('.statusbar:has-text("installs at next start")').count()) === 0, "the status bar should be quiet again");
+    // Back to every version: it is fetched again.
+    await channel("Experimental").click();
+    await page.waitForSelector('button:has-text("Restart and install now")');
+    await page.waitForSelector(`.statusbar button:has-text("DCMM ${NEXT} installs at next start")`);
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?stable=none", problems);
+  await check("app update: while no version is Stable, that is said", async () => {
+    await settingsSection(page, "Application");
+    await page.locator('[role="radiogroup"][aria-label="Update channel"] [role="radio"]:has-text("Stable")').click();
+    await page.locator('.app-updates [role="status"]').filter({ hasText: "No version is Stable yet" }).waitFor();
   });
   await page.context().close();
 

@@ -222,7 +222,7 @@ pub async fn check(client: &reqwest::Client, proxy: &Proxy, report: &(dyn Fn(&Fi
     add(reach(client, "pictures", "https://images.gamebanana.com/", true).await);
     add(reach(client, "files", "https://files.gamebanana.com/", true).await);
     add(reach(client, "stats", "https://api.deadlock-api.com/", true).await);
-    add(reach(client, "updates", selfupdate::MANIFEST_URL, false).await);
+    add(reach(client, "updates", selfupdate::EXPERIMENTAL_URL, false).await);
     if let Ok(Some(finding)) = tauri::async_runtime::spawn_blocking(windows_tuning).await {
         add(finding);
     }

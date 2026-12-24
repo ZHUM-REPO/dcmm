@@ -1,6 +1,7 @@
 pub mod downloads;
 pub mod follow;
 pub mod game_process;
+pub mod game_watch;
 pub mod hold;
 pub mod http;
 pub mod links;

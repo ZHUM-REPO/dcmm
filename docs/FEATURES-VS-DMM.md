@@ -114,7 +114,7 @@ Marks used below:
 | Network: proxy, download-server choice, connection test and diagnostics | since 0.60.0: connection check for every service, file servers compared and one chosen, a proxy of your own |
 | Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings (hidden, blurred or shown, plus a switch in the store); since 0.61.0 also mods whose name says NSFW, blur strength, and Show / Hide remembered per mod |
 | Logging: bundle for troubleshooting, game crash dumps | log viewer and folder; since 0.62.0 a troubleshooting bundle without personal data, and the game's crash reports |
-| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window; since 0.63.0 an About page with third-party notices; no channels |
+| Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window; since 0.63.0 an About page with third-party notices; since 0.99.0 two channels, Stable (from 1.0 on) and Experimental |
 
 ## 8. Separate features
 
@@ -180,9 +180,11 @@ change the same one. 0.90.0 added patterns to skins, 0.91.0 animations to the
 former models in the place of the present ones, 0.94.0 lets old copies of
 skeletons make way for the game's, 0.95.0 names files a mod lacks, 0.96.0
 follows a mod while it is made, 0.97.0 makes pictures of skins that have none,
-and 0.98.0 puts the fonts of mods into the game. Next:
+0.98.0 puts the fonts of mods into the game, and 0.99.0 has two update
+channels. Next:
 
-1. Smaller things found missing: a check for HUD mods.
+1. What the test in the running game of 24 December 2026 found.
+2. Discord presence and the server picker, decided on that day.
+3. Smaller things found missing: a check for HUD mods.
 
-To be decided first: update channels, other interface languages, Discord
-presence, and whether the server picker belongs in DCMM.
+Other interface languages come last, also decided on that day.

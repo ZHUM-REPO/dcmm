@@ -2,9 +2,11 @@
 //!
 //! How an update travels:
 //!
-//! 1. A small version file (`latest.json`) is published next to the installer.
-//!    It names the version, the installer, its size and SHA-256, and carries an
-//!    Ed25519 signature over exactly those values.
+//! 1. A small version file is published next to the installer: `latest.json`
+//!    for every version, `stable.json` for those that were tried in the
+//!    running game ([`Channel`]). It names the version, the installer, its
+//!    size and SHA-256, and carries an Ed25519 signature over exactly those
+//!    values.
 //! 2. The desktop shell downloads the version file, and [`Manifest::verify`]
 //!    accepts it only if the signature matches the public key built into the
 //!    program and the installer lies at the one published location.
@@ -27,8 +29,11 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// Where the version file is published.
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/latest.json";
+/// Where the version file of every version is published. Copies from before
+/// 0.99.0 know only this one.
+pub const EXPERIMENTAL_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/latest.json";
+/// Where the version file of the newest Stable version is published.
+pub const STABLE_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/stable.json";
 /// Installers are only ever fetched from below this address.
 pub const DOWNLOAD_PREFIX: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/";
 /// The only host the updater talks to.
@@ -46,6 +51,44 @@ pub const MAX_INSTALL_ATTEMPTS: u32 = 2;
 
 const PENDING_FILE: &str = "pending.json";
 const SIGNED_PREFIX: &str = "dcmm-update-v1";
+
+/// Which versions of DCMM a copy fetches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Channel {
+    /// Only finished versions that were tried in the running game, for those
+    /// who choose it. The first one is 1.0.0.
+    Stable,
+    /// Every version, as soon as it is published. Where every copy starts, and
+    /// what a file from before 0.99.0 means, which does not name a channel.
+    #[default]
+    Experimental,
+}
+
+impl Channel {
+    /// Where this channel's newest version is announced.
+    pub fn url(self) -> &'static str {
+        match self {
+            Channel::Stable => STABLE_URL,
+            Channel::Experimental => EXPERIMENTAL_URL,
+        }
+    }
+
+    /// Whether a version that came through `other` may be installed. What is
+    /// Stable was in Experimental before, so it is right for both.
+    pub fn takes(self, other: Channel) -> bool {
+        self == Channel::Experimental || other == Channel::Stable
+    }
+}
+
+impl std::fmt::Display for Channel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Channel::Stable => "Stable",
+            Channel::Experimental => "Experimental",
+        })
+    }
+}
 
 /// `major.minor.patch`, numbers only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -237,6 +280,9 @@ pub struct Pending {
     pub signature: String,
     #[serde(default)]
     pub notes: String,
+    /// The channel it was found in.
+    #[serde(default)]
+    pub channel: Channel,
     /// How often the installer has been started for this version.
     #[serde(default)]
     pub attempts: u32,
@@ -248,8 +294,9 @@ pub struct Pending {
 }
 
 impl Pending {
-    pub fn from_manifest(manifest: &Manifest, version: &Version) -> Pending {
+    pub fn from_manifest(manifest: &Manifest, version: &Version, channel: Channel) -> Pending {
         Pending {
+            channel,
             version: version.to_string(),
             file: installer_name(version),
             size: manifest.installer.size,
@@ -294,6 +341,21 @@ pub fn clear(dir: &Path) -> Result<()> {
     util::remove_dir_if_exists(dir)
 }
 
+/// Drops a waiting download that `channel` does not take: somebody who went
+/// from Experimental to Stable does not get the Experimental version that was fetched
+/// before. Says which version that was.
+pub fn drop_foreign(dir: &Path, channel: Channel) -> Option<String> {
+    let pending = Pending::load(dir).ok()??;
+    if channel.takes(pending.channel) {
+        return None;
+    }
+    log::info!("selfupdate: {} was fetched for {}, and {channel} is chosen now: dropped", pending.version, pending.channel);
+    if let Err(e) = clear(dir) {
+        log::warn!("selfupdate: could not clear {}: {e}", dir.display());
+    }
+    Some(pending.version)
+}
+
 /// What to do about a downloaded update when the program starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartAction {
@@ -308,11 +370,12 @@ pub enum StartAction {
     GaveUp { version: String, reason: String },
 }
 
-/// Looks at the updates folder and decides. `current` is the running version.
+/// Looks at the updates folder and decides. `current` is the running version,
+/// `channel` the one the player chose.
 ///
 /// Every outcome other than `Nothing` and `Install` leaves the folder empty,
 /// so a broken download can never block the program from starting.
-pub fn on_start(dir: &Path, current: &str, public_key: &str) -> StartAction {
+pub fn on_start(dir: &Path, current: &str, public_key: &str, channel: Channel) -> StartAction {
     let pending = match Pending::load(dir) {
         Ok(Some(pending)) => pending,
         Ok(None) => {
@@ -362,6 +425,9 @@ pub fn on_start(dir: &Path, current: &str, public_key: &str) -> StartAction {
             version: target.to_string(),
             from_version: pending.from_version.clone(),
         };
+    }
+    if drop_foreign(dir, channel).is_some() {
+        return StartAction::Nothing;
     }
     if pending.attempts >= MAX_INSTALL_ATTEMPTS {
         return give_up(format!(
@@ -430,7 +496,7 @@ mod tests {
         let bytes = b"installer bytes";
         let manifest = manifest_for(signing, version, bytes);
         let parsed = Version::parse(version).unwrap();
-        let pending = Pending::from_manifest(&manifest, &parsed);
+        let pending = Pending::from_manifest(&manifest, &parsed, Channel::Experimental);
         fs::write(pending.installer_path(&dir), bytes).unwrap();
         pending.save(&dir).unwrap();
         (tmp, dir)
@@ -451,7 +517,9 @@ mod tests {
     #[test]
     fn the_built_in_key_is_a_valid_key() {
         decode_key(PUBLIC_KEY).unwrap();
-        assert!(MANIFEST_URL.starts_with(DOWNLOAD_PREFIX));
+        for channel in [Channel::Stable, Channel::Experimental] {
+            assert!(channel.url().starts_with(DOWNLOAD_PREFIX), "{channel}");
+        }
         assert!(DOWNLOAD_PREFIX.starts_with(&format!("https://{UPDATE_HOST}/")));
     }
 
@@ -576,12 +644,17 @@ mod tests {
         let Some(dir) = std::env::var_os("DCMM_VERIFY_UPDATE").map(PathBuf::from) else {
             return;
         };
-        let bytes = fs::read(dir.join("latest.json")).expect("latest.json is readable");
-        let manifest = Manifest::parse(&bytes).expect("latest.json parses");
-        let version = manifest.verify(PUBLIC_KEY).expect("latest.json is signed with the built-in key");
-        check_file(&dir.join(&manifest.installer.name), &manifest.installer.sha256, manifest.installer.size)
-            .expect("the installer matches latest.json");
-        println!("release {version} in {} is acceptable", dir.display());
+        let mut checked = 0;
+        for name in ["latest.json", "stable.json"] {
+            let Ok(bytes) = fs::read(dir.join(name)) else { continue };
+            let manifest = Manifest::parse(&bytes).unwrap_or_else(|e| panic!("{name} parses: {e}"));
+            let version = manifest.verify(PUBLIC_KEY).unwrap_or_else(|e| panic!("{name} is signed with the built-in key: {e}"));
+            check_file(&dir.join(&manifest.installer.name), &manifest.installer.sha256, manifest.installer.size)
+                .unwrap_or_else(|e| panic!("the installer matches {name}: {e}"));
+            println!("{name}: release {version} in {} is acceptable", dir.display());
+            checked += 1;
+        }
+        assert!(checked > 0, "{} has no version file", dir.display());
     }
 
     #[test]
@@ -589,12 +662,12 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("updates");
         let (_, public) = test_key();
-        assert_eq!(on_start(&dir, "0.2.0", &public), StartAction::Nothing);
+        assert_eq!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Nothing);
         assert!(!dir.exists());
         // A partial download without a record is swept away.
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("DCMM-0.3.0-setup.exe.part"), b"half").unwrap();
-        assert_eq!(on_start(&dir, "0.2.0", &public), StartAction::Nothing);
+        assert_eq!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Nothing);
         assert!(!dir.exists());
     }
 
@@ -602,7 +675,7 @@ mod tests {
     fn a_newer_download_is_installed_and_the_attempt_is_counted() {
         let (signing, public) = test_key();
         let (_tmp, dir) = pending_dir(&signing, "0.3.0");
-        let action = on_start(&dir, "0.2.0", &public);
+        let action = on_start(&dir, "0.2.0", &public, Channel::Experimental);
         assert_eq!(
             action,
             StartAction::Install {
@@ -616,20 +689,52 @@ mod tests {
     }
 
     #[test]
+    fn an_experimental_version_is_dropped_when_stable_is_chosen() {
+        let (signing, public) = test_key();
+        // Fetched for Experimental, then Stable was chosen: not installed, and no
+        // word about it either.
+        let (_tmp, dir) = pending_dir(&signing, "0.3.0");
+        assert_eq!(on_start(&dir, "0.2.0", &public, Channel::Stable), StartAction::Nothing);
+        assert!(!dir.exists());
+        // What is Stable is right for both.
+        for channel in [Channel::Stable, Channel::Experimental] {
+            let (_tmp, dir) = pending_dir(&signing, "0.3.0");
+            let mut pending = Pending::load(&dir).unwrap().unwrap();
+            pending.channel = Channel::Stable;
+            pending.save(&dir).unwrap();
+            assert_eq!(drop_foreign(&dir, channel), None);
+            assert!(matches!(on_start(&dir, "0.2.0", &public, channel), StartAction::Install { .. }), "{channel}");
+        }
+        // An update that went through is reported in either channel.
+        let (_tmp, dir) = pending_dir(&signing, "0.3.0");
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Install { .. }));
+        assert!(matches!(on_start(&dir, "0.3.0", &public, Channel::Stable), StartAction::Finished { .. }));
+        // A record from before 0.99.0 does not name a channel: it was every version.
+        let (_tmp, dir) = pending_dir(&signing, "0.3.0");
+        let path = dir.join(PENDING_FILE);
+        let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("channel");
+        fs::write(&path, old.to_string()).unwrap();
+        assert_eq!(Pending::load(&dir).unwrap().unwrap().channel, Channel::Experimental);
+        assert_eq!(drop_foreign(&dir, Channel::Stable).as_deref(), Some("0.3.0"));
+        assert_eq!(drop_foreign(&dir, Channel::Stable), None, "nothing is left to drop");
+    }
+
+    #[test]
     fn after_the_update_the_leftovers_are_removed() {
         let (signing, public) = test_key();
         let (_tmp, dir) = pending_dir(&signing, "0.3.0");
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::Install { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Install { .. }));
         // The installer ran; the new version starts.
         assert_eq!(
-            on_start(&dir, "0.3.0", &public),
+            on_start(&dir, "0.3.0", &public, Channel::Experimental),
             StartAction::Finished {
                 version: "0.3.0".into(),
                 from_version: "0.2.0".into(),
             }
         );
         assert!(!dir.exists());
-        assert_eq!(on_start(&dir, "0.3.0", &public), StartAction::Nothing);
+        assert_eq!(on_start(&dir, "0.3.0", &public, Channel::Experimental), StartAction::Nothing);
     }
 
     #[test]
@@ -637,21 +742,21 @@ mod tests {
         let (signing, public) = test_key();
         let (_tmp, dir) = pending_dir(&signing, "0.3.0");
         for _ in 0..MAX_INSTALL_ATTEMPTS {
-            assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::Install { .. }));
+            assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Install { .. }));
         }
-        let action = on_start(&dir, "0.2.0", &public);
+        let action = on_start(&dir, "0.2.0", &public, Channel::Experimental);
         assert!(matches!(action, StartAction::GaveUp { ref version, .. } if version == "0.3.0"), "{action:?}");
         assert!(!dir.exists(), "the download is dropped so it can be fetched again later");
-        assert_eq!(on_start(&dir, "0.2.0", &public), StartAction::Nothing);
+        assert_eq!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Nothing);
     }
 
     #[test]
     fn an_older_or_equal_download_is_never_installed() {
         let (signing, public) = test_key();
         let (_tmp, dir) = pending_dir(&signing, "0.2.0");
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::Finished { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Finished { .. }));
         let (_tmp, dir) = pending_dir(&signing, "0.1.0");
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::Finished { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Finished { .. }));
         assert!(!dir.exists());
     }
 
@@ -662,7 +767,7 @@ mod tests {
         // The file was changed after the download.
         let (_tmp, dir) = pending_dir(&signing, "0.3.0");
         fs::write(dir.join("DCMM-0.3.0-setup.exe"), b"something else!").unwrap();
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::GaveUp { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::GaveUp { .. }));
         assert!(!dir.exists());
 
         // The record points at another file.
@@ -670,7 +775,7 @@ mod tests {
         let mut pending = Pending::load(&dir).unwrap().unwrap();
         pending.file = "..\\..\\evil.exe".into();
         pending.save(&dir).unwrap();
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::GaveUp { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::GaveUp { .. }));
 
         // The record claims a higher version than was signed.
         let (_tmp, dir) = pending_dir(&signing, "0.3.0");
@@ -679,18 +784,18 @@ mod tests {
         pending.file = "DCMM-9.0.0-setup.exe".into();
         fs::rename(dir.join("DCMM-0.3.0-setup.exe"), dir.join("DCMM-9.0.0-setup.exe")).unwrap();
         pending.save(&dir).unwrap();
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::GaveUp { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::GaveUp { .. }));
 
         // Signed with a key the program does not trust.
         let other = SigningKey::from_bytes(&[9u8; 32]);
         let (_tmp, dir) = pending_dir(&other, "0.3.0");
-        assert!(matches!(on_start(&dir, "0.2.0", &public), StartAction::GaveUp { .. }));
+        assert!(matches!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::GaveUp { .. }));
 
         // An unreadable record.
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("updates");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(PENDING_FILE), b"{ not json").unwrap();
-        assert_eq!(on_start(&dir, "0.2.0", &public), StartAction::Nothing);
+        assert_eq!(on_start(&dir, "0.2.0", &public, Channel::Experimental), StartAction::Nothing);
     }
 }

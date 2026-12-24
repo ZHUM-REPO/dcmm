@@ -16,6 +16,7 @@ import { CrashDialog } from "./components/CrashDialog";
 import { FilePick } from "./components/FilePick";
 import { Backdrop } from "./components/Backdrop";
 import { useShortcuts } from "./components/Shortcuts";
+import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
@@ -125,6 +126,7 @@ export default function App() {
       <Backdrop />
       <div>
         <TitleBar />
+        <AppUpdateBar />
         <GameUpdateBar />
         <SearchBar />
       </div>

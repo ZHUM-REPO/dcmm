@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # Prepares one DCMM release for the self-updater: writes the signed version
-# file (latest.json) next to a copy of the installer.
+# file next to a copy of the installer.
 #
 #   DCMM_UPDATE_KEY=<private key .pem> \
-#     packaging/release/make-update.sh <DCMM-x.y.z-setup.exe> <output folder> [notes]
+#     packaging/release/make-update.sh <DCMM-x.y.z-setup.exe> <output folder> [notes] [experimental|stable]
 #
 # The output folder then holds exactly what belongs on the `updates` branch of
 # the repository:
 #
-#   latest.json              what installed copies of DCMM look at
+#   latest.json              what copies that follow Experimental look at (every version)
+#   stable.json              with "stable": what the others look at instead
 #   DCMM-x.y.z-setup.exe     what they download
+#
+# Every version goes out as "experimental" first. A finished one that was tried
+# in the running game is announced again with "stable", with the same
+# installer; the first of those is 1.0.0. Then
+# packaging/release/downloads.sh writes the branch's README with both links.
 #
 # The private key is the Ed25519 key whose public half is PUBLIC_KEY in
 # crates/dcmm-core/src/selfupdate.rs. It is NOT in the repository and must
@@ -26,9 +32,15 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 
-installer="${1:?usage: make-update.sh <DCMM-x.y.z-setup.exe> <output folder> [notes]}"
-out_dir="${2:?usage: make-update.sh <DCMM-x.y.z-setup.exe> <output folder> [notes]}"
+usage="usage: make-update.sh <DCMM-x.y.z-setup.exe> <output folder> [notes] [experimental|stable]"
+installer="${1:?$usage}"
+out_dir="${2:?$usage}"
 notes="${3:-}"
+case "${4:-experimental}" in
+  experimental) version_file=latest.json ;;
+  stable) version_file=stable.json ;;
+  *) echo "error: the channel is experimental or stable, not $4" >&2; exit 1 ;;
+esac
 key="${DCMM_UPDATE_KEY:?set DCMM_UPDATE_KEY to the private key file (.pem)}"
 
 [ -f "$installer" ] || { echo "error: $installer does not exist" >&2; exit 1; }
@@ -66,12 +78,12 @@ openssl pkeyutl -sign -inkey "$key" -rawin -in "$work/message" -out "$work/signa
 signature="$(base64 -w0 "$work/signature")"
 
 mkdir -p "$out_dir"
-cp "$installer" "$out_dir/$name"
+[ "$installer" -ef "$out_dir/$name" ] || cp "$installer" "$out_dir/$name"
 
 # JSON string escaping for the notes (backslash, quote, newlines).
 escaped_notes="$(printf '%s' "$notes" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk 'BEGIN{ORS=""} NR>1{print "\\n"} {print}')"
 
-cat > "$out_dir/latest.json" <<JSON
+cat > "$out_dir/$version_file" <<JSON
 {
   "version": "$version",
   "notes": "$escaped_notes",
@@ -86,7 +98,7 @@ cat > "$out_dir/latest.json" <<JSON
 }
 JSON
 
-echo "wrote $out_dir/latest.json and $out_dir/$name"
+echo "wrote $out_dir/$version_file and $out_dir/$name"
 echo "  version $version, $size bytes, sha256 $sha256"
 echo "check it with the program's own rules before publishing:"
 echo "  DCMM_VERIFY_UPDATE=$out_dir cargo test -p dcmm-core published_update -- --nocapture"

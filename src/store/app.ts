@@ -3,6 +3,7 @@
 
 import { create } from "zustand";
 import { api, AppError, EVENTS, on, setCommandTracing } from "../lib/api";
+import { upToDateLine } from "../lib/appUpdate";
 import { formatBytes, heroKey, plural } from "../lib/format";
 import type { Covers } from "../lib/covers";
 import { effectsOf } from "../lib/health";
@@ -593,6 +594,7 @@ const DEFAULT_SETTINGS: Settings = {
   fasterDownloads: false,
   onboarded: false,
   autoUpdateApp: true,
+  updateChannel: "stable",
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   waitWhileGameRuns: true,
@@ -631,6 +633,8 @@ interface AppStore {
   library: LibraryState;
   /** DCMM's own updates; null until the backend has answered. */
   appUpdate: AppUpdateStatus | null;
+  /** The downloaded version whose bar was closed with "Later". */
+  appUpdateLater: string | null;
   downloads: DownloadItem[];
   customThemes: Theme[];
 
@@ -744,6 +748,8 @@ interface AppStore {
   /** Looks for a newer DCMM now. */
   checkAppUpdate: () => Promise<void>;
   /** Closes DCMM and installs the downloaded update. */
+  /** Closes the bar; the version is installed at the next start. */
+  putOffAppUpdate: () => void;
   installAppUpdate: () => Promise<void>;
   toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"]) => void;
   dismissToast: (id: number) => void;
@@ -914,6 +920,7 @@ export const useApp = create<AppStore>((set, get) => ({
   game: EMPTY_GAME,
   library: EMPTY_LIBRARY,
   appUpdate: null,
+  appUpdateLater: null,
   downloads: [],
   customThemes: [],
   page: "dashboard",
@@ -1407,8 +1414,8 @@ export const useApp = create<AppStore>((set, get) => ({
     // Say it once, when the state is reached.
     if (status.phase === before?.phase && status.version === before?.version) return;
     if (status.phase === "ready") {
-      logger.info(`DCMM ${status.version} is downloaded and waits for the next start`);
-      get().toast("info", `DCMM ${status.version} was downloaded and will be installed the next time you start DCMM`);
+      // The bar under the title bar says so.
+      logger.info(`DCMM ${status.version} is downloaded and waits for a restart`);
     } else if (status.phase === "available") {
       get().toast("info", `DCMM ${status.version} is available`);
     }
@@ -1417,8 +1424,13 @@ export const useApp = create<AppStore>((set, get) => ({
     const status = await get().run("app-update", () => api.appUpdateCheck());
     if (!status) return;
     get().setAppUpdate(status);
-    if (status.phase === "upToDate") get().toast("success", `DCMM ${status.current} is the newest version`);
+    if (status.phase === "upToDate") get().toast("success", upToDateLine(status));
     else if (status.phase === "failed") get().toast("error", `Could not check for a new DCMM version: ${status.error ?? "unknown error"}`);
+  },
+  putOffAppUpdate: () => {
+    const version = get().appUpdate?.version ?? null;
+    logger.info(`DCMM ${version} is installed at the next start`);
+    set({ appUpdateLater: version });
   },
   installAppUpdate: async () => {
     await get().run("app-update-install", () => api.appUpdateInstallNow());

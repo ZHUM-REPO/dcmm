@@ -1,8 +1,8 @@
 //! DCMM updating itself: the part with side effects.
 //!
 //! * In the background (shortly after start, then every few hours) the signed
-//!   version file is fetched. A newer version's installer is downloaded,
-//!   checked and kept in `<data>/updates`.
+//!   version file of the chosen channel is fetched: Stable or Experimental. A newer
+//!   version's installer is downloaded, checked and kept in `<data>/updates`.
 //! * At the next start, before the window is created, the installer is run
 //!   silently; it replaces the program and starts it again.
 //!
@@ -13,7 +13,7 @@
 
 use crate::services::net::with_proxy;
 use dcmm_core::proxy::Proxy;
-use dcmm_core::selfupdate::{self, Manifest, Pending, StartAction, Version};
+use dcmm_core::selfupdate::{self, Channel, Manifest, Pending, StartAction, Version};
 use dcmm_core::util;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -28,10 +28,20 @@ use crate::state::{lock, AppState};
 
 pub const EVENT_APP_UPDATE: &str = "app-update";
 
-/// First check after start; the UI and the mod update check go first.
-const FIRST_CHECK_AFTER: Duration = Duration::from_secs(20);
-const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+// When DCMM looks for a new version of itself, as its player wants it: when
+// DCMM is opened, when Deadlock is opened, when Deadlock is closed and when
+// DCMM is closed. There is no timer. (And whenever it is asked to, in
+// Settings, or when another channel is chosen.)
+
+/// After DCMM was opened: the window comes first.
+const AFTER_OPENING: Duration = Duration::from_secs(2);
+/// How long closing DCMM may take, with its window gone already. Enough for a
+/// slow connection to fetch an installer.
+const CLOSING_MAX: Duration = Duration::from_secs(120);
 const UPDATES_DIR: &str = "updates";
+
+/// The version file does not exist.
+const NOTHING_THERE: &str = "no version has been published yet (HTTP 404)";
 
 const USER_AGENT: &str = concat!("DCMM/", env!("CARGO_PKG_VERSION"), " (self-update)");
 
@@ -55,12 +65,15 @@ pub enum Phase {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
     pub current: String,
+    /// The channel the last check looked at.
+    pub channel: Channel,
     /// This copy installs updates by itself.
     pub can_install: bool,
     /// Why it does not, in words for the user.
     pub cannot_install_reason: Option<String>,
     pub phase: Phase,
-    /// The newest version known.
+    /// The newest version of the channel; with `UpToDate` it can be older
+    /// than the running one (Stable), or missing (nothing is Stable yet).
     pub version: Option<String>,
     pub notes: Option<String>,
     pub error: Option<String>,
@@ -77,6 +90,8 @@ pub struct Updater {
     client: RwLock<reqwest::Client>,
     dir: PathBuf,
     busy: AtomicBool,
+    /// The window was closed, and DCMM ends once the last look is done.
+    closing: AtomicBool,
 }
 
 /// How this copy of the program was put on the machine.
@@ -181,7 +196,7 @@ pub struct StartOutcome {
 
 /// Runs before the window exists. Installs a waiting update, or tidies up
 /// after one.
-pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool) -> StartOutcome {
+pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool, channel: Channel) -> StartOutcome {
     let dir = data_dir.join(UPDATES_DIR);
     let current = env!("CARGO_PKG_VERSION");
     if !enabled || !kind.can_install() {
@@ -209,7 +224,7 @@ pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool) -> StartOutc
         }
         return outcome;
     }
-    match selfupdate::on_start(&dir, current, selfupdate::PUBLIC_KEY) {
+    match selfupdate::on_start(&dir, current, selfupdate::PUBLIC_KEY, channel) {
         StartAction::Nothing => StartOutcome::default(),
         StartAction::Finished { version, from_version } => {
             log::info!("selfupdate: update to {version} finished");
@@ -270,6 +285,7 @@ impl Updater {
         Ok(Updater {
             status: Mutex::new(UpdateStatus {
                 current: env!("CARGO_PKG_VERSION").to_string(),
+                channel: Channel::default(),
                 can_install,
                 cannot_install_reason: reason,
                 phase: Phase::Idle,
@@ -283,6 +299,7 @@ impl Updater {
             client: RwLock::new(client),
             dir: data_dir.join(UPDATES_DIR),
             busy: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
         })
     }
 
@@ -330,14 +347,14 @@ impl Updater {
         } else if status.is_redirection() {
             Err("the update server redirected elsewhere; that is not allowed".into())
         } else if status.as_u16() == 404 {
-            Err("no version has been published yet (HTTP 404)".into())
+            Err(NOTHING_THERE.into())
         } else {
             Err(format!("the update server answered with HTTP {}", status.as_u16()))
         }
     }
 
-    async fn fetch_manifest(&self) -> Result<(Manifest, Version), String> {
-        let response = self.get(selfupdate::MANIFEST_URL).await?;
+    async fn fetch_manifest(&self, channel: Channel) -> Result<(Manifest, Version), String> {
+        let response = self.get(channel.url()).await?;
         if response.content_length().is_some_and(|n| n > selfupdate::MAX_MANIFEST_BYTES as u64) {
             return Err("the version file is unexpectedly large".into());
         }
@@ -352,8 +369,8 @@ impl Updater {
 
     /// Downloads the installer next to its final name, checks it, then moves
     /// it into place and records it as pending.
-    async fn download(&self, manifest: &Manifest, version: &Version) -> Result<(), String> {
-        let pending = Pending::from_manifest(manifest, version);
+    async fn download(&self, manifest: &Manifest, version: &Version, channel: Channel) -> Result<(), String> {
+        let pending = Pending::from_manifest(manifest, version, channel);
         let target = pending.installer_path(&self.dir);
         let part = target.with_extension("exe.part");
         tokio::fs::create_dir_all(&self.dir)
@@ -414,33 +431,75 @@ impl Updater {
         }
     }
 
-    /// One full round: look for a newer version and, where this copy installs
-    /// updates, fetch it. Rounds never overlap.
+    /// Looks for a newer version in the chosen channel and, where this copy
+    /// installs updates, fetches it. Checks never overlap; when another
+    /// channel is chosen during one, it is looked at as well.
     pub async fn check(&self, app: &AppHandle, download: bool) {
-        if self.busy.swap(true, Ordering::SeqCst) {
-            log::debug!("selfupdate: a check is already running");
-            return;
+        loop {
+            if self.busy.swap(true, Ordering::SeqCst) {
+                log::debug!("selfupdate: a check is already running");
+                return;
+            }
+            let channel = chosen_channel(app);
+            self.round(app, download, channel).await;
+            self.busy.store(false, Ordering::SeqCst);
+            // Whoever changes the channel from now on starts a check of their own.
+            if chosen_channel(app) == channel {
+                return;
+            }
         }
-        self.round(app, download).await;
-        self.busy.store(false, Ordering::SeqCst);
     }
 
-    async fn round(&self, app: &AppHandle, download: bool) {
+    /// Waits for a check that is running, or makes one.
+    async fn check_through(&self, app: &AppHandle) {
+        if !self.busy.load(Ordering::SeqCst) {
+            return self.check(app, true).await;
+        }
+        while self.busy.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn round(&self, app: &AppHandle, download: bool, channel: Channel) {
         let current = env!("CARGO_PKG_VERSION");
-        log::info!("selfupdate: checking for a version newer than {current}");
-        self.set(app, |s| {
-            s.phase = Phase::Checking;
-            s.error = None;
-        });
-        let (manifest, version) = match self.fetch_manifest().await {
+        log::info!("selfupdate: checking {channel} for a version newer than {current}");
+        selfupdate::drop_foreign(&self.dir, channel);
+        // A version that is downloaded goes on being offered while DCMM looks
+        // for a newer one, and also when that fails.
+        let before = self.status();
+        let waits = before.phase == Phase::Ready && before.channel == channel;
+        if !waits {
+            self.set(app, |s| {
+                if s.channel != channel {
+                    s.version = None;
+                    s.notes = None;
+                }
+                s.channel = channel;
+                s.phase = Phase::Checking;
+                s.error = None;
+            });
+        }
+        let (manifest, version) = match self.fetch_manifest(channel).await {
             Ok(found) => found,
+            Err(message) if waits => {
+                return log::warn!("selfupdate: check failed: {message}; {} still waits for a restart", before.version.unwrap_or_default());
+            }
+            Err(message) if channel == Channel::Stable && message == NOTHING_THERE => {
+                log::info!("selfupdate: no version is Stable yet");
+                return self.set(app, |s| {
+                    s.phase = Phase::UpToDate;
+                    s.version = None;
+                    s.notes = None;
+                    s.checked_at = Some(util::now_unix());
+                });
+            }
             Err(message) => return self.fail(app, format!("check failed: {message}")),
         };
         let Some(running) = Version::parse(current) else {
             return self.fail(app, format!("the running version {current:?} is unreadable"));
         };
         if version <= running {
-            log::info!("selfupdate: {running} is up to date (published: {version})");
+            log::info!("selfupdate: {running} is up to date (newest in {channel}: {version})");
             return self.set(app, |s| {
                 s.phase = Phase::UpToDate;
                 s.version = Some(version.to_string());
@@ -448,7 +507,7 @@ impl Updater {
                 s.checked_at = Some(util::now_unix());
             });
         }
-        log::info!("selfupdate: version {version} is available");
+        log::info!("selfupdate: version {version} is available in {channel}");
         let notes = (!manifest.notes.trim().is_empty()).then(|| manifest.notes.trim().to_string());
         let can_install = self.status().can_install;
         if !(can_install && download) && !force_download() {
@@ -466,7 +525,11 @@ impl Updater {
                 s.notes = notes.clone();
             });
             let started = std::time::Instant::now();
-            if let Err(message) = self.download(&manifest, &version).await {
+            if let Err(message) = self.download(&manifest, &version, channel).await {
+                if waits {
+                    log::warn!("selfupdate: download of {version} failed: {message}; {} still waits for a restart", before.version.as_deref().unwrap_or("the one before"));
+                    return self.set(app, |s| *s = before);
+                }
                 return self.fail(app, format!("download of {version} failed: {message}"));
             }
             log::info!(
@@ -492,7 +555,7 @@ impl Updater {
             return Err("This copy of DCMM does not install updates by itself.".into());
         }
         let data_dir = self.dir.parent().map(Path::to_path_buf).unwrap_or_default();
-        let outcome = at_start(&data_dir, &InstallKind::Installed, true);
+        let outcome = at_start(&data_dir, &InstallKind::Installed, true, chosen_channel(app));
         if outcome.exit {
             log::info!("selfupdate: closing so the installer can replace the program");
             app.exit(0);
@@ -511,21 +574,80 @@ fn force_download() -> bool {
     cfg!(debug_assertions) && std::env::var_os("DCMM_UPDATE_FORCE_DOWNLOAD").is_some_and(|v| v == "1")
 }
 
-/// Checks in the background for as long as the program runs.
-pub fn spawn_background(app: AppHandle) {
+/// The channel in the settings.
+fn chosen_channel(app: &AppHandle) -> Channel {
+    lock(&app.state::<AppState>().manager).settings().update_channel
+}
+
+/// Looks for a new version because of `why`, unless automatic updates are off.
+pub fn look(app: &AppHandle, why: &str) {
+    let (app, why) = (app.clone(), why.to_string());
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_CHECK_AFTER).await;
-        loop {
-            let state = app.state::<AppState>();
-            let enabled = lock(&state.manager).settings().auto_update_app;
-            if enabled {
-                state.updater.check(&app, true).await;
-            } else {
-                log::debug!("selfupdate: automatic updates are off; no check");
-            }
-            tokio::time::sleep(CHECK_EVERY).await;
+        if wanted(&app).await {
+            log::info!("selfupdate: {why}");
+            app.state::<AppState>().updater.check(&app, true).await;
+        } else {
+            log::debug!("selfupdate: {why}, but automatic updates are off");
         }
     });
+}
+
+/// Whether automatic updates are on. The manager can be busy for a moment.
+async fn wanted(app: &AppHandle) -> bool {
+    let manager = app.state::<AppState>().manager.clone();
+    tauri::async_runtime::spawn_blocking(move || lock(&manager).settings().auto_update_app).await.unwrap_or(false)
+}
+
+/// DCMM was opened.
+pub fn opened(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(AFTER_OPENING).await;
+        look(&app, "DCMM was opened");
+    });
+}
+
+/// DCMM's window is being closed. A copy that installs its updates looks for a
+/// new version then, so that the next start has it: the window disappears at
+/// once and DCMM ends when that is done. Says whether the closing waits for
+/// this; `false` means it goes on as usual.
+pub fn before_closing(window: &tauri::Window) -> bool {
+    let app = window.app_handle().clone();
+    let Some(state) = app.try_state::<AppState>() else { return false };
+    if !state.updater.status().can_install && !force_download() {
+        return false;
+    }
+    if state.updater.closing.swap(true, Ordering::SeqCst) {
+        return true;
+    }
+    log::info!("DCMM is closed: looking for a new version first, without a window");
+    if let Err(e) = window.hide() {
+        log::warn!("the window could not be hidden: {e}");
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::Instant::now();
+        let work = async {
+            if wanted(&app).await {
+                app.state::<AppState>().updater.check_through(&app).await;
+            }
+        };
+        if tokio::time::timeout(CLOSING_MAX, work).await.is_err() {
+            log::warn!("selfupdate: not done after {} s; closing anyway", CLOSING_MAX.as_secs());
+        }
+        if app.state::<AppState>().updater.closing.load(Ordering::SeqCst) {
+            log::info!("closing after {} ms", started.elapsed().as_millis());
+            app.exit(0);
+        }
+    });
+    true
+}
+
+/// DCMM was started again while it was closing: it stays.
+pub fn opened_again(app: &AppHandle) {
+    if app.try_state::<AppState>().is_some_and(|state| state.updater.closing.swap(false, Ordering::SeqCst)) {
+        log::info!("opened again while closing: staying open");
+    }
 }
 
 #[cfg(test)]
@@ -545,13 +667,13 @@ mod tests {
         let dir = tmp.path().join(UPDATES_DIR);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("DCMM-9.9.9-setup.exe.part"), b"half").unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Other("test".into()), true);
+        let outcome = at_start(tmp.path(), &InstallKind::Other("test".into()), true, Channel::Stable);
         assert!(!outcome.exit);
         assert!(outcome.problem.is_none());
         assert!(!dir.exists());
         // Switched off: the same, even for an installed copy.
         std::fs::create_dir_all(&dir).unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Installed, false);
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, false, Channel::Experimental);
         assert!(!outcome.exit);
         assert!(!dir.exists());
     }
@@ -566,24 +688,32 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let kind = InstallKind::Other("test".into());
         let updater = Updater::new(tmp.path(), &kind, &StartOutcome::default(), &Proxy::default(), None).unwrap();
-        let (manifest, version) = updater.fetch_manifest().await.expect("the version file is fetched and verified");
+        let (manifest, version) = updater.fetch_manifest(Channel::Experimental).await.expect("the version file is fetched and verified");
         println!("published: {version} ({} bytes)", manifest.installer.size);
-        updater.download(&manifest, &version).await.expect("the installer is downloaded and verified");
+        updater.download(&manifest, &version, Channel::Experimental).await.expect("the installer is downloaded and verified");
         assert!(updater.already_downloaded(&manifest, &version));
         let dir = tmp.path().join(UPDATES_DIR);
-        let action = selfupdate::on_start(&dir, "0.0.1", selfupdate::PUBLIC_KEY);
+        let action = selfupdate::on_start(&dir, "0.0.1", selfupdate::PUBLIC_KEY, Channel::Experimental);
         assert!(
             matches!(action, StartAction::Install { ref installer, .. } if installer.is_file()),
             "an older version should install it: {action:?}"
         );
         // A second round finds it already there.
         assert!(updater.already_downloaded(&manifest, &version));
+        // What is Stable is one of those versions, or nothing yet.
+        match updater.fetch_manifest(Channel::Stable).await {
+            Ok((_, stable)) => {
+                println!("stable: {stable}");
+                assert!(stable <= version, "Stable is ahead of Experimental");
+            }
+            Err(e) => assert_eq!(e, NOTHING_THERE),
+        }
     }
 
     #[test]
     fn an_installed_copy_with_nothing_waiting_starts_normally() {
         let tmp = tempfile::tempdir().unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Installed, true);
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, true, Channel::Experimental);
         assert!(!outcome.exit && outcome.problem.is_none() && outcome.updated_from.is_none());
     }
 }

@@ -203,6 +203,10 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Update channels** (since 0.99.0): *Experimental* gets every version as soon
+  as it is there, *Stable* finished ones that were tried in the running game,
+  from 1.0 on. DCMM looks for a new version when it or Deadlock is opened
+  or closed, and a bar offers to restart into it. See [Automatic updates](#automatic-updates).
 - **Fonts of mods** (since 0.98.0): the game does not find a font inside a mod.
   DCMM puts the fonts a mod brings, in its VPKs or beside them in the download,
   into the game's folder of fonts while the mod is on, and takes them out with
@@ -645,15 +649,31 @@ still open.
 DCMM keeps itself up to date. A copy that was installed with the setup
 program on Windows:
 
-1. looks for a newer version about 20 seconds after it starts and every six
-   hours while it runs;
+1. looks for a newer version on four occasions: when DCMM is opened, when
+   Deadlock is opened, when Deadlock is closed, and when DCMM is closed. The
+   window disappears at once then, and DCMM ends as soon as it has looked;
 2. downloads the new setup program in the background and checks it (see
-   below); the status bar then says "DCMM x.y.z installs at next start";
-3. installs it the next time you start DCMM. The start takes a second or two
-   longer, and DCMM opens in the new version with a **What's new** window:
-   what was added, changed and fixed in every version since the one you had,
-   newest first. "Got it" (or Escape) closes it, and it does not come back
-   for the same version. A newer version installed by hand shows it too.
+   below); a bar at the top then says that it is ready;
+3. installs it when you click **Restart now** there, or else the next time you
+   start DCMM. That takes a second or two, and DCMM opens in the new version
+   with a **What's new** window: what was added, changed and fixed in every
+   version since the one you had, newest first. "Got it" (or Escape) closes it,
+   and it does not come back for the same version. A newer version installed by
+   hand shows it too.
+
+**Two channels** (since 0.99.0). Settings > Application > Update channel says
+which versions a copy gets:
+
+- **Experimental**: every version as soon as it is published. New things first,
+  and now and then one that does not work yet. Every copy starts here and stays
+  until you choose otherwise.
+- **Stable**: finished versions that were tried in the running game. Fewer
+  updates, and what is new comes later. The first one will be 1.0.
+
+A new choice is looked at right away. Going from Experimental to Stable never
+takes you back to an older version: DCMM stays as it is until a newer one is
+Stable. An Experimental version that was downloaded and is not installed yet is
+dropped.
 
 Settings > Application has the switch ("Update DCMM automatically", on by
 default), the current state, "Check for a new version", and "Restart and
@@ -666,8 +686,9 @@ announce a newer version; they never run an installer over themselves.
 
 **Where updates come from.** The `updates` branch of
 <https://github.com/ZHUM-REPO/dcmm> holds `latest.json` (version, size and
-SHA-256 of the installer, and a signature) and the installers. The updater
-talks to `raw.githubusercontent.com` only and follows no redirects.
+SHA-256 of the installer, and a signature), `stable.json` with the same for
+the newest Stable version, and the installers. The updater talks to
+`raw.githubusercontent.com` only and follows no redirects.
 
 **Why this is safe.** Every release is signed with an Ed25519 key whose public
 half is built into the program. DCMM installs a file only if
@@ -686,11 +707,12 @@ DCMM from starting; the log says what happened.
 **Limits.** If DCMM is started through a `dcmm:` link or with a mod file
 while an update is waiting, that start installs the update and the link or
 file is not carried over; open it again. A check that fails (no connection)
-is repeated after six hours or at the next start. "Check for Updates" in the
+is repeated on the next of these occasions. "Check for Updates" in the
 status bar is about mods; DCMM's own check is in Settings > Application.
 
-**Trying it out by hand.** Download the newest `DCMM-<version>-setup.exe` from
-the `updates` branch and run it; from then on that copy updates itself.
+**Getting DCMM.** The [page of the `updates` branch](https://github.com/ZHUM-REPO/dcmm/tree/updates)
+links the setup program of the newest Stable version and of the newest one.
+Run it once; from then on that copy updates itself.
 
 ## While Deadlock is running
 
@@ -900,7 +922,19 @@ DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
   packaging/release/make-update.sh target/installer/DCMM-x.y.z-setup.exe out "What changed"
 # 3. let the program's own rules check the result
 DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
-# 4. copy out/latest.json and out/DCMM-x.y.z-setup.exe to the `updates` branch and push
+# 4. copy out/latest.json and out/DCMM-x.y.z-setup.exe to the `updates` branch,
+#    write its README, and push
+packaging/release/downloads.sh /path/to/updates-branch
+```
+
+Every version goes out as Experimental first. A finished one that was tried in
+the running game is announced as Stable, with the installer that is already on
+the branch. The first one is 1.0.0; nothing goes to Stable before:
+
+```bash
+DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
+  packaging/release/make-update.sh /path/to/updates-branch/DCMM-x.y.z-setup.exe /path/to/updates-branch "What changed" stable
+packaging/release/downloads.sh /path/to/updates-branch
 ```
 
 `cargo test -p dcmm live_update -- --ignored` then fetches the published files
@@ -1152,9 +1186,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 510 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 241 interface checks in a real browser
+cargo test -p dcmm-core     # 511 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 76 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 243 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1173,7 +1207,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.98.0. The test suites above pass, and the real application was run in
+Version 0.99.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.98.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.99.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 510 tests pass (509 without RAR support) |
-| `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 511 tests pass (510 without RAR support) |
+| `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 241 interface checks pass |
+| `npm run test:ui` | 243 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,86 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.99.0: update channels.** Asked for on 24 December 2026, after a day with
+seventeen versions: every copy got each of them. A copy now follows Stable
+(finished versions that were tried in the running game) or Experimental (every
+version). Nothing goes to Stable before everything on the list is done; that
+version will be 1.0.0. Until then 0.99.0 is followed by 0.100.0 and so on.
+
+- A channel is a version file of its own beside the other: `latest.json` for
+  Experimental, as before, `stable.json` for Stable. Both have the same form, and
+  Stable announces an installer that is on the branch already. The signature
+  covers version, checksum and size, not the channel: whoever could write to
+  the branch without the key could at most announce a signed newer version as
+  Stable.
+- `Settings.update_channel`. A settings file from before 0.99.0 has no such
+  line and means Experimental: those copies got every version, and nothing
+  changes for them. New copies start there, too, also after 1.0.0: Stable is
+  for those who choose it.
+- Older copies cannot be sent to Stable from outside: they know `latest.json`
+  only. So the first Stable version has to be one that knows channels.
+- Another choice is looked at right away. When it is made during a check, the
+  check goes round once more. A download remembers its channel
+  (`Pending.channel`); an Experimental one is dropped when Stable is chosen,
+  before a check and at the start, where it would be installed. The other way
+  round it stays: what is Stable went through Experimental.
+- There is no way back to an older version: a newer copy may have written its
+  files in a way the older one does not read. Settings says that the copy is
+  newer than Stable and stays.
+- `make-update.sh … stable` writes the second file, `downloads.sh` the
+  branch's README with a link to both.
+
+*A copy that seemed stuck.* The same day somebody's DCMM was still 0.60.0 when
+0.97.0 was out. Its own updater works (its live test, run again from that
+version's source, fetched and verified 0.98.0): a copy looked for a new version
+20 seconds after it was opened, installed it at the next start, and said so
+only in small print at the bottom. Opened for a moment once a day, it was
+always a day behind, or never got that far.
+
+*When it looks now*, as its player wants it: when DCMM is opened (after 2
+seconds), when Deadlock is opened, when Deadlock is closed and when DCMM is
+closed. There is no timer, and a check that failed is not repeated before the
+next of these. `services/game_watch.rs` sees the game come and go, looking
+every 10 seconds in the backend: the interface asks only while its window can
+be seen. It tells the crash check as well.
+
+*Closing.* `updater::before_closing` holds the closing back in a copy that
+installs its updates. The window is hidden at once, a check that is running is
+waited for or one is made, and then DCMM ends, after 2 minutes at the latest.
+So whatever is out when DCMM is closed is there at the next start, also after
+a visit of three seconds. Started again in that moment, DCMM shows its window
+and stays (`opened_again`). The installer itself still runs at the start and
+not while closing: a PC that is switched off right after would interrupt it.
+
+A bar under the title bar says which version is ready, with "Restart now" and
+"Later". A version that is downloaded goes on being offered while DCMM looks
+for a newer one, and when that fails.
+
+Tried in the running game on 24 December 2026 (Windows 11, Deadlock 6956 and
+6957, DCMM 0.95.0 and 0.96.0), in the hideout, the sandbox and a map started
+locally, without a match:
+
+| What | Seen |
+|---|---|
+| Launch options and the console log (0.52.0) | the game starts with them, 3 seconds after the button; `console.log` is written |
+| The bar while Steam updates the game (0.54.0) | two real updates |
+| Crash check (0.55.0) | a real crash without mods, named as such; one with mods |
+| `+map` (0.75.0) | the game's own map opens; `hero_testing` crashes the game this way, also without mods |
+| A pattern and a hidden part (0.82.0, 0.85.0, 0.90.0) | Haze with a striped shirt and no backpack |
+| Pictures of one's own (0.83.0) | hero selection and top bar |
+| Ability effects in blue (0.86.0) | dash, ultimate, gun and flames; the glow of the body stays |
+| An old list and two lists together (0.88.0, 0.89.0) | two heroes' health from two mods, one made for a list of September |
+| A skin of 2024 (0.92.0) | runs, shoots, camera right |
+| Skins for former models (0.93.0) | Abrams, Dynamo, Infernus, McGinnis, Sinclair |
+| An old copy of a skeleton (0.94.0) | Abrams stands, walks and holds his gun |
+| A followed mod and "Restart Deadlock with it" (0.96.0) | the new build is in the game |
+
+Found there and to be put right: the launch window gives up while Steam still
+installs something; three skins without a hero; a painted skin with pictures
+filed under HUD; repaired mods that wait for "Apply" after a game update; and
+settings of a performance config that the game does not take from
+`gameinfo.gi`. Sounds were not heard by anybody yet.
 
 **0.98.0: fonts of mods.** The game's interface takes its fonts from loose
 files in `citadel/panorama/fonts`, and of those only the ones that the list
@@ -2910,26 +2990,21 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: hiding
-parts of a model, patterns and the colors of ability effects (DMM's Mod
-Foundry), animations in the 3D preview, a live match view, repairs for old
-VData tables, other languages, Discord presence, the server picker, update
-channels, plugins and other mod sources; and what needs a server: community
-crosshairs, cloud backup, a server directory, squads, broken-mod reports.
-Left out on purpose: next-match skins and match data sharing.
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: moving
+effects and cloth in the 3D preview, a live match view, other languages,
+Discord presence, the server picker, plugins and other mod sources; and what
+needs a server: community crosshairs, cloud backup, a server directory,
+squads, broken-mod reports. Left out on purpose: next-match skins and match
+data sharing.
 
 ## Not tried yet with the real thing
 
 Each of these is covered by automatic checks, but has not been seen working
 with Deadlock itself or on more than one PC:
 
-- a start with launch options (0.52.0), the bar after a real game update
-  (0.54.0), a real crash (0.55.0), a search for a broken mod (0.56.0) and the
-  skin shuffle (0.66.0);
-- opening a map with `+map` and joining a friend (0.75.0), a performance
-  config in the game (0.77.0) and its video settings (0.80.0), a skin with
-  changed colors (0.82.0), pictures (0.83.0) and sounds (0.84.0) of your own
-  for a hero;
+- a search for a broken mod (0.56.0) and the skin shuffle (0.66.0);
+- a friend joining a map (0.75.0), the video settings of a performance config
+  (0.80.0), and how sounds of your own (0.84.0) sound in the game;
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

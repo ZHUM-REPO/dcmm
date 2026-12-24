@@ -631,6 +631,8 @@ pub struct Settings {
     /// Fetch new versions of DCMM in the background and install them at the
     /// next start.
     pub auto_update_app: bool,
+    /// Which versions of DCMM are fetched. Every copy starts with all of them.
+    pub update_channel: crate::selfupdate::Channel,
     /// While Deadlock is running, add new mods switched off and leave the
     /// game folder alone.
     pub hold_while_game_runs: bool,
@@ -706,6 +708,7 @@ impl Default for Settings {
             faster_downloads: false,
             onboarded: false,
             auto_update_app: true,
+            update_channel: Default::default(),
             hold_while_game_runs: true,
             release_held_mods: true,
             wait_while_game_runs: true,
@@ -764,6 +767,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::selfupdate::Channel;
 
     #[test]
     fn settings_tolerate_missing_and_unknown_fields() {
@@ -777,6 +781,11 @@ mod tests {
         assert_eq!(serde_json::from_str::<Settings>(&saved).unwrap().sanitized(), s);
         assert!(s.auto_apply);
         assert_eq!(s.theme, "nocturne");
+        // Every copy gets every version until its player chooses Stable: new
+        // ones, and those from before there were channels.
+        assert_eq!(s.update_channel, Channel::Experimental);
+        assert_eq!(Settings::default().update_channel, Channel::Experimental);
+        assert_eq!(serde_json::from_str::<Settings>(r#"{"updateChannel":"stable"}"#).unwrap().update_channel, Channel::Stable);
     }
 
     #[test]

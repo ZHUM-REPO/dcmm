@@ -9,11 +9,12 @@ import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
 import { api, copyText, pickFolder } from "../lib/api";
+import { upToDateLine } from "../lib/appUpdate";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { applyNsfwBlur } from "../lib/mature";
 import { SORTS } from "../lib/storeSorts";
-import type { DeployMethod, GbSort, LogLevel, NsfwMode } from "../lib/types";
+import type { DeployMethod, GbSort, LogLevel, NsfwMode, UpdateChannel } from "../lib/types";
 import { PREVIEW_VOLUME, readMotion, readPreviewVolume, saveMotion, savePreviewVolume } from "../lib/motion";
 import { readPref, writePref } from "../lib/prefs";
 import { useApp, type SettingsSection } from "../store/app";
@@ -34,6 +35,11 @@ function Section({ id, title, sub, children }: { id: SettingsSection; title: str
 }
 
 /** DCMM's own updates: the switch, what is known, and the two buttons. */
+const CHANNEL_HINT: Record<UpdateChannel, string> = {
+  stable: "Stable: finished versions that were tried in the running game. Fewer updates, and what is new comes later.",
+  experimental: "Experimental: every version as soon as it is published. You get new things first, and now and then one that does not work yet.",
+};
+
 function AppUpdates() {
   const settings = useApp((s) => s.settings);
   const saveSettings = useApp((s) => s.saveSettings);
@@ -50,7 +56,7 @@ function AppUpdates() {
         line = "Checking for a new version…";
         break;
       case "upToDate":
-        line = `DCMM ${status.current} is the newest version.${checked}`;
+        line = `${upToDateLine(status)}.${checked}`;
         break;
       case "available":
         line = status.canInstall
@@ -79,6 +85,19 @@ function AppUpdates() {
         hint="New versions are downloaded in the background, checked against DCMM's signature and installed the next time you start DCMM."
       >
         <Toggle checked={settings.autoUpdateApp} label="Update DCMM automatically" onChange={(autoUpdateApp) => void saveSettings({ autoUpdateApp })} />
+      </Field>
+      <Field label="Update channel" hint={CHANNEL_HINT[settings.updateChannel]}>
+        <Segmented<UpdateChannel>
+          label="Update channel"
+          value={settings.updateChannel}
+          options={[
+            { value: "stable", label: "Stable" },
+            { value: "experimental", label: "Experimental" },
+          ]}
+          onChange={(updateChannel) => {
+            if (updateChannel !== settings.updateChannel) void saveSettings({ updateChannel });
+          }}
+        />
       </Field>
       <p className="muted small" role="status">
         Version {status?.current ?? "…"}. {line}

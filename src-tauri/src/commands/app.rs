@@ -78,7 +78,7 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
-    let zoom_before = state.run(|m| Ok(m.settings().zoom)).await?;
+    let (zoom_before, channel_before) = state.run(|m| Ok((m.settings().zoom, m.settings().update_channel))).await?;
     let saved = state
         .run(move |m| {
             let fixing_changed = m.settings().auto_fix_mods != settings.auto_fix_mods || m.settings().combine_tables != settings.combine_tables;
@@ -102,6 +102,11 @@ pub async fn save_settings(
     state.downloads.set_limit(saved.settings.concurrent_downloads);
     // "Switch held mods on" may just have been turned on.
     crate::services::hold::watch_for_release(&app);
+    if saved.settings.update_channel != channel_before {
+        log::info!("selfupdate: new versions come from {} now (so far from {channel_before})", saved.settings.update_channel);
+        let (app, download) = (app.clone(), saved.settings.auto_update_app);
+        tauri::async_runtime::spawn(async move { app.state::<AppState>().updater.check(&app, download).await });
+    }
     Ok(saved)
 }
 

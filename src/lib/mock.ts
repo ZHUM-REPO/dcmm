@@ -224,6 +224,7 @@ let settings: Settings = {
   fasterDownloads: params.has("faster"),
   onboarded: !params.has("welcome"),
   autoUpdateApp: true,
+  updateChannel: "experimental",
   holdWhileGameRuns: true,
   waitWhileGameRuns: true,
   releaseHeldMods: true,
@@ -2023,9 +2024,15 @@ function minorStep(version: string, by: number): string {
 // DCMM's own updates: the preview pretends to be an installed copy. With
 // ?appupdate in the address a newer version is "found" on the first check;
 // ?updated makes this start the first after an update from the version before
-// (or from the one given: ?updated=0.18.0).
+// (or from the one given: ?updated=0.18.0). The newest Stable version is two
+// versions back, or the one given: ?stable=0.98.0; ?stable=none: nothing is.
+const stableVersion = (): string | null => {
+  const given = params.get("stable");
+  return given === "none" ? null : given || minorStep(VERSION, -2);
+};
 const appUpdate: AppUpdateStatus = {
   current: VERSION,
+  channel: "experimental",
   canInstall: true,
   cannotInstallReason: null,
   phase: "idle",
@@ -2040,10 +2047,12 @@ const appUpdate: AppUpdateStatus = {
 const commands: Record<string, (args: Args) => unknown> = {
   app_update_status: (): AppUpdateStatus => ({ ...appUpdate }),
   app_update_check: async (): Promise<AppUpdateStatus> => {
-    Object.assign(appUpdate, { phase: "checking", error: null });
+    Object.assign(appUpdate, { phase: "checking", error: null }, appUpdate.channel === settings.updateChannel ? {} : { version: null, notes: null, channel: settings.updateChannel });
     emit("app-update", { ...appUpdate });
     await delay(300);
-    if (params.has("appupdate")) {
+    if (appUpdate.channel === "stable") {
+      Object.assign(appUpdate, { phase: "upToDate", version: stableVersion(), notes: null, checkedAt: Math.floor(Date.now() / 1000) });
+    } else if (params.has("appupdate")) {
       const found = { version: minorStep(VERSION, 1), notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
       if (settings.autoUpdateApp) {
         Object.assign(appUpdate, found, { phase: "downloading" });
@@ -2068,11 +2077,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     const steam = a.settings.steamPath?.trim() || null;
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
     if (steam && !/steam/i.test(steam)) throw { code: "invalid", message: `${steam} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.` };
+    const channelBefore = settings.updateChannel;
     settings = { ...a.settings, steamPath: steam, launch: withSwitches(a.settings.launch), zoom: Math.min(160, Math.max(70, Math.round(a.settings.zoom))) };
     // The app zooms its web view; the preview does the same to the page.
     document.documentElement.style.setProperty("zoom", String(settings.zoom / 100));
     Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
+    // Another channel is looked at right away.
+    if (settings.updateChannel !== channelBefore) setTimeout(() => void commands.app_update_check!({}), 50);
     return { settings, game, library: library() };
   },
   ui_ready: () => [],

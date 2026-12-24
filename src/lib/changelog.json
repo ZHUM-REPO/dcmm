@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2026-12-24",
+    "added": [
+      "Two update channels: Experimental gets every version as soon as it is there, Stable only finished ones that were tried in the running game. Choose in Settings > Application. Every copy starts on Experimental, and yours stays there.",
+      "The first Stable version will be DCMM 1.0. Going from Experimental to Stable never takes you back to an older version: DCMM stays as it is until a newer one is Stable."
+    ],
+    "changed": [
+      "DCMM looks for a new version of itself when you open it, when Deadlock opens, when Deadlock closes and when you close DCMM, and at no other time. After closing, its window is gone at once and DCMM quits as soon as the new version is downloaded, so the next start already has it.",
+      "When a new version is downloaded, a bar at the top says so, with a \"Restart now\" button. Until now that was only said in small print at the bottom."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-24",
     "added": [
