@@ -9,6 +9,7 @@ import { gameWatch, launchTiming } from "../lib/launchTiming";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { newerOf, planWhatsNew, releasesUpTo, type Release } from "../lib/changelog";
 import { logger } from "../lib/log";
+import { readBackdropOptions, saveBackdropOptions, type BackdropOptions } from "../lib/backdrop";
 import { readPref, writePref } from "../lib/prefs";
 import { applyNsfwBlur, isMature, itemKey, veilOf, type NsfwChoice } from "../lib/mature";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
@@ -596,6 +597,12 @@ interface AppStore {
   steamSigningIn: boolean;
   /** Mods and sounds saved with the heart, newest first. */
   favorites: Favorite[];
+  /** The player's own picture behind the app, as a data URL. */
+  backdrop: string | null;
+  backdropOptions: BackdropOptions;
+  /** Keeps a new picture (a JPEG data URL), or removes it with `null`. */
+  setBackdrop: (picture: string | null) => Promise<void>;
+  setBackdropOptions: (options: BackdropOptions) => void;
   /** "Show" or "Hide" chosen for single NSFW mods, by `model:id`. */
   nsfwChoices: Record<string, NsfwChoice>;
   /** `null`: back to what the setting does. */
@@ -828,6 +835,18 @@ export const useApp = create<AppStore>((set, get) => ({
   gameRunning: false,
   gameUpdate: { state: "none", percent: null, updated: false },
   favorites: [],
+  backdrop: null,
+  backdropOptions: readBackdropOptions(),
+  setBackdrop: async (picture) => {
+    if (picture) await api.backgroundSet(picture);
+    else await api.backgroundClear();
+    logger.info(picture ? `background picture set (${Math.round((picture.length * 3) / 4 / 1024)} KB)` : "background picture removed");
+    set({ backdrop: picture });
+  },
+  setBackdropOptions: (backdropOptions) => {
+    saveBackdropOptions(backdropOptions);
+    set({ backdropOptions });
+  },
   nsfwChoices: {},
   setNsfwChoice: (key, choice) => {
     const { [key]: _before, ...rest } = get().nsfwChoices;
@@ -956,6 +975,14 @@ export const useApp = create<AppStore>((set, get) => ({
       if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await api.storeGet<unknown>("nsfw-choices").catch(() => null)) });
       applyNsfwBlur(boot.settings.nsfwBlur);
       applyTheme(findTheme(boot.settings.theme, customThemes));
+      // The picture behind the app is not needed to start: it follows.
+      void api
+        .backgroundGet()
+        .then((backdrop) => {
+          if (backdrop) logger.info(`background picture loaded (${Math.round((backdrop.length * 3) / 4 / 1024)} KB)`);
+          set({ backdrop });
+        })
+        .catch((error) => logger.warn("the background picture could not be read", error));
       setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
 
       set({

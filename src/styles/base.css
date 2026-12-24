@@ -679,6 +679,50 @@ button.status-item:hover:not(:disabled) {
   }
 }
 
+/* ---- a picture of the player's own behind the app -------------------------
+   The layer lies below everything else in the window. Bars and sidebar are
+   opaque, so it shows behind the pages only, unless they are told to let it
+   through (data-backdrop="all"). */
+
+.app {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.backdrop-picture {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+:root[data-backdrop="all"] .titlebar,
+:root[data-backdrop="all"] .sidebar,
+:root[data-backdrop="all"] .statusbar {
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+}
+
+/* Text that stands on the picture itself gets a halo in the theme's
+   background colour, so it stays readable on a bright or busy picture. */
+:root[data-backdrop="page"] .page,
+:root[data-backdrop="all"] .page,
+:root[data-backdrop="all"] .sidebar,
+:root[data-backdrop="all"] .titlebar,
+:root[data-backdrop="all"] .statusbar {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 0 6px var(--bg);
+}
+
 /* ---- page background ------------------------------------------------------
    A faint drawn pattern (moons, stars, dots) behind the pages. It is a mask
    filled with the theme's text colour, so it follows every theme. */
@@ -705,7 +749,9 @@ button.status-item:hover:not(:disabled) {
   mask: var(--pattern) 0 0 / 260px 260px;
 }
 
-:root[data-pattern="off"] .app-body::before {
+:root[data-pattern="off"] .app-body::before,
+:root[data-backdrop="page"] .app-body::before,
+:root[data-backdrop="all"] .app-body::before {
   display: none;
 }
 

@@ -1,5 +1,6 @@
 import { Check, ClipboardPaste, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
+import { BackdropSettings } from "../components/Backdrop";
 import { Badge, Button, Modal, Notice, PageHead, Segmented } from "../components/ui";
 import { copyText } from "../lib/api";
 import {
@@ -229,6 +230,8 @@ export function Themes() {
           <div className="theme-grid">{custom.map(card)}</div>
         )}
       </section>
+
+      <BackdropSettings />
 
       {draft && (
         <Modal

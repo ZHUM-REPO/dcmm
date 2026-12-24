@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.69.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.70.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -77,10 +77,10 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 330 tests pass (329 without RAR support) |
-| `cargo test -p dcmm` | 66 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 69 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 157 interface checks pass |
+| `npm run test:ui` | 159 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,39 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.70.0: a background picture.** DMM shows an image of the player's own
+behind the app, from a URL or a file, with opacity, blur and "include
+sidebar".
+- **One kept copy.** Whatever is picked is drawn by the interface on a
+  canvas, at most 2560 pixels on its longer side, and handed to the shell as
+  a JPEG; the shell checks that it is one and writes `background.jpg` into
+  DCMM's data folder (`commands/appearance.rs`). At the start the picture
+  comes back as a data URL, after everything else. An animation becomes its
+  first frame; see-through parts get a dark ground.
+- **A link is fetched once**, by the shell and not by the web view: https
+  only, no login in the link, at most 25 MB, through the proxy of Settings >
+  Network, and only if the bytes begin like a JPEG, PNG, WebP, GIF, AVIF or
+  BMP (a page that shows a picture is refused with that explanation; SVG is
+  not taken). The picture then goes the same way as a file, so the other
+  site is never asked again and the app works offline. The log names the
+  host, not the link.
+- **How it is shown**: a layer below everything else in the window
+  (`.app-backdrop`, in a stacking context of its own). Bars and sidebar are
+  opaque, so it shows behind the pages; "Also behind the sidebar and the
+  bars" makes those let 32 % through. Strength is the layer's opacity over
+  the theme's background (5 to 100 %, 35 % to start), blur 0 to 30 pixels
+  (4 to start), drawn beyond the window's edge so the edges do not fade.
+  Text that stands on the picture gets a halo in the theme's background
+  colour. The drawn night-sky pattern is hidden while a picture is shown.
+  The options are interface preferences, applied without a restart.
+- DMM stops switching seasonal themes while an image is set; DCMM has no
+  seasonal themes, so there is nothing to stop.
+Tested: which bytes count as a picture, what the shell keeps, which links are
+taken (shell); picking a file, the size it is kept at, the options, links
+that are refused and one that works, removing, a picture saved earlier (two
+interface checks). Not tested: a real download from a link, and the picture
+in the Windows build (planned for the PC run).
 
 **0.69.0: the command library.** DMM's autoexec page has a library of
 commands to pick from; its documentation warns that they come from the

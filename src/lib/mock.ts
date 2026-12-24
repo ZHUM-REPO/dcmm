@@ -237,6 +237,24 @@ const imports: { path: string; options: ImportOptions }[] = [];
 const collectionQueries: { page: number; perPage?: number; sort: GbSort; search: string | null }[] = [];
 /** What the command library asked the game about. */
 const consoleQueries: string[][] = [];
+/** The saved background picture; undefined until it is first asked for. */
+let backdropPicture: string | null | undefined;
+/** A drawn picture for the preview: a sunset in bands. */
+function samplePicture(width: number, height: number, type: "image/png" | "image/jpeg"): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (context) {
+    const sky = context.createLinearGradient(0, 0, width, height);
+    sky.addColorStop(0, "#1b2a6b");
+    sky.addColorStop(0.55, "#c2477a");
+    sky.addColorStop(1, "#f2b45a");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, width, height);
+  }
+  return canvas.toDataURL(type, 0.8);
+}
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   setGameRunning: (on: boolean) => {
     gameRunning = on;
@@ -247,6 +265,7 @@ const consoleQueries: string[][] = [];
   collectionQueries,
   countQueries,
   consoleQueries,
+  backdrop: () => backdropPicture ?? null,
   openedLinks,
   crashAnswers,
   /** Names of the mods that are on, in load order. */
@@ -2473,6 +2492,34 @@ const commands: Record<string, (args: Args) => unknown> = {
     return backups;
   },
 
+  // The picture behind the app. ?backdrop: one is saved already.
+  background_get: () => {
+    if (backdropPicture === undefined) backdropPicture = params.has("backdrop") ? samplePicture(640, 360, "image/jpeg") : null;
+    return backdropPicture;
+  },
+  background_set: (a: { picture: string }) => {
+    if (!a.picture.startsWith("data:image/jpeg;base64,")) throw { code: "invalid", message: "the background has to be a JPEG picture" };
+    backdropPicture = a.picture;
+  },
+  background_clear: () => {
+    backdropPicture = null;
+  },
+  background_fetch: async (a: { url: string }) => {
+    await delay(150);
+    let link: URL;
+    try {
+      link = new URL(a.url.trim());
+    } catch {
+      throw { code: "invalid", message: "That is not a link." };
+    }
+    if (link.protocol !== "https:") throw { code: "invalid", message: "The link has to start with https://" };
+    if (link.hostname === "down.example.org") throw { code: "network", message: "The picture could not be fetched from down.example.org: the site did not answer." };
+    if (!/\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(link.pathname)) {
+      throw { code: "invalid", message: "That link does not lead to a picture (JPEG, PNG, WebP, GIF, AVIF or BMP). A page that shows a picture is not the picture itself." };
+    }
+    // Wider than DCMM keeps, so the interface has to make it smaller.
+    return samplePicture(3200, 40, "image/png");
+  },
   read_autoexec: () => autoexec,
   // ?oldgame: an installed game that lacks two of the library's commands; ?nodlls: files that cannot be read.
   console_known: async (a: { names: string[] }): Promise<ConsoleKnown> => {

@@ -1,6 +1,7 @@
 //! Commands callable from the UI (`invoke("name", args)`).
 
 pub mod app;
+pub mod appearance;
 pub mod backups;
 pub mod downloads;
 pub mod game;

@@ -527,7 +527,7 @@ export function SettingsPage() {
           DCMM has no account and collects no usage data. It talks to GameBanana (mods, pictures and downloads), the community Deadlock
           API (heroes, patch notes and statistics), GitHub (DCMM's own updates) and the game servers you add to the Server Browser. A
           mod's description can also show pictures that its author keeps on another site; those are fetched only when you open that
-          mod's page.
+          mod's page. A background picture you give as a link is fetched from that site once.
         </p>
       </Section>
 

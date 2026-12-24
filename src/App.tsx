@@ -9,6 +9,7 @@ import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Over
 import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
 import { FilePick } from "./components/FilePick";
+import { Backdrop } from "./components/Backdrop";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
@@ -110,6 +111,7 @@ export default function App() {
   const Page = PAGES[page];
   return (
     <div className="app">
+      <Backdrop />
       <div>
         <TitleBar />
         <GameUpdateBar />

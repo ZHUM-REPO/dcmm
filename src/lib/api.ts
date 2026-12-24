@@ -387,6 +387,13 @@ export const api = {
   readAutoexec: () => call<Autoexec>("read_autoexec"),
   saveAutoexec: (content: string) => call<Autoexec>("save_autoexec", { content }),
   /** Maps autoexec.cfg loads at every start of the game. */
+  /** The saved background picture as a data URL, if there is one. */
+  backgroundGet: () => call<string | null>("background_get"),
+  /** Keeps a background picture: a JPEG as a data URL. */
+  backgroundSet: (picture: string) => call<void>("background_set", { picture }),
+  backgroundClear: () => call<void>("background_clear"),
+  /** Fetches a picture from an https link, once; gives it back as a data URL. */
+  backgroundFetch: (url: string) => call<string>("background_fetch", { url }),
   /** Which of these console names the installed game's files contain. */
   consoleKnown: (names: string[]) => call<ConsoleKnown>("console_known", { names }),
   autoexecMaps: () => call<string[]>("autoexec_maps"),

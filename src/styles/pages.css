@@ -1578,6 +1578,62 @@ button.mod-name:hover {
   font-weight: 600;
 }
 
+/* Settings > Themes > Background picture. */
+.backdrop-settings {
+  margin-top: 28px;
+}
+
+.backdrop-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 6px;
+}
+
+.backdrop-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 256px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.backdrop-actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 260px;
+}
+
+.backdrop-actions p {
+  margin: 0;
+}
+
+.backdrop-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.backdrop-link p {
+  grid-column: 1 / -1;
+}
+
+.backdrop-slider input[type="range"] {
+  width: 220px;
+}
+
+.backdrop-slider span {
+  min-width: 44px;
+  text-align: right;
+}
+
 /* The command library below the editor. */
 .command-library {
   margin: 22px 0 26px;

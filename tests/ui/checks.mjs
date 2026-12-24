@@ -1013,7 +1013,7 @@ try {
       await page.waitForSelector(`.settings-body :is(h1, h2):has-text("${heading}")`);
       expect(await page.locator('.nav-item.active:has-text("Settings")').count(), `Settings is not selected in the sidebar on "${entry}"`);
     }
-    await page.fill('.settings-nav input[type="search"]', "back");
+    await page.fill('.settings-nav input[type="search"]', "backup");
     expect((await page.locator(".settings-nav-item").count()) === 1, "the search should leave only Backups");
     await page.fill('.settings-nav input[type="search"]', "");
   });
@@ -2759,6 +2759,121 @@ try {
     await page.waitForTimeout(300);
     const head = await library.locator(".command-head").innerText();
     expect(/\d+ commands/.test(head) && !head.includes("checked") && (await library.locator(".badge-warning").count()) === 0, `nothing is claimed: ${head}`);
+  });
+  await page.context().close();
+
+  // ---- a background picture -------------------------------------------------------------
+  // A refused link logs one error each; those lines are expected.
+  const backdropLogged = [];
+  page = await openApp(browser, "", backdropLogged);
+  await check("themes: a picture of your own goes behind the pages; strength, blur and the bars can be set; a link is fetched once; it can be removed", async () => {
+    await nav(page, "Themes");
+    const part = page.locator(".backdrop-settings");
+    await part.waitFor();
+    const state = () =>
+      page.evaluate(() => {
+        const layer = document.querySelector(".app-backdrop .backdrop-picture");
+        const style = layer ? getComputedStyle(layer) : null;
+        return {
+          mark: document.documentElement.dataset.backdrop,
+          image: style ? style.backgroundImage.slice(0, 32) : null,
+          opacity: style ? Number(style.opacity) : null,
+          filter: style ? style.filter : null,
+          pattern: getComputedStyle(document.querySelector(".app-body"), "::before").display,
+          sidebar: getComputedStyle(document.querySelector(".sidebar")).backgroundColor,
+          saved: window.__dcmmPreview.backdrop(),
+        };
+      });
+    const size = (dataUrl) =>
+      page.evaluate(
+        (src) =>
+          new Promise((resolve) => {
+            const image = new Image();
+            image.onload = () => resolve([image.naturalWidth, image.naturalHeight]);
+            image.onerror = () => resolve(null);
+            image.src = src;
+          }),
+        dataUrl,
+      );
+    let now = await state();
+    expect(now.mark === "off" && now.image === null && now.pattern !== "none" && now.saved === null, `no picture at first: ${JSON.stringify(now).slice(0, 200)}`);
+    expect((await part.locator('input[type="range"]').count()) === 0, "no options without a picture");
+
+    // A picked file: drawn as a JPEG no larger than 2560 pixels, kept, and shown behind the pages.
+    const big = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 3840;
+      canvas.height = 1080;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#2a6f4f";
+      context.fillRect(0, 0, 3840, 1080);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await part.locator('input[type="file"]').setInputFiles({ name: "valley.png", mimeType: "image/png", buffer: Buffer.from(big, "base64") });
+    await page.waitForSelector('.toast:has-text("Background picture set")');
+    now = await state();
+    expect(now.mark === "page" && now.image.startsWith('url("data:image/jpeg;base64,') && now.pattern === "none", `the picture is shown and the pattern hidden: ${JSON.stringify({ ...now, saved: null })}`);
+    expect(now.saved?.startsWith("data:image/jpeg;base64,") && JSON.stringify(await size(now.saved)) === "[2560,720]", `kept as a smaller JPEG: ${JSON.stringify(await size(now.saved))}`);
+    expect(now.opacity === 0.35 && now.filter === "blur(4px)" && !now.sidebar.includes("/") && !now.sidebar.startsWith("rgba"), `the defaults: ${now.opacity} ${now.filter} ${now.sidebar}`);
+    expect((await part.locator(".backdrop-preview .backdrop-picture").count()) === 1, "the preview shows it");
+
+    // Strength, blur, and the bars.
+    await part.locator('input[aria-label="Strength of the background picture"]').fill("80");
+    await part.locator('input[aria-label="Blur of the background picture"]').fill("0");
+    await part.locator('.field:has-text("Also behind the sidebar and the bars") .toggle').click();
+    now = await state();
+    expect(now.opacity === 0.8 && now.filter === "none" && now.mark === "all", `the options apply at once: ${now.opacity} ${now.filter} ${now.mark}`);
+    expect(/rgba|\/ 0\.|color\(/.test(now.sidebar), `the sidebar lets the picture through: ${now.sidebar}`);
+    const kept = await page.evaluate(() => JSON.parse(window.localStorage.getItem(Object.keys(window.localStorage).find((k) => k.endsWith("backdrop")))));
+    expect(kept.strength === 80 && kept.blur === 0 && kept.bars === true, `the options are remembered: ${JSON.stringify(kept)}`);
+
+    // From a link: refused ones say why and change nothing; a good one replaces the picture.
+    const before = now.saved;
+    await part.locator('button:has-text("From a link")').click();
+    const linkBox = part.locator('input[aria-label="Link to a picture"]');
+    for (const [link, says] of [
+      ["http://pictures.example.org/sky.png", "has to start with https://"],
+      ["https://pictures.example.org/gallery/sky", "does not lead to a picture"],
+      ["https://down.example.org/sky.png", "the site did not answer"],
+    ]) {
+      await linkBox.fill(link);
+      await part.locator('button:has-text("Fetch")').click();
+      await page.waitForSelector(`.toast:has-text("${says}")`);
+    }
+    expect((await state()).saved === before && (await linkBox.count()) === 1, "a refused link changes nothing and can be corrected");
+    await linkBox.fill("https://pictures.example.org/sky.png");
+    await part.locator('button:has-text("Fetch")').click();
+    await linkBox.waitFor({ state: "detached" });
+    now = await state();
+    expect(now.saved !== before && JSON.stringify(await size(now.saved)) === "[2560,32]", `the fetched picture is kept, made smaller: ${JSON.stringify(await size(now.saved))}`);
+
+    // Away and back: still there. Removed: the pattern is back.
+    await nav(page, "Dashboard");
+    expect((await state()).mark === "all", "the picture stays on other pages");
+    await nav(page, "Themes");
+    await part.locator('button:has-text("Remove")').click();
+    await page.waitForSelector('.toast:has-text("Background picture removed")');
+    now = await state();
+    expect(now.mark === "off" && now.image === null && now.saved === null && now.pattern !== "none", `removed: ${JSON.stringify(now).slice(0, 200)}`);
+    expect((await part.locator('input[type="range"]').count()) === 0 && (await part.locator(".backdrop-preview").innerText()).includes("No picture"), "the options are gone with it");
+
+    // A file that is no picture is refused.
+    await part.locator('input[type="file"]').setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("these are words, not a picture") });
+    await page.waitForSelector('.toast:has-text("not a picture DCMM can read")');
+    expect((await state()).mark === "off", "nothing is shown for it");
+  });
+  await page.context().close();
+  const refusedPicture = (line) => line.startsWith("[console]") && /backdrop-(fetch|set)/.test(line);
+  expect(backdropLogged.filter(refusedPicture).length === 4, `four refusals should be logged: ${backdropLogged.join(" / ")}`);
+  problems.push(...backdropLogged.filter((line) => !refusedPicture(line)));
+
+  page = await openApp(browser, "?backdrop", problems);
+  await check("themes: a saved background picture is shown from the start, with the options as they were left", async () => {
+    await page.waitForSelector(".app-backdrop .backdrop-picture");
+    const mark = await page.evaluate(() => document.documentElement.dataset.backdrop);
+    expect(mark === "page", `shown behind the pages: ${mark}`);
+    await nav(page, "Themes");
+    expect((await page.locator(".backdrop-settings .backdrop-preview .backdrop-picture").count()) === 1 && (await page.locator('.backdrop-settings button:has-text("Choose another picture")').count()) === 1, "the settings show the saved picture");
   });
   await page.context().close();
 
