@@ -59,6 +59,7 @@ import type {
   OneClick,
   Patch,
   Player,
+  PlayableMaps,
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
@@ -66,6 +67,7 @@ import type {
   ReinstallRow,
   ReplaceRequest,
   SearchChanged,
+  ServerPlayer,
   ServerStatus,
   ServerTime,
   Settings,
@@ -421,8 +423,11 @@ export const api = {
 
   // servers and stats
   queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
-  connectServer: (address: string, password: string | null) =>
-    call<void>("connect_server", { address, password }),
+  /** `withMods`: puts the mods in place first, when the server's map is a mod. */
+  connectServer: (address: string, password: string | null, withMods = false) =>
+    call<void>("connect_server", { address, password, withMods }),
+  serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
+  playableMaps: () => call<PlayableMaps>("playable_maps"),
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

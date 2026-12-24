@@ -1,10 +1,12 @@
-//! Source engine server queries (A2S_INFO) for the server browser.
+//! Source engine server queries (A2S_INFO and A2S_PLAYER) for the server
+//! browser.
 //!
 //! Protocol: the client sends `FF FF FF FF 54 "Source Engine Query\0"`. The
 //! server either answers with an info packet (`0x49`) or with a challenge
 //! (`0x41` + 4 bytes), in which case the request is repeated with the
-//! challenge appended. Only packet building and parsing live here; the GUI
-//! layer does the UDP I/O.
+//! challenge appended. The players are asked for the same way with `0x55` and
+//! a challenge, `FF FF FF FF` the first time, and answered with `0x44`. Only
+//! packet building and parsing live here; the GUI layer does the UDP I/O.
 
 use crate::error::{Error, Result};
 use serde::Serialize;
@@ -25,6 +27,25 @@ pub fn info_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
     packet
 }
 
+/// Builds an A2S_PLAYER request, optionally answering a challenge.
+pub fn players_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
+    let mut packet = PREFIX.to_vec();
+    packet.push(0x55);
+    packet.extend_from_slice(&challenge.unwrap_or(PREFIX));
+    packet
+}
+
+/// Somebody playing on a server.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerPlayer {
+    /// Empty while they are still joining.
+    pub name: String,
+    pub score: i32,
+    /// How long they have been there.
+    pub seconds: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerInfo {
@@ -41,11 +62,12 @@ pub struct ServerInfo {
     pub keywords: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Response {
     /// Repeat the request with this challenge.
     Challenge([u8; 4]),
     Info(ServerInfo),
+    Players(Vec<ServerPlayer>),
 }
 
 struct Reader<'a> {
@@ -71,6 +93,12 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
+    fn four(&mut self) -> Result<[u8; 4]> {
+        let bytes = self.data.get(self.pos..self.pos + 4).and_then(|b| b.try_into().ok());
+        self.pos += 4;
+        bytes.ok_or_else(|| Error::invalid("server reply is truncated"))
+    }
+
     fn string(&mut self) -> Result<String> {
         let rest = &self.data[self.pos..];
         let len = rest
@@ -82,7 +110,30 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Parses a reply to [`info_request`].
+/// The players of a `0x44` reply. A list that is cut off (a full server's
+/// answer can be longer than one packet) keeps the players it has.
+fn players(r: &mut Reader) -> Result<Vec<ServerPlayer>> {
+    let count = r.byte()?;
+    let mut list = Vec::new();
+    for _ in 0..count {
+        let mut one = || -> Result<ServerPlayer> {
+            r.byte()?; // index, 0 for everybody
+            let name = r.string()?;
+            let score = i32::from_le_bytes(r.four()?);
+            let seconds = f32::from_le_bytes(r.four()?);
+            // (`as` turns a number that is none, or too large, into the nearest one.)
+            Ok(ServerPlayer { name, score, seconds: seconds.max(0.0) as u32 })
+        };
+        match one() {
+            Ok(player) => list.push(player),
+            Err(_) => break,
+        }
+    }
+    list.sort_by(|a, b| b.score.cmp(&a.score).then(b.seconds.cmp(&a.seconds)));
+    Ok(list)
+}
+
+/// Parses a reply to [`info_request`] or [`players_request`].
 pub fn parse_response(packet: &[u8]) -> Result<Response> {
     if packet.len() < 5 || packet[..4] != PREFIX {
         return Err(Error::invalid("not a Source engine query reply"));
@@ -148,6 +199,7 @@ pub fn parse_response(packet: &[u8]) -> Result<Response> {
                 keywords,
             }))
         }
+        0x44 => Ok(Response::Players(players(&mut Reader { data: packet, pos: 5 })?)),
         other => Err(Error::invalid(format!(
             "unexpected server reply type 0x{other:02x}"
         ))),
@@ -196,6 +248,28 @@ pub fn parse_address(address: &str) -> Result<(String, u16)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn players_are_read_with_the_best_first() {
+        assert_eq!(players_request(None), [0xff, 0xff, 0xff, 0xff, 0x55, 0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(players_request(Some([1, 2, 3, 4]))[5..], [1, 2, 3, 4]);
+        let mut p = vec![0xff, 0xff, 0xff, 0xff, 0x44, 3];
+        for (name, score, time) in [("Ada", 3i32, 61.5f32), ("Émile", 12, 7.0), ("", -1, f32::NAN)] {
+            p.push(0);
+            p.extend_from_slice(name.as_bytes());
+            p.push(0);
+            p.extend_from_slice(&score.to_le_bytes());
+            p.extend_from_slice(&time.to_le_bytes());
+        }
+        let Ok(Response::Players(list)) = parse_response(&p) else { panic!("no players") };
+        assert_eq!(list.iter().map(|p| (p.name.as_str(), p.score, p.seconds)).collect::<Vec<_>>(), [("Émile", 12, 7), ("Ada", 3, 61), ("", -1, 0)]);
+        // Cut off inside the last player: the others stay.
+        let Ok(Response::Players(cut)) = parse_response(&p[..p.len() - 3]) else { panic!("no players") };
+        assert_eq!(cut.len(), 2);
+        let Ok(Response::Players(none)) = parse_response(&[0xff, 0xff, 0xff, 0xff, 0x44, 0]) else { panic!("no list") };
+        assert!(none.is_empty());
+        assert!(parse_response(&[0xff, 0xff, 0xff, 0xff, 0x44]).is_err());
+    }
 
     fn info_packet(edf: Option<(u8, &[u8])>) -> Vec<u8> {
         let mut p = vec![0xff, 0xff, 0xff, 0xff, 0x49, 17];

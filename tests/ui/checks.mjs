@@ -4347,6 +4347,70 @@ try {
   });
   await page.context().close();
 
+  // ---- servers: the map one needs, and who is playing ----------------------------------
+  page = await openApp(browser, "?mapmod", problems);
+  const addServer = async (address, name) => {
+    await page.click('button:has-text("Add server"), button:has-text("Add a server")');
+    await page.fill('#server-add-form input.mono', address);
+    await page.fill('#server-add-form input:not(.mono)', name);
+    await page.click('.modal-foot button:has-text("Add")');
+    await page.locator(`.server-row:has-text("${name}")`).waitFor();
+  };
+  const serverRow = (name) => page.locator(`.server-row:has-text("${name}")`);
+  const joinedServers = () => page.evaluate(() => window.__dcmmPreview.joined);
+  await check("servers: a map nobody here has is said, looked for in the store, or joined anyway", async () => {
+    await nav(page, "Server Browser");
+    await addServer("jump.example.com", "Jumpers");
+    await serverRow("Jumpers").locator('.server-map:has-text("You do not have this map")').waitFor();
+    await serverRow("Jumpers").locator('button:has-text("Join")').click();
+    const question = page.locator('.modal:has(h2:has-text("You do not have the map dl_jump_school"))');
+    await question.waitFor();
+    await question.locator('button:has-text("Cancel")').click();
+    expect((await joinedServers()).length === 0, "Cancel does not join");
+    await serverRow("Jumpers").locator('button:has-text("Join")').click();
+    await question.locator('button:has-text("Join anyway")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.join() === "jump.example.com");
+    await serverRow("Jumpers").locator('button:has-text("Join")').click();
+    await question.locator('button:has-text("Look in the store")').click();
+    await page.locator('h1:has-text("Mods Store")').waitFor();
+    await page.waitForFunction(() => document.querySelector('input[type="search"], input[placeholder*="Search"]')?.value === "jump school");
+  });
+  await check("servers: a map of a mod that is off is switched on before joining, with the mods in place", async () => {
+    await nav(page, "Mods Library");
+    const mod = page.locator('.mod-row:has-text("Rooftop Arena"), .mod-card:has-text("Rooftop Arena")').first();
+    await mod.locator('.toggle[aria-checked="true"]').click();
+    await mod.locator('.toggle[aria-checked="false"]').waitFor();
+    await nav(page, "Server Browser");
+    await addServer("arena.example.com", "Arena night");
+    const line = serverRow("Arena night").locator(".server-map");
+    await line.locator("text=which is switched off").waitFor();
+    await serverRow("Arena night").locator('button:has-text("Join")').click();
+    await page.locator('.modal:has(h2:has-text("This server plays rooftop_arena"))').locator('button:has-text("Enable and join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "arena.example.com with mods");
+    await page.waitForFunction(() => ![...document.querySelectorAll(".server-map")].some((l) => l.textContent.includes("which is switched off")));
+    // Now that the mod is on nothing is asked any more.
+    await serverRow("Arena night").locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.filter((j) => j === "arena.example.com with mods").length === 2);
+    await line.locator('button:has-text("Rooftop Arena")').click();
+    await page.locator('.modal h2:has-text("Rooftop Arena")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await check("servers: the players of a server, a server that does not answer, and the command for friends", async () => {
+    await addServer("mid.example.com:27020", "Midtown nights");
+    const row = serverRow("Midtown nights");
+    expect((await row.locator(".server-map").count()) === 0, "nothing to say about one of the game's own maps");
+    await row.locator('button[title="Who is playing"]').click();
+    await page.waitForSelector('.server-more table[aria-label="Players"] tbody tr');
+    const rows = await page.locator(".server-more tbody tr").allInnerTexts();
+    expect(rows.length === 3 && rows[0].includes("nightowl") && rows[0].includes("1 h 10 min") && rows[2].includes("joining"), `players: ${rows}`);
+    await serverRow("Arena night").locator('button[title="Who is playing"]').click();
+    await page.locator('.server-more:has-text("no reply (offline, or queries are blocked)")').waitFor();
+    expect((await page.locator(".server-more").count()) === 1, "one list at a time");
+    await row.locator('button[aria-label="Copy the command to join Midtown nights"]').click();
+    await page.locator('.toast:has-text("connect mid.example.com:27020")').waitFor();
+  });
+  await page.context().close();
+
   // ---- maps in the way of a launch ---------------------------------------------------
   page = await openApp(browser, "?automap&mapmod", problems);
   await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {

@@ -235,6 +235,8 @@ if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs
 if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000 });
 /** The map the pretend game was started with, and when its server is ready. */
 let openedMap: { name: string; readyAt: number } | null = null;
+/** The servers that were joined. */
+const joined: string[] = [];
 /** The maps Deadlock was asked to open. */
 const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
@@ -287,6 +289,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   consoleQueries,
   matchQueries,
   launchedMaps,
+  joined,
   closeGame: () => {
     gameRunning = false;
   },
@@ -2741,10 +2744,25 @@ const commands: Record<string, (args: Args) => unknown> = {
     return a.addresses.map((address, i) => {
       if (!/^[\w.-]+(:\d+)?$/.test(address)) return { address, online: false, pingMs: null, info: null, error: `invalid server address: ${address}` };
       if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
-      return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map: i === 0 ? "dl_midtown" : "dl_practice", folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
+      // The address says the map: "jump.example.com" plays one nobody has, "arena..." the one of ?mapmod.
+      const map = address.startsWith("jump.") ? "maps/dl_jump_school" : address.startsWith("arena.") ? "rooftop_arena" : i === 0 ? "dl_midtown" : "dl_practice";
+      return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map, folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
     });
   },
-  connect_server: () => null,
+  connect_server: (a: { address: string; withMods: boolean }) => {
+    joined.push(`${a.address}${a.withMods ? " with mods" : ""}`);
+    return null;
+  },
+  playable_maps: () => ({ stock: ["dl_hideout", "dl_midtown", "dl_practice", "start"], mods: mods.filter((m) => m.kind === "map").map((m) => ({ map: "rooftop_arena", modId: m.id })) }),
+  server_players: async (a: { address: string }) => {
+    await delay(200);
+    if (a.address.startsWith("arena.")) throw { code: "network", message: "The players could not be asked for: no reply (offline, or queries are blocked)." };
+    return [
+      { name: "nightowl", score: 14, seconds: 4210 },
+      { name: "Émile", score: 9, seconds: 812 },
+      { name: "", score: 0, seconds: 4 },
+    ];
+  },
   get_heroes: () => heroList,
   get_hero_stats: async (a: { days: number; minBadge: number | null }) => {
     await delay(350);

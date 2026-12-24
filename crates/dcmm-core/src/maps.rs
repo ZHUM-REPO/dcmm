@@ -25,6 +25,18 @@ pub fn names<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     found
 }
 
+/// The maps Deadlock itself has: the VPKs in its `maps` folder.
+pub fn stock(citadel: &Path) -> Vec<String> {
+    let Ok(files) = std::fs::read_dir(citadel.join("maps")) else { return Vec::new() };
+    let mut found: Vec<String> = files
+        .flatten()
+        .filter_map(|f| f.file_name().to_str().and_then(|n| n.strip_suffix(".vpk")).map(str::to_string))
+        .filter(|name| is_name(name))
+        .collect();
+    found.sort();
+    found
+}
+
 /// The launch arguments with `map` opened at the end. The game has to write
 /// its console log: that is where the address for friends comes from.
 pub fn with_map(mut args: Vec<String>, map: &str) -> Vec<String> {
@@ -148,6 +160,17 @@ mod tests {
         let paths = ["maps/street_test.vpk", "maps/street_test.vpk", "maps/jump-school.vpk", "maps/street_test/world.vwrld_c", "maps/two words.vpk", "maps/sub/x.vpk", "panorama/maps/y.vpk", "maps/.vpk"];
         assert_eq!(names(paths), ["jump-school", "street_test"]);
         assert!(is_name("dl_midtown") && !is_name("x;quit") && !is_name("") && !is_name(&"a".repeat(65)) && !is_name("a b") && !is_name("+x"));
+    }
+
+    #[test]
+    fn the_games_own_maps_are_the_files_of_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(stock(dir.path()).is_empty());
+        fs::create_dir_all(dir.path().join("maps/ui")).unwrap();
+        for file in ["dl_midtown.vpk", "start.vpk", "notes.txt", "ui/hero_select.vpk"] {
+            fs::write(dir.path().join("maps").join(file), "x").unwrap();
+        }
+        assert_eq!(stock(dir.path()), ["dl_midtown", "start"]);
     }
 
     #[test]

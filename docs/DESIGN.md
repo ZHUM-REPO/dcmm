@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.75.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.76.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 344 tests pass (343 without RAR support) |
-| `cargo test -p dcmm` | 70 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 346 tests pass (345 without RAR support) |
+| `cargo test -p dcmm` | 72 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 175 interface checks pass |
+| `npm run test:ui` | 178 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,26 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.76.0: servers and their maps.** DMM's server browser has a public
+directory on its own server, with the maps and addons each server needs, and
+checks them when joining. DCMM's list is kept by the user, so it can only know
+what the server itself says: its map.
+- **The map**: a server's map is compared with the files in the game's `maps`
+  folder and with the maps of the map mods in the library (0.75.0). A row says
+  "You do not have this map", or which mod it comes from and whether that is
+  off. Join then asks: enable the mod and join, look for the map in the store,
+  or join anyway. Nothing is said while the game's folder is not known.
+- **Joining with mods**: when the map comes from a mod, gameinfo.gi is patched
+  and the mods are applied before Steam gets the address, because Steam starts
+  the game itself when it is closed. Not while Deadlock runs.
+- **Who is playing**: the count in a row opens the list of players (A2S_PLAYER,
+  the same challenge round trip as A2S_INFO; a list cut off by the packet's
+  size keeps the players it has).
+- `connect <address>` can be copied for friends.
+Tested: the players' packet (cut off, empty, odd numbers), the game's own maps
+and the mods' maps from files; three interface checks. Not tested: against a
+real server (none is known that would not mind).
 
 **0.75.0: playing a custom map.** DMM's page of an installed map has steps for
 playing it, "Launch Map" when the map's name is known, and an invitation once

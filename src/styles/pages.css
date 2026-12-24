@@ -1858,6 +1858,26 @@ button.mod-name:hover {
   min-width: 0;
 }
 
+.server-map {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.server-map.warn {
+  color: var(--warning);
+}
+
+.server-more {
+  padding: 10px 12px 4px 44px;
+}
+
+.server-more .table {
+  max-width: 520px;
+}
+
 .server-state {
   display: flex;
   color: var(--text-faint);

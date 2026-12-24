@@ -1112,6 +1112,19 @@ export interface ServerInfo {
   keywords: string | null;
 }
 
+/** Somebody playing on a server; the name is empty while they are joining. */
+export interface ServerPlayer {
+  name: string;
+  score: number;
+  seconds: number;
+}
+
+/** The maps that can be played on this PC: Deadlock's own and the mods'. */
+export interface PlayableMaps {
+  stock: string[];
+  mods: { map: string; modId: string }[];
+}
+
 export interface ServerStatus {
   address: string;
   online: boolean;

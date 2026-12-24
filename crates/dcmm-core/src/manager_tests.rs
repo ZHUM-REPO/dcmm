@@ -1395,6 +1395,15 @@ fn a_mods_maps_come_from_the_vpks_that_are_on() {
     w.manager.set_units(&m.id, &[false, true]).unwrap();
     assert_eq!(w.manager.mod_maps(&m.id).unwrap(), ["arena_night"], "a VPK that is off is not in the game");
     assert!(w.manager.mod_maps("no-such-mod").is_err());
+
+    // Next to the game's own maps in what can be played.
+    w.manager.set_units(&m.id, &[true, true]).unwrap();
+    let maps = w.game.citadel().join("maps");
+    fs::create_dir_all(&maps).unwrap();
+    fs::write(maps.join("dl_midtown.vpk"), b"x").unwrap();
+    let playable = w.manager.playable_maps().unwrap();
+    assert_eq!(playable.stock, ["dl_midtown"]);
+    assert_eq!(playable.mods.iter().map(|m| m.map.as_str()).collect::<Vec<_>>(), ["arena_day", "arena_night"]);
 }
 
 #[test]

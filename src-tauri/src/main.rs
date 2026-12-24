@@ -579,6 +579,8 @@ fn main() {
             commands::tweaks::parse_crosshair,
             commands::online::query_servers,
             commands::online::connect_server,
+            commands::online::server_players,
+            commands::online::playable_maps,
             commands::online::get_heroes,
             commands::online::get_hero_stats,
             commands::online::get_patches,

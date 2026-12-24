@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.76.0",
+    "date": "2026-12-24",
+    "added": [
+      "The Server Browser knows whether you have the map a server plays. If it comes from a mod that is off, Join offers to switch it on first; if nobody here has it, Join offers to look for it in the store.",
+      "The player count of a server opens the list of who is playing, with score and time.",
+      "The command for joining a server can be copied for friends."
+    ],
+    "changed": [
+      "Joining a server whose map comes from one of your mods puts your mods in place first, also when Deadlock is closed."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.75.0",
     "date": "2026-12-24",
     "added": [

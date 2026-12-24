@@ -1,8 +1,10 @@
 //! Server browser (A2S queries) and Deadlock API statistics.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::hold;
 use crate::state::AppState;
-use dcmm_core::a2s::{self, Response, ServerInfo};
+use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
+use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
 use dcmm_core::{steam, util};
 use serde::Serialize;
@@ -23,65 +25,53 @@ pub struct ServerStatus {
     pub error: Option<String>,
 }
 
-async fn query_one(address: String) -> ServerStatus {
-    let offline = |address: String, error: String| ServerStatus {
-        address,
-        online: false,
-        ping_ms: None,
-        info: None,
-        error: Some(error),
-    };
-    let (host, port) = match a2s::parse_address(&address) {
-        Ok(parsed) => parsed,
-        Err(e) => return offline(address, e.to_string()),
-    };
-    let lookup = host.trim_matches(['[', ']']).to_string();
-    let target = match tokio::net::lookup_host((lookup.as_str(), port)).await {
-        Ok(mut found) => match found.next() {
-            Some(addr) => addr,
-            None => return offline(address, "the host name has no address".into()),
-        },
-        Err(e) => return offline(address, format!("could not resolve the host name: {e}")),
-    };
+/// Sends one kind of question to a server, answers its challenge, and returns
+/// the reply with the milliseconds it took; the reason in words otherwise.
+async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>) -> Result<(u64, Response), String> {
+    let (host, port) = a2s::parse_address(address).map_err(|e| e.to_string())?;
+    let lookup = host.trim_matches(['[', ']']);
+    let target = tokio::net::lookup_host((lookup, port))
+        .await
+        .map_err(|e| format!("could not resolve the host name: {e}"))?
+        .next()
+        .ok_or("the host name has no address")?;
     let bind = if target.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
     let attempt = async {
         let socket = UdpSocket::bind(bind).await?;
         socket.connect(target).await?;
-        let mut buffer = [0u8; 1400];
+        // A list of players can be longer than one ordinary packet.
+        let mut buffer = vec![0u8; 16 * 1024];
         let mut challenge = None;
         // At most one challenge round trip.
         for _ in 0..2 {
             let started = Instant::now();
-            socket.send(&a2s::info_request(challenge)).await?;
+            socket.send(&question(challenge)).await?;
             let len = socket.recv(&mut buffer).await?;
             let elapsed = started.elapsed().as_millis() as u64;
             match a2s::parse_response(&buffer[..len]) {
-                Ok(Response::Info(info)) => return Ok((elapsed, info)),
                 Ok(Response::Challenge(c)) => challenge = Some(c),
+                Ok(reply) => return Ok((elapsed, reply)),
                 Err(e) => return Err(std::io::Error::other(e.to_string())),
             }
         }
         Err(std::io::Error::other("the server kept asking for a challenge"))
     };
     match tokio::time::timeout(QUERY_TIMEOUT, attempt).await {
-        Ok(Ok((ping, info))) => ServerStatus {
-            address,
-            online: true,
-            ping_ms: Some(ping),
-            info: Some(info),
-            error: None,
-        },
-        Ok(Err(e)) => {
-            let reason = match e.kind() {
-                std::io::ErrorKind::ConnectionRefused => {
-                    "nothing is listening on that port".to_string()
-                }
-                _ => e.to_string(),
-            };
-            offline(address, reason)
-        }
-        Err(_) => offline(address, "no reply (offline, or queries are blocked)".into()),
+        Ok(answer) => answer.map_err(|e| match e.kind() {
+            std::io::ErrorKind::ConnectionRefused => "nothing is listening on that port".to_string(),
+            _ => e.to_string(),
+        }),
+        Err(_) => Err("no reply (offline, or queries are blocked)".into()),
     }
+}
+
+async fn query_one(address: String) -> ServerStatus {
+    let (ping_ms, info, error) = match ask(&address, a2s::info_request).await {
+        Ok((ping, Response::Info(info))) => (Some(ping), Some(info), None),
+        Ok(_) => (None, None, Some("the server answered another question".to_string())),
+        Err(reason) => (None, None, Some(reason)),
+    };
+    ServerStatus { address, online: info.is_some(), ping_ms, info, error }
 }
 
 /// Queries name, map and player count of each server.
@@ -101,10 +91,48 @@ pub async fn query_servers(addresses: Vec<String>) -> Vec<ServerStatus> {
     results
 }
 
-/// Joins a server through Steam (`steam://connect/...`).
+/// Who is playing on a server right now, best score first.
 #[tauri::command]
-pub fn connect_server(app: AppHandle, address: String, password: Option<String>) -> CmdResult<()> {
+pub async fn server_players(address: String) -> CmdResult<Vec<ServerPlayer>> {
+    match ask(&address, a2s::players_request).await {
+        Ok((_, Response::Players(players))) => {
+            log::debug!("server {address}: {} player(s)", players.len());
+            Ok(players)
+        }
+        Ok(_) => Err(CmdError::new("network", "The server does not say who is playing.")),
+        Err(reason) => {
+            log::info!("server {address}: the players could not be asked for: {reason}");
+            Err(CmdError::new("network", format!("The players could not be asked for: {reason}.")))
+        }
+    }
+}
+
+/// The maps that can be played here, for telling whether a server's map is
+/// one of them.
+#[tauri::command]
+pub async fn playable_maps(state: State<'_, AppState>) -> CmdResult<PlayableMaps> {
+    state.run(|m| m.playable_maps()).await
+}
+
+/// Joins a server through Steam (`steam://connect/...`). `with_mods` puts
+/// the mods in place first, for a server whose map comes from one of them:
+/// Steam starts the game by itself if it is closed.
+#[tauri::command]
+pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, password: Option<String>, with_mods: bool) -> CmdResult<()> {
     let (host, port) = a2s::parse_address(&address)?;
+    if with_mods {
+        if hold::game_process_async(&state.manager).await.is_some() {
+            log::info!("server {host}:{port}: Deadlock is open, so its mods stay as they are");
+        } else {
+            let placed = state
+                .run(|m| {
+                    m.enable_mods()?;
+                    Ok(m.deploy()?.deployed)
+                })
+                .await?;
+            log::info!("server {host}:{port}: {placed} mod file(s) in place before joining");
+        }
+    }
     let url = steam::connect_url(&host, port, password.as_deref());
     log::info!("connecting to server {host}:{port}");
     app.opener().open_url(url, None::<&str>).map_err(|e| {
@@ -175,4 +203,38 @@ pub async fn get_patches(state: State<'_, AppState>) -> CmdResult<Vec<Patch>> {
         .json(&deadlock_api::patches_url(), Duration::from_secs(30 * 60))
         .await?;
     Ok(deadlock_api::parse_patches(&json, 8))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A server that wants its challenge answered first, as most do.
+    #[test]
+    fn a_challenge_is_answered_before_the_players_come() {
+        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        server.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let worker = std::thread::spawn(move || {
+            let mut buffer = [0u8; 64];
+            let (len, from) = server.recv_from(&mut buffer).unwrap();
+            assert_eq!(buffer[..len], a2s::players_request(None)[..]);
+            server.send_to(&[0xff, 0xff, 0xff, 0xff, 0x41, 1, 2, 3, 4], from).unwrap();
+            let (len, from) = server.recv_from(&mut buffer).unwrap();
+            assert_eq!(buffer[..len], a2s::players_request(Some([1, 2, 3, 4]))[..]);
+            let mut reply = vec![0xff, 0xff, 0xff, 0xff, 0x44, 1, 0];
+            reply.extend_from_slice(b"Ada\0\x07\0\0\0");
+            reply.extend_from_slice(&90.0f32.to_le_bytes());
+            server.send_to(&reply, from).unwrap();
+        });
+        let (_, reply) = tauri::async_runtime::block_on(ask(&address, a2s::players_request)).unwrap();
+        worker.join().unwrap();
+        assert_eq!(reply, Response::Players(vec![ServerPlayer { name: "Ada".into(), score: 7, seconds: 90 }]));
+    }
+
+    #[test]
+    fn a_wrong_address_is_said_in_words() {
+        let status = tauri::async_runtime::block_on(query_one("not an address".into()));
+        assert!(!status.online && status.error.unwrap().contains("invalid server address"));
+    }
 }

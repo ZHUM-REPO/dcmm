@@ -13,8 +13,7 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::model::{
-    DeployMethod, InstalledMod, ModFile, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModMeta, ModSource, ReplaceRequest,
-    Settings, UnmanagedFile, UpdateInfo, VpkUnit,
+    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, ReplaceRequest, Settings, UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
 use crate::profiles::{ProfileEntry, ProfilesState};
@@ -39,6 +38,23 @@ pub struct ModPatch {
     pub hero: Option<String>,
     /// `Some("")` clears the notes.
     pub notes: Option<String>,
+}
+
+/// A map a mod in the library brings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModMap {
+    pub map: String,
+    pub mod_id: String,
+}
+
+/// The maps that can be played on this PC.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayableMaps {
+    /// Deadlock's own.
+    pub stock: Vec<String>,
+    pub mods: Vec<ModMap>,
 }
 
 /// Files of one VPK unit, for the file browser.
@@ -1846,6 +1862,21 @@ impl Manager {
         let index = self.index(id)?;
         let files = on.iter().zip(&index.units).filter(|(on, _)| **on).flat_map(|(_, entries)| entries);
         Ok(crate::maps::names(files.map(|e| e.0.as_str())))
+    }
+
+    /// Every map that can be played here: the game's own ones, and those of
+    /// the map mods in the library with whether the mod is on.
+    pub fn playable_maps(&mut self) -> Result<PlayableMaps> {
+        let stock = self.game().map(|g| crate::maps::stock(&g.citadel())).unwrap_or_default();
+        let ids: Vec<String> = self.mods.iter().filter(|m| m.kind == ModKind::Map).map(|m| m.id.clone()).collect();
+        let mut mods = Vec::new();
+        for id in ids {
+            // A mod whose files are missing has no maps to offer.
+            for map in self.mod_maps(&id).unwrap_or_default() {
+                mods.push(ModMap { map, mod_id: id.clone() });
+            }
+        }
+        Ok(PlayableMaps { stock, mods })
     }
 
     // -- profiles ------------------------------------------------------------
