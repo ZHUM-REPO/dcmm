@@ -73,7 +73,7 @@ pub struct Made {
 /// off while Deadlock runs or when "Switch new mods on" is off. One that
 /// exists (`again`) keeps its state, and is not touched while the game holds
 /// its files.
-async fn add_made(app: AppHandle, again: bool, make: impl FnOnce(&AppHandle, &SharedManager, bool) -> CmdResult<InstalledMod> + Send + 'static) -> CmdResult<Made> {
+pub(crate) async fn add_made(app: AppHandle, again: bool, make: impl FnOnce(&AppHandle, &SharedManager, bool) -> CmdResult<InstalledMod> + Send + 'static) -> CmdResult<Made> {
     let state = app.state::<AppState>();
     if again {
         if let Some(process) = hold::game_process_async(&state.manager).await {

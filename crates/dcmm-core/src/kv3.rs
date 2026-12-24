@@ -85,7 +85,6 @@ pub struct Block {
     version: u8,
     /// Header bytes from the magic to the end of the version's fields.
     header: Vec<u8>,
-    compression: u32,
     /// Version 4: the whole data. Version 5: strings and auxiliary lanes.
     buffer1: Vec<u8>,
     /// Version 5 only: the main lanes, object sizes and types.
@@ -184,23 +183,23 @@ pub fn read(bytes: &[u8]) -> Result<Node, String> {
     Ok(Node::from(&block, &root))
 }
 
-fn u32_at(b: &[u8], at: usize) -> Result<u32, String> {
+pub(crate) fn u32_at(b: &[u8], at: usize) -> Result<u32, String> {
     b.get(at..at + 4)
         .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
         .ok_or_else(|| "the block ends inside its header".to_string())
 }
 
-fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
+pub(crate) fn u16_at(b: &[u8], at: usize) -> Result<u16, String> {
     b.get(at..at + 2)
         .map(|s| u16::from_le_bytes([s[0], s[1]]))
         .ok_or_else(|| "the block ends inside its header".to_string())
 }
 
-fn put_u32(b: &mut [u8], at: usize, v: u32) {
+pub(crate) fn put_u32(b: &mut [u8], at: usize, v: u32) {
     b[at..at + 4].copy_from_slice(&v.to_le_bytes());
 }
 
-fn put_u16(b: &mut [u8], at: usize, v: u16) {
+pub(crate) fn put_u16(b: &mut [u8], at: usize, v: u16) {
     b[at..at + 2].copy_from_slice(&v.to_le_bytes());
 }
 
@@ -209,19 +208,19 @@ fn align(offset: usize, to: usize) -> usize {
 }
 
 /// Lists in lists: real files go about ten deep.
-const MAX_DEPTH: usize = 100;
+pub(crate) const MAX_DEPTH: usize = 100;
 
 /// The largest block (or picture) unpacked in one go.
 const MAX_UNPACKED: usize = 1024 * 1024 * 1024;
 
 /// Values of one size, read front to back.
 #[derive(Clone, Copy, Default)]
-struct Lane<'a> {
-    data: &'a [u8],
+pub(crate) struct Lane<'a> {
+    pub(crate) data: &'a [u8],
 }
 
 impl<'a> Lane<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
         if self.data.len() < n {
             return Err("a value lies outside its lane".into());
         }
@@ -229,25 +228,25 @@ impl<'a> Lane<'a> {
         self.data = rest;
         Ok(head)
     }
-    fn u8(&mut self) -> Result<u8, String> {
+    pub(crate) fn u8(&mut self) -> Result<u8, String> {
         Ok(self.take(1)?[0])
     }
-    fn i32(&mut self) -> Result<i32, String> {
+    pub(crate) fn i32(&mut self) -> Result<i32, String> {
         let b = self.take(4)?;
         Ok(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 }
 
 #[derive(Clone, Copy, Default)]
-struct Lanes<'a> {
-    b1: Lane<'a>,
-    b2: Lane<'a>,
-    b4: Lane<'a>,
-    b8: Lane<'a>,
+pub(crate) struct Lanes<'a> {
+    pub(crate) b1: Lane<'a>,
+    pub(crate) b2: Lane<'a>,
+    pub(crate) b4: Lane<'a>,
+    pub(crate) b8: Lane<'a>,
 }
 
 /// Cuts a buffer into its four lanes from `offset`; returns where they end.
-fn lanes(buf: &[u8], mut offset: usize, counts: [usize; 4], version: u8) -> Result<(Lanes<'_>, usize), String> {
+pub(crate) fn lanes(buf: &[u8], mut offset: usize, counts: [usize; 4], version: u8) -> Result<(Lanes<'_>, usize), String> {
     let slice = |start: usize, len: usize| -> Result<Lane<'_>, String> {
         buf.get(start..start + len)
             .map(|data| Lane { data })
@@ -318,7 +317,7 @@ pub(crate) fn unzstd(input: &[u8], most: usize) -> Result<Vec<u8>, String> {
 }
 
 /// Strings: zero-terminated, one after another, from the start of `lane`.
-fn string_ranges(buf: &[u8], start: usize, count: usize) -> Result<(Vec<(usize, usize)>, usize), String> {
+pub(crate) fn string_ranges(buf: &[u8], start: usize, count: usize) -> Result<(Vec<(usize, usize)>, usize), String> {
     // Every string takes a byte at least; a damaged count must not fill the memory.
     if count > buf.len().saturating_sub(start) {
         return Err("more strings than there is room for".into());
@@ -377,6 +376,8 @@ impl Block {
 
         let mut at = header_len;
         let mut take = |compressed: usize, size: usize| -> Result<Vec<u8>, String> {
+            // A block that is not packed says 0 there.
+            let compressed = if compression == 0 { size } else { compressed };
             let input = bytes.get(at..at + compressed).ok_or("the block is shorter than it says")?;
             at += compressed;
             decompress(compression, input, size)
@@ -394,15 +395,14 @@ impl Block {
             }
             let string_count = u32_at(&buffer1, align(align(count1, 2) + count2 * 2, 4))? as usize;
             let (strings, _) = string_ranges(&buffer1, 0, string_count)?;
-            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2, strings, blobs }
+            Block { version, header: bytes[..header_len].to_vec(), buffer1, buffer2, strings, blobs }
         } else {
-            let compressed = if compression == 0 { size_total } else { size_compressed_total };
-            let buffer1 = take(compressed, size_total)?;
+            let buffer1 = take(size_compressed_total, size_total)?;
             let (_, end) = lanes(&buffer1, 0, [count1, count2, count4, count8], 4)?;
             let string_count = u32_at(&buffer1, align(align(count1, 2) + count2 * 2, 4))? as usize;
             let (strings, _) = string_ranges(&buffer1, end, string_count)?;
             let _ = count_types;
-            Block { version, header: bytes[..header_len].to_vec(), compression, buffer1, buffer2: Vec::new(), strings, blobs }
+            Block { version, header: bytes[..header_len].to_vec(), buffer1, buffer2: Vec::new(), strings, blobs }
         };
         let root = block.values()?;
         Ok((block, root))
@@ -461,15 +461,13 @@ impl Block {
         self.values()
     }
 
-    /// The block's bytes: compressed with LZ4 when it was (Zstandard and
-    /// uncompressed blocks are written uncompressed, which every reader of
-    /// the format accepts).
+    /// The block's bytes, compressed with LZ4 like almost all of the game's
+    /// own, however it was compressed before.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let lz4 = self.compression == 1;
-        let pack = |buf: &[u8]| if lz4 { lz4_flex::block::compress(buf) } else { buf.to_vec() };
+        let pack = lz4_flex::block::compress;
         let mut header = self.header.clone();
-        put_u32(&mut header, 20, if lz4 { 1 } else { 0 });
-        put_u16(&mut header, 26, if lz4 { LZ4_FRAME } else { 0 });
+        put_u32(&mut header, 20, 1);
+        put_u16(&mut header, 26, LZ4_FRAME);
         let mut out;
         if self.version == 5 {
             let one = pack(&self.buffer1);
@@ -783,13 +781,14 @@ pub(crate) mod testing {
         buffer2.extend_from_slice(&types);
         buffer2.extend(blobs.iter().flat_map(|v| v.to_le_bytes()));
         buffer2.extend_from_slice(&0xFFEE_DD00u32.to_le_bytes());
-        let fields: [(usize, u32); 20] = [
+        let fields: [(usize, u32); 21] = [
             (56, blobs.len() as u32),
             (60, blobs.iter().sum()),
             (0, 0x4B56_3305),
             (28, count1 as u32),
             (32, 1),
             (40, types.len() as u32),
+            (44, sizes.len() as u32),
             (48, (buffer1.len() + buffer2.len()) as u32),
             (52, (buffer1.len() + buffer2.len()) as u32),
             (72, buffer1.len() as u32),

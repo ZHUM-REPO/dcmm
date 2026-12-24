@@ -1,9 +1,9 @@
-import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
-import { fileOfUnit, fileTitle, pendingFiles, unitsOfFile } from "../lib/modFiles";
+import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../lib/modFiles";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
 import { itemKey, veilOf } from "../lib/mature";
 import { activeProfile, useApp } from "../store/app";
@@ -22,6 +22,7 @@ function sourceLine(mod: InstalledMod): string {
   const source = mod.source;
   if (mod.recolored) return `Made with DCMM from ${mod.recolored.from === null ? `the game's own look of ${mod.recolored.fromName}` : `"${mod.recolored.fromName}"`} by changing its colors`;
   if (mod.pictures) return `Made with DCMM: pictures of ${mod.pictures.hero} you chose`;
+  if (mod.sounds) return `Made with DCMM: ${plural(mod.sounds.count, "sound")} of ${mod.sounds.hero}`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
   const origin = localOrigin(mod);
   if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
@@ -175,6 +176,7 @@ export function InstalledModal() {
   const showMod = useApp((s) => s.showMod);
   const showLink = useApp((s) => s.showLink);
   const showPictures = useApp((s) => s.showPictures);
+  const showSounds = useApp((s) => s.showSounds);
   const ask = useApp((s) => s.ask);
 
   const mod = library.mods.find((m) => m.id === id) ?? null;
@@ -396,6 +398,11 @@ export function InstalledModal() {
                 Change pictures
               </Button>
             )}
+            {mod.sounds && (
+              <Button size="sm" icon={<AudioLines size={14} aria-hidden />} onClick={() => showSounds({ hero: mod.sounds!.hero, modId: mod.id })}>
+                Change sounds
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -417,7 +424,7 @@ export function InstalledModal() {
             : "Replace files below puts the mod's VPKs back from your computer; Remove takes it out of the library."}
         </Notice>
       )}
-      {source.type === "local" && !mod.recolored && !mod.pictures && (
+      {source.type === "local" && !madeHere(mod) && (
         <Notice
           tone="info"
           actions={
@@ -543,7 +550,7 @@ export function InstalledModal() {
         </section>
       )}
 
-      {source.type === "local" && !mod.recolored && !mod.pictures && <ReplaceFiles mod={mod} />}
+      {source.type === "local" && !madeHere(mod) && <ReplaceFiles mod={mod} />}
 
       {conflicts.length > 0 && (
         <section>

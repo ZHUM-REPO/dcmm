@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.84.0",
+    "date": "2026-12-24",
+    "added": [
+      "Sounds of your own for a hero: \"Hero sounds\" on the Hero Skins page lists everything a hero is heard with, by ability, weapon, voice lines, pings, steps and more. Every sound can be played.",
+      "Put an MP3, WAV, OGG, FLAC or M4A of yours in the place of any of them; choose several and the game takes turns with them. Yours is made as loud as the game's own, and can be turned up or down.",
+      "Silence one sound or everything in a list, for example all pings of a hero.",
+      "Voice lines show what is said, so you can search for the words.",
+      "All of it becomes one mod with a picture, and \"Change sounds\" on the mod's page changes it later."
+    ],
+    "changed": [],
+    "fixed": [
+      "Reading some of the game's files that are stored without compression."
+    ]
+  },
+  {
     "version": "0.83.0",
     "date": "2026-12-24",
     "added": [

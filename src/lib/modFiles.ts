@@ -60,3 +60,8 @@ export function fileOfUnit(mod: InstalledMod, index: number): ModFile | undefine
 export function pendingFiles(mod: InstalledMod): ModFile[] {
   return mod.files.filter((f) => f.update);
 }
+
+/** What a mod that was made in DCMM consists of; null for any other. */
+export function madeHere(mod: InstalledMod): "Colors" | "Pictures" | "Sounds" | null {
+  return mod.recolored ? "Colors" : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : null;
+}

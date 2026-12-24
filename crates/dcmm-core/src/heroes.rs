@@ -115,6 +115,11 @@ impl HeroTable {
         entries
     }
 
+    /// The display name for a codename (`astro`), exactly this one.
+    pub fn name(&self, code: &str) -> Option<&str> {
+        self.by_code.get(code).map(String::as_str)
+    }
+
     /// Display names, sorted and de-duplicated.
     pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = self.by_code.values().cloned().collect();

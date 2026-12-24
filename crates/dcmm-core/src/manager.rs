@@ -14,7 +14,7 @@ use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth}
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::heropics::{self, PicturesRequest};
 use crate::model::{
-    DeployMethod, HeroPictures, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
+    DeployMethod, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
     UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
@@ -1239,6 +1239,7 @@ impl Manager {
             files,
             recolored: None,
             pictures: None,
+            sounds: None,
         };
         installed.sync_files();
         match &plan {
@@ -2121,27 +2122,58 @@ impl Manager {
         let folder = self.paths.tmp_dir().join(util::new_id("pictures"));
         let file = folder.join("pictures.vpk");
         let made = vpk::write_vpk(&file, &kept.into_iter().map(|(_, path, bytes)| (path, bytes)).collect::<Vec<_>>()).and_then(|()| {
-            let size = fs::metadata(&file).ctx("inspect", &file)?.len();
-            let parts = [archive::VpkPart { label: crate::model::PICTURES_LABEL.into(), path: file.clone(), chunks: Vec::new(), size }];
-            let meta = ModMeta {
-                name: name.to_string(),
-                hero: Some(request.hero.clone()),
-                thumbnail: request.cover.clone(),
-                description: Some(format!("Pictures of {} for the game's interface, made with DCMM.", request.hero)),
-                source: Some(ModSource::Local { original_path: String::new() }),
-                ..ModMeta::default()
-            };
-            self.install_from(InstallFrom::Own(&parts), meta, request.replace.as_deref(), None, enable_new)
+            let meta = made_for(&request.hero, name, request.cover.as_deref(), "Pictures of {} for the game's interface, made with DCMM.");
+            self.add_own_file(crate::model::PICTURES_LABEL, &file, meta, request.replace.as_deref(), enable_new)
         });
         if let Err(e) = util::remove_dir_if_exists(&folder) {
             log::warn!("could not clean up {}: {e}", folder.display());
         }
-        let id = made?.id;
-        let m = self.get_mod_mut(&id)?;
-        m.name = name.to_string();
-        m.pictures = Some(HeroPictures { hero: request.hero.clone(), kinds: kinds.clone() });
+        let id = made?;
+        self.get_mod_mut(&id)?.pictures = Some(HeroPictures { hero: request.hero.clone(), kinds: kinds.clone() });
         self.save_library()?;
         log::info!("\"{name}\" ({id}): {} picture(s) of {}: {kinds:?}", kinds.len(), request.hero);
+        self.get_mod(&id).cloned()
+    }
+
+    /// Puts a VPK made here into the library: as a new mod, or as the only
+    /// file of one that was made this way before.
+    fn add_own_file(&mut self, label: &str, file: &Path, meta: ModMeta, replace: Option<&str>, enable_new: bool) -> Result<String> {
+        let size = fs::metadata(file).ctx("inspect", file)?.len();
+        let parts = [archive::VpkPart { label: label.into(), path: file.to_path_buf(), chunks: Vec::new(), size }];
+        let name = meta.name.clone();
+        let id = self.install_from(InstallFrom::Own(&parts), meta, replace, None, enable_new)?.id;
+        self.get_mod_mut(&id)?.name = name;
+        Ok(id)
+    }
+
+    // -- sounds of a hero ----------------------------------------------------
+
+    /// Where the sounds of a hero are found, with those of a mod (`id`) made
+    /// for this hero before.
+    pub fn sound_place(&mut self, hero: &str, id: Option<&str>) -> Result<crate::herosounds::Place> {
+        let code = self.hero_code(hero).ok_or_else(|| Error::invalid(format!("{hero} is not a hero DCMM knows")))?;
+        let own = match id {
+            Some(id) if self.get_mod(id)?.sounds.as_ref().is_none_or(|s| s.hero != hero) => return Err(Error::invalid(format!("this mod does not hold sounds of {hero}"))),
+            Some(id) => self.preview_archives(id)?,
+            None => Vec::new(),
+        };
+        let words = self.game()?.citadel().join("resource").join("localization");
+        Ok(crate::herosounds::Place { game: self.preview_game(), own: crate::preview::Sources { archives: own }, words, heroes: self.heroes.clone(), code })
+    }
+
+    /// Puts a VPK with sounds the player chose for a hero into the library.
+    /// `count`: how many it holds.
+    pub fn add_hero_sounds(&mut self, request: &crate::herosounds::SoundsRequest, file: &Path, count: usize, enable_new: bool) -> Result<InstalledMod> {
+        check_cover(request.cover.as_deref())?;
+        let name = request.name.trim();
+        if name.is_empty() {
+            return Err(Error::invalid("the mod needs a name"));
+        }
+        let meta = made_for(&request.hero, name, request.cover.as_deref(), "Sounds of {}, made with DCMM.");
+        let id = self.add_own_file(crate::model::SOUNDS_LABEL, file, meta, request.replace.as_deref(), enable_new)?;
+        self.get_mod_mut(&id)?.sounds = Some(HeroSounds { hero: request.hero.clone(), count });
+        self.save_library()?;
+        log::info!("\"{name}\" ({id}): {count} sound(s) of {}", request.hero);
         self.get_mod(&id).cloned()
     }
 
@@ -3139,6 +3171,18 @@ impl Manager {
 #[serde(rename_all = "camelCase", default)]
 struct Secrets {
     proxy_password: Option<String>,
+}
+
+/// What the library says about a mod made here for a hero.
+fn made_for(hero: &str, name: &str, cover: Option<&str>, about: &str) -> ModMeta {
+    ModMeta {
+        name: name.to_string(),
+        hero: Some(hero.to_string()),
+        thumbnail: cover.map(str::to_string),
+        description: Some(about.replace("{}", hero)),
+        source: Some(ModSource::Local { original_path: String::new() }),
+        ..ModMeta::default()
+    }
 }
 
 /// A cover is stored with the library, so it has to be a small picture.

@@ -53,7 +53,7 @@ import { ImportDialog } from "../components/ImportDialog";
 import { api, copyText, pickModFiles, pickVpk } from "../lib/api";
 import { formatBytes, kindLabel, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
-import { fileInUse, fileTitle } from "../lib/modFiles";
+import { fileInUse, fileTitle, madeHere } from "../lib/modFiles";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { readPref, writePref } from "../lib/prefs";
 import type { InstalledMod, ModHealth, ModKind, VpkReport } from "../lib/types";
@@ -208,7 +208,7 @@ function Card({ mod, enabled, priority, conflict, recent, health, selecting, onM
           ) : (
             mod.hasVariants && <span className="flag">Variants</span>
           )}
-          {mod.source.type === "local" && <span className="flag">{mod.recolored ? "Colors" : mod.pictures ? "Pictures" : "Local"}</span>}
+          {mod.source.type === "local" && <span className="flag">{madeHere(mod) ?? "Local"}</span>}
           {mod.held && (
             <span className="flag flag-accent" title={HELD_TITLE}>
               <Hourglass size={11} aria-hidden /> Waits for the game to close
@@ -354,7 +354,7 @@ function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, 
         ) : (
           mod.hasVariants && <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
         )}
-        {mod.source.type === "local" && <Badge>{mod.recolored ? "Colors" : mod.pictures ? "Pictures" : "Local"}</Badge>}
+        {mod.source.type === "local" && <Badge>{madeHere(mod) ?? "Local"}</Badge>}
         {mod.held && (
           <Badge tone="info" title={HELD_TITLE}>
             <Hourglass size={11} aria-hidden /> Waits for the game to close

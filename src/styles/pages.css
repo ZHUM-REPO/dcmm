@@ -5123,6 +5123,266 @@ li:hover > .perf-row-tools > .mini.quiet,
   }
 }
 
+/* ---- sounds of a hero ---------------------------------------------------- */
+
+.snd {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr) 318px;
+  gap: 16px;
+  height: min(62vh, 640px);
+  min-height: 380px;
+}
+
+.snd-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.snd-groups button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.snd-groups button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.snd-groups button.active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.snd-groups button:disabled {
+  opacity: 0.45;
+}
+
+/* Something in this group was changed. */
+.snd-changed {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.snd-middle {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.snd-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.snd-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 7px;
+  border-bottom: 1px solid var(--border);
+}
+
+.snd-list li:last-child {
+  border-bottom: 0;
+}
+
+.snd-list li.active {
+  background: var(--surface-3);
+}
+
+.snd-list li.snd-more {
+  justify-content: center;
+  padding: 9px;
+}
+
+.snd-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.snd-row:hover strong {
+  color: var(--accent);
+}
+
+.snd-row .grow {
+  min-width: 0;
+}
+
+.snd-row strong,
+.snd-row .grow > .small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snd-row strong {
+  font-weight: 500;
+}
+
+.snd-row > .faint {
+  flex: none;
+}
+
+.snd-details {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 2px 4px 2px 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+}
+
+.snd-details h3,
+.snd-details h4,
+.snd-details p {
+  margin: 0;
+}
+
+.snd-details h3 {
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+
+.snd-details h4 {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* What a sound is called, with the buttons that play it. */
+.snd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.snd-head > :first-child {
+  flex: 1 0 116px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.snd-take {
+  min-width: 27px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.snd-take:hover {
+  background: var(--surface-3);
+}
+
+.snd-take.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.snd-wave {
+  display: block;
+  width: 100%;
+  height: 36px;
+  color: var(--text-faint);
+}
+
+.snd-wave.own {
+  color: var(--accent);
+}
+
+.snd-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.snd-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.snd-gain,
+.snd-volume {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.snd-gain input,
+.snd-volume input {
+  flex: 1;
+  min-width: 0;
+}
+
+.snd-gain output {
+  min-width: 44px;
+  text-align: right;
+}
+
+.snd-volume {
+  margin-top: auto;
+  padding-top: 9px;
+  color: var(--text-faint);
+}
+
+@media (max-width: 1000px) {
+  .snd {
+    grid-template-columns: 150px minmax(0, 1fr);
+    height: auto;
+  }
+
+  .snd-groups {
+    max-height: 340px;
+  }
+
+  .snd-middle {
+    height: 340px;
+  }
+
+  .snd-details {
+    grid-column: 1 / -1;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}
+
 /* Changing colors: a click picks one, holding the button still turns. */
 .preview-stage.picking canvas {
   cursor: crosshair;

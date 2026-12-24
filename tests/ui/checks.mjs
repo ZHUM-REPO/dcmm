@@ -5260,6 +5260,162 @@ try {
     expect((await paints()).at(-1).pictures === true, "the request says so");
   });
   await page.context().close();
+  // ---- sounds of a hero ----------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  /** A tone as a WAV file: `loud` is its highest point, 1 is all there is. */
+  const tone = (name, { hertz = 440, seconds = 0.5, loud = 0.9, channels = 1, rate = 44100 } = {}) => {
+    const count = Math.round(seconds * rate);
+    const wav = Buffer.alloc(44 + count * channels * 2);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    [[16, 16, 4], [20, 1, 2], [22, channels, 2], [24, rate, 4], [28, rate * channels * 2, 4], [32, channels * 2, 2], [34, 16, 2]].forEach(([at, v, size]) => wav.writeUIntLE(v, at, size));
+    wav.write("data", 36);
+    wav.writeUInt32LE(count * channels * 2, 40);
+    for (let i = 0; i < count; i++) for (let c = 0; c < channels; c++) wav.writeInt16LE(Math.round(Math.sin((i * hertz * 2 * Math.PI) / rate) * loud * 32767), 44 + (i * channels + c) * 2);
+    return { name, mimeType: "audio/wav", buffer: wav };
+  };
+  const soundRequests = () => page.evaluate(() => window.__dcmmPreview.soundRequests.map((r) => ({ ...r, cover: r.cover?.slice(0, 22) })));
+  const heard = () => page.evaluate(() => window.__dcmmPreview.heardSounds.splice(0));
+  const soundRow = (name) => page.locator(`.snd-list li:has(strong:text-is("${name}"))`);
+  await check("hero sounds: in groups as the game has them, each can be heard", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero sounds")');
+    await page.locator('.modal .chip:has-text("Haze")').click();
+    await page.locator('.modal h2:has-text("Sounds of Haze")').waitFor();
+    await page.locator(".snd-list li").first().waitFor();
+    expect((await page.locator(".snd-groups button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "Sleep Dagger 3|Weapon 3|Voice lines 300", (await page.locator(".snd-groups button").allInnerTexts()).join("|"));
+    expect(await page.locator('.pics-save button[type="submit"]').isDisabled(), "nothing to save yet");
+    // One of several is played each time; a sound that repeats plays until it is stopped.
+    await page.click('.snd-groups button:has-text("Weapon")');
+    await page.locator('.snd-details:has-text("one of 3 sounds each time")').waitFor();
+    await page.locator(".snd-details canvas").waitFor();
+    await heard();
+    for (let i = 0; i < 2; i++) {
+      await soundRow("Fire").locator('button[aria-label="Play Fire"]').click();
+      await soundRow("Fire").locator('button[aria-label="Stop Fire"]').waitFor();
+      await soundRow("Fire").locator('button[aria-label="Play Fire"]').waitFor();
+    }
+    expect((await heard()).join() === "game sounds/weapons/haze/fire_02.vsnd_c", "the first was there already, then the second");
+    await page.click('.snd-groups button:has-text("Sleep Dagger")');
+    await soundRow("Sleep").locator(".snd-row").click();
+    await page.locator('.snd-details:has-text("Also heard with items and the game itself: it changes there, too.")').waitFor();
+    await soundRow("Projectile loop").locator("button.mini").click();
+    await page.waitForTimeout(900);
+    await soundRow("Projectile loop").locator('button[aria-label="Stop Projectile loop"]').click();
+    await soundRow("Projectile loop").locator('button[aria-label="Play Projectile loop"]').waitFor();
+  });
+  await check("hero sounds: two of your own take turns, as loud as the game's, and become a mod", async () => {
+    await page.click('.snd-groups button:has-text("Weapon")');
+    await page.setInputFiles('input[aria-label="Sound files"]', [tone("bang.wav", { loud: 0.9 }), tone("pop.wav", { loud: 0.05, channels: 2, rate: 48000, seconds: 1 })]);
+    await page.locator(".snd-clip").nth(1).waitFor();
+    expect((await page.locator(".snd-clip").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === "bang.wav (0.5 s) Play|pop.wav (1.0 s) Play", (await page.locator(".snd-clip").allInnerTexts()).join("|"));
+    await soundRow("Fire").locator('.badge:has-text("Yours")').waitFor();
+    // The one after a shot stays silent, the third is left.
+    await soundRow("Fire, tail").locator(".snd-row").click();
+    await page.click('.snd-details button:has-text("Silence")');
+    await page.locator('.snd-details:has-text("Nothing is heard.")').waitFor();
+    expect(await soundRow("Fire, tail").locator("button.mini").isDisabled(), "there is nothing to play");
+    await page.locator('.snd-middle button:has-text("Silence the others")').waitFor();
+    await page.locator('.pics-save:has-text("3 of your own, 1 silent")').waitFor();
+    await page.fill('.pics-save input[aria-label="Name of the mod"]', "Bang and pop");
+    await page.click('.pics-save button:has-text("Save as a mod")');
+    await page.locator('.toast:has-text("Bang and pop\\" was made and is switched on")').waitFor();
+    const [asked] = await soundRequests();
+    const at = (n) => `sounds/weapons/haze/${n}.vsnd_c`;
+    expect(asked.hero === "Haze" && asked.name === "Bang and pop" && asked.replace === null && asked.drop.length === 0 && asked.cover === "data:image/jpeg;base64", JSON.stringify(asked));
+    expect(JSON.stringify(asked.sounds.map((s) => s.files)) === JSON.stringify([[at("fire_01"), at("fire_03")], [at("fire_02")], [at("fire_tail_01")]]) && asked.sounds[2].own === null, JSON.stringify(asked.sounds));
+    // The game's is a tone of a quarter of what there is: both are now as loud, whatever they were.
+    const [bang, pop] = asked.sounds.map((s) => s.own);
+    expect(bang.channels === 1 && bang.count === 22050 && Math.abs(bang.peak / 8192 - 1) < 0.04, JSON.stringify(bang));
+    expect(pop.channels === 2 && Math.abs(pop.count - 44100) < 50 && Math.abs(pop.peak / 8192 - 1) < 0.04, JSON.stringify(pop));
+  });
+  await check("hero sounds: a mod made of them is changed: one is new, one goes back to the game's", async () => {
+    await page.click('.toast:has-text("Bang and pop") button:has-text("Open")');
+    await page.locator("text=Made with DCMM: 4 sounds of Haze").waitFor();
+    expect((await page.locator('.modal button:has-text("Find on GameBanana")').count()) === 0, "there is no page to look for");
+    await page.click('.installed-head button:has-text("Change sounds")');
+    await page.locator('.snd-groups button.active:has-text("Weapon")').waitFor();
+    await page.locator('.pics-save:has-text("3 of your own, 1 silent")').waitFor();
+    expect(await page.locator('.pics-save button[type="submit"]').isDisabled(), "nothing was changed yet");
+    await heard();
+    await page.click('.snd-details button[aria-label="Play the mod\'s 2"]');
+    await page.waitForFunction(() => window.__dcmmPreview.heardSounds.includes("mod sounds/weapons/haze/fire_02.vsnd_c"));
+    await page.click('.snd-details button:has-text("The game\'s own")');
+    await page.locator('.pics-save:has-text("1 silent")').waitFor();
+    expect((await soundRow("Fire").locator(".badge").count()) === 0, "the game's is back");
+    // That can be taken back, and is done again.
+    await page.click('.snd-details button:has-text("As it was")');
+    await soundRow("Fire").locator('.badge:has-text("Yours")').waitFor();
+    await page.click('.snd-details button:has-text("The game\'s own")');
+    // Louder than a sound can be: it is held down, not cut off.
+    await soundRow("Reload start").locator(".snd-row").click();
+    await page.setInputFiles('input[aria-label="Sound files"]', tone("loud.wav", { loud: 0.8 }));
+    await page.getByLabel("As loud as the game's own").uncheck();
+    await page.getByLabel("Volume of this sound").fill("6");
+    await page.locator('.snd-gain output:has-text("+6 dB")').waitFor();
+    await page.click('.pics-save button:has-text("Save the sounds")');
+    await page.locator('.toast:has-text("Bang and pop\\" has its new sounds")').waitFor();
+    const asked = (await soundRequests()).at(-1);
+    expect(asked.replace?.startsWith("local-sounds") && asked.drop.length === 3 && asked.drop.every((f) => f.includes("fire_0")) && asked.cover === undefined, JSON.stringify(asked));
+    expect(asked.sounds.length === 1 && asked.sounds[0].files.join() === "sounds/weapons/haze/reload_01.vsnd_c" && asked.sounds[0].own.peak > 28500 && asked.sounds[0].own.peak <= 29197, JSON.stringify(asked.sounds));
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+  });
+  await check("hero sounds: found by what is said, silenced together; a file that is none; a question before they are lost", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero sounds")');
+    await page.locator('.modal .chip:has-text("Haze")').click();
+    await page.click('.snd-groups button:has-text("Voice lines")');
+    expect((await page.locator(".snd-list li").count()) === 121, "not all 300 are drawn at once");
+    await page.click('.snd-more button:has-text("Show more (180 left)")');
+    await page.waitForFunction(() => document.querySelectorAll(".snd-list li").length === 300);
+    await page.getByLabel("Search the sounds").fill("sweet DREAMS");
+    await page.waitForFunction(() => document.querySelectorAll(".snd-list li").length === 75);
+    expect(await page.locator('.snd-groups button:has-text("Weapon")').isDisabled(), "nothing in the others");
+    await page.click('.snd-middle button:has-text("Silence all")');
+    await page.locator('.pics-save:has-text("75 silent")').waitFor();
+    await page.click('.snd-middle button:has-text("Let them be heard")');
+    await page.locator('.pics-save:has-text("Nothing is chosen yet.")').waitFor();
+    await page.getByLabel("Search the sounds").fill("nothing like it");
+    await page.locator("text=Nothing of Haze is called that.").waitFor();
+    await page.getByLabel("Search the sounds").fill("");
+    await page.setInputFiles('input[aria-label="Sound files"]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no sound") });
+    await page.locator('.toast:has-text("notes.txt could not be read as a sound.")').waitFor();
+    await page.click('.snd-details button:has-text("Silence")');
+    await page.keyboard.press("Escape");
+    await page.locator('.modal h2:has-text("Close without saving?")').waitFor();
+    await page.locator('.modal:has(h2:has-text("Close without saving?")) button.btn-danger').click();
+    await page.locator(".snd").waitFor({ state: "detached" });
+  });
+  await check("hero sounds: loudness as ITU-R BS.1770 has it, and nothing gets louder than it can be", async () => {
+    const found = await page.evaluate(async () => {
+      const { loudness, louder } = await window.__dcmmPreview.soundTools();
+      const tone = (hertz, loud, seconds) => Float32Array.from({ length: 44100 * seconds }, (_, i) => Math.sin((i * hertz * 2 * Math.PI) / 44100) * loud);
+      // Quiet with a loud moment in the middle.
+      const burst = tone(300, 0.1, 1).map((v, i) => (Math.abs(i - 22050) < 2000 ? v * 9 : v));
+      const up = louder([burst, tone(200, 0.05, 1)], 4);
+      const most = (from, to, c = 0) => up[c].slice(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return { full: loudness([tone(997, 1, 2)]), low: loudness([tone(30, 1, 2)]), short: loudness([tone(997, 1, 0.05)]), silent: loudness([new Float32Array(9000)]), middle: most(0, 44100), before: most(0, 15000), other: most(21000, 23000, 1), same: louder([burst], 1)[0] === burst };
+    });
+    // A full tone of 997 Hz is -3.01 LKFS, which counts 0.691 less than this.
+    expect(Math.abs(found.full + 2.32) < 0.03, `997 Hz: ${found.full}`);
+    expect(found.low < found.full - 3, `low tones count less: ${found.low}`);
+    expect(Math.abs(found.short - (found.full - 6)) < 0.5, `a quarter of the time is 6 dB less: ${found.short}`);
+    expect(found.silent === null || found.silent === -Infinity, `silence: ${found.silent}`);
+    expect(found.middle > 0.85 && found.middle <= 0.8911 && Math.abs(found.before - 0.4) < 0.001, `held down only where it is too loud: ${JSON.stringify(found)}`);
+    expect(found.other > 0.03 && found.other < 0.06 && found.same, `both channels alike: ${JSON.stringify(found)}`);
+  });
+  await page.context().close();
+  page = await openApp(browser, "?nosounds", problems);
+  await check("hero sounds: when the game has none, the window says so", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero sounds")');
+    await page.locator('.modal .chip:has-text("Haze")').click();
+    await page.locator('.modal .notice:has-text("The sounds of Haze could not be found: no sounds of haze were found in the game")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
   // ---- windows over windows ------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("windows: only the one on top can be reached, with the keyboard too, and each gives the focus back", async () => {

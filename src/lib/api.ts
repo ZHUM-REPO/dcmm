@@ -39,6 +39,7 @@ import type {
   GbUpdateNotes,
   Hero,
   HeroNumbers,
+  HeroSoundList,
   HeroStat,
   ImportDone,
   ImportOptions,
@@ -120,7 +121,9 @@ function toAppError(raw: unknown, command: string): AppError {
   return new AppError("internal", `${command} failed: ${String(raw)}`);
 }
 
-type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+/** What a command is given: named values, or one block of bytes. */
+type Given = Record<string, unknown> | Uint8Array;
+type Invoke = <T>(command: string, args?: Given) => Promise<T>;
 type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<() => void>;
 
 let invokeImpl: Promise<Invoke> | null = null;
@@ -142,7 +145,7 @@ export function setCommandTracing(on: boolean) {
   tracing = on;
 }
 
-export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function call<T>(command: string, args?: Given): Promise<T> {
   const invoke = await getInvoke();
   const started = tracing ? performance.now() : 0;
   try {
@@ -154,6 +157,13 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
     if (tracing) void trace(`command ${command} failed after ${Math.round(performance.now() - started)} ms: ${error.code}`);
     throw error;
   }
+}
+
+/** A command that answers with bytes. */
+async function bytesOf(command: string, args: Given): Promise<ArrayBuffer> {
+  const bytes = await call<ArrayBuffer | number[]>(command, args);
+  // Where Windows blocks the fast way, they arrive as a list of numbers.
+  return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
 }
 
 async function trace(line: string) {
@@ -476,19 +486,22 @@ export const api = {
   previewHero: (hero: string) => call<PreviewModel[]>("preview_hero", { hero }),
   /** A model with everything on it, as the bytes `readScene` takes apart.
    *  `plain`: a skin with changed colors as it was before. */
-  previewScene: async (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean): Promise<ArrayBuffer> => {
-    const bytes = await call<ArrayBuffer | number[]>("preview_scene", { from, path, look, with: shownWith, plain });
-    // Where Windows blocks the fast way, the bytes arrive as a list of numbers.
-    return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
-  },
+  previewScene: (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean) => bytesOf("preview_scene", { from, path, look, with: shownWith, plain }),
   /** Makes a skin with other colors; `EVENTS.painting` says how far it is. */
   paintSkin: (request: PaintRequest) => call<MadeMod>("paint_skin", { request }),
   /** The pictures of a hero as the game has them, or as a mod shows them. */
-  heroPictures: async (hero: string, id: string | null) => {
-    const bytes = await call<ArrayBuffer | number[]>("hero_pictures", { hero, id });
-    return readPictures(bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer));
-  },
+  heroPictures: async (hero: string, id: string | null) => readPictures(await bytesOf("hero_pictures", { hero, id })),
   saveHeroPictures: (request: PicturesRequest) => call<MadeMod>("save_hero_pictures", { request }),
+  /** The sounds of a hero; `id`: a mod with some of them that is to be changed. */
+  heroSounds: (hero: string, id: string | null) => call<HeroSoundList>("hero_sounds", { hero, id }),
+  /** One of them: a mod's, or the game's. `audio` is an MP3 or a WAV. */
+  heroSound: async (hero: string, id: string | null, path: string) => {
+    const bytes = await bytesOf("hero_sound", { hero, id, path });
+    const [looped, channels] = new Uint8Array(bytes, 0, 2);
+    return { looped: looped === 1, channels: channels ?? 1, audio: bytes.slice(4) };
+  },
+  /** `packed`: made by packSounds. */
+  saveHeroSounds: (packed: Uint8Array) => call<MadeMod>("save_hero_sounds", packed),
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

@@ -43,6 +43,7 @@ import type {
   GbUpdateNotes,
   Hero,
   HeroNumbers,
+  HeroSoundList,
   HeroStat,
   ImportDone,
   ImportModPreview,
@@ -99,6 +100,8 @@ import type {
   Settings,
   SharedMod,
   ShopItem,
+  SoundGroup,
+  SoundsRequest,
   StoragePlace,
   StorageState,
   StorageUsage,
@@ -481,6 +484,14 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   get heroRequests() {
     return heroRequests;
   },
+  get soundRequests() {
+    return soundRequests;
+  },
+  get heardSounds() {
+    return heardSounds;
+  },
+  /** What works out how loud a sound is and makes it louder. */
+  soundTools: () => import("./heroSounds"),
   /** A recolor worked out by the window's code and by its drawing program. */
   paintBoth: async (recolor: Recolor, colors: [number, number, number][]) => (await import("./mockPaint")).paintBoth(recolor, colors),
   get pictures() {
@@ -1553,6 +1564,85 @@ const previews: { from: PaintFrom; path: string; look: number; with: PreviewWith
 /** The pictures of heroes it asked to save, and those of the mods made of them. */
 const heroRequests: PicturesRequest[] = [];
 const heroPixels = new Map<string, Uint8Array>();
+/** "<mod> <path>" -> a WAV; null: silence. */
+const heroSounds = new Map<string, Uint8Array | null>();
+const soundRequests: (SoundsRequest & { sounds: { files: string[]; own: { channels: number; count: number; peak: number; mp3: number | null } | null }[] })[] = [];
+/** What was asked for to be played: "game sounds/..." or "mod sounds/...". */
+const heardSounds: string[] = [];
+
+/** A sound file from a function that gives each sample. */
+function mockWav(channels: number, at: (i: number) => number, count: number): Uint8Array {
+  const out = new Uint8Array(44 + count * channels * 2);
+  const view = new DataView(out.buffer);
+  const text = (from: number, value: string) => [...value].forEach((c, i) => view.setUint8(from + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, out.length - 8, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, 44100, true);
+  view.setUint32(28, 88200 * channels, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, out.length - 44, true);
+  for (let i = 0; i < count * channels; i++) view.setInt16(44 + i * 2, Math.round(at(i) * 32767), true);
+  return out;
+}
+
+function mockSoundGroups(code: string): SoundGroup[] {
+  const at = (path: string) => `sounds/${path}.vsnd_c`;
+  const lines = ["They took out Abrams!", "Sweet dreams…", "Behind you.", "I need a moment."];
+  return [
+    {
+      id: "ability1",
+      name: "Sleep Dagger",
+      events: [
+        { name: "Cast", seconds: 1.7, files: [at(`abilities/${code}/dagger_cast`)] },
+        { name: "Projectile loop", seconds: 7.5, files: [at(`abilities/${code}/dagger_lp`)] },
+        { name: "Sleep", seconds: 7.6, files: [at("gameplay/sleep")], also: ["items", "the game itself"] },
+      ],
+    },
+    {
+      id: "weapon",
+      name: "Weapon",
+      events: [
+        { name: "Fire", seconds: 0.5, files: [1, 2, 3].map((n) => at(`weapons/${code}/fire_0${n}`)) },
+        { name: "Fire, tail", seconds: 1.2, files: [at(`weapons/${code}/fire_tail_01`)] },
+        { name: "Reload start", seconds: 1.05, files: [at(`weapons/${code}/reload_01`)] },
+      ],
+    },
+    { id: "voice", name: "Voice lines", events: Array.from({ length: 300 }, (_, i) => ({ name: `Line ${String(i + 1).padStart(3, "0")}`, text: lines[i % lines.length]!, seconds: 1 + (i % 30) / 10, files: [at(`vo/${code}/line_${String(i + 1).padStart(3, "0")}`)] })) },
+  ];
+}
+
+/** Puts a mod made in DCMM into the library, or changes it. */
+function addMade(old: InstalledMod | null, id: string, r: { name: string; hero: string; cover: string | null }, made: { kind: ModKind; label: string; count: number; folder: string; about: string; set: Partial<InstalledMod> }): MadeMod {
+  const held = holding() && settings.enableNewMods && !old;
+  const on = settings.enableNewMods && !held;
+  if (old) Object.assign(old, { name: r.name, thumbnail: r.cover ?? old.thumbnail }, made.set);
+  else {
+    const mod = installed(70 + mods.length, r.name, made.kind, r.hero, {
+      id,
+      source: { type: "local", originalPath: "" },
+      author: null,
+      category: null,
+      thumbnail: r.cover,
+      images: [],
+      description: made.about,
+      version: null,
+      hasVariants: false,
+      units: [{ label: made.label, file: `u00_${made.label.replaceAll(" ", "_")}`, chunks: [], enabled: true, size: 600_000, entryCount: made.count, folders: { [made.folder]: made.count } }],
+      ...made.set,
+    });
+    mod.held = held;
+    mods = [...mods, mod];
+    for (const p of profiles.profiles) p.entries.unshift({ modId: id, enabled: p.id === profiles.active && on });
+  }
+  emit("library://changed", changed());
+  return { id, name: r.name, held, on: activeProfile().entries.some((e) => e.modId === id && e.enabled) };
+}
 /** The skins with other colors it asked for. */
 const paints: PaintRequest[] = [];
 const pictures: { path: string; bytes: number; png: boolean; data: number[] }[] = [];
@@ -2250,32 +2340,55 @@ const commands: Record<string, (args: Args) => unknown> = {
     const kept = r.replace ? (need(r.replace).pictures?.kinds ?? []).filter((k) => !r.drop.includes(k)) : [];
     const kinds = [...new Set([...kept, ...r.pictures.map((p) => p.kind)])];
     if (kinds.length === 0) throw { code: "invalid", message: "no picture was chosen" };
-    const held = holding() && settings.enableNewMods && !r.replace;
-    const on = settings.enableNewMods && !held;
-    let mod = r.replace ? need(r.replace) : null;
-    if (mod) Object.assign(mod, { name: r.name, thumbnail: r.cover ?? mod.thumbnail, pictures: { hero: r.hero, kinds } });
-    else {
-      mod = installed(70 + mods.length, r.name, "hud", r.hero, {
-        id: `local-pictures-${mods.length}`,
-        source: { type: "local", originalPath: "" },
-        author: null,
-        category: null,
-        thumbnail: r.cover,
-        images: [],
-        description: `Pictures of ${r.hero} for the game's interface, made with DCMM.`,
-        version: null,
-        hasVariants: false,
-        units: [{ label: "Hero pictures.vpk", file: "u00_Hero_pictures.vpk", chunks: [], enabled: true, size: 600_000, entryCount: kinds.length, folders: { panorama: kinds.length } }],
-        pictures: { hero: r.hero, kinds },
-      });
-      mod.held = held;
-      mods = [...mods, mod];
-      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active && on });
+    const mod = r.replace ? need(r.replace) : null;
+    const id = mod?.id ?? `local-pictures-${mods.length}`;
+    for (const p of r.pictures) heroPixels.set(`${id} ${p.kind}`, Uint8Array.from(atob(p.pixels), (c) => c.charCodeAt(0)));
+    for (const kind of r.drop) heroPixels.delete(`${id} ${kind}`);
+    return addMade(mod, id, r, { kind: "hud", label: "Hero pictures.vpk", count: kinds.length, folder: "panorama", about: `Pictures of ${r.hero} for the game's interface, made with DCMM.`, set: { pictures: { hero: r.hero, kinds } } });
+  },
+  // A hero with two abilities, a weapon and 300 voice lines; ?nosounds: none are found.
+  hero_sounds: async (a: { hero: string; id: string | null }): Promise<HeroSoundList> => {
+    await delay(80);
+    if (params.has("nosounds")) throw { code: "sounds", message: `no sounds of ${heroKey(a.hero)} were found in the game` };
+    const own = a.id ? [...heroSounds].filter(([key]) => key.startsWith(`${a.id} `)).map(([key, s]) => ({ path: key.slice(a.id!.length + 1), seconds: s ? (s.length - 44) / 88200 : 0.5, muted: !s })) : [];
+    return { groups: mockSoundGroups(heroKey(a.hero)), own };
+  },
+  hero_sound: async (a: { hero: string; id: string | null; path: string }): Promise<ArrayBuffer> => {
+    await delay(40);
+    const mine = a.id ? heroSounds.get(`${a.id} ${a.path}`) : undefined;
+    heardSounds.push(`${mine ? "mod" : "game"} ${a.path}`);
+    // The game's: a tone, lower for later ones, that repeats when its name says so.
+    const take = Number(/_(\d+)\.vsnd_c$/.exec(a.path)?.[1] ?? 1);
+    const wav = mine ?? mockWav(1, (i) => Math.sin((i * (500 - take * 60) * Math.PI * 2) / 44100) * 0.25, 22050);
+    const out = new Uint8Array(4 + wav.length);
+    out.set([a.path.includes("_lp") ? 1 : 0, 1, 0, 0]);
+    out.set(wav, 4);
+    return out.buffer;
+  },
+  save_hero_sounds: async (packed: Uint8Array): Promise<MadeMod> => {
+    const length = new DataView(packed.buffer).getUint32(4, true);
+    if (new TextDecoder().decode(packed.subarray(0, 4)) !== "DCMS") throw { code: "invalid", message: "the sounds did not arrive whole" };
+    const r = JSON.parse(new TextDecoder().decode(packed.subarray(8, 8 + length))) as SoundsRequest & { sounds: { files: string[]; own: { channels: number; samples: [number, number]; mp3: [number, number] | null } | null }[] };
+    const data = packed.slice(8 + length);
+    soundRequests.push({
+      ...r,
+      sounds: r.sounds.map(({ files, own }) => {
+        if (!own) return { files, own };
+        const samples = new Int16Array(data.slice(own.samples[0], own.samples[0] + own.samples[1]).buffer);
+        return { files, own: { channels: own.channels, count: samples.length / own.channels, peak: samples.reduce((most, v) => Math.max(most, Math.abs(v)), 0), mp3: own.mp3?.[1] ?? null } };
+      }),
+    });
+    await delay(150);
+    const mod = r.replace ? need(r.replace) : null;
+    const id = mod?.id ?? `local-sounds-${mods.length}`;
+    for (const { files, own } of r.sounds) {
+      const samples = own ? new Int16Array(data.slice(own.samples[0], own.samples[0] + own.samples[1]).buffer) : null;
+      for (const f of files) heroSounds.set(`${id} ${f}`, samples && mockWav(own!.channels, (i) => samples[i]! / 32768, samples.length / own!.channels));
     }
-    for (const p of r.pictures) heroPixels.set(`${mod.id} ${p.kind}`, Uint8Array.from(atob(p.pixels), (c) => c.charCodeAt(0)));
-    for (const kind of r.drop) heroPixels.delete(`${mod.id} ${kind}`);
-    emit("library://changed", changed());
-    return { id: mod.id, name: mod.name, held, on: activeProfile().entries.some((e) => e.modId === mod.id && e.enabled) };
+    for (const f of r.drop) heroSounds.delete(`${id} ${f}`);
+    const count = [...heroSounds.keys()].filter((k) => k.startsWith(`${id} `)).length;
+    if (count === 0) throw { code: "invalid", message: "no sound was chosen" };
+    return addMade(mod, id, r, { kind: "sound", label: "Hero sounds.vpk", count, folder: "sounds", about: `Sounds of ${r.hero}, made with DCMM.`, set: { sounds: { hero: r.hero, count } } });
   },
   // ?paintfail: no color of the model would change.
   paint_skin: async (a: { request: PaintRequest }): Promise<MadeMod> => {
@@ -3192,7 +3305,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   get_patches: () => patches,
 };
 
-export async function mockInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function mockInvoke<T>(command: string, args: Record<string, unknown> | Uint8Array = {}): Promise<T> {
   const handler = commands[command];
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
   await delay(30);

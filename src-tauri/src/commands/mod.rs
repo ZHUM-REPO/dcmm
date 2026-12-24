@@ -17,6 +17,7 @@ pub mod player;
 pub mod preview;
 pub mod reinstall;
 pub mod search;
+pub mod sounds;
 pub mod storage;
 pub mod support;
 pub mod tweaks;

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.83.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.84.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 411 tests pass (410 without RAR support) |
+| `cargo test -p dcmm-core` | 427 tests pass (426 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 207 interface checks pass |
+| `npm run test:ui` | 213 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,43 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.84.0: sounds of your own for a hero.** DMM's Mod Foundry replaces, mutes
+and turns up the sounds in a skin, one clip at a time. DCMM starts from the
+hero.
+- **Which sounds** (`core::herosounds`): the game says so itself. An ability
+  names the sound events it is heard with (`scripts/abilities.vdata_c`), an
+  event names the files of which it plays one, and the events of a hero stand
+  in one script. The list of heroes also names a script for each hero, but
+  often that of the hero it was copied from, so the script is found by what
+  the abilities use. An event goes to the ability that names it, or to the one
+  that names others with the same beginning (`Haze.SleepDagger...`); the rest
+  is weapon, melee, steps, voices, or "Other". Sounds that are heard at the
+  same time (`track_2`, the echo after a shot) are entries of their own.
+  Names of abilities and the text of voice lines come from the game's English
+  text files. Where else a file is heard (other heroes, items) is shown.
+- **The files** (`core::sounds`, `core::mp3`): the game's are all MP3 at
+  44100 Hz with one or two channels. The new sound goes into the game's own
+  file, which keeps its number of channels and whether it repeats. An MP3 that
+  nothing was changed in and that fits is stored as it is, without its tags;
+  anything else as plain 16-bit samples, which the engine also takes. Silence
+  is an MP3 with empty frames, as long as the sound was. The curve of how loud
+  it is over time, by which the game moves other things, is worked out again
+  the way the game's compiler does it.
+- **KV3 that can grow** (`core::kv3doc`): until now DCMM changed values only
+  where they lay. This keeps how each value was stored, and writes a block
+  nothing was changed in with exactly the same buffers and counts.
+- **Loudness** (`heroSounds.ts`) is measured as in ITU-R BS.1770, over the
+  loudest fifth of a second. Where a sound would get louder than it can be, it
+  is turned down for that moment instead of being cut off.
+- **To the backend** the sounds go as one block of bytes, not as text.
+Tested: the MP3 reader against all 10,914 sounds in the parts of the game's
+archives that were at hand (each has as many samples as its file says), 272 of
+them put together again (every value the same, the loudness curve within
+0.02), the KV3 writer against 27,000 blocks of the game; the list for the 42
+heroes of the game; making, changing and refusing in the library; six interface checks;
+and the whole program on Linux with those archives: a mod with 303 sounds of
+Haze, measured with ffmpeg. **Not tested: such a sound in the game.**
+
 **0.83.0: pictures of your own for a hero.** DMM's Mod Foundry has a tab for
 hero cards; DCMM has a window for all pictures of a hero.
 - **Which files** (`core::heropics`): the game's list of heroes names each
@@ -2396,8 +2433,9 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: swapping
-sounds (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: hiding
+parts of a model, patterns and the colors of ability effects (DMM's Mod
+Foundry), animations in the 3D preview, a live match view, repairs for old
 VData tables, other languages, Discord presence, the server picker, update
 channels, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports.
@@ -2413,7 +2451,8 @@ with Deadlock itself or on more than one PC:
   skin shuffle (0.66.0);
 - opening a map with `+map` and joining a friend (0.75.0), a performance
   config in the game (0.77.0) and its video settings (0.80.0), a skin with
-  changed colors (0.82.0), pictures of your own for a hero (0.83.0);
+  changed colors (0.82.0), pictures (0.83.0) and sounds (0.84.0) of your own
+  for a hero;
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

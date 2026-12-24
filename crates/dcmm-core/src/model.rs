@@ -324,6 +324,18 @@ pub struct InstalledMod {
     /// Set for a mod DCMM made of pictures the player chose for a hero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<HeroPictures>,
+    /// Set for a mod DCMM made of sounds the player chose for a hero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds: Option<HeroSounds>,
+}
+
+/// The sounds of a hero a mod made by DCMM replaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeroSounds {
+    pub hero: String,
+    /// How many of the game's sounds.
+    pub count: usize,
 }
 
 /// The pictures of a hero a mod made by DCMM replaces.
@@ -356,6 +368,8 @@ pub struct Recolored {
 pub const COLORS_LABEL: &str = "Changed colors.vpk";
 /// The name of the VPK with pictures the player chose.
 pub const PICTURES_LABEL: &str = "Hero pictures.vpk";
+/// The name of the VPK with sounds the player chose.
+pub const SOUNDS_LABEL: &str = "Hero sounds.vpk";
 
 impl InstalledMod {
     /// The number of the VPK with the painted textures.

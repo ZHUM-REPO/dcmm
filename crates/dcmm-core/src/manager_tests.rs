@@ -1512,6 +1512,61 @@ fn pictures_of_a_hero_become_a_mod_that_can_be_changed() {
     assert!(w.manager.save_hero_pictures(&request, true).unwrap_err().to_string().contains("does not hold"));
 }
 
+#[test]
+fn sounds_of_a_hero_become_a_mod_that_can_be_changed() {
+    use crate::herosounds::{tests, Chosen, SoundsRequest};
+    use crate::sounds::{tests::stock, Own};
+    let mut w = World::new();
+    let game = tests::game(&stock(1, false));
+    let files: Vec<(&str, &[u8])> = game.iter().map(|(path, bytes)| (path.as_str(), bytes.as_slice())).collect();
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), build_vpk(&files)).unwrap();
+    // The way the app does it: find, build, add.
+    fn save(w: &mut World, request: &SoundsRequest) -> crate::error::Result<InstalledMod> {
+        let built = w.manager.sound_place(&request.hero, request.replace.as_deref())?.build(request).map_err(crate::error::Error::invalid)?;
+        let file = w.dir.path().join("tmp").join("sounds.vpk");
+        crate::vpk::write_vpk(&file, &built)?;
+        w.manager.add_hero_sounds(request, &file, built.len(), true)
+    }
+    let (cast, one, two) = ("sounds/abilities/haze/cast.vsnd_c", "sounds/weapons/haze/fire_01.vsnd_c", "sounds/weapons/haze/fire_02.vsnd_c");
+    let chosen = |files: &[&str], own: Option<Own>| Chosen { files: files.iter().map(|f| f.to_string()).collect(), own };
+    let own = |v: i16| Some(Own { channels: 1, samples: vec![v; 4410], mp3: None });
+    let state = |w: &mut World, id: &str| w.manager.sound_place("Haze", Some(id)).unwrap().list().unwrap().own.into_iter().map(|s| (s.path, s.seconds, s.muted)).collect::<Vec<_>>();
+
+    let place = w.manager.sound_place("Haze", None).unwrap();
+    let listed = place.list().unwrap();
+    assert!(listed.own.is_empty() && listed.groups[0].name == "Ability 1" && listed.groups.iter().any(|g| g.events.iter().any(|e| e.files == [one, two])));
+    assert_eq!(place.sound(cast).unwrap().seconds, 0.5);
+    assert!(place.sound("sounds/none.vsnd_c").is_err() && place.sound("cfg/x").is_err());
+    assert!(w.manager.sound_place("Nobody", None).is_err());
+
+    let mut request = SoundsRequest { hero: "Haze".into(), name: " Loud Haze ".into(), sounds: vec![chosen(&[one, two], own(100)), chosen(&[cast], None)], ..SoundsRequest::default() };
+    let made = save(&mut w, &request).unwrap();
+    assert_eq!((made.name.as_str(), made.hero.as_deref(), made.kind, made.units.len()), ("Loud Haze", Some("Haze"), ModKind::Sound, 1));
+    assert_eq!(made.sounds.as_ref().map(|s| (s.hero.as_str(), s.count)), Some(("Haze", 3)));
+    let muted = |path: &str| (path.to_string(), 0.5, true);
+    let mine = |path: &str| (path.to_string(), f64::from(0.1f32), false);
+    assert_eq!(state(&mut w, &made.id), [muted(cast), mine(one), mine(two)]);
+    assert_eq!(&w.manager.sound_place("Haze", Some(&made.id)).unwrap().sound(one).unwrap().playable[44..46], &100i16.to_le_bytes());
+
+    // One changes, one goes back to the game's own, one stays.
+    request = SoundsRequest { hero: "Haze".into(), name: "Loud Haze".into(), sounds: vec![chosen(&[two], None)], replace: Some(made.id.clone()), drop: vec![cast.into()], ..SoundsRequest::default() };
+    let again = save(&mut w, &request).unwrap();
+    assert_eq!((again.id.as_str(), again.sounds.as_ref().map(|s| s.count)), (made.id.as_str(), Some(2)));
+    w.reopen();
+    assert_eq!(state(&mut w, &made.id), [mine(one), muted(two)]);
+
+    // Nothing left, another path, another hero, a mod made elsewhere: refused.
+    request.sounds.clear();
+    request.drop = vec![one.into(), two.into()];
+    assert!(save(&mut w, &request).unwrap_err().to_string().contains("no sound was chosen"));
+    request.sounds = vec![chosen(&["scripts/heroes.vdata_c"], None)];
+    assert!(save(&mut w, &request).unwrap_err().to_string().contains("not a sound"));
+    let other = w.install("Other", &[("panorama/a.vtex_c", b"a")]);
+    for (hero, id) in [("Haze", &other.id), ("Shiv", &made.id)] {
+        assert!(w.manager.sound_place(hero, Some(id)).unwrap_err().to_string().contains("does not hold"));
+    }
+}
+
 /// Makes the skin with other colors the way the app does: collect, paint, add.
 fn paint(w: &mut World, request: &PaintRequest, on: bool) -> crate::error::Result<InstalledMod> {
     let job = w.manager.paint_job(&request.from)?;

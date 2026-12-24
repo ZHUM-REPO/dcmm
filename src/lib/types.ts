@@ -97,6 +97,8 @@ export interface InstalledMod {
   recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor; pictures: boolean } | null;
   /** Set for a mod DCMM made of pictures the player chose for a hero. */
   pictures?: { hero: string; kinds: PictureKind[] } | null;
+  /** Set for a mod DCMM made of sounds the player chose for a hero. */
+  sounds?: { hero: string; count: number } | null;
 }
 
 export interface ProfileEntry {
@@ -1192,7 +1194,60 @@ export interface PicturesRequest {
   drop: PictureKind[];
 }
 
-/** A mod that was made here (other colors, pictures), or changed again. */
+/** Something of a hero that is heard in the game. */
+export interface SoundEvent {
+  name: string;
+  /** What a voice says. */
+  text?: string;
+  /** The longest of its sounds. */
+  seconds: number;
+  /** Its sounds; the game plays one of them each time. */
+  files: string[];
+  /** Where else these are heard: other heroes, items, the game itself. */
+  also?: string[];
+}
+
+export interface SoundGroup {
+  id: string;
+  name: string;
+  events: SoundEvent[];
+}
+
+export interface HeroSoundList {
+  groups: SoundGroup[];
+  /** The sounds a mod replaces. */
+  own: { path: string; seconds: number; muted: boolean }[];
+}
+
+/** What a player chose for one of the game's sounds. */
+export type SoundChoice =
+  | {
+      kind: "own";
+      clip: import("./heroSounds").Clip;
+      /** Louder or quieter, in decibels. */
+      volume: number;
+      /** As loud as the game's own. */
+      match: boolean;
+      /** How loud that is; null when it is not known. */
+      reference: number | null;
+      /** How many channels the game's has. */
+      places: number;
+    }
+  | { kind: "silent" }
+  /** Back to the game's, in a mod that had another one. */
+  | { kind: "stock" };
+
+export interface SoundsRequest {
+  hero: string;
+  name: string;
+  cover: string | null;
+  /** A mod made this way before that gets them; what is not named stays. */
+  replace: string | null;
+  /** What goes back to the game's own sound in it. */
+  drop: string[];
+}
+
+/** A mod that was made here (other colors, pictures, sounds), or changed again. */
 export interface MadeMod {
   id: string;
   name: string;

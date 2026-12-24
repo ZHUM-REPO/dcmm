@@ -203,6 +203,13 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Sounds of your own for a hero** (since 0.84.0): "Hero sounds" on the Hero
+  Skins page lists everything a hero is heard with, by ability, weapon, voice
+  lines (with what is said, so that you can search for it), pings, steps and
+  so on. Listen to it, put your own MP3, WAV, OGG, FLAC or M4A in its place,
+  several to take turns, or silence, for one sound or a whole list. Yours is
+  made as loud as the game's, and you can turn it up or down from there. All
+  of it becomes one mod that can be changed later.
 - **Pictures of your own for a hero** (since 0.83.0): "Hero pictures" on the
   Hero Skins page replaces the card (also hurt and gloating), the small
   portrait, the minimap icon, the one in the top bar and the weapon. Choose or
@@ -1078,9 +1085,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 411 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 427 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 207 interface checks in a real browser
+npm run test:ui             # 213 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1099,7 +1106,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.83.0. The test suites above pass, and the real application was run in
+Version 0.84.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
