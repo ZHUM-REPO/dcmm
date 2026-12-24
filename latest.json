@@ -1,12 +1,12 @@
 {
-  "version": "0.74.0",
-  "notes": "The player page has tabs for your heroes, your items and the people you play with, and shows your form. The settings search finds every setting by its name.",
+  "version": "0.75.0",
+  "notes": "Play a map from a map mod: its page has a Launch map button, and the launch window shows the command friends join you with.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.74.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.74.0-setup.exe",
-    "size": 4403699,
-    "sha256": "5b056f8f17ee035b690c72754cb23f620a88ad1f437d2a9ff19c80a432713a03"
+    "name": "DCMM-0.75.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.75.0-setup.exe",
+    "size": 4414407,
+    "sha256": "52e6b4b0fbd295802b507d6f8111044392e3413e20991129fa6d5bf17626f166"
   },
-  "signature": "ha34eG91TECkDw0lyCxMQKLb1StiXNsTO7pEgtt9Dd94kr3BBc9Gb4+BoUF3+mFXvp3AVPAindh77seJ9k2gDQ=="
+  "signature": "7A8S58Zae6ZX7yqUn9qoyk9BVMyQyXa/7A/tQBNz4PpPZos4FIL0tM+Tpm2lqpv14H4GECAvq49/I/2CVcxRCg=="
 }
