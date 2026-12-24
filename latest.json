@@ -1,12 +1,12 @@
 {
-  "version": "0.68.0",
-  "notes": "Share a profile: the profile menu makes a code (or a file) of the mods that are on, in their order. Whoever pastes it gets a new profile with those mods: the ones they lack are downloaded from GameBanana and take their place as they arrive. Mods added from your own files are left out.",
+  "version": "0.69.0",
+  "notes": "A command library below the autoexec editor (Settings > Autoexec.cfg): 80 console commands in ten groups, each with what it does. Set a value and press Add, and it becomes a line of your text. Commands your version of the game does not know are marked.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.68.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.68.0-setup.exe",
-    "size": 4311076,
-    "sha256": "27bdd0b25a286f8eba8cde35904e14ac96b3ca7e09a57715f26b843b78812eb4"
+    "name": "DCMM-0.69.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.69.0-setup.exe",
+    "size": 4330500,
+    "sha256": "f21d6bd1067b4d276b70faad95063b000a8a54d00d031798a597d1ef966ef9be"
   },
-  "signature": "im4HT5Hai1FaDgpbm1B+edjpUTEuyqZOYNDEZRtTGstVutlZkW3xdER3PscBMzexXRylL6G5a//6XMO0odWHDg=="
+  "signature": "EbHbh29dItGHPCzx9atHQjfXXShNUbez+NjXZdL05AzCA5J2st38meIqC+3sV0d68zk6IoQrGO49FtNKKPNmBQ=="
 }
