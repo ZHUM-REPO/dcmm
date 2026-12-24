@@ -1,12 +1,12 @@
 {
-  "version": "0.88.0",
-  "notes": "Mods with an old list of heroes, abilities or items can be fixed: the mod's own changes go onto the game's current list.",
+  "version": "0.89.0",
+  "notes": "Mods that change the same list of heroes or items work together: DCMM can put their changes into one list.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.88.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.88.0-setup.exe",
-    "size": 5368753,
-    "sha256": "036c3f8e336582a1ed87487fcf73e158b83ecb794c3d358fe19af305c7225f3f"
+    "name": "DCMM-0.89.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.89.0-setup.exe",
+    "size": 5377993,
+    "sha256": "1a3e147136f4cdac966b629895ecafdf8d6444e8709078800d214cdb5ded8613"
   },
-  "signature": "rUCtt31tYH3FdYXH3iSSXgls0jGk5CBFaWLqhLML4MppMKHZ4ovDLnEhRaNAU3K5rhK0dEBiul6RN5u/Hci/AA=="
+  "signature": "r6810tLIynLPE44snnD/jbfmYvaSR6I/m6WyC64kAmBXLzF4Y/PJKtHipk2EJWUH0kIgi7OohS2e5uJaqZFHAw=="
 }
