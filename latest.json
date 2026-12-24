@@ -1,12 +1,12 @@
 {
-  "version": "0.100.0",
-  "notes": "Download all: every file of a mod with one click, in the mod's window and on its page in the store.",
+  "version": "0.101.0",
+  "notes": "A hero can have several skins on, with a warning about what both change.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.100.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.100.0-setup.exe",
-    "size": 5673529,
-    "sha256": "7fe814ffeed2c254cde1031e9d5dd6e07db78227de9262e6bd2b639d0dd783d3"
+    "name": "DCMM-0.101.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.101.0-setup.exe",
+    "size": 5685065,
+    "sha256": "56dc8143fbf5c18035e9a1652ea252f7961dc83e49f7c91c1d1c68d414311cef"
   },
-  "signature": "FsU6NNU8HKcdt1V6VYvlztbSjDiISfT+uiqNUEqnpgehjDeLcG9DbU3I/KNYluOELw3kFFo/WzMENeZ23vEtDw=="
+  "signature": "z33ShI6007TuNklQMyaFAnHV3ETDuivvWpYZxDeRF0Z5c3Z+oCSLjprWdjyDOeA1tztRAJEiI3KE/r8Owz9wAw=="
 }
