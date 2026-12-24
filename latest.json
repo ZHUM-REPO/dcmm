@@ -1,12 +1,12 @@
 {
-  "version": "0.78.0",
-  "notes": "Look at a mod's models in 3D before you play with them: turn them, compare them with the game's own and with all mods that are on, and see each variant.",
+  "version": "0.79.0",
+  "notes": "Change the values of a performance config, add settings of your own, and undo or bring back what was done before.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.78.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.78.0-setup.exe",
-    "size": 4594742,
-    "sha256": "43e602a68cffc864e222f54bde2652254475582f04d216a96b3151f5c9d28dc5"
+    "name": "DCMM-0.79.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.79.0-setup.exe",
+    "size": 4625327,
+    "sha256": "7ff9f46a148a6a80e622c4f4da9063862ca9ec9a2357561507d9655a4b7db20e"
   },
-  "signature": "8CfRtWEqy9gEO0vaGS3QPuK1CFnbupvf8fIshubzDgEPgkdamBGHG1QARoa38x/qxDPYKX7Go5w4l5Fj3rgCAw=="
+  "signature": "gYmINHkCLpybk7ErJuL3jF+m0fXzE94CB0E11sYIhgC2qA5orQZOoYpFNXnuBO1nrhvFDeOpt1JQgenvzdAqCg=="
 }
