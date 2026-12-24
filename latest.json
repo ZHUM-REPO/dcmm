@@ -1,12 +1,12 @@
 {
-  "version": "0.81.0",
-  "notes": "Performance configs straight from GameBanana: paste a page's address or open an archive, choose one, and look at it before it is kept. And only the window on top can be reached with the keyboard.",
+  "version": "0.82.0",
+  "notes": "Change the colors of a skin or of a hero's own look: click a color on the 3D model, choose what it becomes, and save the result as a skin of its own.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.81.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.81.0-setup.exe",
-    "size": 4695491,
-    "sha256": "efab7297adf0d755746f46833c1b9f06d37e5fa4273e0e56ec85df80e409b950"
+    "name": "DCMM-0.82.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.82.0-setup.exe",
+    "size": 4757020,
+    "sha256": "4c90a573794c74572be0bd05e397fda6f28c2a9617831c33333ac2c9349ed8dd"
   },
-  "signature": "OKdWOpYlITm2h46GMnWa/nXZf+Awl8t6GGBRIuL+wOmbskCNy8P3c+oeNEgLpq3S+eKk9oRTIr2qOB+8ltJJAg=="
+  "signature": "AVO/TTjQpFoOK9BOQGwxIt39Q4J1JOHAZgJ0q5ksCT876X39HWmrm8Tc6n0ZCHuYuLl+NbF/fb9qwUBZEDPjBg=="
 }
