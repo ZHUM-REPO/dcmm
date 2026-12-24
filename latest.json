@@ -1,12 +1,12 @@
 {
-  "version": "0.106.0",
-  "notes": "Show your friends in Discord what you play.",
+  "version": "0.107.0",
+  "notes": "The Server Picker: choose where Deadlock looks for servers.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.106.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.106.0-setup.exe",
-    "size": 5788697,
-    "sha256": "41a4c74a638584c02061a9657e4ccc2910e226bcb79ea74530964fb1cdcc5845"
+    "name": "DCMM-0.107.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.107.0-setup.exe",
+    "size": 5853015,
+    "sha256": "c0529ad0165e84b65fb81a7f6c2a38ea85aafc783a9879f20f643d2bb2a2e8b5"
   },
-  "signature": "qYKuujVBuxjdpVsX55gmUwXLjKc0EjSTQUfIMsswY0q0lJUo9GWXAByF4l4s9rjIhbdziY0NTvXQEH1gpY4kDQ=="
+  "signature": "3KD9iI/hitj5FYMU7EO6t2hEocofL8EdqyFL7XGLDwVx+29PBI+WD+mKL1k3Mz7R/s/a/oPPn6Uj0DSnYD7cCg=="
 }
