@@ -1,12 +1,12 @@
 {
-  "version": "0.85.0",
-  "notes": "Hide parts of a model, such as a backpack, a hat or a cape: point at a part in 3D and click, and save it as a skin of your own, with other colors if you like.",
+  "version": "0.86.0",
+  "notes": "Other colors for a hero's abilities and weapon: all effects in one color or each ability with its own, saved as a mod that works with any skin.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.85.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.85.0-setup.exe",
-    "size": 4888226,
-    "sha256": "b86b4ee105d90eadeff5a213039214d337f6d21f8149a04226716ffb468ee7d9"
+    "name": "DCMM-0.86.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.86.0-setup.exe",
+    "size": 4951535,
+    "sha256": "84888a4976883a5db04bc54917e40f8f19330db33d777c16435db83a46c2e338"
   },
-  "signature": "bGLmSgg6wD/EUMqTg915V40YpSioHoXDYZMlBr0fLta9g7egtVQN4L/i2Z8FeYkw7OfDiX4mu71GJvwalGgoBA=="
+  "signature": "mmFAYtFzMUCtgbbrtfLcOU8APvUcTti9o47w0fZ6CcxJQwoBJYwUWhdHGTDhySRTU3Jn6KN+0C1gJGQQjv2rCg=="
 }
