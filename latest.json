@@ -1,12 +1,12 @@
 {
-  "version": "0.104.0",
-  "notes": "Fixes from playing: the launch window, settings without effect, names and heroes of files.",
+  "version": "0.105.0",
+  "notes": "HUD mods are checked for parts that came to the game since.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.104.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.104.0-setup.exe",
-    "size": 5706391,
-    "sha256": "2dfa146aceb125a9126ea3563bc5f65072774676184d5ae78b3e873ff176240e"
+    "name": "DCMM-0.105.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.105.0-setup.exe",
+    "size": 5754015,
+    "sha256": "ad4bfe9af2c792e100b9c1d314c13c13c62a50a2e0e8d38edaafde9e759ca25c"
   },
-  "signature": "ZBM8DAbELzX1q14lnxu7/9fEHWKUnx6ykPcogar+25FU3hIxancwinTrAzmvZvsBpZ9odyA9mTrY1b0lVI4/CA=="
+  "signature": "8HdqXXtzQGst7stcxE1weNAM8ooAtzMTzl7gBwmBHZsatOKZhYZ2iysgPloA9t4uRuC7wcX7jPDIPvRRABNXAg=="
 }
