@@ -1,12 +1,12 @@
 {
-  "version": "0.63.0",
-  "notes": "Settings > About (the former Information page) says what DCMM relies on, shows its license and links to its source code. Third-party notices list every open-source package DCMM is built from, with each one's own license text.",
-  "published": "2026-12-23",
+  "version": "0.64.0",
+  "notes": "Hero Skins now also lists a hero's mods that are no skins, such as voice lines or effects: they are counted on the hero's card and listed in its window below the skins, each with its own switch. Choosing a skin leaves them as they are.",
+  "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.63.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.63.0-setup.exe",
-    "size": 4257099,
-    "sha256": "b5290438b66b2ecbdef6e9b95a9562c34b607f35c5692d414385c91cc4b7e2ab"
+    "name": "DCMM-0.64.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.64.0-setup.exe",
+    "size": 4257579,
+    "sha256": "b8bc6ad6ae95c5a3e9e3eb4f0516556b7022d08ac7067668a9eb51c3d930b42d"
   },
-  "signature": "5KzA+rFkjhPUu2khjlW/pWZLnKd6r2/NGvPmblInD0Y2ZskuBUih0ykRb81vsE44X26SrPn0yZtKguCn+h1oBg=="
+  "signature": "1FVkJ0Imb1pH3cG6CHca6sqPnu49VfYKYmoZNqIAI3xu/+uqKGm2iPyGWg+Q40+1WXxTrKbYs6yBVMmRX1QiBA=="
 }
