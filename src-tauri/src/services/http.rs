@@ -24,9 +24,9 @@ const CACHE_ENTRIES: usize = 120;
 /// The only hosts DCMM ever talks to (redirects elsewhere are refused).
 pub fn is_allowed_host(url: &str) -> bool {
     https_host(url).is_some_and(|host| {
-        ["gamebanana.com", "deadlock-api.com"]
-            .iter()
-            .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
+        // Valve's, for the Server Picker's list of places.
+        host == "api.steampowered.com"
+            || ["gamebanana.com", "deadlock-api.com"].iter().any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
     })
 }
 
@@ -498,6 +498,8 @@ mod tests {
         assert!(is_allowed_host("https://gamebanana.com/apiv11/Mod/Index"));
         assert!(is_allowed_host("https://files.gamebanana.com/mods/a.zip"));
         assert!(is_allowed_host("https://api.deadlock-api.com/v1/patches"));
+        assert!(is_allowed_host("https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=1422450"));
+        assert!(!is_allowed_host("https://store.steampowered.com/") && !is_allowed_host("https://api.steampowered.com.example.org/"));
         assert!(!is_allowed_host("http://gamebanana.com/"));
         assert!(!is_allowed_host("https://gamebanana.com.evil.test/"));
         assert!(!is_allowed_host("https://example.com/"));

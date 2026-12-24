@@ -52,6 +52,7 @@ export type PageId =
   | "crosshair"
   | "autoexec"
   | "servers"
+  | "serverPicker"
   | "stats"
   | "performance"
   | "making"
@@ -645,6 +646,7 @@ const DEFAULT_SETTINGS: Settings = {
   makeCovers: true,
   heroConflictWarning: true,
   discord: { enabled: false, manager: true, hero: true, mods: true, texts: {} },
+  serverPresets: [],
   skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,

@@ -5113,6 +5113,126 @@ try {
   });
   await page.context().close();
 
+  // ---- server picker -------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const relayRow = (code) => page.locator(`.relay-row[data-code="${code}"]`);
+  const relayBlocked = () => page.locator(".relay-row.blocked").evaluateAll((rows) => rows.map((r) => r.dataset.code).sort().join(" "));
+  const relaysAsked = () => page.evaluate(() => window.__dcmmPreview.revealed.filter((r) => r.startsWith("relays:")).join("|"));
+  await check("server picker: a region is blocked in one click, but only Apply changes something; opened again the same way", async () => {
+    await nav(page, "Server Picker");
+    await relayRow("dxb").waitFor();
+    expect((await page.locator(".relay-row").count()) === 15 && (await relayBlocked()) === "", `all places are open: ${await relayBlocked()}`);
+    expect((await relayRow("fra").innerText()).includes("23 matches"), "it says where the player's matches were");
+    await page.click('button:has-text("Block Europe")');
+    expect((await relayBlocked()) === "ams fra hel lhr sto vie", await relayBlocked());
+    expect((await page.locator('.relay-row .badge:has-text("Will be blocked")').count()) === 6, "a change says that it is one");
+    // One of them stays open after all.
+    await page.click('.toggle[aria-label="Deadlock may use Vienna (Austria)"]');
+    expect((await page.locator(".relay-bar").innerText()).includes("5 to block"), await page.locator(".relay-bar").innerText());
+    expect((await relaysAsked()) === "", "nothing is changed yet");
+    // The choice is still there after a look at another page.
+    await nav(page, "Mods Library");
+    await nav(page, "Server Picker");
+    await page.locator('.relay-bar:has-text("5 to block")').waitFor();
+    await page.click('.relay-bar button:has-text("Apply")');
+    await page.waitForSelector('.toast:has-text("Deadlock is kept away from 5 places now.")');
+    expect((await relaysAsked()) === "relays:ams fra hel lhr sto", await relaysAsked());
+    expect((await page.locator('.relay-row .badge:text-is("Blocked")').count()) === 5 && (await page.locator(".relay-bar").count()) === 0, "it is done");
+    await page.locator('.relay-sum:has-text("10 of 15 places open")').waitFor();
+    // Back again, and a choice that is what it was is no change.
+    await page.click('.toggle[aria-label="Deadlock may use Frankfurt (Germany)"]');
+    await page.locator('.relay-bar:has-text("1 to open")').waitFor();
+    await page.click('.toggle[aria-label="Deadlock may use Frankfurt (Germany)"]');
+    await page.waitForSelector(".relay-bar", { state: "detached" });
+    await page.click('button:has-text("Open everything")');
+    await page.click('.relay-bar button:has-text("Apply")');
+    await page.waitForSelector('.toast:has-text("Every place is open to Deadlock again.")');
+    expect((await relayBlocked()) === "" && (await relaysAsked()).endsWith("|relays:"), await relaysAsked());
+  });
+
+  await check("server picker: search, order by ping, only places up to a ping, only where matches were, and choices of one's own", async () => {
+    await relayRow("lax").locator("text=231 ms").waitFor();
+    expect((await relayRow("gru").innerText()).includes("no answer"), "a place without an answer says so");
+    await page.locator('.relay-sum:has-text("Nearest open place: Dubai (United Arab Emirates), 21 ms")').waitFor();
+    await page.selectOption('select[aria-label="Order"]', "ping");
+    const order = await page.locator(".relay-region h2").allTextContents();
+    expect(order.join() === "Middle East,Asia,Europe,Africa,North America,Oceania,South America", order.join());
+    expect((await page.locator('.relay-region[aria-label="Europe"] .relay-row').first().getAttribute("data-code")) === "vie", "the nearest comes first in its region too");
+    await page.fill('input[aria-label="Search places"]', "germany");
+    expect((await page.locator(".relay-row").count()) === 1, "found by country");
+    await page.fill('input[aria-label="Search places"]', "atlantis");
+    await page.locator('.empty button:has-text("Show all")').click();
+    await page.selectOption('select[aria-label="Region"]', "asia");
+    expect((await page.locator(".relay-row").count()) === 3, "one region");
+    await page.selectOption('select[aria-label="Region"]', "all");
+
+    await page.selectOption('select[aria-label="Only places up to a ping"]', "100");
+    expect((await relayBlocked()) === "gru hel iad jnb lax sto syd tyo", `further than 100 ms, or no answer: ${await relayBlocked()}`);
+    await page.click('button:has-text("Only where I played")');
+    expect((await relayBlocked()) === "bom2 gru hel iad jnb lax lhr sgp syd tyo vie", await relayBlocked());
+    await page.click('button:has-text("Save this choice")');
+    await page.fill('input[aria-label="Name of the choice"]', "With friends");
+    await page.keyboard.press("Enter");
+    const mine = page.locator('.relay-preset:has-text("With friends")');
+    await mine.waitFor();
+    await page.click('.relay-bar button:has-text("Discard")');
+    expect((await relayBlocked()) === "", "discarded");
+    await mine.locator("button").first().click();
+    expect((await relayBlocked()) === "bom2 gru hel iad jnb lax lhr sgp syd tyo vie", await relayBlocked());
+    await mine.locator('button[aria-label="Delete \\"With friends\\""]').click();
+    await mine.waitFor({ state: "detached" });
+    expect((await relaysAsked()).split("|").length === 2, "choosing changes nothing by itself");
+    // Everything closed is no choice.
+    const blockRest = page.locator('.relay-region header button:has-text("Block ")');
+    while ((await blockRest.count()) > 0) await blockRest.first().click();
+    await page.locator('.relay-bar:has-text("Leave at least one place open")').waitFor();
+    expect(await page.locator('.relay-bar button:has-text("Apply")').isDisabled(), "Deadlock needs one place");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?relayblocks&relayoff&oldrelays&gamerunning&relayno", problems);
+  await check("server picker: what stands in the way is said; outdated blocks and the Server Blocker's; a running game asks first, and a No to Windows changes nothing", async () => {
+    await nav(page, "Server Picker");
+    await relayRow("fra").waitFor();
+    const notes = (await page.locator(".notice").allInnerTexts()).join(" ");
+    for (const said of ["Windows' firewall is off for private networks", "Valve's list could not be loaded", "1 block is outdated", "1 place is blocked by your Deadlock Server Blocker", "1 block is for places that Valve does not have any more"]) {
+      expect(notes.includes(said), `"${said}" is not among: ${notes}`);
+    }
+    expect((await relayRow("hel").innerText()).includes("By the Server Blocker") && (await relayRow("fra").innerText()).includes("Block is outdated"), "the rows say the same");
+    // A match can run through the place: asked first.
+    await page.click('.notice button:has-text("Take over")');
+    const question = page.locator('.modal:has-text("Deadlock is running")');
+    await question.locator('button:has-text("Not now")').click();
+    expect((await relaysAsked()) === "", "nothing happens after Not now");
+    await page.click('.notice button:has-text("Take over")');
+    await question.locator('button:has-text("Change it anyway")').click();
+    await page.waitForSelector('.toast:has-text("Nothing was changed: Windows was told No.")');
+    expect((await relaysAsked()) === "relays:ams fra hel lhr:takeover", await relaysAsked());
+    expect((await page.locator(".toast-error").count()) === 0 && (await relayRow("hel").innerText()).includes("By the Server Blocker"), "a No is no error, and all is as it was");
+    await page.click('.notice button:has-text("Update the blocks")');
+    await question.locator('button:has-text("Change it anyway")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.includes("relays:ams fra hel lhr"));
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?nowindows&norelays", problems);
+  await check("server picker: without Valve's list there is a way to try again", async () => {
+    await nav(page, "Server Picker");
+    await page.locator('.empty:has-text("api.steampowered.com could not be reached.") button:has-text("Try again")').click();
+    await page.locator('.empty:has-text("Valve\'s list could not be loaded")').waitFor();
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?nowindows&noplayer", problems);
+  await check("server picker: a PC without Windows' firewall shows the places, and nothing can be switched", async () => {
+    await nav(page, "Server Picker");
+    await relayRow("dxb").waitFor();
+    await page.locator('.notice:has-text("Blocking is done by Windows\' firewall")').waitFor();
+    expect(await page.locator('.toggle[aria-label="Deadlock may use Singapore"]').isDisabled(), "a switch that would do nothing");
+    expect((await page.locator('button:has-text("Only where I played")').count()) === 0, "no player is connected");
+  });
+  await page.context().close();
+
   // ---- maps in the way of a launch ---------------------------------------------------
   page = await openApp(browser, "?automap&mapmod", problems);
   await check("launch: a map command in autoexec.cfg and a map mod are asked about first", async () => {

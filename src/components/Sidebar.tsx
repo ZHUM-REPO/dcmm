@@ -1,4 +1,4 @@
-import { ChartColumn, Crosshair, Download, Gauge, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
+import { ChartColumn, Crosshair, Download, Gauge, Globe, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
 import { activeDownloads, useApp, type PageId } from "../store/app";
 import { Logo } from "./Logo";
@@ -26,8 +26,11 @@ const GROUPS: { title: string; items: NavEntry[] }[] = [
     ],
   },
   {
-    title: "Custom Servers",
-    items: [{ id: "servers", label: "Server Browser", icon: <Server size={17} /> }],
+    title: "Servers",
+    items: [
+      { id: "servers", label: "Server Browser", icon: <Server size={17} /> },
+      { id: "serverPicker", label: "Server Picker", icon: <Globe size={17} /> },
+    ],
   },
   {
     title: "Customization",

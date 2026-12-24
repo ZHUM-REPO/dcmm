@@ -608,8 +608,8 @@ export function SettingsPage() {
         <h3>Privacy</h3>
         <p className="muted small">
           DCMM has no account and collects no usage data. It talks to GameBanana (mods, pictures and downloads), the community Deadlock
-          API (heroes, patch notes and statistics), GitHub (DCMM's own updates) and the game servers you add to the Server Browser. A
-          mod's description can also show pictures that its author keeps on another site; those are fetched only when you open that
+          API (heroes, patch notes and statistics), GitHub (DCMM's own updates) and the game servers you add to the Server Browser. The
+          Server Picker asks Valve for its list of places and pings them when you open that page. A mod's description can also show pictures that its author keeps on another site; those are fetched only when you open that
           mod's page. A background picture you give as a link is fetched from that site once.
         </p>
       </Section>

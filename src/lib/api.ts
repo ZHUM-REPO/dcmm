@@ -5,11 +5,6 @@
 import { readPictures } from "./heroPictures";
 import type { Moves } from "./moves";
 import type {
-  DiscordSettings,
-  DiscordStatus,
-  DiscordTexts,
-  SkinOverlap,
-  SteamStep,
   AppUpdateStatus,
   Autoexec,
   Backups,
@@ -20,6 +15,9 @@ import type {
   CrashDumps,
   CrashReport,
   Crosshair,
+  DiscordSettings,
+  DiscordStatus,
+  DiscordTexts,
   DownloadItem,
   DownloadRequest,
   EffectGroup,
@@ -65,6 +63,7 @@ import type {
   MadeMod,
   MatchKind,
   MatchView,
+  ModFont,
   ModSearch,
   MoveCheck,
   MoveResult,
@@ -87,11 +86,11 @@ import type {
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
-  ModFont,
   PreviewModel,
   PreviewWith,
   Proxy,
   ReinstallRow,
+  RelayPlaces,
   ReplaceRequest,
   SearchChanged,
   ServerPlayer,
@@ -102,6 +101,8 @@ import type {
   SharedCode,
   SharedOpened,
   ShareImported,
+  SkinOverlap,
+  SteamStep,
   StorageState,
   SupportBundle,
   UnitFiles,
@@ -214,6 +215,7 @@ export const EVENTS = {
   painting: "preview://painting",
   networkCheck: "network://check",
   follows: "follow://changed",
+  relayPing: "relays://ping",
 } as const;
 
 export const api = {
@@ -251,6 +253,18 @@ export const api = {
   discordStatus: () => call<DiscordStatus>("discord_status"),
   /** The usual texts, and how these settings would look. */
   discordTexts: (settings: DiscordSettings) => call<DiscordTexts>("discord_texts", { settings }),
+
+  // the Server Picker
+  /** Every place, and how it stands. `refresh` asks Valve again. */
+  relayPlaces: (refresh: boolean) => call<RelayPlaces>("relay_places", { refresh }),
+  /** Blocks these places and opens all others. Windows asks for permission;
+   *  the error's code is `said_no` after a No. */
+  relayApply: (blocked: string[], takeOver: boolean) => call<RelayPlaces>("relay_apply", { blocked, takeOver }),
+  /** Each result comes as an event (`EVENTS.relayPing`). */
+  relayPing: () => call<void>("relay_ping"),
+  /** Matches of the last three months by place. */
+  relayPlayed: () => call<Record<string, number>>("relay_played"),
+
   appUpdateStatus: () => call<AppUpdateStatus>("app_update_status"),
   appUpdateCheck: () => call<AppUpdateStatus>("app_update_check"),
   appUpdateInstallNow: () => call<void>("app_update_install_now"),

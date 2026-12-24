@@ -131,6 +131,13 @@ jobs:
             node scripts/start-check.mjs target/release/dcmm.exe
           fi
 
+      # The Server Picker writes rules with an administrator's rights, which
+      # only a real Windows can show to work.
+      - name: Block places in the firewall and open them again
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/firewall-check.ps1 target/release/dcmm.exe
+
       - uses: actions/upload-artifact@v7
         with:
           name: dcmm-${{ runner.os }}

@@ -91,6 +91,13 @@ impl GamePaths {
         self.citadel().join("addons")
     }
 
+    /// The game's own program, as Windows writes its path.
+    pub fn program(&self) -> Option<PathBuf> {
+        let bin = self.root.join("game").join("bin").join("win64");
+        // The present name first.
+        GAME_EXECUTABLES.iter().rev().map(|exe| bin.join(exe)).find(|p| p.is_file()).map(|p| crate::util::real_path(&p))
+    }
+
     pub fn cfg_dir(&self) -> PathBuf {
         self.citadel().join("cfg")
     }

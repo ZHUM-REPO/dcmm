@@ -21,6 +21,7 @@ const PAGES: Record<string, PageId> = {
   "page.skins": "skins",
   "page.crosshair": "crosshair",
   "page.servers": "servers",
+  "page.serverPicker": "serverPicker",
   "page.stats": "stats",
   "page.performance": "performance",
   "page.making": "making",

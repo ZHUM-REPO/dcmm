@@ -68,6 +68,7 @@ pub mod profiles;
 pub mod proxy;
 pub mod recolor;
 pub mod recolored;
+pub mod relays;
 pub mod repaint;
 pub mod resource;
 pub mod resume;

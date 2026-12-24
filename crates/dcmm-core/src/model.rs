@@ -571,6 +571,15 @@ pub enum NsfwMode {
     Show,
 }
 
+/// Places Deadlock is kept away from, under a name of the player's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerPreset {
+    pub name: String,
+    /// Codes of places (`fra`).
+    pub blocked: Vec<String>,
+}
+
 /// User settings (`settings.json`). Unknown or missing fields fall back to
 /// their defaults so old and new versions can share a file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -602,6 +611,8 @@ pub struct Settings {
     pub launch: crate::launch::LaunchOptions,
     /// What friends see in Discord.
     pub discord: crate::presence::Settings,
+    /// Choices of places for the Server Picker, saved under a name.
+    pub server_presets: Vec<ServerPreset>,
     /// The one line of text versions before 0.52.0 kept instead; taken over
     /// into `launch` when it is read, and never written again.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -698,6 +709,7 @@ impl Default for Settings {
             file_server: String::new(),
             launch: crate::launch::LaunchOptions::default(),
             discord: Default::default(),
+            server_presets: Vec::new(),
             launch_options: String::new(),
             auto_apply: true,
             check_updates_on_start: true,
@@ -766,6 +778,12 @@ impl Settings {
         self.launch.take_over(&std::mem::take(&mut self.launch_options));
         self.launch = self.launch.sanitized();
         self.discord = self.discord.sanitized();
+        self.server_presets.retain_mut(|preset| {
+            preset.name = preset.name.trim().chars().take(40).collect();
+            preset.blocked.truncate(200);
+            !preset.name.is_empty()
+        });
+        self.server_presets.truncate(20);
         self
     }
 }

@@ -326,6 +326,11 @@ pub fn ranks_url() -> String {
     format!("{API_BASE}/v1/assets/ranks?language=english")
 }
 
+/// Where the player's matches were, month by month.
+pub fn region_url(account_id: u32) -> String {
+    format!("{API_BASE}/v1/players/{account_id}/region")
+}
+
 pub fn matches_url(account_id: u32) -> String {
     format!("{API_BASE}/v1/players/{account_id}/match-history")
 }

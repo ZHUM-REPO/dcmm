@@ -698,6 +698,8 @@ export interface Settings {
   launch: LaunchOptions;
   /** What friends see in Discord. */
   discord: DiscordSettings;
+  /** Choices of places for the Server Picker. */
+  serverPresets: ServerPreset[];
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
   backupBeforeUpdate: boolean;
@@ -2051,4 +2053,48 @@ export interface Follow {
   builds: FollowBuild[];
   stands: FollowStands;
   why: string | null;
+}
+
+// ---- the Server Picker (crates/dcmm-core/src/relays.rs) ----
+
+export type RelayRegion = "europe" | "middleEast" | "africa" | "asia" | "china" | "oceania" | "northAmerica" | "southAmerica" | "other";
+
+/** `dcmm`: blocked for Deadlock. `blocker`: by the Deadlock Server Blocker,
+ *  for every program. `outdated`: by DCMM, but Valve has added relays since
+ *  or the game has moved. */
+export type RelayBlock = "open" | "dcmm" | "blocker" | "outdated";
+
+export interface RelayPlace {
+  code: string;
+  name: string;
+  region: RelayRegion;
+  relays: number;
+  block: RelayBlock;
+}
+
+export interface RelayPlaces {
+  /** This PC has Windows' firewall. */
+  supported: boolean;
+  places: RelayPlace[];
+  /** When Valve's list was fetched (seconds since 1970). */
+  fetched: number;
+  /** Why this is the kept list although a new one was asked for. */
+  oldBecause: string | null;
+  /** Networks Windows' firewall is off for. */
+  firewallOff: ("private" | "public" | "domain" | "all")[];
+  /** Deadlock's program; null when it was not found. */
+  program: string | null;
+  running: boolean;
+  /** Blocks of DCMM's for places Valve does not list any more. */
+  leftOver: number;
+}
+
+export interface RelayPing {
+  code: string;
+  ms: number | null;
+}
+
+export interface ServerPreset {
+  name: string;
+  blocked: string[];
 }

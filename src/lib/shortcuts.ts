@@ -31,6 +31,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "page.skins", group: "pages", label: "Hero Skins", keys: "Ctrl+5" },
   { id: "page.crosshair", group: "pages", label: "Crosshairs", keys: "Ctrl+6" },
   { id: "page.servers", group: "pages", label: "Server Browser", keys: "Ctrl+7" },
+  { id: "page.serverPicker", group: "pages", label: "Server Picker", keys: null },
   { id: "page.stats", group: "pages", label: "Stats", keys: "Ctrl+8" },
   { id: "page.performance", group: "pages", label: "Performance", keys: "Ctrl+9" },
   { id: "page.making", group: "pages", label: "Making Mods", keys: null },

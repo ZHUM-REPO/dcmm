@@ -5935,3 +5935,167 @@ button.swatch.active {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- server picker ------------------------------------------------------- */
+
+.relay-sum {
+  gap: 18px;
+}
+
+.relay-sum > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.relay-sum svg {
+  color: var(--accent);
+}
+
+.relay-preset {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.relay-preset button {
+  display: flex;
+  align-items: center;
+  padding: 4px 6px 4px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+}
+
+.relay-preset button + button {
+  padding: 4px 9px 4px 5px;
+  color: var(--text-faint);
+}
+
+.relay-preset button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.relay-region {
+  padding-bottom: 8px;
+}
+
+.relay-region > header {
+  margin-bottom: 6px;
+}
+
+.relay-region > header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.relay-region ul,
+.relay-about ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The same columns in every region, so that numbers stand below numbers. */
+.relay-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 90px 170px auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.relay-row.blocked .relay-name {
+  color: var(--text-muted);
+}
+
+.relay-row.changes {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 10px;
+}
+
+.relay-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relay-matches,
+.relay-ping {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.relay-state {
+  text-align: right;
+}
+
+.relay-ms {
+  display: inline-flex;
+  align-items: center;
+}
+
+.relay-ms span {
+  min-width: 56px;
+}
+
+.relay-ms i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.relay-good i {
+  color: var(--success);
+}
+
+.relay-fair i {
+  color: var(--warning);
+}
+
+.relay-far i {
+  color: var(--danger);
+}
+
+.relay-about summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.relay-about li {
+  margin-top: 8px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+/* Stays in sight while there is something to apply. */
+.relay-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 35%);
+}
+
+@media (max-width: 1000px) {
+  .relay-row {
+    grid-template-columns: minmax(0, 1fr) 80px 150px auto;
+  }
+
+  .relay-matches {
+    display: none;
+  }
+}

@@ -388,6 +388,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    // Started for the firewall alone, with an administrator's rights: no
+    // window, no library, no log.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = services::firewall::helper(&args) {
+        std::process::exit(code);
+    }
     let file_target = match data_dir_override() {
         Some(dir) => TargetKind::Folder {
             path: dir.join("logs"),
@@ -482,6 +488,10 @@ fn main() {
             commands::app::store_set,
             commands::app::discord_status,
             commands::app::discord_texts,
+            commands::relays::relay_places,
+            commands::relays::relay_apply,
+            commands::relays::relay_ping,
+            commands::relays::relay_played,
             commands::app::app_update_status,
             commands::app::app_update_check,
             commands::app::app_update_install_now,

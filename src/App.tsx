@@ -34,6 +34,7 @@ import { Library } from "./pages/Library";
 import { PlayerPage } from "./pages/Player";
 import { MakingPage } from "./pages/Making";
 import { PerformancePage } from "./pages/Performance";
+import { ServerPicker } from "./pages/ServerPicker";
 import { Servers } from "./pages/Servers";
 import { SettingsShell } from "./pages/SettingsShell";
 import { Skins } from "./pages/Skins";
@@ -50,6 +51,7 @@ const PAGES: Record<PageId, () => React.JSX.Element> = {
   crosshair: CrosshairPage,
   autoexec: SettingsShell,
   servers: Servers,
+  serverPicker: ServerPicker,
   stats: Stats,
   performance: PerformancePage,
   making: MakingPage,

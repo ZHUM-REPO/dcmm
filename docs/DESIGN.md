@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.106.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.107.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 527 tests pass (526 without RAR support) |
-| `cargo test -p dcmm` | 77 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 534 tests pass (533 without RAR support) |
+| `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 255 interface checks pass |
+| `npm run test:ui` | 260 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -179,7 +179,7 @@ over, and how:
 | DMM 2.3.0 | DCMM |
 |---|---|
 | Frameless window; title bar with profile chip, "Launch without mods", "Launch modded", sign-in, window buttons | Same, without sign-in; an "Apply" button appears there while changes wait. `decorations: false`, dragging through `data-tauri-drag-region`, window buttons through the window API (four permissions in `capabilities/default.json`). |
-| Sidebar groups General / Mods / Custom Servers / Customization, count badge on Mods Library, pale-blue selected entry, "Collapse menu" | Same groups and order. Mod Foundry and Performance do not exist in DCMM, so Customization is Crosshairs, Hero Skins, Stats. |
+| Sidebar groups General / Mods / Servers (DMM: Custom Servers) / Customization, count badge on Mods Library, pale-blue selected entry, "Collapse menu" | Same groups and order. Mod Foundry and Performance do not exist in DCMM, so Customization is Crosshairs, Hero Skins, Stats. |
 | Settings with a searchable list of parts; autoexec editor and themes inside Settings | `SettingsShell` draws the list (Game, Autoexec.cfg, Mods, Application, Privacy & Content since 0.4.0, Themes, Backups, Logging, Information). Autoexec and Themes stay pages of their own (`autoexec`, `themes`) that are shown inside that frame; the sidebar keeps "Settings" selected for them. |
 | Dashboard: featured banner with category tabs, counters, "Browse by Hero", "Trending in ..." rows | Banner = the most liked mod of each of the six largest GameBanana categories (one request per category, failures of single categories are logged and skipped); counters; hero row from the Deadlock API (a click opens the hero's category in the store; until 0.4.0 it searched for the hero's name); "Popular in ..." rows for the three largest categories. It says "most liked"/"popular", because GameBanana's list API offers likes, not DMM's curated "featured" or "trending". Game folder state, updates and patch notes moved below. |
 | Store: tabs, search, filters, sort, refresh; cards with picture, "By author", counts, date, install button, NSFW veil | Same arrangement; six cards per row at the same window size. Likes and views; download counts since 0.16.0. |
@@ -1251,6 +1251,52 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.107.0: the Server Picker.** Matches of Valve's games run through relays in
+many cities. A game measures the way to each and is put where it is short, so a
+city whose relays do not answer drops out. That is how the user's own Deadlock
+Server Blocker works, and DMM's picker; DCMM brings both together.
+
+*The list* is Valve's (`ISteamApps/GetSDRConfig`, Deadlock's own first, then
+CS2's, which names the same relays), kept for six hours and for when Valve
+cannot be reached. Regions come from the names in it, then from the codes; its
+positions count only for a place nothing else is known of, and only while they
+are right for most of the others, because some of them are known to be wrong.
+
+*A block* is one rule of Windows' firewall per place: outgoing, the place's
+relays, and `deadlock.exe` alone. The game brings its own network library, so
+what measures the relays is its own process; other games, Steam and DCMM's
+pings are not touched. (The Server Blocker's rules are for every program. They
+count as blocks, and DCMM offers to write its own in their place.) A rule that
+lacks relays Valve has added since, or that names another folder, is marked as
+outdated.
+
+*Changing rules needs an administrator, and DCMM has no such rights.* It writes
+down what is to be done, starts itself once more with `runas`, which makes
+Windows ask the player, and waits. The second copy has no window and opens no
+connection. It is given the plan's file and its SHA-256, reads the file once,
+refuses a plan that was changed on its way, and looks at everything in it again:
+codes of places, public addresses, and a program that is
+`<drive>:\…\game\bin\win64\deadlock.exe`. Then it calls Windows' own `netsh`,
+found through the registry and not through a variable of the user's. No other
+rule than DCMM's and the Server Blocker's can be named in a plan. Whether it
+worked is read from the rules themselves, which everyone may read. A rule is
+switched off before it is deleted, because Windows sometimes cannot delete one
+until the PC restarts, and one that is off blocks nothing.
+
+*The page* changes nothing before "Apply". It says what stands in the way: a
+firewall that is off, a game that was not found or is running (a block can drop
+a match), a list that could not be renewed. All places closed is refused. Blocks
+stay while DCMM is closed; the uninstaller takes them away. Pings are Windows'
+own (`IcmpSendEcho`), which need no rights either; those two calls are the only
+`unsafe` code in DCMM, in one file. How many matches were where comes from the
+Deadlock API, for a connected player.
+
+Tested: the list, its regions, odd entries and wrong positions, reading rules
+with ranges and masks, plans for every way a place can stand, and plans that
+were changed; five interface checks; and online, on a real Windows, the program
+writes rules, writes one anew, refuses a changed plan and takes all away again
+(`scripts/firewall-check.ps1`).
 
 **0.106.0: Discord.** DMM shows the game in Discord. DCMM does it with the
 player's own entry at Discord (Application ID 1585684090903072890, which is
@@ -3129,7 +3175,7 @@ application code was involved.
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: moving
 effects and cloth in the 3D preview, a live match view, other languages,
-Discord presence, the server picker, plugins and other mod sources; and what
+plugins and other mod sources; and what
 needs a server: community crosshairs, cloud backup, a server directory,
 squads, broken-mod reports. Left out on purpose: next-match skins and match
 data sharing.

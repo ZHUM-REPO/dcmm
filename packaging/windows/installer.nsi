@@ -231,6 +231,16 @@ Section "Uninstall"
   SetShellVarContext current
   !insertmacro WAIT_UNTIL_CLOSED
 
+  ; Places the Server Picker closed to Deadlock would stay closed for good, so
+  ; the program takes its firewall rules away first. Windows asks for that;
+  ; without any rules it does nothing and nobody is asked.
+  ${IfNot} ${Silent}
+    ExecWait '"$INSTDIR\${EXE_NAME}" --firewall-open-all' $0
+    ${If} $0 != 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "The places you blocked in ${SHORT_NAME}'s Server Picker stay blocked for Deadlock.$\r$\n$\r$\nTo open them, delete the rules named DCMM Server Picker in Windows Defender Firewall, under Outbound Rules."
+    ${EndIf}
+  ${EndIf}
+
   Delete "$INSTDIR\${EXE_NAME}"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\${UNINST_NAME}"

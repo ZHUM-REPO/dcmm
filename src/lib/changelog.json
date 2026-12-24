@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.107.0",
+    "date": "2026-12-24",
+    "added": [
+      "Server Picker, a new page: choose where Deadlock may look for servers. It lists Valve's places by region with your ping, and how many of your matches were there in the last three months.",
+      "\"Block Europe\" (or any other region) closes all its places in one click, a switch closes a single one. Ready-made choices keep only places up to a ping, or only where you played; you can save your own.",
+      "Windows' firewall does the blocking, for Deadlock alone, and asks for your permission each time. What the Deadlock Server Blocker has blocked is recognised and can be taken over."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.106.0",
     "date": "2026-12-24",
     "added": [

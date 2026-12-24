@@ -128,6 +128,10 @@ import type {
   Verdict,
   VpkReport,
   WrappedStory,
+  RelayBlock,
+  RelayPlace,
+  RelayPlaces,
+  RelayRegion,
 } from "./types";
 
 type Handler = (payload: unknown) => void;
@@ -240,6 +244,7 @@ let settings: Settings = {
   makeCovers: params.has("covers"),
   heroConflictWarning: true,
   // ?discord: switched on, with texts of the player's own for matches.
+  serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, texts: params.has("discord") ? { match: { top: "Losing as {hero}", bottom: "" } } : {} },
   skinsTogether: true,
   mapModWarning: true,
@@ -872,6 +877,42 @@ const DISCORD_USUAL: DiscordTexts["usual"] = {
   watching: { top: "Watching a match", bottom: "{mods}" },
 };
 /** What the program would say, in short. */
+// The Server Picker. ?relayblocks: some are blocked already, in every way
+// there is; ?relayoff: Windows' firewall is off for private networks;
+// ?nowindows: no such firewall; ?nogame: Deadlock was not found; ?relayno: the
+// player says No to Windows; ?norelays and ?oldrelays: Valve cannot be reached.
+const relay = (code: string, name: string, region: RelayRegion, block: RelayBlock = "open"): RelayPlace => ({ code, name, region, relays: 4, block: params.has("relayblocks") ? block : "open" });
+const relayList: RelayPlace[] = [
+  relay("ams", "Amsterdam (Netherlands)", "europe", "dcmm"),
+  relay("fra", "Frankfurt (Germany)", "europe", "outdated"),
+  relay("hel", "Helsinki (Finland)", "europe", "blocker"),
+  relay("lhr", "London (England)", "europe", "dcmm"),
+  relay("sto", "Stockholm (Kista)", "europe"),
+  relay("vie", "Vienna (Austria)", "europe"),
+  relay("dxb", "Dubai (United Arab Emirates)", "middleEast"),
+  relay("jnb", "Johannesburg (South Africa)", "africa"),
+  relay("bom2", "Mumbai (India)", "asia"),
+  relay("sgp", "Singapore", "asia"),
+  relay("tyo", "Tokyo (Japan)", "asia"),
+  relay("syd", "Sydney (Australia)", "oceania"),
+  relay("iad", "Sterling (Virginia)", "northAmerica"),
+  relay("lax", "Los Angeles (California)", "northAmerica"),
+  relay("gru", "Sao Paulo (Brazil)", "southAmerica"),
+];
+const RELAY_MS: Record<string, number> = { ams: 88, fra: 81, hel: 118, lhr: 95, sto: 109, vie: 79, dxb: 21, jnb: 164, bom2: 46, sgp: 97, tyo: 171, syd: 187, iad: 172, lax: 231 };
+let relayFetched = Math.floor(Date.now() / 1000) - 3600;
+let relayLeftOver = params.has("relayblocks") ? 1 : 0;
+const relayPlaces = (oldBecause: string | null): RelayPlaces => ({
+  supported: !params.has("nowindows"),
+  places: relayList.map((p) => ({ ...p })),
+  fetched: relayFetched,
+  oldBecause,
+  firewallOff: params.has("relayoff") ? ["private"] : [],
+  program: params.has("nogame") ? null : "C:\\Steam\\steamapps\\common\\Deadlock\\game\\bin\\win64\\deadlock.exe",
+  running: gameRunning,
+  leftOver: relayLeftOver,
+});
+
 function discordLines(of: DiscordSettings, phase: DiscordPhase): DiscordShown {
   const on = activeProfile().entries.filter((e) => e.enabled).length;
   const fill = (text: string) =>
@@ -3363,6 +3404,30 @@ const commands: Record<string, (args: Args) => unknown> = {
     return null;
   },
   discord_status: () => discordStatus(),
+  relay_places: async (a: { refresh: boolean }): Promise<RelayPlaces> => {
+    await delay(60);
+    if (params.has("norelays")) throw { code: "network", message: "api.steampowered.com could not be reached." };
+    if (a.refresh) relayFetched = Math.floor(Date.now() / 1000);
+    return relayPlaces(params.has("oldrelays") ? "api.steampowered.com could not be reached." : null);
+  },
+  relay_ping: async () => {
+    for (const place of relayList) {
+      await delay(4);
+      emit("relays://ping", { code: place.code, ms: RELAY_MS[place.code] ?? null });
+    }
+  },
+  relay_played: () => (params.has("noplayer") ? {} : { fra: 23, ams: 4, dxb: 41, sto: 2 }),
+  relay_apply: async (a: { blocked: string[]; takeOver: boolean }): Promise<RelayPlaces> => {
+    await delay(120);
+    revealed.push(`relays:${[...a.blocked].sort().join(" ")}${a.takeOver ? ":takeover" : ""}`);
+    if (params.has("relayno")) throw { code: "said_no", message: "Nothing was changed: Windows was told No." };
+    for (const place of relayList) {
+      const mine: RelayBlock = place.block === "blocker" && !a.takeOver ? "blocker" : "dcmm";
+      place.block = a.blocked.includes(place.code) ? mine : "open";
+    }
+    relayLeftOver = 0;
+    return relayPlaces(null);
+  },
   discord_texts: async (a: { settings: DiscordSettings }): Promise<DiscordTexts> => {
     await delay(40);
     const phases = Object.keys(DISCORD_USUAL) as DiscordPhase[];
