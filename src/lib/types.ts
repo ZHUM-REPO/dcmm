@@ -1392,6 +1392,9 @@ export interface PerfConfig {
   settings: PerfSetting[];
   engine: PerfEngineSetting[];
   engineOn: boolean;
+  /** Settings for the game's video.txt; elsewhere they are called "video/<name>". */
+  video: PerfSetting[];
+  videoOn: boolean;
   /** Names of the settings that are left out. */
   off: string[];
   /** What the settings with another value came with, by name. */
@@ -1409,10 +1412,12 @@ export interface PerfRow {
 export interface PerfRows {
   settings: PerfRow[];
   engine: PerfRow[];
+  /** By their bare names, next to what the game's video.txt says. */
+  video: PerfRow[];
 }
 
 export interface PerfReview {
-  found: { settings: PerfSetting[]; engine: PerfEngineSetting[]; leftOut: string[]; wholeFile: boolean };
+  found: { settings: PerfSetting[]; engine: PerfEngineSetting[]; video: PerfSetting[]; leftOut: string[]; wholeFile: boolean };
   rows: PerfRows;
 }
 
@@ -1424,6 +1429,21 @@ export interface PerfView {
   written: number;
   skipped: string[];
   problem: string | null;
+  video: PerfVideo;
+}
+
+/** How the video settings of the config in use stand in the game's video.txt. */
+export interface PerfVideo {
+  /** Deadlock has written the file. */
+  file: boolean;
+  written: number;
+  /** Some wait to be written or taken back. */
+  waiting: boolean;
+  /** Changed in the game since they were written. */
+  changed: { name: string; ours: string; now: string | null }[];
+  /** When the player's own file was copied, before the first setting went in. */
+  savedAt: number | null;
+  problem: string | null;
 }
 
 export interface PerfChange {
@@ -1433,6 +1453,8 @@ export interface PerfChange {
   off?: string[];
   settings?: PerfSetting[];
   engine?: PerfEngineSetting[];
+  video?: PerfSetting[];
+  videoOn?: boolean;
 }
 
 /** A setting a change gave another value; null: not there, or left out. */

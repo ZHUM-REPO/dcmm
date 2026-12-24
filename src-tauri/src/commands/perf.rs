@@ -4,8 +4,8 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::hold;
 use crate::state::AppState;
-use dcmm_core::perf::{self, Change, Config, Found, Rows, Step, View};
-use dcmm_core::Manager;
+use dcmm_core::perf::{self, Change, Config, Found, Rows, Setting, Step, View};
+use dcmm_core::{video, Manager};
 use serde::Serialize;
 use std::path::Path;
 use tauri::{AppHandle, State};
@@ -23,12 +23,13 @@ fn review(m: &mut Manager, text: &str) -> dcmm_core::Result<Review> {
     // Without the game a config can still be read; it is compared later.
     let game = m.perf_game_text().map_err(|e| log::info!("performance config read without the game's file: {e}")).ok();
     let found = perf::read(text, game.as_deref())?;
-    let as_config = Config { settings: found.settings.clone(), engine: found.engine.clone(), ..Config::default() };
-    let rows = perf::compare(&as_config, game.as_deref().unwrap_or(""))?;
+    let as_config = Config { settings: found.settings.clone(), engine: found.engine.clone(), video: found.video.clone(), ..Config::default() };
+    let rows = perf::compare(&as_config, game.as_deref().unwrap_or(""), &video::current(m.video_file().as_deref()))?;
     log::info!(
-        "performance config read: {} setting(s), {} engine setting(s), {} line(s) left out{}",
+        "performance config read: {} setting(s), {} engine setting(s), {} video setting(s), {} line(s) left out{}",
         found.settings.len(),
         found.engine.len(),
+        found.video.len(),
         found.left_out.len(),
         if found.whole_file { ", from a whole gameinfo.gi" } else { "" }
     );
@@ -56,7 +57,7 @@ pub async fn perf_read_file(state: State<'_, AppState>, path: String) -> CmdResu
 fn read_text_file(path: &Path) -> CmdResult<String> {
     let known = path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["gi", "cfg", "txt", "vcfg", "kv"].iter().any(|k| e.eq_ignore_ascii_case(k)));
     if !known {
-        return Err(CmdError::invalid("Choose a gameinfo.gi, a .cfg or a .txt file."));
+        return Err(CmdError::invalid("Choose a gameinfo.gi, a video.txt, a .cfg or another .txt file."));
     }
     let shown = path.file_name().unwrap_or_default().to_string_lossy();
     let size = std::fs::metadata(path).map_err(|e| CmdError::new("io", format!("{shown} could not be read: {e}")))?.len();
@@ -132,6 +133,36 @@ pub async fn perf_back(app: AppHandle, state: State<'_, AppState>, step: String)
     sync(&app, &state).await
 }
 
+/// The video settings the game has now, for a config that has none.
+#[tauri::command]
+pub async fn perf_video_own(state: State<'_, AppState>) -> CmdResult<Vec<Setting>> {
+    state
+        .run(|m| {
+            let own = m.video_own();
+            log::info!("performance config: {} video setting(s) read from the game", own.len());
+            Ok(own)
+        })
+        .await
+}
+
+/// Video settings of the config that were changed in the game since: keep
+/// what the player chose, or use the config's again.
+#[tauri::command]
+pub async fn perf_video_answer(app: AppHandle, state: State<'_, AppState>, names: Vec<String>, keep: bool) -> CmdResult<View> {
+    state.run(move |m| m.video_answer(&names, keep)).await?;
+    sync(&app, &state).await
+}
+
+/// Puts the player's own video.txt back.
+#[tauri::command]
+pub async fn perf_video_restore(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
+    if hold::game_process_async(&state.manager).await.is_some() {
+        return Err(CmdError::invalid("Close Deadlock first: it writes its video settings itself while it runs."));
+    }
+    state.run(|m| m.video_restore()).await?;
+    sync(&app, &state).await
+}
+
 /// Writes the chosen config again, for example after a game update.
 #[tauri::command]
 pub async fn perf_again(app: AppHandle, state: State<'_, AppState>) -> CmdResult<View> {
@@ -145,7 +176,7 @@ pub async fn perf_rows(state: State<'_, AppState>, id: String) -> CmdResult<Rows
         .run(move |m| {
             let config = m.perf_view().configs.into_iter().find(|c| c.id == id).ok_or_else(|| dcmm_core::Error::invalid("This performance config is no longer there."))?;
             let game = m.perf_game_text().unwrap_or_default();
-            perf::compare(&config, &game)
+            perf::compare(&config, &game, &video::current(m.video_file().as_deref()))
         })
         .await
 }

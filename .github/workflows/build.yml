@@ -115,6 +115,19 @@ jobs:
       - name: Build the installer
         run: npm run tauri build
 
+      # Updates install themselves, so a build that cannot start has to be
+      # found here: start it in an empty folder and wait until it is up.
+      # (New: for now a failure is only shown, until it has run here a few times.)
+      - name: Start it once
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a node scripts/start-check.mjs target/release/dcmm
+          else
+            node scripts/start-check.mjs target/release/dcmm.exe
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: dcmm-${{ runner.os }}

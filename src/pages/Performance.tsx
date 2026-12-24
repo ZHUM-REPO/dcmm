@@ -7,10 +7,10 @@ import { PerfHistory } from "../components/PerfHistory";
 import { PerfSettings } from "../components/PerfSettings";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner } from "../components/ui";
 import { api, copyText, pickConfigFile } from "../lib/api";
-import { formatDate, plural } from "../lib/format";
+import { formatDate, formatDateTime, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import { draftOf, engineName, isChanged, isSettingValue, lower, offNames, type PerfDraft } from "../lib/perfDraft";
+import { allValues, countOn, draftOf, isChanged, isSettingValue, lower, menuLabel, NOTHING, offNames, type PerfDraft, valueWords } from "../lib/perfDraft";
 import { groupOf } from "../lib/perfGroups";
 import type { PerfChange, PerfConfig, PerfReview, PerfView } from "../lib/types";
 import { useApp } from "../store/app";
@@ -54,7 +54,7 @@ export function PerformancePage() {
   const use = (config: PerfConfig | null) =>
     change(`perf:${config?.id ?? "none"}`, () => api.perfUse(config?.id ?? null), (next) => {
       if (running) return config ? `"${config.name}" goes into the game when Deadlock is closed.` : "It is taken out when Deadlock is closed.";
-      return config ? `"${config.name}" is in the game: ${plural(next.written, "setting")} changed.` : "Deadlock has its own settings back.";
+      return config ? `"${config.name}" is in the game: ${plural(next.written, "setting")} changed${next.video.written > 0 ? `, and ${plural(next.video.written, "video setting")}` : ""}.` : "Deadlock has its own settings back.";
     });
   const remove = async (config: PerfConfig) => {
     const sure = await ask({
@@ -64,6 +64,14 @@ export function PerformancePage() {
       danger: true,
     });
     if (sure) await change(`perf:${config.id}`, () => api.perfRemove(config.id));
+  };
+  const ownVideo = async () => {
+    const sure = await ask({
+      title: "Put your own video settings back?",
+      message: `The game's video.txt becomes the one of ${formatDateTime(view?.video.savedAt ?? 0)} again. What you changed in the game's video menu since is lost${active?.videoOn && active.video.length > 0 ? `, and "${active.name}" leaves the video settings alone from now on` : ""}.`,
+      confirmLabel: "Put them back",
+    });
+    if (sure) await change("perf:video", api.perfVideoRestore, () => "Your own video settings are back.");
   };
   const share = async (config: PerfConfig) => {
     const text = await run(`perf:${config.id}`, () => api.perfText(config.id));
@@ -88,7 +96,7 @@ export function PerformancePage() {
     <div className="page-inner">
       <PageHead
         title="Performance"
-        sub="Configs from other players that trade looks for frame rate. DCMM writes one into the game's gameinfo.gi next to your mods and takes it out again without a trace."
+        sub="Configs from other players that trade looks for frame rate. DCMM writes one into the game's settings files next to your mods and takes it out again without a trace."
         actions={
           <Button variant="primary" icon={<Import size={15} aria-hidden />} onClick={() => setImporting(true)}>
             Import config
@@ -104,6 +112,14 @@ export function PerformancePage() {
       {view && (
         <>
           <Status view={view} active={active} running={running} busy={!!busy["perf:none"] || !!busy["perf:again"]} onOff={() => void use(null)} onAgain={() => void change("perf:again", api.perfAgain, () => "Written into gameinfo.gi again.")} />
+          <VideoState
+            view={view}
+            running={running}
+            busy={!!busy["perf:video"]}
+            onAnswer={(keep) =>
+              void change("perf:video", () => api.perfVideoAnswer(view.video.changed.map((c) => c.name), keep), () => (keep ? "Your choices stay." : running ? "They are written when Deadlock is closed." : "The config's values are in the game again."))
+            }
+          />
           {view.configs.length === 0 ? (
             <Empty
               tall
@@ -131,7 +147,8 @@ export function PerformancePage() {
                       {c.author && `by ${c.author} · `}
                       {plural(c.settings.filter((s) => !isOff(c, s.name)).length, "setting")}
                       {c.off.length > 0 && ` (${c.off.length} left out)`}
-                      {c.engine.length > 0 && c.engineOn && ` · ${plural(c.engine.length, "engine setting")}`} · added {formatDate(c.addedAt)}
+                      {c.engine.length > 0 && c.engineOn && ` · ${plural(c.engine.length, "engine setting")}`}
+                      {c.video.length > 0 && c.videoOn && ` · ${plural(c.video.length, "video setting")}`} · added {formatDate(c.addedAt)}
                     </div>
                   </div>
                   <Button size="sm" variant="ghost" icon={<SlidersHorizontal size={14} aria-hidden />} onClick={() => setOpen(c.id)}>
@@ -162,6 +179,14 @@ export function PerformancePage() {
             onUndo={() => void change("perf:history", api.perfUndo, () => "Undone.")}
             onBack={(step) => void change("perf:history", () => api.perfBack(step.id), () => (step.kept ? `"${step.name}" is as it was then.` : `"${step.name}" is back.`))}
           />
+          {view.video.savedAt !== null && (
+            <p className="muted small perf-own-video">
+              Your own video settings of {formatDateTime(view.video.savedAt)}, from before the first config changed them, are kept.
+              <Button size="sm" variant="ghost" disabled={running} busy={busy["perf:video"]} onClick={() => void ownVideo()}>
+                Put them back
+              </Button>
+            </p>
+          )}
           <p className="faint small">
             Deadlock reads these settings when it starts. If it does not let you join a match, turn the config's engine sections off, or the whole config: some changes to them are refused by Valve's matchmaking. If the game crashes, turn it
             off as well.
@@ -208,7 +233,8 @@ interface StatusProps {
 function Status({ view, active, running, busy, onOff, onAgain }: StatusProps) {
   if (view.problem) return <Notice tone="warning">The game's gameinfo.gi could not be looked at: {view.problem}</Notice>;
   if (view.inGame === "no") {
-    const what = active ? `"${active.name}" is not in the game's gameinfo.gi` : "gameinfo.gi still has a config that is no longer chosen";
+    const video = view.video.waiting && view.video.file;
+    const what = active ? `"${active.name}" is not in the game's ${video ? "files as it should be" : "gameinfo.gi"}` : `${video ? "The game's files still have" : "gameinfo.gi still has"} a config that is no longer chosen`;
     return (
       <Notice
         tone="warning"
@@ -232,8 +258,47 @@ function Status({ view, active, running, busy, onOff, onAgain }: StatusProps) {
         </Button>
       }
     >
-      <strong>{active.name}</strong> is in the game: {plural(view.written, "setting")} changed.
+      <strong>{active.name}</strong> is in the game: {plural(view.written, "setting")} changed
+      {view.video.written > 0 && `, and ${plural(view.video.written, "video setting")} in video.txt`}.
       {view.skipped.length > 0 && ` ${plural(view.skipped.length, "setting has", "settings have")} no place in this version of the game: ${view.skipped.slice(0, 6).join(", ")}${view.skipped.length > 6 ? " and more" : ""}.`}
+    </Notice>
+  );
+}
+
+interface VideoStateProps {
+  view: PerfView;
+  running: boolean;
+  busy: boolean;
+  onAnswer: (keep: boolean) => void;
+}
+
+/** What is to be said about the game's video.txt, if anything. */
+function VideoState({ view, running, busy, onAnswer }: VideoStateProps) {
+  const { video } = view;
+  const label = (name: string) => menuLabel(`video/${name}`) ?? name;
+  if (video.problem) return <Notice tone="warning">The video settings are not in the game: {video.problem}</Notice>;
+  if (video.waiting && !video.file) return <Notice tone="info">The config's video settings wait: Deadlock has not written its video.txt yet. Start the game once and close it, then they go in.</Notice>;
+  if (video.changed.length === 0) return null;
+  return (
+    <Notice
+      tone="info"
+      actions={
+        <>
+          <Button size="sm" busy={busy} onClick={() => onAnswer(true)}>
+            Keep mine
+          </Button>
+          <Button size="sm" variant="primary" busy={busy} title={running ? "They are written when Deadlock is closed" : undefined} onClick={() => onAnswer(false)}>
+            Use the config's
+          </Button>
+        </>
+      }
+    >
+      You changed {plural(video.changed.length, "video setting")} in the game since the config set {video.changed.length === 1 ? "it" : "them"}:{" "}
+      {video.changed
+        .slice(0, 5)
+        .map((c) => `${label(c.name)} ${valueWords(`video/${c.name}`, c.ours)} → ${c.now === null ? "not there" : valueWords(`video/${c.name}`, c.now)}`)
+        .join(", ")}
+      {video.changed.length > 5 && ` and ${video.changed.length - 5} more`}.
     </Notice>
   );
 }
@@ -241,7 +306,7 @@ function Status({ view, active, running, busy, onOff, onAgain }: StatusProps) {
 // -- the settings of a config -----------------------------------------------------
 
 /** Every value of the draft can be written into the game's file. */
-const writable = (draft: PerfDraft) => [...draft.settings, ...draft.engine].every((s) => isSettingValue(s.value));
+const writable = (draft: PerfDraft) => allValues(draft).every(([, value]) => isSettingValue(value));
 
 interface ConfigDetailsProps {
   config: PerfConfig;
@@ -257,10 +322,10 @@ function ConfigDetails({ config, onClose, onSave, onCopy }: ConfigDetailsProps) 
   const [author, setAuthor] = useState(config.author ?? "");
   const [draft, setDraft] = useState(() => draftOf(config));
   // What a changed value came with: known from before, or its value until now.
-  const [came] = useState(() => ({ ...Object.fromEntries([...config.settings.map((s) => [s.name, s.value]), ...config.engine.map((s) => [engineName(s), s.value])]), ...config.came }));
+  const [came] = useState(() => ({ ...Object.fromEntries(allValues(config)), ...config.came }));
   const [saving, setSaving] = useState(false);
   const changed = name.trim() !== config.name || author.trim() !== (config.author ?? "") || isChanged(draft, config);
-  const edits = { settings: draft.settings, engine: draft.engine, engineOn: draft.engineOn, off: offNames(draft) };
+  const edits = { ...draft, off: offNames(draft) };
   return (
     <Modal
       size="lg"
@@ -328,7 +393,7 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
   const [reading, setReading] = useState(false);
   const [name, setName] = useState("");
   const [author, setAuthor] = useState("");
-  const [draft, setDraft] = useState<PerfDraft>(() => draftOf({ settings: [], engine: [], engineOn: false, off: [] }));
+  const [draft, setDraft] = useState<PerfDraft>(() => draftOf(NOTHING));
   const [keeping, setKeeping] = useState(false);
 
   const read = async (from: () => Promise<PerfReview>, called: string) => {
@@ -339,7 +404,8 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
       setReview(answer);
       setName(called);
       // What changes the view of a match is off until it is wanted.
-      setDraft(draftOf({ settings: answer.found.settings, engine: answer.found.engine, engineOn: false, off: answer.found.settings.filter((s) => groupOf(s.name).care).map((s) => s.name) }));
+      const { settings, engine, video } = answer.found;
+      setDraft(draftOf({ settings, engine, engineOn: false, video, videoOn: video.length > 0, off: settings.filter((s) => groupOf(s.name).care).map((s) => s.name) }));
     } catch (e) {
       logger.info("a performance config could not be read", e);
       setError(e instanceof Error ? e.message : String(e));
@@ -355,10 +421,14 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
     if (!review) return;
     setKeeping(true);
     // A value that was changed right here is remembered with the shared one.
-    const shared = new Map([...review.found.settings.map((s) => [lower(s.name), s.value] as const), ...review.found.engine.map((s) => [lower(engineName(s)), s.value] as const)]);
-    const now = [...draft.settings.map((s) => [s.name, s.value] as const), ...draft.engine.map((s) => [engineName(s), s.value] as const)];
-    const came = Object.fromEntries(now.flatMap(([n, value]) => (shared.has(lower(n)) && shared.get(lower(n)) !== value ? [[n, shared.get(lower(n)) ?? ""]] : [])));
-    const config = await run("perf:add", () => api.perfAdd({ name: name.trim() || "My config", author: author.trim() || null, settings: draft.settings, engine: draft.engine, engineOn: draft.engineOn, off: offNames(draft), came }));
+    const shared = new Map(allValues(review.found).map(([n, value]) => [lower(n), value]));
+    const came = Object.fromEntries(
+      allValues(draft).flatMap(([n, value]) => {
+        const first = shared.get(lower(n));
+        return first !== undefined && first !== value ? [[n, first]] : [];
+      }),
+    );
+    const config = await run("perf:add", () => api.perfAdd({ ...draft, name: name.trim() || "My config", author: author.trim() || null, off: offNames(draft), came }));
     setKeeping(false);
     if (config) await onKept(config, use);
   };
@@ -389,15 +459,15 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
         }
       >
         <p className="muted small">
-          Paste a whole <span className="mono">gameinfo.gi</span>, its <span className="mono">ConVars</span> block, or lines from a <span className="mono">.cfg</span>. Of a whole file only what differs from your game's is taken. Nothing is written
-          yet: you see the settings first.
+          Paste a whole <span className="mono">gameinfo.gi</span>, its <span className="mono">ConVars</span> block, a <span className="mono">video.txt</span>, or lines from a <span className="mono">.cfg</span>. Of a whole gameinfo.gi only what
+          differs from your game's is taken. Nothing is written yet: you see the settings first.
         </p>
         <textarea className="input mono perf-paste" aria-label="Config text" rows={12} spellCheck={false} placeholder={'"r_shadows"  "0"\nfps_max 240'} value={text} onChange={(e) => setText(e.target.value)} />
         {error && <Notice tone="warning">{error}</Notice>}
       </Modal>
     );
   }
-  const on = draft.settings.filter((s) => !draft.off.has(lower(s.name))).length + (draft.engineOn ? draft.engine.filter((s) => !draft.off.has(lower(engineName(s)))).length : 0);
+  const on = countOn(draft);
   return (
     <Modal
       size="lg"
@@ -420,8 +490,13 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
       }
     >
       <p>
-        {plural(review.found.settings.length, "setting")}
-        {review.found.engine.length > 0 && ` and ${plural(review.found.engine.length, "engine setting")}`}
+        {[
+          review.found.settings.length > 0 && plural(review.found.settings.length, "setting"),
+          review.found.engine.length > 0 && plural(review.found.engine.length, "engine setting"),
+          review.found.video.length > 0 && plural(review.found.video.length, "video setting"),
+        ]
+          .filter(Boolean)
+          .join(" and ")}
         {review.found.wholeFile && ", which is what differs from your game's gameinfo.gi"}. Untick what you do not want, and change values as you like.
       </p>
       <div className="form-grid">
@@ -436,7 +511,7 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
       </div>
       {review.found.leftOut.length > 0 && (
         <details className="perf-left-out">
-          <summary>{plural(review.found.leftOut.length, "line is", "lines are")} no setting and left out</summary>
+          <summary>{plural(review.found.leftOut.length, "line is", "lines are")} left out: no setting, or about the author's own screen</summary>
           <ul>
             {review.found.leftOut.slice(0, 100).map((l, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat
@@ -451,7 +526,7 @@ function ImportConfig({ onClose, onKept, onOwn }: ImportConfigProps) {
         draft={draft}
         onDraft={setDraft}
         rows={review.rows}
-        came={Object.fromEntries([...review.found.settings.map((s) => [s.name, s.value]), ...review.found.engine.map((s) => [engineName(s), s.value])])}
+        came={Object.fromEntries(allValues(review.found))}
       />
     </Modal>
   );

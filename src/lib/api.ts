@@ -62,6 +62,7 @@ import type {
   PerfConfig,
   PerfReview,
   PerfRows,
+  PerfSetting,
   PerfStep,
   PerfView,
   PlayableMaps, PreviewModel, PreviewWith,
@@ -436,6 +437,12 @@ export const api = {
   perfUndo: () => call<PerfView>("perf_undo"),
   /** Gives a config back as it was before a step. */
   perfBack: (step: string) => call<PerfView>("perf_back", { step }),
+  /** The video settings the game has now, without those about the screen. */
+  perfVideoOwn: () => call<PerfSetting[]>("perf_video_own"),
+  /** Video settings changed in the game: keep them, or write the config's again. */
+  perfVideoAnswer: (names: string[], keep: boolean) => call<PerfView>("perf_video_answer", { names, keep }),
+  /** Puts the player's own video.txt back. */
+  perfVideoRestore: () => call<PerfView>("perf_video_restore"),
   perfRows: (id: string) => call<PerfRows>("perf_rows", { id }),
   perfText: (id: string) => call<string>("perf_text", { id }),
   autoexecMaps: () => call<string[]>("autoexec_maps"),
@@ -514,7 +521,7 @@ export async function pickProfileFile(): Promise<string | null> {
 export async function pickConfigFile(): Promise<string | null> {
   if (!isTauri) return previewPick()?.[0] ?? null;
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ multiple: false, title: "Choose a performance config", filters: [{ name: "gameinfo.gi, .cfg or .txt", extensions: ["gi", "cfg", "txt", "vcfg"] }] });
+  const picked = await open({ multiple: false, title: "Choose a performance config", filters: [{ name: "gameinfo.gi, video.txt or .cfg", extensions: ["gi", "cfg", "txt", "vcfg"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.79.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.80.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 378 tests pass (377 without RAR support) |
+| `cargo test -p dcmm-core` | 388 tests pass (387 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 190 interface checks pass |
+| `npm run test:ui` | 194 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,39 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.80.0: video settings in a config.** Authors of performance configs often
+share a `video.txt` as well, because their `gameinfo.gi` counts on its
+settings.
+- **Which file** (`core::video::locate`): since the update of 29 September
+  2026 the game reads `userdata/<account>/1422450/local/cfg/video.txt` in
+  Steam's folder and falls back to `game/citadel/cfg/video.txt` until the
+  game has written the first. The account is the one Steam used last
+  (`loginusers.vdf`). Without either file the settings wait.
+- **Reading a shared one** (`take`): a whole file, a part without its first
+  lines, or one that stands below a `ConVars` block, which is also how a
+  config is copied as text. The header (graphics card) and 18 settings about
+  the screen, the window and the PC's speed are left out and listed as such.
+- **Writing**: values are changed in place and the rest stays byte for byte.
+  The game writes the file anew without comments, so `store/video.json`
+  remembers what DCMM wrote and what each setting was before. Turning the
+  config off gives those back, but not where the value is no longer DCMM's:
+  that was the player's choice in the game.
+- **Changed in the game**: such a setting is left alone and named on the page,
+  with "Keep mine" and "Use the config's". Values that mean the same (`0.6`
+  and `0.600000`, `1` and `true`) are no change.
+- **The own file**: before the first setting goes in, the file is copied to
+  `backups/video` (five are kept). "Put them back" restores the copy and
+  switches the config's video settings off.
+- A write-protected file (some guides recommend it) is not forced; the page
+  says why nothing was written. The two files are independent: when one
+  cannot be written, the other still is.
+- The names and choices shown are those of the game's own Settings screen
+  (`src/lib/videoSettings.ts`, build 6942).
+Tested: shared files in every form, a chain of configs in and out with the
+file compared byte for byte, changes in the game kept or taken back, the move
+to another file, a damaged and a protected file; four more interface checks.
+**Not tested: with the game**, whether it takes every value as written.
+
 **0.79.0: a config of your own.** The second part of the performance configs
 (0.77.0): DMM has an editor for the config in use and a history.
 - **Values** are changed where they are shown, when a config is brought in or
@@ -2255,8 +2288,8 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: `video.txt`
-in performance configs, recoloring skins (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: recoloring
+skins (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
 VData tables, other languages, Discord presence, the server picker, update
 channels, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports.
@@ -2271,7 +2304,7 @@ with Deadlock itself or on more than one PC:
   (0.54.0), a real crash (0.55.0), a search for a broken mod (0.56.0) and the
   skin shuffle (0.66.0);
 - opening a map with `+map` and joining a friend (0.75.0), a performance
-  config in the game (0.77.0);
+  config in the game (0.77.0) and its video settings (0.80.0);
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

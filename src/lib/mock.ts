@@ -244,6 +244,8 @@ let openedMap: { name: string; readyAt: number } | null = null;
 // -- performance configs --
 /** What the pretend game's own gameinfo.gi says. */
 const GAME_CONVARS: Record<string, string> = { rate: "786432", fps_max: "400", fps_max_ui: "120", cl_interp_ratio: "0", cl_updaterate: "128", snd_steamaudio_enable_reverb: "0", cl_aggregate_particles: "true", panorama_js_minidumps: "1", r_particle_batch_collections: "1" };
+/** What the pretend game's own video.txt says; ?novideo: it has not written one. */
+const gameVideo = new Map(params.has("novideo") ? [] : Object.entries({ r_citadel_shadow_quality: "3", r_citadel_ssao_quality: "4", mat_viewportscale: "1.000000", fps_max: "240", r_post_bloom: "1", mat_vsync: "0" }));
 const GAME_ENGINE: Record<string, string> = { "SceneSystem/MaxAutoPartitions": "8", "RenderSystem/LowLatency": "1" };
 let perfConfigs: PerfConfig[] = params.has("perf")
   ? [
@@ -264,32 +266,63 @@ let perfConfigs: PerfConfig[] = params.has("perf")
         ],
         engine: [{ path: ["SceneSystem", "MaxAutoPartitions"], value: "2" }],
         engineOn: false,
+        video: [],
+        videoOn: false,
         off: ["citadel_camera_fov"],
         came: {},
       },
-      { id: "perf-2", name: "Potato", author: null, page: null, addedAt: now() - 20 * DAY, settings: [{ name: "fps_max", value: "0" }, { name: "r_shadows", value: "0" }], engine: [], engineOn: false, off: [], came: {} },
+      { id: "perf-2", name: "Potato", author: null, page: null, addedAt: now() - 20 * DAY, settings: [{ name: "fps_max", value: "0" }, { name: "r_shadows", value: "0" }], engine: [], engineOn: false, video: [], videoOn: false, off: [], came: {} },
     ]
   : [];
 /** The config the player chose, and the one that is in the pretend file. */
 let perfActive: string | null = params.has("perfupdated") ? "perf-1" : null;
 let perfInFile: string | null = null;
 const perfOn = (c: PerfConfig) => c.settings.filter((s) => !c.off.some((o) => o.toLowerCase() === s.name.toLowerCase()) && GAME_CONVARS[s.name] !== s.value);
-const perfRowsOf = (c: Pick<PerfConfig, "settings" | "engine" | "off">): PerfRows => ({
+const perfRowsOf = (c: Pick<PerfConfig, "settings" | "engine" | "video" | "off">): PerfRows => ({
   settings: c.settings.map((s) => ({ name: s.name, value: s.value, game: GAME_CONVARS[s.name] ?? null, on: !c.off.includes(s.name) })),
   engine: c.engine.map((s) => ({ name: s.path.join("/"), value: s.value, game: GAME_ENGINE[s.path.join("/")] ?? null, on: true })),
+  video: c.video.map((s) => ({ name: s.name, value: s.value, game: gameVideo.get(s.name) ?? null, on: !c.off.includes(`video/${s.name}`) })),
 });
 function perfView(): PerfView {
   const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
   const want = chosen ? inFile(chosen) : null;
-  return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null };
+  return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null, video: videoView(chosen) };
 }
-const inFile = (c: PerfConfig) => JSON.stringify([c.id, c.off, c.engineOn, c.settings, c.engine]);
+/** Video settings that were written, with what was there before. */
+let videoOurs = new Map<string, { value: string; before: string | null; kept: boolean }>();
+let videoSaved: { at: number; copy: [string, string][] } | null = null;
+const videoWanted = (c: PerfConfig | null) => (c?.videoOn ? c.video.filter((s) => !c.off.includes(`video/${s.name}`)) : []);
+function videoView(chosen: PerfConfig | null): PerfView["video"] {
+  const wanted = videoWanted(chosen);
+  const changed = [...videoOurs].filter(([name, o]) => !o.kept && gameVideo.get(name) !== o.value).map(([name, o]) => ({ name, ours: o.value, now: gameVideo.get(name) ?? null }));
+  return { file: gameVideo.size > 0, written: wanted.filter((s) => gameVideo.get(s.name) === s.value).length, waiting: gameVideo.size === 0 && wanted.length > 0, changed, savedAt: videoSaved?.at ?? null, problem: params.has("videolocked") && wanted.length > 0 ? 'video.txt is write-protected, so its settings cannot be changed. Take "Read-only" off in the file\'s properties and try again.' : null };
+}
+function videoSync(chosen: PerfConfig | null) {
+  if (gameVideo.size === 0 || params.has("videolocked")) return;
+  const wanted = videoWanted(chosen);
+  if (videoOurs.size === 0 && wanted.length > 0) videoSaved = { at: now(), copy: [...gameVideo] };
+  for (const [name, o] of videoOurs) {
+    if (wanted.some((s) => s.name === name)) continue;
+    if (gameVideo.get(name) === o.value) {
+      if (o.before === null) gameVideo.delete(name);
+      else gameVideo.set(name, o.before);
+    }
+    videoOurs.delete(name);
+  }
+  for (const s of wanted) {
+    const old = videoOurs.get(s.name);
+    if (old?.value === s.value && gameVideo.get(s.name) !== s.value) continue;
+    videoOurs.set(s.name, { value: s.value, before: old ? old.before : (gameVideo.get(s.name) ?? null), kept: false });
+    gameVideo.set(s.name, s.value);
+  }
+}
+const inFile = (c: PerfConfig) => JSON.stringify([c.id, c.off, c.engineOn, c.settings, c.engine, c.videoOn, c.video]);
 /** What was done, newest last, each with the config and the one in use as they were before. */
 let perfPast: { step: Omit<PerfStep, "kept" | "same">; config: PerfConfig; place: number; active: string | null }[] = [];
 function perfNote(done: PerfStep["done"], config: PerfConfig, diffs: PerfStep["diffs"] = []) {
   perfPast.push({ step: { id: `step-${perfPast.length}-${Date.now().toString(36)}`, at: now(), done, name: config.name, diffs }, config, place: Math.max(0, perfConfigs.findIndex((c) => c.id === config.id)), active: perfActive });
 }
-const perfForce = (c: PerfConfig) => new Map(c.settings.filter((s) => !c.off.includes(s.name)).map((s) => [s.name, s.value]));
+const perfForce = (c: PerfConfig) => new Map([...c.settings.map((s) => [s.name, s.value] as const), ...(c.videoOn ? c.video.map((s) => [`video/${s.name}`, s.value] as const) : [])].filter(([name]) => !c.off.includes(name)));
 function perfDiffs(before: PerfConfig, after: PerfConfig): PerfStep["diffs"] {
   const [a, b] = [perfForce(before), perfForce(after)];
   return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).map((name) => ({ name, before: a.get(name) ?? null, after: b.get(name) ?? null }));
@@ -298,12 +331,15 @@ let perfWaits = false;
 function perfSync(): PerfView {
   const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
   perfWaits = gameRunning;
-  if (!gameRunning) perfInFile = chosen ? inFile(chosen) : null;
+  if (!gameRunning) {
+    perfInFile = chosen ? inFile(chosen) : null;
+    videoSync(chosen);
+  }
   return perfView();
 }
 /** A much simpler reader than the real one: one setting a line. */
 function perfReview(text: string): PerfReview {
-  const found: PerfReview["found"] = { settings: [], engine: [], leftOut: [], wholeFile: /^\s*"?GameInfo"?/i.test(text) };
+  const found: PerfReview["found"] = { settings: [], engine: [], video: [], leftOut: [], wholeFile: /^\s*"?GameInfo"?/i.test(text) };
   let section = "";
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\/\/.*$/, "").trim();
@@ -314,12 +350,15 @@ function perfReview(text: string): PerfReview {
     }
     const [name, value, more] = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
     if (value === undefined) section = name;
+    else if (/^setting\.default/.test(name)) found.leftOut.push(line);
+    else if (name.startsWith("setting.")) found.video.push({ name: name.slice(8), value });
+    else if (section === "video.cfg") continue;
     else if (more !== undefined || /^(bind|exec|echo|alias)$/.test(name)) found.leftOut.push(line);
     else if (/^(SceneSystem|RenderSystem)$/.test(section)) found.engine.push({ path: [section, name], value });
     else if (!found.wholeFile || GAME_CONVARS[name] !== value) found.settings.push({ name, value });
   }
-  if (found.settings.length + found.engine.length === 0) throw { code: "invalid", message: 'No settings were found. Paste a gameinfo.gi, its ConVars block, or lines such as "fps_max 240".' };
-  return { found, rows: perfRowsOf({ settings: found.settings, engine: found.engine, off: [] }) };
+  if (found.settings.length + found.engine.length + found.video.length === 0) throw { code: "invalid", message: 'No settings were found. Paste a gameinfo.gi, its ConVars block, a video.txt, or lines such as "fps_max 240".' };
+  return { found, rows: perfRowsOf({ ...found, off: [] }) };
 }
 const perfNeed = (id: string): PerfConfig => {
   const c = perfConfigs.find((p) => p.id === id);
@@ -382,6 +421,11 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   matchQueries,
   launchedMaps,
   joined,
+  /** A video setting is changed in the game's own menu; null reads one. */
+  videoInGame: (name: string, value: string | null) => {
+    if (value !== null) gameVideo.set(name, value);
+    return gameVideo.get(name) ?? null;
+  },
   closeGame: () => {
     gameRunning = false;
   },
@@ -2873,11 +2917,12 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   perf_read: (a: { text: string }) => perfReview(a.text),
   perf_read_file: (a: { path: string }) => {
+    if (/video\.txt$/i.test(a.path)) return perfReview('"video.cfg"\n{\n"setting.defaultres" "800"\n"setting.r_citadel_shadow_quality" "0"\n"setting.mat_viewportscale" "0.6"\n"setting.r_shadows" "0"\n"setting.r_post_bloom" "0"\n}\n');
     if (!/\.(gi|cfg|txt|vcfg)$/i.test(a.path)) throw { code: "invalid", message: "Choose a gameinfo.gi, a .cfg or a .txt file." };
     return perfReview('ConVars\n{\n"r_shadows" "0"\n"fps_max" "165"\n}\n');
   },
   perf_add: (a: { config: Partial<PerfConfig> }) => {
-    const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, off: [], came: {}, ...a.config, id: `perf-${perfConfigs.length}-${Date.now().toString(36)}`, addedAt: now() };
+    const config: PerfConfig = { name: "", author: null, page: null, settings: [], engine: [], engineOn: false, video: [], videoOn: false, off: [], came: {}, ...a.config, id: `perf-${perfConfigs.length}-${Date.now().toString(36)}`, addedAt: now() };
     perfNote("added", config);
     perfConfigs = [config, ...perfConfigs];
     return config;
@@ -2936,6 +2981,24 @@ const commands: Record<string, (args: Args) => unknown> = {
       perfNote("added", past.config);
       perfConfigs = [...perfConfigs.slice(0, past.place), past.config, ...perfConfigs.slice(past.place)];
     }
+    return perfSync();
+  },
+  perf_video_own: () => [...gameVideo].map(([name, value]) => ({ name, value })),
+  perf_video_answer: (a: { names: string[]; keep: boolean }) => {
+    for (const name of a.names) {
+      const o = videoOurs.get(name);
+      if (o) videoOurs.set(name, a.keep ? { ...o, kept: true } : { ...o, value: gameVideo.get(name) ?? "" });
+    }
+    return perfSync();
+  },
+  perf_video_restore: () => {
+    if (!videoSaved) throw { code: "invalid", message: "There is no copy of your video settings to put back." };
+    const chosen = perfConfigs.find((c) => c.id === perfActive);
+    if (chosen) perfConfigs = perfConfigs.map((c) => (c.id === chosen.id ? { ...c, videoOn: false } : c));
+    gameVideo.clear();
+    for (const [name, value] of videoSaved.copy) gameVideo.set(name, value);
+    videoOurs = new Map();
+    videoSaved = null;
     return perfSync();
   },
   perf_again: () => perfSync(),

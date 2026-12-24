@@ -94,7 +94,7 @@ fn engine_sections_are_changed_only_when_wanted() {
     assert_eq!(remove(&done.text), game);
     c.engine_on = false;
     assert_eq!(apply(&game, &c).unwrap().written, 1);
-    let rows = compare(&c, &done.text).unwrap();
+    let rows = compare(&c, &done.text, &[]).unwrap();
     assert_eq!(rows.engine[..3].iter().map(|r| r.game.as_deref()).collect::<Vec<_>>(), [Some("1"), Some("4"), None], "the game's own values, not the config's");
 }
 
@@ -399,4 +399,71 @@ fn steps_can_be_undone_and_older_versions_brought_back() {
     let step = m.perf_history()[0].id.clone();
     assert_eq!(m.perf_back(&step).unwrap().id, id);
     assert_eq!((m.perf_view().configs[0].id.clone(), m.perf_history()[0].done), (id, Done::Added));
+}
+
+#[test]
+fn a_config_brings_its_video_settings_along() {
+    const VIDEO: &str = "\"video.cfg\"\n{\n\t\"Version\"\t\t\"20\"\n\t\"setting.defaultres\"\t\t\"2560\"\n\t\"setting.fps_max\"\t\t\"400\"\n\t\"setting.r_shadows\"\t\t\"1\"\n}\n";
+    let (_dir, game, mut m) = world();
+    let video = game.citadel().join("cfg").join("video.txt");
+    let now = || std::fs::read_to_string(&video).unwrap();
+
+    // Shared as one text: lines for gameinfo.gi and a video.txt.
+    let text = "fps_max 240\n\"video.cfg\"\n{\n\"VendorID\" \"1\"\n\"setting.defaultres\" \"800\"\n\"setting.fps_max\" \"0\"\n\"setting.r_shadows\" \"0\"\n}\n";
+    let found = read(text, None).unwrap();
+    assert_eq!((found.settings.clone(), found.video.clone(), found.left_out.clone()), (vec![set("fps_max", "240")], vec![set("fps_max", "0"), set("r_shadows", "0")], vec!["defaultres 800".to_string()]));
+    assert!(read("\"setting.defaultres\" \"800\"", None).is_err(), "nothing but somebody's screen");
+    let id = m.perf_add(Config { name: "Both".into(), settings: found.settings, video: found.video, video_on: true, ..Config::default() }).unwrap().id;
+    m.perf_choose(Some(&id)).unwrap();
+
+    // The game has not written its file yet: the rest goes in, these wait.
+    m.perf_sync().unwrap();
+    let view = m.perf_view();
+    assert!(view.in_game == InGame::Yes && view.written == 1 && !view.video.file && view.video.waiting);
+    std::fs::create_dir_all(video.parent().unwrap()).unwrap();
+    std::fs::write(&video, VIDEO).unwrap();
+    assert!(m.perf_view().in_game == InGame::No && m.perf_sync().unwrap());
+    assert_eq!(now(), VIDEO.replace("\"400\"", "\"0\"").replace("\"1\"\n}", "\"0\"\n}"));
+    let view = m.perf_view();
+    assert!(view.in_game == InGame::Yes && view.video.written == 2 && view.video.saved_at.is_some());
+    let mark = m.setup().unwrap().performance.unwrap();
+
+    // Next to each other, by their own names; one of them left out.
+    let config = view.configs[0].clone();
+    let rows = compare(&config, STOCK_GAMEINFO, &video::settings(VIDEO)).unwrap();
+    assert_eq!(rows.video, [Row { name: "fps_max".into(), value: "0".into(), game: Some("400".into()), on: true }, Row { name: "r_shadows".into(), value: "0".into(), game: Some("1".into()), on: true }]);
+    m.perf_change(&id, Change { off: Some(vec!["video/fps_max".into()]), ..Change::default() }).unwrap();
+    m.perf_sync().unwrap();
+    assert_eq!((now(), value_in(&std::fs::read_to_string(game.gameinfo()).unwrap(), "fps_max").as_deref()), (VIDEO.replace("\"1\"\n}", "\"0\"\n}"), Some("240")), "only the one in video.txt");
+    assert_ne!(m.setup().unwrap().performance.unwrap(), mark, "the crash check sees it");
+    assert_eq!(m.perf_history()[0].diffs, [Diff { name: "video/fps_max".into(), before: Some("0".into()), after: None }]);
+    // Shared again, without the one that is off.
+    assert_eq!(read(&export(&m.perf_view().configs[0]), None).unwrap().video, [set("r_shadows", "0")]);
+
+    // The player's own settings for another config, without the screen's.
+    assert_eq!(m.video_own(), [set("fps_max", "400"), set("r_shadows", "0")]);
+    // Put back: the file as it was, and the config leaves it alone from now on.
+    m.video_restore().unwrap();
+    m.perf_sync().unwrap();
+    let view = m.perf_view();
+    assert!(now() == VIDEO && !view.configs[0].video_on && view.in_game == InGame::Yes && view.video == VideoView { file: true, ..VideoView::default() });
+    // On again, and out with the whole config.
+    m.perf_change(&id, Change { video_on: Some(true), ..Change::default() }).unwrap();
+    m.perf_sync().unwrap();
+    assert_ne!(now(), VIDEO);
+    m.perf_choose(None).unwrap();
+    assert!(m.perf_sync().unwrap() && now() == VIDEO);
+
+    // One with nothing but video settings; what cannot be written is refused.
+    let only = m.perf_add(Config { name: "Only video".into(), video: vec![set("r_shadows", "0")], video_on: true, ..Config::default() }).unwrap();
+    m.perf_choose(Some(&only.id)).unwrap();
+    assert!(m.perf_sync().unwrap());
+    assert_eq!((m.perf_view().in_game, m.setup().unwrap().performance.unwrap().0.as_str()), (InGame::Yes, "Only video"));
+    let bad = Change { video: Some(vec![set("r_shadows", "\"")]), ..Change::default() };
+    assert!(m.perf_change(&only.id, bad).unwrap_err().to_string().contains("r_shadows"));
+    // Changed in the game: named, and left or taken back.
+    std::fs::write(&video, VIDEO).unwrap();
+    assert_eq!(m.perf_view().video.changed.len(), 1);
+    m.video_answer(&["r_shadows".into()], false).unwrap();
+    assert!(m.perf_sync().unwrap() && m.perf_view().video.changed.is_empty() && now() != VIDEO);
 }

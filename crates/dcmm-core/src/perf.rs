@@ -8,11 +8,15 @@
 //! the end of the block they belong to. Taking a config out again gives back
 //! the file byte for byte. A game update replaces the file and the config
 //! with it, so it is put in again before every launch.
+//!
+//! A config can carry video settings along as well; [`crate::video`] puts
+//! those into the game's `video.txt`.
 
 use crate::error::{Error, Result};
 use crate::gameinfo;
 use crate::manager::Manager;
 use crate::util;
+use crate::video::{self, Keeper, VideoView};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -205,6 +209,14 @@ pub struct Setting {
     pub more: Vec<(String, String)>,
 }
 
+impl Setting {
+    /// Its name as a video setting of a config, where a setting for
+    /// `gameinfo.gi` can have the same one: `video/fps_max`.
+    pub fn video_name(&self) -> String {
+        format!("video/{}", self.name)
+    }
+}
+
 /// A value outside `ConVars`: the names of the blocks around it and its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -233,6 +245,10 @@ pub struct Config {
     pub engine: Vec<EngineSetting>,
     /// The engine sections are written as well.
     pub engine_on: bool,
+    /// Settings for the game's `video.txt`.
+    pub video: Vec<Setting>,
+    /// They are written as well.
+    pub video_on: bool,
     /// Names of settings (and of engine settings) that are left out.
     pub off: Vec<String>,
     /// What the settings that were given another value came with, by their
@@ -243,6 +259,11 @@ pub struct Config {
 impl Config {
     fn is_on(&self, name: &str) -> bool {
         !self.off.iter().any(|o| o.eq_ignore_ascii_case(name))
+    }
+
+    /// The video settings that are written.
+    fn video_wanted(&self) -> Vec<Setting> {
+        self.video.iter().filter(|s| self.video_on && self.is_on(&s.video_name())).cloned().collect()
     }
 
     /// Its name as it can stand in a comment.
@@ -258,7 +279,10 @@ impl Config {
 pub struct Found {
     pub settings: Vec<Setting>,
     pub engine: Vec<EngineSetting>,
-    /// Lines that are no settings, such as key binds.
+    /// From a `video.txt`.
+    pub video: Vec<Setting>,
+    /// Lines that are no settings, such as key binds, and the lines of a
+    /// `video.txt` that are about the author's screen and graphics card.
     pub left_out: Vec<String>,
     /// It was a whole gameinfo.gi: only what differs from the game's file
     /// was taken.
@@ -288,17 +312,18 @@ pub fn read(text: &str, game: Option<&str>) -> Result<Found> {
     if text.len() > MAX_TEXT {
         return Err(Error::invalid("This text is too long for a performance config."));
     }
-    let text = text.trim_start_matches('\u{feff}');
-    let without = remove(text);
-    let found = if without.contains('{') { read_blocks(&without, game)? } else { read_lines(&without) };
-    if found.settings.is_empty() && found.engine.is_empty() {
+    let shared = video::take(&remove(text.trim_start_matches('\u{feff}')));
+    let mut found = if shared.rest.contains('{') { read_blocks(&shared.rest, game)? } else { read_lines(&shared.rest) };
+    found.video = shared.settings;
+    found.left_out.extend(shared.of_the_pc);
+    if found.settings.is_empty() && found.engine.is_empty() && found.video.is_empty() {
         return Err(Error::invalid(if found.whole_file {
             "This gameinfo.gi changes no settings compared with your game's file."
         } else {
-            "No settings were found. Paste a gameinfo.gi, its ConVars block, or lines such as \"fps_max 240\"."
+            "No settings were found. Paste a gameinfo.gi, its ConVars block, a video.txt, or lines such as \"fps_max 240\"."
         }));
     }
-    if found.settings.len() + found.engine.len() > MAX_SETTINGS {
+    if found.settings.len() + found.engine.len() + found.video.len() > MAX_SETTINGS {
         return Err(Error::invalid("This text has more settings than a performance config can have."));
     }
     Ok(found)
@@ -643,10 +668,13 @@ pub struct Row {
 pub struct Rows {
     pub settings: Vec<Row>,
     pub engine: Vec<Row>,
+    /// By their bare names, next to the values of the game's `video.txt`.
+    pub video: Vec<Row>,
 }
 
-/// A config's settings next to the values of the game's own file.
-pub fn compare(config: &Config, game: &str) -> Result<Rows> {
+/// A config's settings next to the values of the game's own files: its
+/// `gameinfo.gi` and what its `video.txt` holds.
+pub fn compare(config: &Config, game: &str, video: &[(String, String)]) -> Result<Rows> {
     let nodes = parse(&remove(game))?;
     let nodes = inside(&nodes);
     let convars = find(nodes, "ConVars").and_then(Node::block).map_or(&[][..], |(inner, _)| inner);
@@ -666,11 +694,12 @@ pub fn compare(config: &Config, game: &str) -> Result<Rows> {
             Row { name: s.name(), value: s.value.clone(), game: theirs, on: config.is_on(&s.name()) }
         })
         .collect();
-    Ok(Rows { settings, engine })
+    let video = config.video.iter().map(|s| Row { name: s.name.clone(), value: s.value.clone(), game: video::value_of(video, &s.name).map(str::to_string), on: config.is_on(&s.video_name()) }).collect();
+    Ok(Rows { settings, engine, video })
 }
 
-/// A config as a `ConVars` block somebody else can paste, with only what is
-/// switched on.
+/// A config as a `ConVars` block (and what belongs to it) somebody else can
+/// paste, with only what is switched on.
 pub fn export(config: &Config) -> String {
     let mut out = format!("// {}\n", config.label());
     if let Some(author) = config.author.as_deref().filter(|a| is_value(a)) {
@@ -716,6 +745,7 @@ pub fn export(config: &Config) -> String {
             out.push_str(&format!("{}}}\n", "\t".repeat(open.len())));
         }
     }
+    out.push_str(&video::export(config.video_wanted().iter()));
     out
 }
 
@@ -758,6 +788,8 @@ pub struct View {
     pub skipped: Vec<String>,
     /// Why the game's file could not be looked at.
     pub problem: Option<String>,
+    /// How its video settings stand.
+    pub video: VideoView,
 }
 
 /// A change to a kept config; what is `None` stays.
@@ -770,6 +802,8 @@ pub struct Change {
     pub off: Option<Vec<String>>,
     pub settings: Option<Vec<Setting>>,
     pub engine: Option<Vec<EngineSetting>>,
+    pub video: Option<Vec<Setting>>,
+    pub video_on: Option<bool>,
 }
 
 /// How many steps the history goes back.
@@ -833,7 +867,8 @@ pub struct Step {
 fn in_force(config: &Config) -> BTreeMap<String, (String, String)> {
     let settings = config.settings.iter().filter(|s| config.is_on(&s.name)).map(|s| (s.name.clone(), s.value.clone()));
     let engine = config.engine.iter().filter(|s| config.engine_on && config.is_on(&s.name())).map(|s| (s.name(), s.value.clone()));
-    settings.chain(engine).map(|(name, value)| (name.to_ascii_lowercase(), (name, value))).collect()
+    let video = config.video_wanted().into_iter().map(|s| (s.video_name(), s.value));
+    settings.chain(engine).chain(video).map(|(name, value)| (name.to_ascii_lowercase(), (name, value))).collect()
 }
 
 fn diffs(before: &Config, after: &Config) -> Vec<Diff> {
@@ -851,12 +886,13 @@ fn writable(config: &Config) -> Result<()> {
     let bad = config
         .settings
         .iter()
+        .chain(&config.video)
         .find(|s| !is_name(&s.name) || !is_value(&s.value))
         .map(|s| s.name.clone())
         .or_else(|| config.engine.iter().find(|s| s.path.len() < 2 || !s.path.iter().all(|p| is_name_of_part(p)) || !is_value(&s.value)).map(EngineSetting::name));
     match bad {
-        Some(name) => Err(Error::invalid(format!("\"{name}\" cannot be written into gameinfo.gi with that value."))),
-        None if config.settings.len() + config.engine.len() > MAX_SETTINGS => Err(Error::invalid("A performance config cannot have that many settings.")),
+        Some(name) => Err(Error::invalid(format!("\"{name}\" cannot be written into the game's file with that value."))),
+        None if config.settings.len() + config.engine.len() + config.video.len() > MAX_SETTINGS => Err(Error::invalid("A performance config cannot have that many settings.")),
         None => Ok(()),
     }
 }
@@ -864,7 +900,7 @@ fn writable(config: &Config) -> Result<()> {
 /// What the changed settings of a config came with: known from before, or
 /// the value they had until this change.
 fn came(before: &Config, now: &Config) -> BTreeMap<String, String> {
-    let values = |c: &Config| -> BTreeMap<String, String> { c.settings.iter().map(|s| (s.name.clone(), s.value.clone())).chain(c.engine.iter().map(|s| (s.name(), s.value.clone()))).collect() };
+    let values = |c: &Config| -> BTreeMap<String, String> { c.settings.iter().map(|s| (s.name.clone(), s.value.clone())).chain(c.engine.iter().map(|s| (s.name(), s.value.clone()))).chain(c.video.iter().map(|s| (s.video_name(), s.value.clone()))).collect() };
     let old = values(before);
     values(now)
         .into_iter()
@@ -997,16 +1033,66 @@ impl Manager {
             Ok((false, written, skipped)) => (InGame::No, written, skipped, None),
             Err(e) => (if chosen.is_some() { InGame::No } else { InGame::None }, 0, Vec::new(), Some(e.to_string())),
         };
-        View { active: chosen.map(|c| c.id.clone()), configs: saved.configs, in_game, written, skipped, problem }
+        let file = self.video_file();
+        let video = self.video_keeper().view(file.as_deref(), &chosen.map(Config::video_wanted).unwrap_or_default());
+        // Without a video.txt there is nothing to wait for but the game.
+        let in_game = if video.waiting && video.file { InGame::No } else { in_game };
+        View { active: chosen.map(|c| c.id.clone()), configs: saved.configs, in_game, written, skipped, problem, video }
+    }
+
+    /// The `video.txt` the game reads.
+    pub fn video_file(&mut self) -> Option<std::path::PathBuf> {
+        let game = self.game().ok()?;
+        // A game chosen by hand can lie in a library of a Steam whose folder
+        // was never looked for. Never in tests: that would be the real one.
+        let in_library = game.root().ancestors().any(|a| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steamapps")));
+        let steam = self.steam_root().or_else(|| (in_library && !cfg!(test)).then(|| crate::steam::candidate_steam_roots().into_iter().next()).flatten());
+        video::locate(&game, steam.as_deref())
+    }
+
+    fn video_keeper(&self) -> Keeper {
+        Keeper { record: self.paths.store_dir().join("video.json"), copies: self.paths.backups_dir().join("video") }
+    }
+
+    /// The player's own video settings, for a config that has none.
+    pub fn video_own(&mut self) -> Vec<Setting> {
+        video::own(&video::current(self.video_file().as_deref()))
+    }
+
+    /// Settings of the config that the player changed in the game: keep
+    /// those, or have the config's written again by the next sync.
+    pub fn video_answer(&mut self, names: &[String], keep: bool) -> Result<()> {
+        let have = video::current(self.video_file().as_deref());
+        self.video_keeper().answer(names, keep, &have)
+    }
+
+    /// Puts the player's own `video.txt` back as it was before the first
+    /// config, and stops the config in use from writing its settings again.
+    pub fn video_restore(&mut self) -> Result<()> {
+        if let Some(id) = self.perf_saved().active {
+            self.perf_change(&id, Change { video_on: Some(false), ..Change::default() })?;
+        }
+        self.video_keeper().restore()
     }
 
     /// The config that is in the game's file and a fingerprint of its lines,
     /// for the crash check.
     pub(crate) fn perf_mark(&mut self) -> Option<(String, String)> {
         let text = gameinfo::text_of(&self.game().ok()?).ok()?;
-        let name = applied(&text)?.to_string();
+        let video = self.video_keeper().lines();
+        let name = match applied(&text) {
+            Some(name) => name.to_string(),
+            // One that has nothing but video settings.
+            None if !video.is_empty() => self.perf_active_name()?,
+            None => return None,
+        };
         let ours: Vec<&str> = text.split(BEGIN).skip(1).filter_map(|part| part.split(END).next()).collect();
-        Some((name, format!("{:08x}", crc32fast::hash(ours.concat().as_bytes()))))
+        Some((name, format!("{:08x}", crc32fast::hash((ours.concat() + &video).as_bytes()))))
+    }
+
+    fn perf_active_name(&self) -> Option<String> {
+        let saved = self.perf_saved();
+        saved.configs.into_iter().find(|c| Some(&c.id) == saved.active.as_ref()).map(|c| c.name)
     }
 
     /// The game's own file without a config, for reviewing one.
@@ -1053,6 +1139,12 @@ impl Manager {
         }
         if let Some(engine) = change.engine {
             config.engine = engine;
+        }
+        if let Some(video) = change.video {
+            config.video = video;
+        }
+        if let Some(on) = change.video_on {
+            config.video_on = on;
         }
         writable(config)?;
         config.came = came(&before, config);
@@ -1127,19 +1219,26 @@ impl Manager {
             }
             None => (remove(&text), 0, Vec::new()),
         };
-        if wanted == text {
-            return Ok(false);
+        let changed = wanted != text;
+        if changed {
+            gameinfo::replace_text(&game, &text, &wanted, &self.gameinfo_backup_dir())?;
+            match chosen {
+                Some(config) => log::info!(
+                    "performance config \"{}\" is in gameinfo.gi: {written} setting(s){}",
+                    config.name,
+                    if skipped.is_empty() { String::new() } else { format!(", {} without a place: {}", skipped.len(), skipped.iter().take(10).cloned().collect::<Vec<_>>().join(", ")) }
+                ),
+                None => log::info!("performance config taken out of gameinfo.gi"),
+            }
         }
-        gameinfo::replace_text(&game, &text, &wanted, &self.gameinfo_backup_dir())?;
-        match chosen {
-            Some(config) => log::info!(
-                "performance config \"{}\" is in gameinfo.gi: {written} setting(s){}",
-                config.name,
-                if skipped.is_empty() { String::new() } else { format!(", {} without a place: {}", skipped.len(), skipped.iter().take(10).cloned().collect::<Vec<_>>().join(", ")) }
-            ),
-            None => log::info!("performance config taken out of gameinfo.gi"),
-        }
-        Ok(true)
+        // The two files are independent: what one refuses goes into the
+        // other all the same, and the page says what is missing.
+        let file = self.video_file();
+        let video = self.video_keeper().sync(file.as_deref(), &chosen.map(Config::video_wanted).unwrap_or_default()).unwrap_or_else(|e| {
+            log::warn!("the video settings of the performance config could not be written: {e}");
+            false
+        });
+        Ok(changed || video)
     }
 }
 

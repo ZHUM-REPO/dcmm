@@ -2,18 +2,22 @@
 // value and a control for the config's value. Used when a config is brought
 // in and when a kept one is opened.
 
-import { Plus, RotateCcw, Search, X } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
-import { api } from "../lib/api";
+import { FileUp, MonitorDown, Plus, RotateCcw, Search, X } from "lucide-react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { api, pickConfigFile } from "../lib/api";
 import { COMMANDS } from "../lib/commandLibrary";
 import { plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
-import { aboutSetting, engineName, isSettingName, isSettingValue, lower, type PerfDraft, valueKind, without, withValue } from "../lib/perfDraft";
+import { aboutSetting, engineName, isSettingName, isSettingValue, lower, menuLabel, type PerfDraft, valueKind, valueWords, videoName, without, withValue, withVideo } from "../lib/perfDraft";
 import { grouped } from "../lib/perfGroups";
-import type { PerfRow, PerfRows } from "../lib/types";
+import type { PerfRow, PerfRows, PerfSetting } from "../lib/types";
+import { byMenu } from "../lib/videoSettings";
+import { useApp } from "../store/app";
 import { Badge, Button, Segmented, Toggle } from "./ui";
 
-const shown = (value: string) => (value === "" ? "(empty)" : value);
+const bare = (name: string) => name.replace(/^video\//, "");
+/** How a setting is called where only words can tell the two kinds apart. */
+const called = (name: string) => (name === bare(name) ? name : `${menuLabel(name) ?? bare(name)} (video setting)`);
 
 interface PerfSettingsProps {
   draft: PerfDraft;
@@ -32,20 +36,28 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
   const names = useMemo(() => draft.settings.map((s) => s.name), [draft.settings]);
   const known = useAsync(() => api.consoleKnown(names), [names.join("\n")], "names the game knows");
   const missing = useMemo(() => new Set(known.data?.checked ? known.data.missing : []), [known.data]);
-  const game = useMemo(() => new Map([...rows.settings, ...rows.engine].map((r) => [lower(r.name), r.game])), [rows]);
+  // What the game says to video settings that were added right here.
+  const [asked, setAsked] = useState<PerfSetting[]>([]);
+  const game = useMemo(
+    () => new Map([...[...rows.settings, ...rows.engine].map((r) => [lower(r.name), r.game] as const), ...rows.video.map((r) => [lower(videoName(r)), r.game] as const), ...asked.map((s) => [lower(videoName(s)), s.value] as const)]),
+    [rows, asked],
+  );
   const first = useMemo(() => new Map(Object.entries(came).map(([name, value]) => [lower(name), value])), [came]);
 
   const row = (name: string, value: string): PerfRow => ({ name, value, game: game.get(lower(name)) ?? null, on: !draft.off.has(lower(name)) });
   const settings = draft.settings.map((s) => row(s.name, s.value));
   const engine = draft.engine.map((s) => row(engineName(s), s.value));
+  const video = byMenu(draft.video).map((s) => row(videoName(s), s.value));
+  const all = [...settings, ...engine, ...video];
   const isOther = (r: PerfRow) => first.has(lower(r.name)) && first.get(lower(r.name)) !== r.value;
   const tests: Record<Show, (r: PerfRow) => boolean> = { all: () => true, changed: isOther, differs: (r) => r.game !== r.value, missing: (r) => missing.has(r.name) };
-  const count = (s: Show) => [...settings, ...engine].filter(tests[s]).length;
+  const count = (s: Show) => all.filter(tests[s]).length;
   const needle = filter.trim().toLowerCase();
   // A name is looked for everywhere, whatever is chosen above.
-  const matches = (r: PerfRow) => (needle ? lower(r.name).includes(needle) : tests[show](r));
+  const matches = (r: PerfRow) => (needle ? lower(`${bare(r.name)} ${menuLabel(r.name) ?? ""}`).includes(needle) : tests[show](r));
   const groups = grouped(settings.filter(matches));
   const engineShown = engine.filter(matches);
+  const videoShown = video.filter(matches);
 
   const flip = (list: PerfRow[], on: boolean) => {
     const off = new Set(draft.off);
@@ -59,8 +71,9 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
     <li key={r.name} className={r.on && !disabled ? "" : "off"}>
       <label title={aboutSetting(r.name)}>
         <input type="checkbox" checked={r.on} disabled={disabled} onChange={(e) => flip([r], e.target.checked)} />
-        <span className="mono truncate" title={aboutSetting(r.name) ?? r.name}>
-          {r.name}
+        {menuLabel(r.name) && <span className="truncate">{menuLabel(r.name)}</span>}
+        <span className={`mono truncate${menuLabel(r.name) ? " faint" : ""}`} title={aboutSetting(r.name) ?? r.name}>
+          {bare(r.name)}
         </span>
       </label>
       {missing.has(r.name) && (
@@ -69,17 +82,17 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
         </Badge>
       )}
       <span className="perf-values">
-        {r.game !== null && r.game !== r.value && <span className="faint">{shown(r.game)} → </span>}
+        {r.game !== null && r.game !== r.value && <span className="faint">{valueWords(r.name, r.game)} → </span>}
         {r.game === r.value && <span className="faint">as in the game </span>}
       </span>
       <ValueField name={r.name} value={r.value} disabled={disabled || !r.on} onValue={(value) => onDraft(withValue(draft, r.name, value))} />
       <span className="perf-row-tools">
         {isOther(r) ? (
-          <button type="button" className="mini accent" aria-label={`Give ${r.name} its first value back`} title={`You changed this. It came with ${shown(first.get(lower(r.name)) ?? "")}: click to go back to that`} onClick={() => onDraft(withValue(draft, r.name, first.get(lower(r.name)) ?? ""))}>
+          <button type="button" className="mini accent" aria-label={`Give ${called(r.name)} its first value back`} title={`You changed this. It came with ${valueWords(r.name, first.get(lower(r.name)) ?? "")}: click to go back to that`} onClick={() => onDraft(withValue(draft, r.name, first.get(lower(r.name)) ?? ""))}>
             <RotateCcw size={13} aria-hidden />
           </button>
         ) : (
-          <button type="button" className="mini danger quiet" aria-label={`Take ${r.name} out of the config`} title="Take it out of the config" onClick={() => onDraft(without(draft, r.name))}>
+          <button type="button" className="mini danger quiet" aria-label={`Take ${called(r.name)} out of the config`} title="Take it out of the config" onClick={() => onDraft(without(draft, r.name))}>
             <X size={13} aria-hidden />
           </button>
         )}
@@ -87,7 +100,7 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
     </li>
   );
   const options: { value: Show; label: string }[] = [
-    { value: "all", label: `All ${settings.length + engine.length}` },
+    { value: "all", label: `All ${all.length}` },
     { value: "differs", label: `Not as in the game ${count("differs")}` },
     ...(count("changed") > 0 || show === "changed" ? [{ value: "changed" as const, label: `Changed by you ${count("changed")}` }] : []),
     ...(missing.size > 0 ? [{ value: "missing" as const, label: `Not in your game ${count("missing")}` }] : []),
@@ -136,7 +149,38 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
           <ul>{engineShown.map((r) => line(r, !draft.engineOn))}</ul>
         </section>
       )}
-      {groups.length === 0 && engineShown.length === 0 && <p className="muted">{needle ? "No setting has that in its name." : settings.length + engine.length === 0 ? "This config has no settings yet. Add the first one below." : "None of the settings."}</p>}
+      {(videoShown.length > 0 || (!needle && show === "all")) && (
+        <section data-group="video">
+          <header>
+            <h3>Video settings</h3>
+            {videoShown.length > 0 && (
+              <>
+                <span className="faint small">
+                  {videoShown.filter((r) => r.on).length} of {videoShown.length}
+                </span>
+                <Toggle checked={draft.videoOn} label="Change video settings as well" onChange={(videoOn) => onDraft({ ...draft, videoOn })} />
+              </>
+            )}
+          </header>
+          <p className="muted small">
+            {video.length > 0
+              ? "What the game's Settings screen changes, and some it does not show. They go into video.txt; your own values come back when the config is turned off."
+              : "This config leaves the game's video settings alone. Add yours to have them come and go with it."}
+          </p>
+          {videoShown.length > 0 && <ul>{videoShown.map((r) => line(r, !draft.videoOn))}</ul>}
+          {!needle && (
+            <AddVideo
+              onFound={(found, inGame) => {
+                setAsked((old) => [...old, ...inGame]);
+                onDraft(withVideo(draft, found));
+              }}
+            />
+          )}
+        </section>
+      )}
+      {groups.length === 0 && engineShown.length === 0 && videoShown.length === 0 && (
+        <p className="muted">{needle ? "No setting has that in its name." : all.length === 0 ? "This config has no settings yet. Add the first one below." : "None of the settings."}</p>
+      )}
       <AddSetting
         taken={draft.settings.map((s) => lower(s.name))}
         onAdd={(name, value) => {
@@ -165,13 +209,13 @@ function ValueField({ name, value, disabled, onValue }: ValueFieldProps) {
   if (kind === "switch" && now.kind === "switch") {
     return (
       <span className="perf-value">
-        <Toggle checked={now.on} disabled={disabled} label={`${name}: ${now.on ? "on" : "off"} (${value})`} onChange={(on) => onValue(now.values[on ? 1 : 0])} />
+        <Toggle checked={now.on} disabled={disabled} label={`${called(name)}: ${now.on ? "on" : "off"} (${value})`} onChange={(on) => onValue(now.values[on ? 1 : 0])} />
       </span>
     );
   }
   if (kind === "choice" && now.kind === "choice") {
     return (
-      <select className="input perf-value" aria-label={`Value of ${name}`} value={value} disabled={disabled} onChange={(e) => onValue(e.target.value)}>
+      <select className="input perf-value" aria-label={`Value of ${called(name)}`} value={value} disabled={disabled} onChange={(e) => onValue(e.target.value)}>
         {now.choices.map((c) => (
           <option key={c.value} value={c.value}>
             {c.label}
@@ -184,15 +228,52 @@ function ValueField({ name, value, disabled, onValue }: ValueFieldProps) {
   return (
     <input
       className={`input mono perf-value${bad ? " invalid" : ""}`}
-      aria-label={`Value of ${name}`}
+      aria-label={`Value of ${called(name)}`}
       aria-invalid={bad}
-      title={bad ? "Quotes and backslashes cannot stand in gameinfo.gi" : value}
+      title={bad ? "Quotes and backslashes cannot stand in the game's file" : value}
       value={value}
       maxLength={256}
       spellCheck={false}
       disabled={disabled}
       onChange={(e) => onValue(e.target.value)}
     />
+  );
+}
+
+/** Video settings for a config: the player's own of today, or those of a file. */
+function AddVideo({ onFound }: { onFound: (video: PerfSetting[], inGame: PerfSetting[]) => void }) {
+  const run = useApp((s) => s.run);
+  const busy = useApp((s) => s.busy);
+  const [problem, setProblem] = useState<ReactNode>(null);
+  const own = async () => {
+    const found = await run("perf:video", api.perfVideoOwn);
+    if (!found) return;
+    setProblem(found.length === 0 ? "Deadlock has not written its video settings yet. Start the game once, then try again." : null);
+    if (found.length > 0) onFound(found, found);
+  };
+  const file = async () => {
+    const path = await pickConfigFile();
+    if (!path) return;
+    const review = await run("perf:video", () => api.perfReadFile(path));
+    if (!review) return;
+    const { video } = review.found;
+    setProblem(video.length === 0 ? "This file has no video settings: its lines do not start with \"setting.\"." : null);
+    if (video.length > 0) onFound(video, review.rows.video.flatMap((r) => (r.game === null ? [] : [{ name: r.name, value: r.game }])));
+  };
+  return (
+    <div className="perf-add-video">
+      <Button size="sm" icon={<MonitorDown size={14} aria-hidden />} busy={busy["perf:video"]} onClick={() => void own()}>
+        Add those my game has now
+      </Button>
+      <Button size="sm" variant="ghost" icon={<FileUp size={14} aria-hidden />} disabled={busy["perf:video"]} onClick={() => void file()}>
+        From a video.txt…
+      </Button>
+      {problem && (
+        <span className="small warning-text" role="alert">
+          {problem}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -211,7 +292,7 @@ function AddSetting({ taken, onAdd }: { taken: string[]; onAdd: (name: string, v
       : v === ""
         ? "Give it a value."
         : !isSettingValue(v)
-          ? "Quotes and backslashes cannot stand in gameinfo.gi."
+          ? "Quotes and backslashes cannot stand in the game's file."
           : taken.includes(lower(n))
             ? `${n} is in this config already.`
             : null;

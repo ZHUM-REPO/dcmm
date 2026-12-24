@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Video settings in a performance config** (since 0.80.0): a config can
+  bring settings for the game's `video.txt` along, from a file somebody
+  shared or as your game has them now, shown with the names and choices of
+  the game's own menu. Your values come back when the config is turned off;
+  what you change in the game in the meantime stays yours, and the file from
+  before the first config is kept and can be put back.
 - **Your own performance config** (since 0.79.0): change the values of a
   config with a switch, a choice or a field, put one back to what it came
   with, add settings, start an empty config or keep a copy. The history lists
@@ -1051,9 +1057,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 378 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 388 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 190 interface checks in a real browser
+npm run test:ui             # 194 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1072,7 +1078,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.79.0. The test suites above pass, and the real application was run in
+Version 0.80.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

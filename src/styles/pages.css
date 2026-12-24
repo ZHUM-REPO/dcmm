@@ -4034,6 +4034,21 @@ li:hover > .perf-row-tools > .mini.quiet,
   opacity: 1;
 }
 
+.perf-add-video {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.perf-own-video {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
 .perf-add {
   display: flex;
   flex-direction: column;

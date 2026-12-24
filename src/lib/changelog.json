@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.80.0",
+    "date": "2026-12-24",
+    "added": [
+      "Performance configs can carry video settings: open or paste a video.txt somebody shared, or add the video settings your game has now. They are shown with the names and choices of the game's own menu.",
+      "Your own values come back when the config is turned off. What you change in the game in the meantime is yours: DCMM names it and asks whether to keep it or to use the config's value.",
+      "The video.txt from before the first config is kept and can be put back.",
+      "Settings about the author's screen, window and graphics card are left out."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.79.0",
     "date": "2026-12-24",
     "added": [

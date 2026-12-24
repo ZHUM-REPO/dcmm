@@ -64,6 +64,7 @@ pub mod texture;
 pub mod updates;
 pub mod util;
 pub mod vdf;
+pub mod video;
 pub mod vpk;
 pub mod wrapped;
 

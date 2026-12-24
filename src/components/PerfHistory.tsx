@@ -6,16 +6,18 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatDateTime, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
+import { menuLabel, valueWords } from "../lib/perfDraft";
 import type { PerfDiff, PerfStep } from "../lib/types";
 import { Button } from "./ui";
 
 const SHOWN = 5;
 
-/** "fps_max 240 → 165", "r_shadows left out", "cl_mine 1 new". */
+/** "fps_max 240 → 165", "r_shadows left out", "cl_mine 1", "Shadow quality Ultra → Low". */
 function said(d: PerfDiff): string {
-  if (d.after === null) return `${d.name} left out`;
-  if (d.before === null) return `${d.name} ${d.after}`;
-  return `${d.name} ${d.before} → ${d.after}`;
+  const name = menuLabel(d.name) ?? d.name.replace(/^video\//, "");
+  if (d.after === null) return `${name} left out`;
+  const after = valueWords(d.name, d.after);
+  return d.before === null ? `${name} ${after}` : `${name} ${valueWords(d.name, d.before)} → ${after}`;
 }
 
 const WORDS: Record<PerfStep["done"], string> = { added: "added", used: "put into use", turnedOff: "turned off", changed: "changed", removed: "deleted" };
