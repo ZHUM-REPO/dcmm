@@ -1,12 +1,12 @@
 {
-  "version": "0.96.0",
-  "notes": "A page for making mods: follow your editor's VPK or a folder, and each new version goes into your library and the game.",
+  "version": "0.97.0",
+  "notes": "Skins without a picture get one, drawn from their 3D model in the pose of the hero selection.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.96.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.96.0-setup.exe",
-    "size": 5612082,
-    "sha256": "7efaa759ed7759443119b3f87bc96d8ad7cdca3f28dd27a870fbc7ce7ffadf12"
+    "name": "DCMM-0.97.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.97.0-setup.exe",
+    "size": 5620504,
+    "sha256": "1ecbf77b60ad8ed01ab785c4ad8a53e2c54370152fc9b388262f61b540d6610f"
   },
-  "signature": "Q2K83cG5srdBhMaDKqxTlwfO2919Y/zsB73uzoNRwm0oKeoEv99ACeUPnXj7Zy7BI0EmBQ7sfRat+48M1hupCw=="
+  "signature": "X6hfeKlUJWuPgJ2hpFBjaGNOJbU1PiAx+GjbD0whg27S+SEq7g4HZ0bqu6NkV+7NP6IYG8a2aE8Rk9ivTTEdDA=="
 }
