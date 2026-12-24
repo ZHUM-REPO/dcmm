@@ -1,12 +1,12 @@
 {
-  "version": "0.99.0",
-  "notes": "Two update channels: Experimental gets every version, Stable the finished ones from 1.0 on. DCMM looks for a new version when it or Deadlock is opened or closed, and a bar offers to restart into it.",
+  "version": "0.100.0",
+  "notes": "Download all: every file of a mod with one click, in the mod's window and on its page in the store.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.99.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.99.0-setup.exe",
-    "size": 5672016,
-    "sha256": "3485ce9f3ac0b53efd0540fd764f456b0734fecf7a2b0b82ac99e37b1a3aa54f"
+    "name": "DCMM-0.100.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.100.0-setup.exe",
+    "size": 5673529,
+    "sha256": "7fe814ffeed2c254cde1031e9d5dd6e07db78227de9262e6bd2b639d0dd783d3"
   },
-  "signature": "SzOrhDS66W+ZJ+9+e8+tv92tes7819kbk1XRnd4tf7OQ7Bx3r9HE5X5ycKHEJZ+tMsfLHQQtum8hpv93mWwgBQ=="
+  "signature": "FsU6NNU8HKcdt1V6VYvlztbSjDiISfT+uiqNUEqnpgehjDeLcG9DbU3I/KNYluOELw3kFFo/WzMENeZ23vEtDw=="
 }
