@@ -94,7 +94,9 @@ export interface InstalledMod {
    *  when the game is closed (unless the user decides first). */
   held?: boolean;
   /** Set for a skin DCMM made from another one by changing its colors. */
-  recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor } | null;
+  recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor; pictures: boolean } | null;
+  /** Set for a mod DCMM made of pictures the player chose for a hero. */
+  pictures?: { hero: string; kinds: PictureKind[] } | null;
 }
 
 export interface ProfileEntry {
@@ -1160,10 +1162,38 @@ export interface PaintRequest {
   replace: string | null;
   /** Switch the skin it is made from off, and this one on in its place. */
   instead: boolean;
+  /** Give the hero's pictures (card, icons) these colors, too. */
+  pictures: boolean;
 }
 
-/** The skin that was made. */
-export interface PaintedSkin {
+/** What a picture of a hero in the game's interface is for. */
+export type PictureKind = "card" | "hurt" | "gloat" | "small" | "minimap" | "topBar" | "weapon";
+
+export interface HeroPicture {
+  kind: PictureKind;
+  path: string;
+  width: number;
+  height: number;
+  /** It comes from the mod, not from the game. */
+  own: boolean;
+  /** Red, green, blue and opacity of every pixel. */
+  pixels: Uint8ClampedArray<ArrayBuffer>;
+}
+
+export interface PicturesRequest {
+  hero: string;
+  name: string;
+  /** The new ones, every pixel as base64, in the size the game's has. */
+  pictures: { kind: PictureKind; pixels: string }[];
+  cover: string | null;
+  /** A mod made this way before that gets them; what is not named stays. */
+  replace: string | null;
+  /** What goes back to the game's own picture in it. */
+  drop: PictureKind[];
+}
+
+/** A mod that was made here (other colors, pictures), or changed again. */
+export interface MadeMod {
   id: string;
   name: string;
   /** Deadlock is running: it is switched on when the game closes. */

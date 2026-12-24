@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -21,6 +21,7 @@ const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 function sourceLine(mod: InstalledMod): string {
   const source = mod.source;
   if (mod.recolored) return `Made with DCMM from ${mod.recolored.from === null ? `the game's own look of ${mod.recolored.fromName}` : `"${mod.recolored.fromName}"`} by changing its colors`;
+  if (mod.pictures) return `Made with DCMM: pictures of ${mod.pictures.hero} you chose`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
   const origin = localOrigin(mod);
   if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
@@ -173,6 +174,7 @@ export function InstalledModal() {
   const reinstallMod = useApp((s) => s.reinstallMod);
   const showMod = useApp((s) => s.showMod);
   const showLink = useApp((s) => s.showLink);
+  const showPictures = useApp((s) => s.showPictures);
   const ask = useApp((s) => s.ask);
 
   const mod = library.mods.find((m) => m.id === id) ?? null;
@@ -389,6 +391,11 @@ export function InstalledModal() {
           </label>
           <div className="row">
             <PreviewButton mod={mod} />
+            {mod.pictures && (
+              <Button size="sm" icon={<Images size={14} aria-hidden />} onClick={() => showPictures({ hero: mod.pictures!.hero, modId: mod.id })}>
+                Change pictures
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -410,7 +417,7 @@ export function InstalledModal() {
             : "Replace files below puts the mod's VPKs back from your computer; Remove takes it out of the library."}
         </Notice>
       )}
-      {source.type === "local" && !mod.recolored && (
+      {source.type === "local" && !mod.recolored && !mod.pictures && (
         <Notice
           tone="info"
           actions={
@@ -536,7 +543,7 @@ export function InstalledModal() {
         </section>
       )}
 
-      {source.type === "local" && !mod.recolored && <ReplaceFiles mod={mod} />}
+      {source.type === "local" && !mod.recolored && !mod.pictures && <ReplaceFiles mod={mod} />}
 
       {conflicts.length > 0 && (
         <section>

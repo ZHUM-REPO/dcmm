@@ -203,6 +203,13 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Pictures of your own for a hero** (since 0.83.0): "Hero pictures" on the
+  Hero Skins page replaces the card (also hurt and gloating), the small
+  portrait, the minimap icon, the one in the top bar and the weapon. Choose or
+  paste a picture, move and zoom it in the frame, use it for all of them, or
+  take the view from the 3D preview. They become one mod, which stays on
+  whichever skin you use and can be changed later. A skin with other colors
+  can give its colors to the hero's pictures, too.
 - **Other colors for a skin** (since 0.82.0): "Change colors" in the 3D
   preview, on a mod's page, in its right-click menu and, for the game's own
   look of any hero, on the Hero Skins page. Click a color on the model, say
@@ -712,9 +719,9 @@ DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
 application are **not** in DCMM:
 
-- From DMM's "Mod Foundry": swapping hero pictures and sounds (changing a
-  skin's colors is there since 0.82.0); and animations, cloth and effects in
-  the 3D preview.
+- From DMM's "Mod Foundry": swapping sounds (changing a skin's colors and a
+  hero's pictures is there since 0.82.0 and 0.83.0); and animations, cloth
+  and effects in the 3D preview.
 - A live match view and the region/server picker.
 - What needs DMM's own servers or an account there: cloud backup of profiles,
   a community crosshair library, squads, reports of broken mods, and a hosted
@@ -1071,9 +1078,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 407 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 411 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 203 interface checks in a real browser
+npm run test:ui             # 207 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1092,7 +1099,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.82.0. The test suites above pass, and the real application was run in
+Version 0.83.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

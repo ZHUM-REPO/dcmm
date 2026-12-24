@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.83.0",
+    "date": "2026-12-24",
+    "added": [
+      "Pictures of your own for a hero: \"Hero pictures\" on the Hero Skins page replaces the card (also hurt and gloating), the small portrait, the icons on the minimap and in the top bar, and the weapon.",
+      "Choose a picture or paste one, move and zoom it in the frame, mirror it, cut it round, and use it for all of them with one click.",
+      "The view in the 3D preview can be used as a picture of the hero.",
+      "A skin with changed colors can give the same colors to the hero's pictures."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.82.0",
     "date": "2026-12-24",
     "added": [

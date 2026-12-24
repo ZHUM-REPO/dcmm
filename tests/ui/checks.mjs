@@ -5019,7 +5019,7 @@ try {
     await page.locator('.toast:has-text("Blue detective\\" was made and is switched on")').waitFor();
     expect((await page.locator(".preview3d").count()) === 0, "the preview is closed");
     const [asked] = await paints();
-    expect(asked.from.type === "mod" && asked.from.unit === 0 && asked.model.endsWith("/haze.vmdl") && asked.instead === true && asked.replace === null && asked.name === "Blue detective", JSON.stringify({ ...asked, cover: null }));
+    expect(asked.from.type === "mod" && asked.from.unit === 0 && asked.model.endsWith("/haze.vmdl") && asked.instead === true && asked.replace === null && asked.pictures === false && asked.name === "Blue detective", JSON.stringify({ ...asked, cover: null }));
     expect(JSON.stringify(asked.recolor) === '{"all":{"hue":0,"strength":1,"light":1},"changes":[{"from":"#d72d28","to":"#2f7bd0","reach":0.12,"only":null}]}', JSON.stringify(asked.recolor));
     expect(asked.cover.startsWith("data:image/jpeg;base64,") && asked.cover.length > 2000, "with a picture of it");
     await page.click('.toast:has-text("Blue detective") button:has-text("Open")');
@@ -5110,6 +5110,156 @@ try {
   await page.context().close();
   // The refusal is logged as an error, which is right; anything else is not.
   problems.push(...colorsLogged.filter((line) => !line.includes("None of these colors is on this model")));
+  // ---- pictures of a hero --------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  /** A picture 400 wide and 200 high, red on the left and blue on the right, as a file. */
+  const redBlue = async () => {
+    const url = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [400, 200];
+      const pen = canvas.getContext("2d");
+      pen.fillStyle = "#ff0000";
+      pen.fillRect(0, 0, 200, 200);
+      pen.fillStyle = "#0000ff";
+      pen.fillRect(200, 0, 200, 200);
+      return canvas.toDataURL("image/png");
+    });
+    return { name: "red-blue.png", mimeType: "image/png", buffer: Buffer.from(url.split(",")[1], "base64") };
+  };
+  /** The color at a place of the frame, given as shares of it. */
+  const inFrame = (x, y) =>
+    page.locator(".pics-frame canvas").evaluate(
+      (canvas, [x, y]) => {
+        const [r, g, b, a] = canvas.getContext("2d").getImageData(Math.floor(canvas.width * x), Math.floor(canvas.height * y), 1, 1).data;
+        return a < 128 ? "nothing" : r > 200 && b < 60 && g < 60 ? "red" : b > 200 && r < 60 ? "blue" : r > 180 && g > 90 && b < 90 ? "orange" : `${r},${g},${b}`;
+      },
+      [x, y],
+    );
+  /** Waits until these places of the frame have these colors: it is drawn a moment after a change. */
+  const frameShows = async (why, ...places) => {
+    let seen = [];
+    for (let i = 0; i < 100; i++) {
+      seen = [];
+      for (const [x, y] of places) seen.push(await inFrame(x, y));
+      if (places.every(([, , want], k) => (want.startsWith("!") ? seen[k] !== want.slice(1) : seen[k] === want))) return;
+      await page.waitForTimeout(50);
+    }
+    expect(false, `${why}: ${seen.join(", ")}`);
+  };
+  const yours = async () => (await page.locator(".pics-list li:has(.badge) strong").allInnerTexts()).join("|");
+  const heroRequests = () => page.evaluate(() => window.__dcmmPreview.heroRequests.map((r) => ({ ...r, cover: r.cover?.slice(0, 22), pictures: r.pictures.map((p) => ({ kind: p.kind, bytes: atob(p.pixels).length, first: [0, 1, 2, 3].map((i) => atob(p.pixels).charCodeAt(i)) })) })));
+  await check("hero pictures: one of your own is placed in the frame, used for all, and saved as a mod", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Hero pictures")');
+    await page.locator('.modal .chip:has-text("Infernus")').click();
+    await page.locator('.modal h2:has-text("Pictures of Infernus")').waitFor();
+    await page.locator(".pics-frame canvas").waitFor();
+    expect((await page.locator(".pics-list strong").allInnerTexts()).join("|") === "Card|Card, hurt|Card, gloating|Small portrait|Minimap|Top bar|Weapon", "all the game has");
+    await frameShows("the game's own first", [0.5, 0.45, "orange"], [0.02, 0.02, "nothing"]);
+    const save = page.locator('.pics-save button[type="submit"]');
+    expect(await save.isDisabled(), "nothing to save yet");
+    await page.setInputFiles('input[aria-label="Picture file"]', await redBlue());
+    await page.locator(".pics-tools").waitFor();
+    expect((await yours()) === "Card", await yours());
+    await frameShows("it fills the frame, the middle in the middle", [0.1, 0.5, "red"], [0.9, 0.5, "blue"]);
+    // To the right by more than half the frame: only the red half is left in it.
+    const box = await page.locator(".pics-frame").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await frameShows("it was moved", [0.98, 0.5, "red"]);
+    await page.click('button[aria-label="Mirror it"]');
+    await frameShows("and mirrored", [0.02, 0.5, "blue"]);
+    await page.click('button[aria-label="Mirror it"]');
+    // The wheel zooms out until its edges show; round cuts the corners off.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 100);
+    await frameShows("smaller than the frame", [0.5, 0.02, "nothing"]);
+    await page.getByLabel("Zoom", { exact: true }).fill("0");
+    await page.getByLabel("Round").check();
+    await frameShows("round", [0.02, 0.02, "nothing"], [0.5, 0.02, "!nothing"]);
+    await page.click('button:has-text("Use it for all of them")');
+    expect((await yours()) === "Card|Card, hurt|Card, gloating|Small portrait|Minimap|Top bar", await yours());
+    await page.fill('.pics-save input[aria-label="Name of the mod"]', "Two colors");
+    await save.click();
+    await page.locator('.toast:has-text("Two colors\\" was made and is switched on")').waitFor();
+    const [asked] = await heroRequests();
+    expect(asked.hero === "Infernus" && asked.name === "Two colors" && asked.replace === null && asked.drop.length === 0 && asked.cover === "data:image/jpeg;base64", JSON.stringify(asked));
+    expect(asked.pictures.map((p) => `${p.kind} ${p.bytes}`).join() === "card 425600,hurt 425600,gloat 425600,small 65536,minimap 10000,topBar 96000", JSON.stringify(asked.pictures));
+    expect(asked.pictures[1].first.join() === "255,0,0,255", "red, green, blue, opacity: the corner of one that fills its frame");
+  });
+  await check("hero pictures: a mod made of them is changed: one is new, one goes back to the game's", async () => {
+    await page.click('.toast:has-text("Two colors") button:has-text("Open")');
+    await page.locator("text=Made with DCMM: pictures of Infernus you chose").waitFor();
+    expect((await page.locator('.modal button:has-text("Find on GameBanana")').count()) === 0, "there is no page to look for");
+    await page.click('.installed-head button:has-text("Change pictures")');
+    await page.locator(".pics-frame canvas").waitFor();
+    await page.waitForFunction(() => document.querySelectorAll(".pics-list li .badge").length === 6);
+    await page.locator('.pics-list button:has-text("Small portrait")').click();
+    await frameShows("as they were saved", [0.02, 0.02, "red"]);
+    await page.locator('.pics-main button:has-text("The game\'s own")').click();
+    await frameShows("back to the game's", [0.5, 0.45, "orange"]);
+    await page.locator('.pics-list button:has-text("Weapon")').click();
+    await page.setInputFiles('input[aria-label="Picture file"]', await redBlue());
+    await page.locator(".pics-tools").waitFor();
+    expect((await page.locator('button:has-text("Use it for all of them")').count()) === 0, "a weapon is no picture of the hero");
+    await page.click('.pics-save button:has-text("Save the pictures")');
+    await page.locator('.toast:has-text("Two colors\\" has its new pictures")').waitFor();
+    const asked = (await heroRequests()).at(-1);
+    expect(asked.replace?.startsWith("local-pictures") && asked.drop.join() === "small" && asked.pictures.map((p) => p.kind).join() === "weapon", JSON.stringify(asked));
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+  });
+  await check("hero pictures: from the 3D view, pasted, a file that is none, and a question before they are lost", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.installed-head button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await page.click('.preview-tools button[aria-label="Use this view as a picture of Haze"]');
+    await page.locator('.modal h2:has-text("Pictures of Haze")').waitFor();
+    await page.locator(".pics-tools").waitFor();
+    expect((await yours()) === "Card", "the card is the view");
+    // The empty space around the figure is cut off: its head is at the upper edge.
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector(".pics-frame canvas");
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, 12);
+      return [...data].filter((v, i) => i % 4 === 3 && v > 128).length > 40;
+    });
+    await page.locator('.pics-list button:has-text("Minimap")').click();
+    const file = await redBlue();
+    await page.evaluate((bytes) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], "x.png", { type: "image/png" }));
+      window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+    }, file.buffer.toString("base64"));
+    await page.locator('.pics-list li:has-text("Minimap") .badge').waitFor();
+    await frameShows("pasted", [0.1, 0.5, "red"]);
+    await page.setInputFiles('input[aria-label="Picture file"]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no picture") });
+    await page.locator('.toast:has-text("This file could not be read as a picture.")').waitFor();
+    await frameShows("the one before stays", [0.1, 0.5, "red"]);
+    await page.keyboard.press("Escape");
+    await page.locator('.modal h2:has-text("Close without saving?")').waitFor();
+    await page.locator('.modal:has(h2:has-text("Close without saving?")) button.btn-danger').click();
+    await page.locator(".pics").waitFor({ state: "detached" });
+    expect((await page.locator(".preview3d").count()) === 1, "the preview is still there");
+  });
+  await check("colors: the hero's pictures get them, too, if wanted", async () => {
+    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await page.locator(".color-save").waitFor();
+    await page.getByLabel("Strength", { exact: true }).fill("0");
+    expect((await page.locator(".painted-card").count()) === 0, "only if wanted");
+    await page.getByLabel(/The same colors for the pictures of Haze/).check();
+    await page.locator(".painted-card").waitFor();
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector(".painted-card");
+      const [r, g, b, a] = canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height * 0.45, 1, 1).data;
+      return canvas.width === 280 && a === 255 && Math.abs(r - g) < 4 && Math.abs(g - b) < 4;
+    });
+    await page.locator('.color-save button[type="submit"]').click();
+    await page.locator('.toast:has-text("Midnight Haze (my colors)\\" was made")').waitFor();
+    expect((await paints()).at(-1).pictures === true, "the request says so");
+  });
+  await page.context().close();
   // ---- windows over windows ------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("windows: only the one on top can be reached, with the keyboard too, and each gives the focus back", async () => {

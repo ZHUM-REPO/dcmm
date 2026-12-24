@@ -12,8 +12,9 @@ use crate::game::GamePaths;
 use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
+use crate::heropics::{self, PicturesRequest};
 use crate::model::{
-    DeployMethod, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
+    DeployMethod, HeroPictures, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
     UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;
@@ -1237,6 +1238,7 @@ impl Manager {
             skipped_update: None,
             files,
             recolored: None,
+            pictures: None,
         };
         installed.sync_files();
         match &plan {
@@ -1964,9 +1966,14 @@ impl Manager {
     pub fn paint_job(&mut self, from: &PaintFrom) -> Result<PaintJob> {
         let (sources, own) = self.preview_sources(from, crate::preview::With::Mod, true)?;
         Ok(match from {
-            PaintFrom::Hero { hero } => PaintJob { sources, own, parts: Vec::new(), from: None, from_name: hero.clone(), hero: Some(hero.clone()), nsfw: false },
+            PaintFrom::Hero { hero } => {
+                let pictures = self.hero_picture_files(hero);
+                PaintJob { sources, own, parts: Vec::new(), from: None, from_name: hero.clone(), hero: Some(hero.clone()), pictures, nsfw: false }
+            }
             PaintFrom::Mod { id, unit } => {
                 let units = self.shown_units(id, *unit, true)?;
+                let hero = self.get_mod(id)?.hero.clone();
+                let pictures = hero.as_deref().map(|h| self.hero_picture_files(h)).unwrap_or_default();
                 let m = self.get_mod(id)?;
                 let parts = crate::recolored::parts_of(&units.iter().map(|i| &m.units[*i]).collect::<Vec<_>>(), &self.paths.mod_dir(id));
                 // A second change of colors still starts from the first skin.
@@ -1974,7 +1981,7 @@ impl Manager {
                     Some(r) if m.colors_unit().is_some() => (r.from.clone(), r.from_name.clone()),
                     _ => (Some(m.id.clone()), m.name.clone()),
                 };
-                PaintJob { sources, own, parts, from, from_name, hero: m.hero.clone(), nsfw: m.nsfw }
+                PaintJob { sources, own, parts, from, from_name, hero, pictures, nsfw: m.nsfw }
             }
         })
     }
@@ -2011,7 +2018,7 @@ impl Manager {
         let made = self.install_from(InstallFrom::Own(&parts), meta, request.replace.as_deref(), None, enable_new)?;
         let id = made.id.clone();
         let m = self.get_mod_mut(&id)?;
-        m.recolored = Some(Recolored { from: job.from.clone(), from_name: job.from_name.clone(), model: request.model.clone(), recolor: request.recolor.clone() });
+        m.recolored = Some(Recolored { from: job.from.clone(), from_name: job.from_name.clone(), model: request.model.clone(), recolor: request.recolor.clone(), pictures: request.pictures });
         if request.replace.is_some() {
             // The name can be changed along with the colors.
             m.name = name.to_string();
@@ -2044,6 +2051,97 @@ impl Manager {
             if request.replace.is_some() { ", in place of its former colors" } else { "" },
             if request.instead { "; it takes the place of the skin it was made from" } else { "" }
         );
+        self.get_mod(&id).cloned()
+    }
+
+    // -- pictures of a hero --------------------------------------------------
+
+    /// The files of a hero's pictures; empty when the game does not say.
+    fn hero_picture_files(&mut self, hero: &str) -> Vec<String> {
+        self.hero_pictures(hero).map(|files| files.into_iter().map(|f| f.1).collect()).unwrap_or_else(|e| {
+            log::warn!("the pictures of {hero} were not found: {e}");
+            Vec::new()
+        })
+    }
+
+    fn hero_pictures(&mut self, hero: &str) -> Result<Vec<(heropics::Kind, String)>> {
+        let code = self.hero_code(hero).ok_or_else(|| Error::invalid(format!("{hero} is not a hero DCMM knows")))?;
+        heropics::files(&self.preview_game(), &code).map_err(Error::invalid)
+    }
+
+    /// The pictures the game's interface shows of a hero: as the game has
+    /// them, or as a mod of the library (`id`) shows them.
+    pub fn read_hero_pictures(&mut self, hero: &str, id: Option<&str>) -> Result<Vec<heropics::Picture>> {
+        let files = self.hero_pictures(hero)?;
+        let mut archives = match id {
+            Some(id) => self.preview_archives(id)?,
+            None => Vec::new(),
+        };
+        let own = archives.len();
+        archives.extend(self.preview_game().archives);
+        let pictures = heropics::read(&crate::preview::Sources { archives }, own, &files);
+        if pictures.is_empty() {
+            return Err(Error::invalid(format!("the game's pictures of {hero} could not be read")));
+        }
+        Ok(pictures)
+    }
+
+    /// Makes a mod out of pictures the player chose for a hero, or changes
+    /// one made this way: what is not named in the request stays.
+    pub fn save_hero_pictures(&mut self, request: &PicturesRequest, enable_new: bool) -> Result<InstalledMod> {
+        check_cover(request.cover.as_deref())?;
+        let name = request.name.trim();
+        if name.is_empty() {
+            return Err(Error::invalid("the mod needs a name"));
+        }
+        let files = self.hero_pictures(&request.hero)?;
+        let game = self.preview_game();
+        let mut kept: Vec<(heropics::Kind, String, Vec<u8>)> = Vec::new();
+        if let Some(id) = &request.replace {
+            if self.get_mod(id)?.pictures.as_ref().is_none_or(|p| p.hero != request.hero) {
+                return Err(Error::invalid(format!("this mod does not hold pictures of {}", request.hero)));
+            }
+            let mine = crate::preview::Sources { archives: self.preview_archives(id)? };
+            let mut found = mine.get(&files.iter().map(|f| f.1.clone()).collect());
+            let stays = |kind: &heropics::Kind| !request.drop.contains(kind) && !request.pictures.iter().any(|(k, _)| k == kind);
+            kept.extend(files.iter().filter(|(kind, _)| stays(kind)).filter_map(|(kind, path)| Some((*kind, path.clone(), found.remove(path)?.1))));
+        }
+        for (kind, pixels) in &request.pictures {
+            let Some((_, path)) = files.iter().find(|f| f.0 == *kind) else {
+                return Err(Error::invalid(format!("the game has no such picture of {}", request.hero)));
+            };
+            let (_, original) = game.get(&std::collections::BTreeSet::from([path.clone()])).remove(path).ok_or_else(|| Error::invalid(format!("{path} was not found in the game")))?;
+            kept.push((*kind, path.clone(), heropics::replace(&original, pixels).map_err(Error::invalid)?));
+        }
+        if kept.is_empty() {
+            return Err(Error::invalid("no picture was chosen"));
+        }
+        kept.sort_by_key(|k| k.0);
+        let kinds: Vec<heropics::Kind> = kept.iter().map(|k| k.0).collect();
+        let folder = self.paths.tmp_dir().join(util::new_id("pictures"));
+        let file = folder.join("pictures.vpk");
+        let made = vpk::write_vpk(&file, &kept.into_iter().map(|(_, path, bytes)| (path, bytes)).collect::<Vec<_>>()).and_then(|()| {
+            let size = fs::metadata(&file).ctx("inspect", &file)?.len();
+            let parts = [archive::VpkPart { label: crate::model::PICTURES_LABEL.into(), path: file.clone(), chunks: Vec::new(), size }];
+            let meta = ModMeta {
+                name: name.to_string(),
+                hero: Some(request.hero.clone()),
+                thumbnail: request.cover.clone(),
+                description: Some(format!("Pictures of {} for the game's interface, made with DCMM.", request.hero)),
+                source: Some(ModSource::Local { original_path: String::new() }),
+                ..ModMeta::default()
+            };
+            self.install_from(InstallFrom::Own(&parts), meta, request.replace.as_deref(), None, enable_new)
+        });
+        if let Err(e) = util::remove_dir_if_exists(&folder) {
+            log::warn!("could not clean up {}: {e}", folder.display());
+        }
+        let id = made?.id;
+        let m = self.get_mod_mut(&id)?;
+        m.name = name.to_string();
+        m.pictures = Some(HeroPictures { hero: request.hero.clone(), kinds: kinds.clone() });
+        self.save_library()?;
+        log::info!("\"{name}\" ({id}): {} picture(s) of {}: {kinds:?}", kinds.len(), request.hero);
         self.get_mod(&id).cloned()
     }
 

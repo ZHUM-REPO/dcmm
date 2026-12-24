@@ -321,6 +321,17 @@ pub struct InstalledMod {
     /// Set for a skin DCMM made from another one by changing its colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recolored: Option<Recolored>,
+    /// Set for a mod DCMM made of pictures the player chose for a hero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<HeroPictures>,
+}
+
+/// The pictures of a hero a mod made by DCMM replaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeroPictures {
+    pub hero: String,
+    pub kinds: Vec<crate::heropics::Kind>,
 }
 
 /// What a skin with other colors was made from, so that they can be changed
@@ -336,10 +347,15 @@ pub struct Recolored {
     /// The model it was done on (`models/heroes_staging/haze/haze.vmdl`).
     pub model: String,
     pub recolor: crate::recolor::Recolor,
+    /// The hero's pictures (card, icons) got these colors, too.
+    #[serde(default)]
+    pub pictures: bool,
 }
 
 /// The name of the VPK with the painted textures.
 pub const COLORS_LABEL: &str = "Changed colors.vpk";
+/// The name of the VPK with pictures the player chose.
+pub const PICTURES_LABEL: &str = "Hero pictures.vpk";
 
 impl InstalledMod {
     /// The number of the VPK with the painted textures.

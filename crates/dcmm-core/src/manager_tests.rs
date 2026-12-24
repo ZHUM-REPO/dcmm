@@ -1459,6 +1459,59 @@ fn a_preview_takes_its_files_from_the_vpks_that_belong_together() {
     assert_eq!((w.manager.preview_sources(&hero, With::Mod, false).unwrap().1, w.manager.preview_sources(&hero, With::All, false).unwrap().1), (0, 3));
 }
 
+#[test]
+fn pictures_of_a_hero_become_a_mod_that_can_be_changed() {
+    use crate::heropics::{Kind, PicturesRequest, LIST};
+    use crate::kv3::testing::{encode, T};
+    use crate::resource::{Resource, ResourceBlock};
+    use crate::texture::{self, testing};
+    let mut w = World::new();
+    let hero = T::Obj(vec![("m_strIconHeroCard", T::S("file://{images}/heroes/haze_card.psd")), ("m_strMinimapImage", T::S("file://{images}/heroes/haze_mm.psd"))]);
+    let list = Resource { header_version: 12, type_version: 1, blocks: vec![ResourceBlock { kind: *b"DATA", data: encode(&T::Obj(vec![("hero_haze", hero)])) }] }.to_bytes();
+    let (card, icon) = ("panorama/images/heroes/haze_card_psd.vtex_c", "panorama/images/heroes/haze_mm_psd.vtex_c");
+    let picture = |v: u8, w: u16, h: u16| testing::file(w, h, 28, &[vec![v; w as usize * h as usize * 4]], false);
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), build_vpk(&[(LIST, &list), (card, &picture(10, 4, 2)), (icon, &picture(20, 2, 2))])).unwrap();
+
+    let own = w.manager.read_hero_pictures("Haze", None).unwrap();
+    assert_eq!(own.iter().map(|p| (p.kind, p.width, p.height, p.own, p.pixels[0])).collect::<Vec<_>>(), [(Kind::Card, 4, 2, false, 10), (Kind::Minimap, 2, 2, false, 20)]);
+    assert!(w.manager.read_hero_pictures("Nobody", None).unwrap_err().to_string().contains("not a hero"));
+
+    let mut request = PicturesRequest { hero: "Haze".into(), name: "My Haze".into(), pictures: vec![(Kind::Card, vec![200; 32])], ..PicturesRequest::default() };
+    let made = w.manager.save_hero_pictures(&request, true).unwrap();
+    assert_eq!((made.name.as_str(), made.hero.as_deref(), made.kind, made.units.len()), ("My Haze", Some("Haze"), ModKind::Hud, 1));
+    assert_eq!(made.pictures.as_ref().map(|p| (p.hero.as_str(), p.kinds.clone())), Some(("Haze", vec![Kind::Card])));
+    let look = |w: &mut World, id: &str| w.manager.read_hero_pictures("Haze", Some(id)).unwrap().iter().map(|p| (p.own, p.pixels[0])).collect::<Vec<_>>();
+    assert_eq!(look(&mut w, &made.id), [(true, 200), (false, 20)]);
+
+    // Another one joins it, the first stays; then the first goes.
+    request.replace = Some(made.id.clone());
+    request.name = "Our Haze".into();
+    request.pictures = vec![(Kind::Minimap, vec![90; 16])];
+    let two = w.manager.save_hero_pictures(&request, true).unwrap();
+    assert_eq!((two.id.as_str(), two.name.as_str(), two.pictures.as_ref().map(|p| p.kinds.len())), (made.id.as_str(), "Our Haze", Some(2)));
+    assert_eq!(look(&mut w, &made.id), [(true, 200), (true, 90)]);
+    request.pictures.clear();
+    request.drop = vec![Kind::Card];
+    w.manager.save_hero_pictures(&request, true).unwrap();
+    w.reopen();
+    assert_eq!(look(&mut w, &made.id), [(false, 10), (true, 90)]);
+    let stored = w.manager.paths().mod_dir(&made.id).join(&w.manager.get_mod(&made.id).unwrap().units[0].file);
+    assert_eq!(crate::vpk::read_directory(&stored).unwrap().entries.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(), [icon]);
+    assert_eq!(texture::size(&crate::vpk::read_named(&stored, |_| None, &[icon.to_string()], 1 << 20).unwrap()[0].1), Some((2, 2)));
+
+    // Nothing left, a wrong size, another hero, a mod made elsewhere: refused.
+    request.drop = vec![Kind::Card, Kind::Minimap];
+    assert!(w.manager.save_hero_pictures(&request, true).unwrap_err().to_string().contains("no picture"));
+    request.drop.clear();
+    request.pictures = vec![(Kind::Card, vec![1; 31])];
+    assert!(w.manager.save_hero_pictures(&request, true).unwrap_err().to_string().contains("4 x 2"));
+    request.pictures = vec![(Kind::Weapon, vec![1; 32])];
+    assert!(w.manager.save_hero_pictures(&request, true).unwrap_err().to_string().contains("no such picture"));
+    let other = w.install("Other", &[("panorama/a.vtex_c", b"a")]);
+    request.replace = Some(other.id);
+    assert!(w.manager.save_hero_pictures(&request, true).unwrap_err().to_string().contains("does not hold"));
+}
+
 /// Makes the skin with other colors the way the app does: collect, paint, add.
 fn paint(w: &mut World, request: &PaintRequest, on: bool) -> crate::error::Result<InstalledMod> {
     let job = w.manager.paint_job(&request.from)?;
@@ -1500,6 +1553,7 @@ fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
         cover: Some("data:image/webp;base64,AA==".into()),
         replace: None,
         instead: true,
+        pictures: true,
     };
     let blue = paint(&mut w, &request, true).unwrap();
     assert_eq!((blue.name.as_str(), blue.hero.as_deref(), blue.kind, blue.nsfw, blue.category.as_deref()), ("Blue suit", Some("Haze"), ModKind::Skin, true, Some("Skins")));

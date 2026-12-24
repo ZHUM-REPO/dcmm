@@ -4971,6 +4971,158 @@ li:hover > .perf-row-tools > .mini.quiet,
   font-weight: 600;
 }
 
+/* ---- pictures of a hero ---------------------------------------------------- */
+
+.pics {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.pics-list {
+  display: flex;
+  flex: 0 0 290px;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pics-list button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.pics-list button:hover {
+  background: var(--surface-2);
+}
+
+.pics-list button.active {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.pics-list strong,
+.pics-list .small {
+  display: block;
+}
+
+.pics-thumb {
+  display: flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.pics-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.pics-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pics-main p {
+  margin: 0;
+}
+
+.pics-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 372px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 50% 38%, #4a4f66 0%, #2b2f3d 60%, #1b1d29 100%);
+}
+
+/* Squares show through where a picture is see-through. */
+.pics-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  outline: 1px dashed rgb(255 255 255 / 45%);
+  outline-offset: 3px;
+  background: repeating-conic-gradient(#3a3f50 0% 25%, #313545 0% 50%) 0 0 / 20px 20px;
+  touch-action: none;
+}
+
+.pics-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pics-stage.movable .pics-frame {
+  cursor: grab;
+}
+
+.pics-stage.movable .pics-frame:active {
+  cursor: grabbing;
+}
+
+.pics-frame:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.pics-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pics-tools input[type="range"] {
+  max-width: 260px;
+}
+
+.pics-tools .mini.active {
+  background: var(--accent-soft, var(--surface-3));
+  color: var(--accent);
+}
+
+.pics-save {
+  align-items: center;
+  gap: 12px;
+}
+
+.painted-card {
+  align-self: center;
+  width: 92px;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 38%, #4a4f66 0%, #1b1d29 100%);
+}
+
+@media (max-width: 860px) {
+  .pics {
+    flex-direction: column;
+  }
+
+  .pics-list {
+    flex: none;
+    width: 100%;
+  }
+}
+
 /* Changing colors: a click picks one, holding the button still turns. */
 .preview-stage.picking canvas {
   cursor: crosshair;

@@ -32,6 +32,7 @@ pub mod gameinfo;
 pub mod habits;
 pub mod health;
 pub mod heroes;
+pub mod heropics;
 pub mod interchange;
 pub mod launch;
 pub mod linking;

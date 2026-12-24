@@ -1,15 +1,18 @@
 //! The 3D preview: which models a mod changes, and one of them with
-//! everything on it, ready to be drawn. And skins with other colors, which
-//! are made in it.
+//! everything on it, ready to be drawn. And what is made here: skins with
+//! other colors, and pictures of a hero for the game's interface.
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::hold;
-use crate::state::{apply_if_auto, lock, snapshot, AppState};
+use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use dcmm_core::heropics::{self, PicturesRequest};
+use dcmm_core::model::InstalledMod;
 use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -55,10 +58,10 @@ pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: St
     }
 }
 
-/// A skin that was made or got other colors.
+/// A mod that was made here, or changed again.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Painted {
+pub struct Made {
     pub id: String,
     pub name: String,
     /// It waits for Deadlock to close before it is switched on.
@@ -66,49 +69,66 @@ pub struct Painted {
     pub on: bool,
 }
 
-/// Makes a skin with other colors, or gives one made this way new colors.
-#[tauri::command]
-pub async fn paint_skin(app: AppHandle, request: PaintRequest) -> CmdResult<Painted> {
+/// Puts a mod made here into the library, the way added mods are: switched
+/// off while Deadlock runs or when "Switch new mods on" is off. One that
+/// exists (`again`) keeps its state, and is not touched while the game holds
+/// its files.
+async fn add_made(app: AppHandle, again: bool, make: impl FnOnce(&AppHandle, &SharedManager, bool) -> CmdResult<InstalledMod> + Send + 'static) -> CmdResult<Made> {
     let state = app.state::<AppState>();
-    let running = hold::must_hold_async(&state.manager).await;
-    if request.replace.is_some() {
+    if again {
         if let Some(process) = hold::game_process_async(&state.manager).await {
-            log::info!("changing the colors of a skin refused: Deadlock is running as {process}");
-            return Err(CmdError::invalid("Deadlock is running: close it, then save these colors, or save them as another skin"));
+            log::info!("changing a mod made here refused: Deadlock is running as {process}");
+            return Err(CmdError::invalid("Deadlock is running: close it, then save, or save it as another one"));
         }
     }
+    let running = hold::must_hold_async(&state.manager).await.is_some();
     let manager = state.manager.clone();
     let teller = app.clone();
-    let done = tauri::async_runtime::spawn_blocking(move || -> Result<Painted, CmdError> {
+    let made = tauri::async_runtime::spawn_blocking(move || -> CmdResult<Made> {
+        let wanted_on = lock(&manager).settings().enable_new_mods;
+        let made = make(&teller, &manager, wanted_on && !running)?;
+        let mut m = lock(&manager);
+        let held = !again && wanted_on && running;
+        if held {
+            m.mark_held(&made.id)?;
+        }
+        let apply_error = if running { None } else { apply_if_auto(&mut m) };
+        let library = snapshot(&mut m, apply_error);
+        let on = library.profiles.active().entries.iter().any(|e| e.mod_id == made.id && e.enabled);
+        if let Err(e) = teller.emit(EVENT_LIBRARY, &library) {
+            log::warn!("could not notify the UI about \"{}\": {e}", made.name);
+        }
+        Ok(Made { id: made.id, name: made.name, held, on })
+    })
+    .await
+    .map_err(CmdError::internal)??;
+    if made.held {
+        hold::watch_for_release(&app);
+    }
+    Ok(made)
+}
+
+/// Makes a skin with other colors, or gives one made this way new colors.
+#[tauri::command]
+pub async fn paint_skin(app: AppHandle, request: PaintRequest) -> CmdResult<Made> {
+    add_made(app, request.replace.is_some(), move |app, manager, on| {
         let (job, folder) = {
-            let mut m = lock(&manager);
+            let mut m = lock(manager);
             (m.paint_job(&request.from)?, m.paths().tmp_dir().join(util::new_id("colors")))
         };
         let step = |done: usize, of: usize| {
-            if let Err(e) = teller.emit(EVENT_PAINT, [done, of]) {
+            if let Err(e) = app.emit(EVENT_PAINT, [done, of]) {
                 log::warn!("could not report how far the painting is: {e}");
             }
         };
-        let painted = recolored::paint(&job.sources, job.own, &request.model, &request.recolor, &step).map_err(|e| CmdError::new("colors", e))?;
+        let mut painted = recolored::paint(&job.sources, job.own, &request.model, &request.recolor, &step).map_err(|e| CmdError::new("colors", e))?;
+        if request.pictures {
+            painted.extend(recolored::paint_pictures(&job.sources, &job.pictures, &request.recolor));
+        }
         let file = folder.join("colors.vpk");
         let result = vpk::write_vpk(&file, &painted).and_then(|()| {
             drop(painted);
-            let mut m = lock(&manager);
-            let wanted_on = m.settings().enable_new_mods;
-            let on = wanted_on && running.is_none();
-            let made = m.add_painted(&job, &file, &request, on)?;
-            let new = request.replace.is_none();
-            let held = new && wanted_on && running.is_some();
-            if held {
-                m.mark_held(&made.id)?;
-            }
-            let apply_error = if running.is_some() { None } else { apply_if_auto(&mut m) };
-            let library = snapshot(&mut m, apply_error);
-            let on = library.profiles.active().entries.iter().any(|e| e.mod_id == made.id && e.enabled);
-            if let Err(e) = teller.emit(EVENT_LIBRARY, &library) {
-                log::warn!("could not notify the UI about the new skin: {e}");
-            }
-            Ok(Painted { id: made.id, name: made.name, held, on })
+            lock(manager).add_painted(&job, &file, &request, on)
         });
         if let Err(e) = util::remove_dir_if_exists(&folder) {
             log::warn!("could not clean up {}: {e}", folder.display());
@@ -116,9 +136,42 @@ pub async fn paint_skin(app: AppHandle, request: PaintRequest) -> CmdResult<Pain
         result.map_err(CmdError::from)
     })
     .await
-    .map_err(CmdError::internal)??;
-    if done.held {
-        hold::watch_for_release(&app);
-    }
-    Ok(done)
+}
+
+/// The pictures of a hero, as the game has them or as a mod shows them.
+#[tauri::command]
+pub async fn hero_pictures(state: State<'_, AppState>, hero: String, id: Option<String>) -> CmdResult<Response> {
+    let pictures = state.run(move |m| m.read_hero_pictures(&hero, id.as_deref())).await?;
+    Ok(Response::new(heropics::pack(&pictures)))
+}
+
+/// Pictures a player chose for a hero.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChosenPictures {
+    hero: String,
+    name: String,
+    pictures: Vec<ChosenPicture>,
+    cover: Option<String>,
+    replace: Option<String>,
+    drop: Vec<heropics::Kind>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ChosenPicture {
+    kind: heropics::Kind,
+    /// Red, green, blue and opacity of every pixel, as base64.
+    pixels: String,
+}
+
+/// Makes a mod out of them, or puts them into one made this way.
+#[tauri::command]
+pub async fn save_hero_pictures(app: AppHandle, request: ChosenPictures) -> CmdResult<Made> {
+    let pictures = request
+        .pictures
+        .into_iter()
+        .map(|p| Ok((p.kind, STANDARD.decode(p.pixels.as_bytes()).map_err(|_| CmdError::invalid("a picture did not arrive whole"))?)))
+        .collect::<CmdResult<Vec<_>>>()?;
+    let request = PicturesRequest { hero: request.hero, name: request.name, pictures, cover: request.cover, replace: request.replace, drop: request.drop };
+    add_made(app, request.replace.is_some(), move |_, manager, on| Ok(lock(manager).save_hero_pictures(&request, on)?)).await
 }

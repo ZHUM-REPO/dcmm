@@ -57,6 +57,7 @@ import type {
   LocalModRequest,
   LocalPart,
   LocalPreview,
+  MadeMod,
   MatchKind,
   MatchPlayer,
   MatchView,
@@ -69,7 +70,6 @@ import type {
   OwnLaunchOption,
   PaintFrom,
   PaintRequest,
-  PaintedSkin,
   Patch,
   PerfChange,
   PerfChoice,
@@ -78,6 +78,8 @@ import type {
   PerfRows,
   PerfStep,
   PerfView,
+  PictureKind,
+  PicturesRequest,
   Player,
   PlayerItems,
   PlayerMatch,
@@ -475,6 +477,9 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   },
   get paints() {
     return paints;
+  },
+  get heroRequests() {
+    return heroRequests;
   },
   /** A recolor worked out by the window's code and by its drawing program. */
   paintBoth: async (recolor: Recolor, colors: [number, number, number][]) => (await import("./mockPaint")).paintBoth(recolor, colors),
@@ -1545,6 +1550,9 @@ function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
 /** What the interface asked to save as a picture. */
 /** What the 3D preview asked for, for the checks. */
 const previews: { from: PaintFrom; path: string; look: number; with: PreviewWith; plain: boolean }[] = [];
+/** The pictures of heroes it asked to save, and those of the mods made of them. */
+const heroRequests: PicturesRequest[] = [];
+const heroPixels = new Map<string, Uint8Array>();
 /** The skins with other colors it asked for. */
 const paints: PaintRequest[] = [];
 const pictures: { path: string; bytes: number; png: boolean; data: number[] }[] = [];
@@ -2205,8 +2213,72 @@ const commands: Record<string, (args: Args) => unknown> = {
     const body = colors[a.with === "mod" && mod?.recolored && mod.recolored.from === null ? "game" : a.with];
     return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), recolor });
   },
+  hero_pictures: async (a: { hero: string; id: string | null }): Promise<ArrayBuffer> => {
+    await delay(80);
+    const mod = a.id ? need(a.id) : null;
+    const sizes: [PictureKind, number, number][] = [["card", 280, 380], ["hurt", 280, 380], ["gloat", 280, 380], ["small", 128, 128], ["minimap", 50, 50], ["topBar", 120, 200], ["weapon", 600, 300]];
+    const parts = sizes.map(([kind, width, height]) => {
+      const chosen = mod ? heroPixels.get(`${mod.id} ${kind}`) : undefined;
+      // The game's: a head in the hero's orange on nothing, or a gray weapon.
+      const pixels = chosen ?? new Uint8Array(width * height * 4);
+      if (!chosen) {
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const inside = kind === "weapon" ? Math.abs(y / height - 0.5) < 0.18 : ((x / width - 0.5) / 0.36) ** 2 + ((y / height - 0.46) / 0.4) ** 2 < 1;
+            if (inside) pixels.set(kind === "weapon" ? [110, 112, 118, 255] : [215, 130, 43, 255], (y * width + x) * 4);
+          }
+        }
+      }
+      return { kind, width, height, own: !!chosen, pixels };
+    });
+    let at = 0;
+    const list = parts.map(({ pixels, ...p }) => ({ ...p, path: `panorama/images/heroes/${heroKey(a.hero)}_${p.kind}_psd.vtex_c`, at: (at += pixels.length) - pixels.length }));
+    const json = new TextEncoder().encode(JSON.stringify(list));
+    const head = new Uint8Array(Math.ceil(json.length / 4) * 4).fill(32);
+    head.set(json);
+    const out = new Uint8Array(8 + head.length + at);
+    out.set(new TextEncoder().encode("DCMP"));
+    new DataView(out.buffer).setUint32(4, head.length, true);
+    out.set(head, 8);
+    parts.forEach((p, i) => out.set(p.pixels, 8 + head.length + list[i]!.at));
+    return out.buffer;
+  },
+  save_hero_pictures: async (a: { request: PicturesRequest }): Promise<MadeMod> => {
+    const r = a.request;
+    heroRequests.push(r);
+    await delay(150);
+    const kept = r.replace ? (need(r.replace).pictures?.kinds ?? []).filter((k) => !r.drop.includes(k)) : [];
+    const kinds = [...new Set([...kept, ...r.pictures.map((p) => p.kind)])];
+    if (kinds.length === 0) throw { code: "invalid", message: "no picture was chosen" };
+    const held = holding() && settings.enableNewMods && !r.replace;
+    const on = settings.enableNewMods && !held;
+    let mod = r.replace ? need(r.replace) : null;
+    if (mod) Object.assign(mod, { name: r.name, thumbnail: r.cover ?? mod.thumbnail, pictures: { hero: r.hero, kinds } });
+    else {
+      mod = installed(70 + mods.length, r.name, "hud", r.hero, {
+        id: `local-pictures-${mods.length}`,
+        source: { type: "local", originalPath: "" },
+        author: null,
+        category: null,
+        thumbnail: r.cover,
+        images: [],
+        description: `Pictures of ${r.hero} for the game's interface, made with DCMM.`,
+        version: null,
+        hasVariants: false,
+        units: [{ label: "Hero pictures.vpk", file: "u00_Hero_pictures.vpk", chunks: [], enabled: true, size: 600_000, entryCount: kinds.length, folders: { panorama: kinds.length } }],
+        pictures: { hero: r.hero, kinds },
+      });
+      mod.held = held;
+      mods = [...mods, mod];
+      for (const p of profiles.profiles) p.entries.unshift({ modId: mod.id, enabled: p.id === profiles.active && on });
+    }
+    for (const p of r.pictures) heroPixels.set(`${mod.id} ${p.kind}`, Uint8Array.from(atob(p.pixels), (c) => c.charCodeAt(0)));
+    for (const kind of r.drop) heroPixels.delete(`${mod.id} ${kind}`);
+    emit("library://changed", changed());
+    return { id: mod.id, name: mod.name, held, on: activeProfile().entries.some((e) => e.modId === mod.id && e.enabled) };
+  },
   // ?paintfail: no color of the model would change.
-  paint_skin: async (a: { request: PaintRequest }): Promise<PaintedSkin> => {
+  paint_skin: async (a: { request: PaintRequest }): Promise<MadeMod> => {
     const r = a.request;
     paints.push(r);
     for (const done of [0, 1, 2]) {
@@ -2218,7 +2290,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const held = holding() && settings.enableNewMods && !r.replace;
     const on = settings.enableNewMods && !held;
     const origin = source?.recolored ?? (source ? { from: source.id, fromName: source.name } : { from: null, fromName: r.from.type === "hero" ? r.from.hero : "" });
-    const recolored = { from: origin.from, fromName: origin.fromName, model: r.model, recolor: r.recolor };
+    const recolored = { from: origin.from, fromName: origin.fromName, model: r.model, recolor: r.recolor, pictures: r.pictures };
     if (r.replace) {
       const mod = need(r.replace);
       Object.assign(mod, { name: r.name, recolored, thumbnail: r.cover ?? mod.thumbnail, updatedAt: Math.floor(Date.now() / 1000) });

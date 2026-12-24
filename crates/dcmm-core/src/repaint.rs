@@ -16,7 +16,7 @@ const BC7: u8 = 20;
 const BGRA: u8 = 28;
 
 /// The number of the extra with the tiny stand-in picture (BC3).
-const EXTRA_STAND_IN: u32 = 1;
+pub(crate) const EXTRA_STAND_IN: u32 = 1;
 /// A size this small is enough to work out the average color from.
 const AVERAGE_SIDE: u32 = 128;
 
@@ -86,14 +86,15 @@ fn paint_pixels(raw: &[u8], format: u8, painter: &Painter) -> (Vec<u8>, bool) {
     (out, any)
 }
 
-/// The mean of a picture's colors as light, which is what the header holds.
-fn mean(raw: &[u8], side: (u32, u32), format: u8) -> Option<[f32; 3]> {
+/// The mean of a picture's colors, which the header holds: of light for a
+/// texture on a model, of the plain numbers for a picture of the interface.
+fn mean(raw: &[u8], side: (u32, u32), format: u8, of_light: bool) -> Option<[f32; 3]> {
     let picture = unpack(raw, side.0, side.1, format, Keep::Color).ok()?;
     let mut sum = [0f64; 3];
     let (pixels, _) = picture.pixels.as_chunks::<4>();
     for pixel in pixels {
         for c in 0..3 {
-            sum[c] += f64::from(to_light(pixel[c]));
+            sum[c] += f64::from(if of_light { to_light(pixel[c]) } else { f32::from(pixel[c]) / 255.0 });
         }
     }
     Some(sum.map(|s| (s / pixels.len().max(1) as f64) as f32))
@@ -139,29 +140,33 @@ pub fn repaint(bytes: &[u8], painter: &Painter) -> Result<Option<Vec<u8>>, Strin
         }
         let side = stored.side(level);
         if average.is_none() && (side.0.max(side.1) <= AVERAGE_SIDE || level + 1 == stored.levels.len()) {
-            let (old, new) = (mean(&raw, side, stored.format), mean(&painted, side, format));
+            // Which of the two it is shows in which one fits the picture as it was.
+            let file = crate::texture::average(&resource).unwrap_or_default();
+            let off = |m: Option<[f32; 3]>| m.map_or(f32::MAX, |m| (0..3).map(|c| (m[c] - file[c]).abs()).sum());
+            let of_light = off(mean(&raw, side, stored.format, true)) <= off(mean(&raw, side, stored.format, false));
+            let (old, new) = (mean(&raw, side, stored.format, of_light), mean(&painted, side, format, of_light));
             average = old.zip(new).map(|(old, new)| std::array::from_fn(|c| new[c] - old[c]));
         }
         levels.push(painted);
     }
 
+    let extra = |kind: u32, data: &[u8]| if kind == EXTRA_STAND_IN { paint_stand_in(data, painter) } else { data.to_vec() };
+    let old: [f32; 4] = std::array::from_fn(|c| stored.head.get(4 + c * 4..8 + c * 4).map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+    let average = average.map_or(old, |d| [(old[0] + d[0]).max(0.0), (old[1] + d[1]).max(0.0), (old[2] + d[2]).max(0.0), old[3]]);
+    write(&resource, &stored, format, &levels, average, extra).map(Some)
+}
+
+/// Writes a texture again with other pictures in it, the largest first, and
+/// says what becomes of the extras in its header. The sizes are stored plain,
+/// as in the game's own files, so the list of compressed lengths goes.
+pub(crate) fn write(resource: &Resource, stored: &Stored<'_>, format: u8, levels: &[Vec<u8>], average: [f32; 4], extra: impl Fn(u32, &[u8]) -> Vec<u8>) -> Result<Vec<u8>, String> {
     let mut head = stored.head.get(..40).ok_or("the texture ends too early")?.to_vec();
     head[26] = format;
-    if let Some(difference) = average {
-        for (c, difference) in difference.iter().enumerate() {
-            let at = 4 + c * 4;
-            let old = f32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
-            head[at..at + 4].copy_from_slice(&(old + difference).max(0.0).to_le_bytes());
-        }
+    head[27] = levels.len() as u8;
+    for (c, value) in average.iter().enumerate() {
+        head[4 + c * 4..8 + c * 4].copy_from_slice(&value.to_le_bytes());
     }
-    // The sizes are stored plain, as in the game's own files, so the list of
-    // compressed lengths goes.
-    let extras: Vec<(u32, Vec<u8>)> = stored
-        .extras
-        .iter()
-        .filter(|(kind, _)| *kind != EXTRA_LENGTHS)
-        .map(|(kind, data)| (*kind, if *kind == EXTRA_STAND_IN { paint_stand_in(data, painter) } else { data.to_vec() }))
-        .collect();
+    let extras: Vec<(u32, Vec<u8>)> = stored.extras.iter().filter(|(kind, _)| *kind != EXTRA_LENGTHS).map(|(kind, data)| (*kind, extra(*kind, data))).collect();
     head[32..36].copy_from_slice(&8u32.to_le_bytes());
     head[36..40].copy_from_slice(&(extras.len() as u32).to_le_bytes());
     let mut at = 40 + extras.len() * 12;
@@ -187,7 +192,7 @@ pub fn repaint(bytes: &[u8], painter: &Painter) -> Result<Option<Vec<u8>>, Strin
     for level in levels.iter().rev() {
         out.extend_from_slice(level);
     }
-    Ok(Some(out))
+    Ok(out)
 }
 
 #[cfg(test)]

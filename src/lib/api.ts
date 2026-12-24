@@ -2,6 +2,7 @@
 // a browser) a mock backend is loaded instead, so the UI can be worked on
 // without building the desktop app.
 
+import { readPictures } from "./heroPictures";
 import type {
   AppUpdateStatus,
   Autoexec,
@@ -50,6 +51,7 @@ import type {
   LocalAccount,
   LocalModRequest,
   LocalPreview,
+  MadeMod,
   MatchKind,
   MatchView,
   ModSearch,
@@ -59,7 +61,6 @@ import type {
   OneClick,
   PaintFrom,
   PaintRequest,
-  PaintedSkin,
   Patch,
   PerfChange,
   PerfChoice,
@@ -69,6 +70,7 @@ import type {
   PerfSetting,
   PerfStep,
   PerfView,
+  PicturesRequest,
   PlayableMaps,
   Player,
   PlayerItems,
@@ -480,7 +482,13 @@ export const api = {
     return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
   },
   /** Makes a skin with other colors; `EVENTS.painting` says how far it is. */
-  paintSkin: (request: PaintRequest) => call<PaintedSkin>("paint_skin", { request }),
+  paintSkin: (request: PaintRequest) => call<MadeMod>("paint_skin", { request }),
+  /** The pictures of a hero as the game has them, or as a mod shows them. */
+  heroPictures: async (hero: string, id: string | null) => {
+    const bytes = await call<ArrayBuffer | number[]>("hero_pictures", { hero, id });
+    return readPictures(bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer));
+  },
+  saveHeroPictures: (request: PicturesRequest) => call<MadeMod>("save_hero_pictures", { request }),
   getHeroes: () => call<Hero[]>("get_heroes"),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),

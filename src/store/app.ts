@@ -490,6 +490,14 @@ export interface Toast extends ToastMessage {
   id: number;
 }
 
+/** The hero whose pictures are chosen, for a new mod or for one made before. */
+export interface PicturesTarget {
+  hero: string;
+  modId?: string;
+  /** A picture to start with, from the 3D preview. */
+  image?: Blob;
+}
+
 /** What the 3D preview shows: a mod or the game's own look of a hero. */
 export interface PreviewTarget {
   modId?: string;
@@ -652,6 +660,8 @@ interface AppStore {
   openInstalled: string | null;
   /** Installed mod (or one of its VPKs), or a hero as the game has it, shown in 3D. */
   previewing: PreviewTarget | null;
+  /** The hero whose pictures are being chosen. */
+  picturing: PicturesTarget | null;
   /** A download whose performance config is to be looked at. */
   configSource: ConfigSource | null;
   /** Local mod whose GameBanana page is being looked for. */
@@ -694,6 +704,7 @@ interface AppStore {
   showMod: (target: { model: string; id: number; fileId?: number | null } | null) => void;
   showInstalled: (id: string | null) => void;
   showPreview: (target: PreviewTarget | null) => void;
+  showPictures: (target: PicturesTarget | null) => void;
   /** Opens the Performance page with the configs of a download; null: looked at. */
   showConfigIn: (source: ConfigSource | null) => void;
   showLink: (id: string | null) => void;
@@ -919,6 +930,7 @@ export const useApp = create<AppStore>((set, get) => ({
   openMod: null,
   openInstalled: null,
   previewing: null,
+  picturing: null,
   configSource: null,
   openLink: null,
   welcomeOpen: false,
@@ -1318,6 +1330,10 @@ export const useApp = create<AppStore>((set, get) => ({
   showPreview: (previewing) => {
     if (previewing) logger.debug(`preview: opened for ${previewing.modId ?? previewing.hero}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}${previewing.colors ? ", to change its colors" : ""}`);
     set({ previewing });
+  },
+  showPictures: (picturing) => {
+    if (picturing) logger.debug(`pictures: opened for ${picturing.hero}${picturing.modId ? ` (${picturing.modId})` : ""}`);
+    set({ picturing });
   },
   // The finder takes the place of the mod's own dialog and gives it back when closed.
   showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),

@@ -35,6 +35,8 @@ pub struct PaintJob {
     pub from: Option<String>,
     pub from_name: String,
     pub hero: Option<String>,
+    /// The files of the hero's pictures.
+    pub pictures: Vec<String>,
     pub nsfw: bool,
 }
 
@@ -56,6 +58,9 @@ pub struct PaintRequest {
     /// Switch the skin it was made from off, and this one on in its place.
     #[serde(default)]
     pub instead: bool,
+    /// Give the hero's pictures (card, icons) these colors, too.
+    #[serde(default)]
+    pub pictures: bool,
 }
 
 /// Whether a texture's colors are changed when the model that wears it gets
@@ -107,6 +112,26 @@ pub fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step
         return Err("None of these colors is on this model, so nothing would change.".into());
     }
     Ok(painted)
+}
+
+/// Paints the hero's pictures (card, icons, weapon) with the same colors.
+/// Changes meant for one texture of the model do not count for them.
+pub fn paint_pictures(sources: &Sources, files: &[String], recolor: &Recolor) -> Vec<(String, Vec<u8>)> {
+    let Some(painter) = recolor.for_texture("") else { return Vec::new() };
+    let found = sources.get(&files.iter().cloned().collect());
+    let mut painted: Vec<(String, Vec<u8>)> = found
+        .into_iter()
+        .filter_map(|(path, (_, bytes))| match repaint::repaint(&bytes, &painter) {
+            Ok(new) => new.map(|new| (path, new)),
+            Err(e) => {
+                log::warn!("colors: {path} cannot be painted: {e}");
+                None
+            }
+        })
+        .collect();
+    painted.sort();
+    log::info!("colors: {} of {} picture(s) of the hero painted", painted.len(), files.len());
+    painted
 }
 
 /// The mod's VPKs as parts of a new mod, each under a name of its own.
@@ -179,6 +204,14 @@ mod tests {
 
         let none = |r: &Recolor| paint(&sources, 0, "models/heroes_staging/haze/haze.vmdl", r, &|_, _| {}).unwrap_err();
         assert_eq!(none(&Recolor::default()), "No color was changed.");
+        // Pictures of the interface get the same colors, but not those meant for one texture.
+        let card = "panorama/images/heroes/haze_card_psd.vtex_c".to_string();
+        let cards = Sources { archives: vec![archive("cards", &[(&card, color(ORANGE))])] };
+        let painted = paint_pictures(&cards, &[card.clone(), "panorama/images/heroes/none.vtex_c".into()], &blue());
+        assert!(painted.len() == 1 && painted[0].0 == card && blue_of(&painted[0].1) > 200);
+        let mut only = blue();
+        only.changes[0].only = Some("models/x.vtex_c".into());
+        assert!(paint_pictures(&cards, &[card], &only).is_empty());
         assert!(none(&Recolor { changes: vec![Change { from: "#00ff00".into(), ..blue().changes[0].clone() }], ..Recolor::default() }).contains("nothing would change"));
         assert!(none(&Recolor { all: Shift { light: -1.0, ..Shift::default() }, ..Recolor::default() }).contains("cannot be used"));
     }

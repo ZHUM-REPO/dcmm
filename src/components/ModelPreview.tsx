@@ -2,7 +2,7 @@
 // see which of a mod's variants is which before playing with it. Its colors
 // can be changed here, which makes a skin of its own (`ColorPanel.tsx`).
 
-import { Box, Maximize, Paintbrush, Pause, RotateCw, Save } from "lucide-react";
+import { Box, Maximize, Paintbrush, Pause, RotateCw, Save, SquareUser } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
 import { plural } from "../lib/format";
@@ -12,7 +12,7 @@ import { UNCHANGED } from "../lib/recolor";
 import type { InstalledMod, PaintFrom, PreviewModel, PreviewWith } from "../lib/types";
 import { ModelView, readScene, type Light, type Picked, type Scene } from "../lib/viewer3d";
 import { useApp } from "../store/app";
-import { cleaned, ColorPanel, draftOf, takeUp } from "./ColorPanel";
+import { cleaned, ColorPanel, draftOf, takeUp, type SaveHow } from "./ColorPanel";
 import { Button, Empty, Modal, Notice, Segmented, Spinner } from "./ui";
 
 /** Whether a VPK or a mod may hold something to look at. */
@@ -107,6 +107,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const toast = useApp((s) => s.toast);
   const show = useApp((s) => s.showPreview);
   const showInstalled = useApp((s) => s.showInstalled);
+  const showPictures = useApp((s) => s.showPictures);
   const made = mod?.recolored ?? null;
   // A skin with changed colors opens with the model they were changed on.
   const first = (asked !== null && models.find((m) => m.units.includes(asked))) || models.find((m) => m.path === made?.model) || models[0]!;
@@ -267,7 +268,13 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
     );
   };
 
-  const paint = async ({ name, again, instead }: { name: string; again: boolean; instead: boolean }) => {
+  /** Goes on to the hero's pictures with what is on the stage now. */
+  const portrait = async () => {
+    const image = await view.current?.picture();
+    if (image) showPictures({ hero: mod?.hero ?? hero, image });
+  };
+
+  const paint = async ({ name, again, instead, pictures }: SaveHow) => {
     const off = await on(EVENTS.painting, (done: [number, number]) => setProgress(done));
     const done = await run("paint", async () => {
       // The cover is a nicety: the skin is made without one if need be.
@@ -276,7 +283,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
         return null;
       });
       const from: PaintFrom = mod ? { type: "mod", id: mod.id, unit } : { type: "hero", hero };
-      return api.paintSkin({ from, model: path, recolor: cleaned(draft.recolor), name: name.trim(), cover: cover ?? null, replace: again && mod ? mod.id : null, instead });
+      return api.paintSkin({ from, model: path, recolor: cleaned(draft.recolor), name: name.trim(), cover: cover ?? null, replace: again && mod ? mod.id : null, instead, pictures });
     });
     off();
     setProgress(null);
@@ -319,6 +326,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             <button type="button" className="mini" title="Save as a picture" aria-label="Save as a picture" disabled={saving || loading || !!problem} onClick={() => void save()}>
               <Save size={15} aria-hidden />
             </button>
+            {(mod?.hero ?? hero) && (
+              <button type="button" className="mini" title={`Use this view as a picture of ${mod?.hero ?? hero}`} aria-label={`Use this view as a picture of ${mod?.hero ?? hero}`} disabled={loading || !!problem} onClick={() => void portrait()}>
+                <SquareUser size={15} aria-hidden />
+              </button>
+            )}
           </div>
         </div>
         <p className="faint small">
@@ -446,6 +458,8 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             from={mod ? (made?.fromName ?? mod.name) : null}
             made={made && mod ? mod.name : null}
             suggested={mod ? `${mod.name} (my colors)` : `${hero} (my colors)`}
+            hero={mod ? mod.hero : hero}
+            painted={!!made?.pictures}
             saving={painting || loading || !!problem}
             onSave={(how) => void paint(how)}
           />

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.82.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.83.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 407 tests pass (406 without RAR support) |
+| `cargo test -p dcmm-core` | 411 tests pass (410 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 203 interface checks pass |
+| `npm run test:ui` | 207 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,31 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.83.0: pictures of your own for a hero.** DMM's Mod Foundry has a tab for
+hero cards; DCMM has a window for all pictures of a hero.
+- **Which files** (`core::heropics`): the game's list of heroes names each
+  hero's pictures (`m_strIconHeroCard` and six more), so new heroes and odd
+  file names (Lady Geist's are called `spectre`) need no table here. The
+  4K backgrounds (37 MB each) and the names (drawings, another kind of file)
+  are left out.
+- **The files** are plain pixels (blue first, straight opacity), 280 x 380 in
+  nine sizes for a card down to 50 x 50 for the map. The new one is written
+  into the game's own file: every size, the 32 x 32 stand-in and the average
+  color, which these files keep of the plain numbers and not of light.
+  Writing the game's own pictures again gives the same pixels and header.
+- **In the window** (`HeroPictures.tsx`) a picture fills the frame at first, a
+  tall one with its upper end, and see-through edges are cut off. What is on
+  the stage is what is sent, pixel by pixel.
+- **The mod** holds one VPK and remembers which pictures it has
+  (`InstalledMod.pictures`). Changing it keeps those that are not touched, and
+  any can go back to the game's.
+- **With changed colors**: "the same colors for the pictures" paints them with
+  the same changes (not with those meant for one part of the model) into the
+  skin's own VPK.
+Tested: the writer against seven pictures of the game; making, changing and
+refusing in the library; four interface checks that look at the pixels in the
+frame and in the request. **Not tested: such a picture in the game.**
+
 **0.82.0: other colors for a skin.** DMM's Mod Foundry paints a skin's body
 and weapon. DCMM changes colors: "this one becomes that one", up to twelve of
 them, and hue, strength and brightness of all.
@@ -2372,7 +2397,7 @@ application code was involved.
 
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: swapping
-hero pictures and sounds (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
+sounds (DMM's Mod Foundry), animations in the 3D preview, a live match view, repairs for old
 VData tables, other languages, Discord presence, the server picker, update
 channels, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports.
@@ -2388,7 +2413,7 @@ with Deadlock itself or on more than one PC:
   skin shuffle (0.66.0);
 - opening a map with `+map` and joining a friend (0.75.0), a performance
   config in the game (0.77.0) and its video settings (0.80.0), a skin with
-  changed colors (0.82.0);
+  changed colors (0.82.0), pictures of your own for a hero (0.83.0);
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

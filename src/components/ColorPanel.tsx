@@ -2,9 +2,12 @@
 // what it becomes, and save the result as a skin of its own.
 
 import { ArrowRight, Paintbrush, RotateCcw, Save, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../lib/api";
 import { plural } from "../lib/format";
+import { logger } from "../lib/log";
 import { MAX_CHANGES, paintColor, rgbOf, UNCHANGED, USUAL_REACH, type ColorChange, type Recolor } from "../lib/recolor";
+import type { HeroPicture } from "../lib/types";
 import { Button } from "./ui";
 
 /** What is being changed. `parts` holds the texture each color was picked from, if it was. */
@@ -57,14 +60,60 @@ interface Props {
   /** The name of the skin made earlier whose colors are changed again. */
   made: string | null;
   suggested: string;
+  /** The hero whose pictures can get the same colors; `null`: it is not known. */
+  hero: string | null;
+  /** They have them already (a skin made earlier). */
+  painted: boolean;
   saving: boolean;
-  onSave: (how: { name: string; again: boolean; instead: boolean }) => void;
+  onSave: (how: SaveHow) => void;
 }
 
-export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek, dirty, from, made, suggested, saving, onSave }: Props) {
+export interface SaveHow {
+  name: string;
+  /** New colors for the skin made earlier, instead of one more. */
+  again: boolean;
+  instead: boolean;
+  pictures: boolean;
+}
+
+/** The hero's card with the colors as they are being changed. */
+function PaintedCard({ hero, recolor }: { hero: string; recolor: Recolor }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [card, setCard] = useState<HeroPicture | null>(null);
+  useEffect(() => {
+    let current = true;
+    api
+      .heroPictures(hero, null)
+      .then((all) => current && setCard(all.find((p) => p.kind === "card") ?? all[0] ?? null))
+      .catch((e: unknown) => logger.warn(`preview: the pictures of ${hero} could not be loaded`, e));
+    return () => {
+      current = false;
+    };
+  }, [hero]);
+  useEffect(() => {
+    if (!card || !canvas.current) return;
+    // Changes meant for one part of the model do not count for a picture.
+    const paint = { ...recolor, changes: recolor.changes.filter((c) => c.only === null) };
+    const pixels = new Uint8ClampedArray(card.pixels);
+    const known = new Map<number, number[]>();
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] === 0) continue;
+      const key = (pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!;
+      let color = known.get(key);
+      if (!color) known.set(key, (color = paintColor(paint, [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!]).color));
+      [pixels[i], pixels[i + 1], pixels[i + 2]] = color as [number, number, number];
+    }
+    [canvas.current.width, canvas.current.height] = [card.width, card.height];
+    canvas.current.getContext("2d")!.putImageData(new ImageData(pixels, card.width, card.height), 0, 0);
+  }, [card, recolor]);
+  return card ? <canvas ref={canvas} className="painted-card" role="img" aria-label={`The card of ${hero} with these colors`} /> : null;
+}
+
+export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek, dirty, from, made, suggested, hero, painted, saving, onSave }: Props) {
   const { recolor, open } = draft;
   const [name, setName] = useState(made ?? suggested);
   const [instead, setInstead] = useState(true);
+  const [pictures, setPictures] = useState(painted);
   const nothing = cleaned(recolor);
   const empty = nothing.changes.length === 0 && recolor.all.hue === 0 && recolor.all.strength === 1 && recolor.all.light === 1;
   const set = (index: number, change: Partial<ColorChange>) => onDraft({ ...draft, recolor: { ...recolor, changes: recolor.changes.map((c, i) => (i === index ? { ...c, ...change } : c)) } });
@@ -162,24 +211,31 @@ export function ColorPanel({ draft, onDraft, main, note, lit, onLit, onPeek, dir
         className="color-save"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ name, again: made !== null, instead: from !== null && made === null && instead });
+          onSave({ name, again: made !== null, instead: from !== null && made === null && instead, pictures });
         }}
       >
         <label className="field">
           <span className="field-label">Name</span>
           <input className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
         </label>
+        {hero && (
+          <label className="color-only small">
+            <input type="checkbox" checked={pictures} onChange={(e) => setPictures(e.target.checked)} />
+            The same colors for the pictures of {hero}: card, portrait and icons
+          </label>
+        )}
+        {hero && pictures && <PaintedCard hero={hero} recolor={recolor} />}
         {from !== null && made === null && (
           <label className="color-only small">
             <input type="checkbox" checked={instead} onChange={(e) => setInstead(e.target.checked)} />
             Use it in place of "{from}"
           </label>
         )}
-        <Button type="submit" variant="primary" icon={made ? <Save size={15} aria-hidden /> : <Paintbrush size={15} aria-hidden />} disabled={empty || !name.trim() || saving || (made !== null && !dirty && name.trim() === made)}>
+        <Button type="submit" variant="primary" icon={made ? <Save size={15} aria-hidden /> : <Paintbrush size={15} aria-hidden />} disabled={empty || !name.trim() || saving || (made !== null && !dirty && name.trim() === made && pictures === painted)}>
           {made ? "Save these colors" : "Save as a new skin"}
         </Button>
         {made && (
-          <Button size="sm" disabled={empty || !name.trim() || saving || !dirty} onClick={() => onSave({ name: name.trim() === made ? `${made} 2` : name, again: false, instead: false })}>
+          <Button size="sm" disabled={empty || !name.trim() || saving || !dirty} onClick={() => onSave({ name: name.trim() === made ? `${made} 2` : name, again: false, instead: false, pictures })}>
             Save as another skin
           </Button>
         )}
