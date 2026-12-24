@@ -85,12 +85,14 @@ export function GbModModal() {
     void queueDownload(buildDownloadRequest(details, file, replace));
   };
 
-  /** A file that can be ticked for "Download selected": not installed, not on its way, readable. */
+  /** A file that can be ticked, and one of "Download all": not installed, not on its way, readable. */
   const pickable = (file: RemoteFile) => !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
 
+  /** Downloads the ticked files, or every file of the list when none is ticked. */
   const downloadPicked = () => {
     if (!details) return;
-    const files = details.files.filter((f) => picked.includes(f.id) && pickable(f));
+    const ids = pickedFiles.length > 0 ? pickedFiles.map((f) => f.id) : choices.map((f) => f.id);
+    const files = details.files.filter((f) => ids.includes(f.id) && pickable(f));
     if (files.length === 0) return;
     // Several files of one mod end up in one library entry, as its files.
     const requests = files.map((file) => {
@@ -456,11 +458,11 @@ export function GbModModal() {
                 </Button>
                 <span className="faint small grow">
                   {pickedFiles.length === 0
-                    ? "Tick files to download several at once."
+                    ? `${countOf(choices.length, "file")} · ${formatBytes(choices.reduce((n, f) => n + f.size, 0))}. Tick some to download only those.`
                     : `${countOf(pickedFiles.length, "file")} selected · ${formatBytes(pickedSize)}`}
                 </span>
-                <Button size="sm" variant="primary" icon={<Download size={14} aria-hidden />} disabled={pickedFiles.length === 0} onClick={downloadPicked}>
-                  Download selected
+                <Button size="sm" variant="primary" icon={<Download size={14} aria-hidden />} onClick={downloadPicked}>
+                  {pickedFiles.length === 0 ? "Download all" : "Download selected"}
                 </Button>
               </div>
             )}

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.100.0",
+    "date": "2026-12-24",
+    "added": [
+      "\"Download all\" for a mod with several files: at the top of \"More files of this mod on GameBanana\" in the mod's window, and on its page in the store. What is in use stays in use; a file that changes the same things arrives switched off."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.99.0",
     "date": "2026-12-24",
     "added": [

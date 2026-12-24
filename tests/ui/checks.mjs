@@ -843,7 +843,8 @@ try {
     }
     expect(title, "no mod in the first cards has two files to choose from");
     const bar = page.locator(".file-pick-bar");
-    expect((await bar.locator('button:has-text("Download selected")').isDisabled()), "nothing ticked, nothing to download");
+    await bar.locator("text=/2 files · .* Tick some to download only those/").waitFor();
+    await bar.locator('button:has-text("Download all")').waitFor();
     await bar.locator('button:has-text("Select all")').click();
     await bar.locator("text=/2 files selected/").waitFor();
     await bar.locator('button:has-text("Download selected")').click();
@@ -2465,6 +2466,52 @@ try {
     await nav(page, "Dashboard");
     await page.waitForSelector('h1:has-text("Dashboard")');
     expect((await page.locator('.notice:has-text("unrecognized file")').count()) === 0, "hidden on the Dashboard as well");
+  });
+  await page.context().close();
+
+  // ---- every file of a mod at once -----------------------------------------------------
+  page = await openApp(browser, "?manyfiles", problems);
+  await check("download all: in the library, every current file a mod does not have yet joins it; what is in use stays", async () => {
+    await toLibraryList(page);
+    await page.click('.mod-row:has-text("Noir Detective Haze") .row-open');
+    const others = page.locator(".manage-files .other-files");
+    await others.locator(".other-file-list li").first().waitFor();
+    const missing = await others.locator('.badge:has-text("needs download")').count();
+    expect(missing >= 4, `several files to fetch: ${missing}`);
+    const all = others.locator('.other-files-head button:has-text("Download all")');
+    expect(/Download all \([\d.]+ MB\)/.test(await all.innerText()), `the button says how much it is: ${await all.innerText()}`);
+    await all.click();
+    await page.locator(".toast").filter({ hasText: `Downloading ${missing} files of "Noir Detective Haze"` }).waitFor();
+    await all.waitFor({ state: "detached" });
+    const files = page.locator(".mod-file-list li");
+    await page.waitForFunction((n) => document.querySelectorAll(".mod-file-list li").length === n, missing + 1, { timeout: 90_000 });
+    await files.nth(0).locator('.badge:has-text("In use")').waitFor();
+    // One message at the end, instead of one per file.
+    const said = page.locator(".toast").filter({ hasText: `All ${missing} files of "Noir Detective Haze" are there. ${missing} change the same things as what is in use and are switched off.` });
+    await said.waitFor();
+    expect((await page.locator(".toast").filter({ hasText: "Added to the mod you already have" }).count()) === 0, "no message per file");
+    expect((await page.locator('[role="dialog"]:has-text("Choose which files to use")').count()) === 0, "and no question per file");
+    // Its update and the archived file are left alone.
+    await others.locator('li:has-text("noir_haze_v2_d4e5f.zip") .badge:has-text("Update for noir detective haze")').waitFor();
+    expect((await others.locator('.badge:has-text("needs download")').count()) === 0, "nothing is left to fetch");
+    await others.locator('button:has-text("Show 1 archived file")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await check("download all: on a mod's page in the store, with nothing ticked; ticking some makes it those", async () => {
+    await nav(page, "Mods Store");
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(3).click();
+    const bar = page.locator(".file-pick-bar");
+    await bar.waitFor();
+    const title = (await page.locator(".modal-head h2").innerText()).trim();
+    const choices = await page.locator(".file-row .file-pick:not(:disabled)").count();
+    await page.locator(".file-row .file-pick:not(:disabled)").nth(1).click();
+    await bar.locator('button:has-text("Download selected")').waitFor();
+    await page.locator(".file-row .file-pick:not(:disabled)").nth(1).click();
+    await bar.locator('button:has-text("Download all")').click();
+    await page.waitForSelector(`.toast:has-text("Downloading ${choices} files of")`);
+    await page.keyboard.press("Escape");
+    await nav(page, "Downloads");
+    await page.waitForFunction(([n, count]) => [...document.querySelectorAll(".dl-row")].filter((r) => r.textContent.includes(n)).length === count, [title, choices]);
   });
   await page.context().close();
 

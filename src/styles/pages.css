@@ -653,6 +653,7 @@ button.mod-name:hover {
 .manage-files-head,
 .other-files-head {
   justify-content: space-between;
+  align-self: stretch;
   margin-top: 6px;
 }
 

@@ -1257,6 +1257,10 @@ function gbDetails(id: number): GbDetails {
       ...newer.map((u) => ({ id: u.fileId, name: u.fileName, size: u.fileSize, dateAdded: u.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false })),
       { id: 4000 + id, name: `${slug}_a1b2c.zip`, size: Math.floor(6_000_000 + rand(id) * 60_000_000), dateAdded: summary.dateModified, downloadUrl: "", downloads: Math.floor(summary.views / 10), description: id % 3 === 0 ? "Main file" : null, md5: null, archived: false },
       ...(id % 3 === 0 ? [{ id: 30_000 + id, name: `${slug}_no_fx_9f8e7.7z`, size: 5_200_000, dateAdded: summary.dateModified - DAY, downloadUrl: "", downloads: 41, description: "Without particle effects", md5: null, archived: false }] : []),
+      // ?manyfiles: a mod whose page has add-ons and other colors besides.
+      ...(params.has("manyfiles")
+        ? ["(optional) pink hair", "(optional) white hair", "Bow for the hat, goes with every version", "Shorter coat"].map((description, i) => ({ id: 40_000 + id * 10 + i, name: `${slug}_part_${i + 1}.7z`, size: 800_000 + i * 2_400_000, dateAdded: summary.dateModified - (i + 2) * DAY, downloadUrl: "", downloads: 20 + i, description, md5: null, archived: false }))
+        : []),
       ...(id % 2 === 0 ? [{ id: 20_000 + id, name: `${slug}_old_3c2b1.zip`, size: 4_100_000, dateAdded: summary.dateAdded, downloadUrl: "", downloads: 300, description: null, md5: null, archived: true }] : []),
     ],
     externalLinks: id % 5 === 0 ? [{ url: "https://example.com/mirror", description: "Mirror (example)" }] : [],
@@ -3147,7 +3151,8 @@ const commands: Record<string, (args: Args) => unknown> = {
       tick();
       return downloads;
     }
-    const id = `dl-${Date.now().toString(36)}`;
+    // Several files of a mod can be asked for within one millisecond.
+    const id = `dl-${Date.now().toString(36)}-${r.fileId}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
     downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, startedAt: now(), finishedAt: null }, ...downloads];

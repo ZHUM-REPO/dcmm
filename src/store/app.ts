@@ -421,6 +421,15 @@ async function askAboutHeroConflict(get: () => AppStore, id: string): Promise<"n
   return choice;
 }
 
+/** The one message after "Download all". */
+function batchDone(batch: Batch, show: (modId: string) => void): [Toast["level"], string, Toast["action"]] {
+  const { modName, size, arrived, off, modId } = batch;
+  logger.info(`"${modName}": ${arrived} of ${size} files arrived, ${off} switched off`);
+  const there = arrived === size ? `All ${size} files of "${modName}" are there.` : `${arrived} of ${size} files of "${modName}" are there.`;
+  const rest = off === 0 ? "" : ` ${off === 1 ? "One changes" : `${off} change`} the same things as what is in use and ${off === 1 ? "is" : "are"} switched off.`;
+  return [arrived === 0 ? "warning" : "success", there + rest, modId ? { label: "Choose", run: () => show(modId) } : undefined];
+}
+
 /** Before several mods are switched on together: asks once when a hero
  *  would then have more than one skin on. True to go ahead. */
 async function askAboutHeroDoubles(get: () => AppStore, ids: string[]): Promise<boolean> {
@@ -835,6 +844,9 @@ interface AppStore {
   queueDownload: (request: DownloadRequest) => Promise<void>;
   /** Several files of one mod at once (the mod page's "Download selected"). */
   queueDownloads: (requests: DownloadRequest[], modName: string) => Promise<void>;
+  /** Every file of a mod that is in the library, asked for with one click:
+   *  one message when all have arrived, and no question about each. */
+  queueAllFiles: (requests: DownloadRequest[], modName: string) => Promise<void>;
   /** Mods just installed whose archive held several VPKs: the picker asks which to use. */
   /** Downloads that arrived and may ask which of their VPKs to use: the mod and the GameBanana file. */
   filePicks: { modId: string; fileId: number }[];
@@ -858,6 +870,18 @@ let toastId = 0;
 let started = false;
 /** Downloads whose completion we have already announced. */
 const announced = new Set<string>();
+/** Files asked for together with "Download all", by their GameBanana number. */
+interface Batch {
+  modName: string;
+  /** Still on their way. */
+  left: Set<number>;
+  size: number;
+  arrived: number;
+  /** Arrived switched off, because they change what is in use. */
+  off: number;
+  modId: string | null;
+}
+const batches = new Map<number, Batch>();
 /** Updates we have already said are waiting for the game to close. */
 const announcedWaiting = new Set<string>();
 
@@ -1013,6 +1037,21 @@ export const useApp = create<AppStore>((set, get) => ({
               get().toast("info", `The update for "${item.name}" will be installed when you close Deadlock`);
             }
             if (announced.has(item.id)) continue;
+            const batch = batches.get(item.fileId);
+            if (batch && ["done", "failed", "cancelled"].includes(item.status)) {
+              announced.add(item.id);
+              batches.delete(item.fileId);
+              batch.left.delete(item.fileId);
+              if (item.status === "done") {
+                batch.arrived += 1;
+                batch.off += item.note ? 1 : 0;
+                batch.modId = item.modId ?? batch.modId;
+              } else if (item.status === "failed") {
+                get().toast("error", `${item.fileName} of "${batch.modName}" failed: ${item.error ?? "unknown error"}`);
+              }
+              if (batch.left.size === 0) get().toast(...batchDone(batch, (id) => get().showInstalled(id)));
+              continue;
+            }
             if (item.status === "done") {
               announced.add(item.id);
               // A new mod may hold several VPKs: the picker asks which to use
@@ -2109,6 +2148,25 @@ export const useApp = create<AppStore>((set, get) => ({
       logger.info(`queued ${requests.length} file(s) of "${modName}"`);
       get().toast("info", `Downloading ${requests.length} files of "${modName}"`);
     }
+  },
+
+  queueAllFiles: async (requests, modName) => {
+    const batch: Batch = { modName, left: new Set(requests.map((r) => r.fileId)), size: requests.length, arrived: 0, off: 0, modId: null };
+    for (const request of requests) batches.set(request.fileId, batch);
+    let downloads: DownloadItem[] | null = null;
+    for (const request of requests) {
+      const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
+      if (answer) downloads = answer;
+      else {
+        // Not taken: said by the error message, and nothing to wait for.
+        batches.delete(request.fileId);
+        batch.left.delete(request.fileId);
+      }
+    }
+    if (!downloads) return;
+    set({ downloads });
+    logger.info(`queued all ${requests.length} missing files of "${modName}"`);
+    get().toast("info", `Downloading ${requests.length} files of "${modName}"`);
   },
 
   donePicking: (modId, fileId) => set((s) => ({ filePicks: s.filePicks.filter((p) => !(p.modId === modId && p.fileId === fileId)) })),

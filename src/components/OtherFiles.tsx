@@ -20,6 +20,7 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
   const library = useApp((s) => s.library);
   const downloads = useApp((s) => s.downloads);
   const queueDownload = useApp((s) => s.queueDownload);
+  const queueAllFiles = useApp((s) => s.queueAllFiles);
   const resumeDownload = useApp((s) => s.resumeDownload);
   const showInstalled = useApp((s) => s.showInstalled);
   const updateMods = useApp((s) => s.updateMods);
@@ -93,6 +94,17 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
     logger.info(`"${mod.name}": downloading ${file.name} into the mod${use ? " to use it" : ""}`);
     void queueDownload(buildDownloadRequest(details, file, null, use));
   };
+  const unreadable = (file: RemoteFile) => /\.rar$/i.test(file.name) && !rarSupported;
+  // What "Download all" fetches: every current file whose row says "Download".
+  const missing = live.filter((f) => !entryFor(f) && !downloadFor(f) && !unreadable(f) && !mod.files.some((held) => held.update?.fileId === f.id));
+  const missingSize = formatBytes(missing.reduce((n, f) => n + f.size, 0));
+  const addAll = () => {
+    logger.info(`"${mod.name}": downloading ${missing.length} files into the mod (${missingSize})`);
+    void queueAllFiles(
+      missing.map((f) => buildDownloadRequest(details, f)),
+      mod.name,
+    );
+  };
 
   return (
     <div className="other-files">
@@ -111,6 +123,16 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
             Force update
           </Button>
         )}
+        {missing.length >= 2 && (
+          <Button
+            size="sm"
+            icon={<Download size={14} aria-hidden />}
+            title={`Download these ${missing.length} files (${missingSize}) into this mod. What is in use stays in use; a file that changes the same things arrives switched off.`}
+            onClick={addAll}
+          >
+            Download all ({missingSize})
+          </Button>
+        )}
       </div>
       {only && newest && newest.id === only.fileId && <p className="faint small">You have the newest file of this mod.</p>}
       {others.length === 0 && <p className="faint small">{mod.files.length > 1 ? "You have every file of this mod." : "This mod has no other files."}</p>}
@@ -121,7 +143,7 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
             const active = downloadFor(file);
             // The newer upload of a file the mod holds is that file's update.
             const updates = mod.files.find((held) => held.update?.fileId === file.id);
-            const rar = /\.rar$/i.test(file.name) && !rarSupported;
+            const rar = unreadable(file);
             return (
               <li key={file.id} className={file.archived ? "archived" : undefined}>
                 <div className="grow">

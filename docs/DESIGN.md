@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.99.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.100.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 243 interface checks pass |
+| `npm run test:ui` | 245 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,17 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.100.0: download all.** Asked for on 24 December 2026 with a picture of a
+mod with 13 files, each with its own button. In the list of a mod's other files
+the button takes the current files whose row says "Download": not archived
+ones, not the newer upload of a file the mod holds (that is an update), not
+what another entry has or what is on its way, and no `.rar` in a build that
+cannot open it. It appears from two files on and says how much it is. They join
+the mod like single ones: what clashes with a VPK in use arrives switched off.
+
+On a mod's page in the store the button beside the tick boxes was dead until
+something was ticked; now it reads "Download all" there.
 
 **0.99.0: update channels.** Asked for on 24 December 2026, after a day with
 seventeen versions: every copy got each of them. A copy now follows Stable
