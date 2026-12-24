@@ -1,12 +1,12 @@
 {
-  "version": "0.94.0",
-  "notes": "Old copies of a hero's skeleton in mods make way for the game's own, so the animations move the right bones again.",
+  "version": "0.95.0",
+  "notes": "Files a mod needs are looked for: what is gone from the game is named, and a mod of yours that has them can be switched on with a click.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.94.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.94.0-setup.exe",
-    "size": 5535365,
-    "sha256": "1596c9e5660ab247e17e9be568b647dc566925e1130b101a8fea708e166d734c"
+    "name": "DCMM-0.95.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.95.0-setup.exe",
+    "size": 5565087,
+    "sha256": "675e73acdc0c1e66025dbd6c525b3972c947aaf19eef21be8314ca9b7bd11e20"
   },
-  "signature": "hqQjPoDwopD7w9wFWuqlgP+NVdIaJE3AGAreCCEJvU7VWcVtyIT0LkAor8KOp7AOgmm34Dn4xn0+FkcYmRZFBw=="
+  "signature": "N1yrz6xfIcjmYrrrtjaVTU1Zi4xtL4E+plXiON7/LSurfoCP0fPwMVxGhkjR3y9K+eImn7AweRV5EWgORABJCQ=="
 }
