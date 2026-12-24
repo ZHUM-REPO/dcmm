@@ -1,12 +1,12 @@
 {
-  "version": "0.86.0",
-  "notes": "Other colors for a hero's abilities and weapon: all effects in one color or each ability with its own, saved as a mod that works with any skin.",
+  "version": "0.87.0",
+  "notes": "Save any mod as one VPK, for a friend or another mod manager.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.86.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.86.0-setup.exe",
-    "size": 4951535,
-    "sha256": "84888a4976883a5db04bc54917e40f8f19330db33d777c16435db83a46c2e338"
+    "name": "DCMM-0.87.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.87.0-setup.exe",
+    "size": 4965445,
+    "sha256": "faad23253ea10020f484ee2c1bac415e2a75c5fec7f754db48c7556a87ae3eff"
   },
-  "signature": "mmFAYtFzMUCtgbbrtfLcOU8APvUcTti9o47w0fZ6CcxJQwoBJYwUWhdHGTDhySRTU3Jn6KN+0C1gJGQQjv2rCg=="
+  "signature": "HcHH4foZiYFop8/V4rLPs0uzm6LzC1fZX5b7x5Xjl7r8DxbPFWSqzcAsHNPUDK658cML4S4xEqIa2YM8s++PCA=="
 }
