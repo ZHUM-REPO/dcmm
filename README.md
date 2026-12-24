@@ -373,9 +373,13 @@ compared with side by side on Windows:
 - **Skin shuffle** (since 0.66.0): on the Hero Skins page a hero's skins can
   take turns. "Launch modded" then puts another of the ticked skins on every
   time.
-- **Several skins per hero** (since 0.65.0): a setting for skins made to be
-  combined. The Hero Skins page then switches each skin by itself, and nothing
-  asks about a second one.
+- **Several skins per hero** (since 0.65.0, on by default since 0.101.0): on the
+  Hero Skins page every skin of a hero is a switch of its own, for example an
+  outfit and a separate weapon. Before a second one goes on, DCMM compares the
+  two and says which files both change, lets you choose which skin the game
+  shows there, and asks: use both, only the new one, or neither. The same
+  question comes in the Mods Library. Settings > Mods can turn off the question,
+  or go back to one skin per hero.
 - **A hero's other mods** (since 0.64.0): the Hero Skins page also lists mods
   made for one hero that are no skins (voice lines, effects), each with its
   own switch, apart from the choice of a skin.
@@ -1190,9 +1194,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 511 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 513 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 76 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 245 interface checks in a real browser
+npm run test:ui             # 248 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1211,7 +1215,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.100.0. The test suites above pass, and the real application was run in
+Version 0.101.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

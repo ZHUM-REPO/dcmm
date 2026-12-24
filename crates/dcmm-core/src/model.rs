@@ -647,11 +647,13 @@ pub struct Settings {
     pub enable_new_mods: bool,
     /// Skins without a picture get one of their 3D model.
     pub make_covers: bool,
-    /// Switching on a skin while another skin for the same hero is on asks
-    /// whether to swap them or keep both.
+    /// Switching on a skin while another skin for the same hero is on says
+    /// what both change, and asks whether to use both or only the new one.
     pub hero_conflict_warning: bool,
     /// A hero may have several skins on: the Hero Skins page switches each
-    /// one by itself, and nothing asks about a second one.
+    /// one by itself. On since 0.101.0, under another name in the file: what
+    /// older versions wrote there was their "off", not a choice.
+    #[serde(rename = "skinsTogether")]
     pub several_skins: bool,
     /// Launching with a map mod switched on asks first.
     pub map_mod_warning: bool,
@@ -715,7 +717,7 @@ impl Default for Settings {
             enable_new_mods: true,
             make_covers: true,
             hero_conflict_warning: true,
-            several_skins: false,
+            several_skins: true,
             map_mod_warning: true,
             crash_check: true,
             store_maps_tab: false,
@@ -786,6 +788,9 @@ mod tests {
         assert_eq!(s.update_channel, Channel::Experimental);
         assert_eq!(Settings::default().update_channel, Channel::Experimental);
         assert_eq!(serde_json::from_str::<Settings>(r#"{"updateChannel":"stable"}"#).unwrap().update_channel, Channel::Stable);
+        // What older versions saved about a second skin was their default.
+        assert!(serde_json::from_str::<Settings>(r#"{"severalSkins":false}"#).unwrap().several_skins);
+        assert!(!serde_json::from_str::<Settings>(r#"{"skinsTogether":false}"#).unwrap().several_skins);
     }
 
     #[test]

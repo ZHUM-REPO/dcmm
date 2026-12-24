@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.101.0",
+    "date": "2026-12-24",
+    "added": [
+      "Before a second skin for a hero is switched on, DCMM compares the two: it says which files both change and whether anything of the other one would be left to see. You choose which skin the game shows there, or use only the new one. The same question comes on the Hero Skins page and in the Mods Library."
+    ],
+    "changed": [
+      "A hero can have several skins on by default now: on the Hero Skins page each skin is a switch of its own. Two that clash are named there, with a button to show the other one. Settings > Mods can go back to one skin per hero."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.100.0",
     "date": "2026-12-24",
     "added": [

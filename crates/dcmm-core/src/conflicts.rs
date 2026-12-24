@@ -72,6 +72,50 @@ impl Conflict {
 
 const MAX_EXAMPLES: usize = 8;
 
+/// What a skin that is about to be switched on shares with one of the same
+/// hero that is on already.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overlap {
+    /// The skin that is on.
+    pub mod_id: String,
+    /// Files both change, each in its own way. The game takes one of them.
+    pub files: u32,
+    /// A few of these paths.
+    pub examples: Vec<String>,
+    /// The 3D models among them, by name (`haze`).
+    pub models: Vec<String>,
+    /// Files only the new one has: with none, nothing of it is seen where the
+    /// other one counts.
+    pub own: u32,
+    /// Files only the one that is on has.
+    pub theirs: u32,
+    /// The one that is on stands higher in the load order as it is now.
+    pub above: bool,
+}
+
+/// Compares the files of a mod with those of one that is on. The same bytes
+/// in both are no matter: whichever is taken, the game sees the same.
+pub fn overlap(mod_id: &str, new: &[&IndexEntry], on: &[&IndexEntry], above: bool) -> Overlap {
+    let mine: BTreeMap<&str, u32> = new.iter().map(|e| (e.0.as_str(), e.1)).collect();
+    let others: BTreeMap<&str, u32> = on.iter().map(|e| (e.0.as_str(), e.1)).collect();
+    let shared: Vec<&str> = mine.iter().filter(|(path, crc)| others.get(*path).is_some_and(|other| other != *crc)).map(|(path, _)| *path).collect();
+    let models = shared
+        .iter()
+        .filter_map(|path| path.strip_suffix(".vmdl_c"))
+        .map(|path| path.rsplit('/').next().unwrap_or(path).to_string())
+        .collect::<std::collections::BTreeSet<_>>();
+    Overlap {
+        mod_id: mod_id.to_string(),
+        files: shared.len() as u32,
+        examples: shared.iter().take(MAX_EXAMPLES).map(|path| path.to_string()).collect(),
+        models: models.into_iter().take(MAX_EXAMPLES).collect(),
+        own: mine.keys().filter(|path| !others.contains_key(*path)).count() as u32,
+        theirs: others.keys().filter(|path| !mine.contains_key(*path)).count() as u32,
+        above,
+    }
+}
+
 /// Finds conflicts between mods. `mods` must be in load order (highest
 /// priority first) and contain only the files of enabled units.
 pub fn find_conflicts(mods: &[(&str, Vec<&IndexEntry>)]) -> Vec<Conflict> {
@@ -129,6 +173,21 @@ mod tests {
         list.iter()
             .map(|(p, c)| IndexEntry(p.to_string(), *c, 1))
             .collect()
+    }
+
+    #[test]
+    fn what_a_second_skin_shares_with_the_first() {
+        let on = entries(&[("models/heroes_staging/haze/haze.vmdl_c", 1), ("materials/haze/coat.vtex_c", 2), ("materials/haze/hat.vtex_c", 3), ("same.txt", 9)]);
+        let new = entries(&[("models/heroes_staging/haze/haze.vmdl_c", 5), ("materials/haze/coat.vtex_c", 6), ("same.txt", 9)]);
+        let found = overlap("one", &new.iter().collect::<Vec<_>>(), &on.iter().collect::<Vec<_>>(), true);
+        assert_eq!((found.files, found.own, found.theirs, found.above), (2, 0, 1, true), "{found:?}");
+        assert_eq!(found.models, ["haze"]);
+        assert_eq!(found.examples, ["materials/haze/coat.vtex_c", "models/heroes_staging/haze/haze.vmdl_c"]);
+        // A weapon beside an outfit: nothing is shared.
+        let gun = entries(&[("models/heroes_staging/haze/gun.vmdl_c", 7)]);
+        let found = overlap("one", &gun.iter().collect::<Vec<_>>(), &on.iter().collect::<Vec<_>>(), false);
+        assert_eq!((found.files, found.own, found.theirs), (0, 1, 4), "{found:?}");
+        assert!(found.examples.is_empty() && found.models.is_empty());
     }
 
     #[test]

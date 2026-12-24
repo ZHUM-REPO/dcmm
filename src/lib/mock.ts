@@ -10,6 +10,7 @@ import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
+  SkinOverlap,
   AppUpdateStatus,
   Autoexec,
   Backups,
@@ -231,7 +232,7 @@ let settings: Settings = {
   enableNewMods: true,
   makeCovers: params.has("covers"),
   heroConflictWarning: true,
-  severalSkins: false,
+  skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,
   storeMapsTab: params.has("mapstab"),
@@ -2433,6 +2434,36 @@ const commands: Record<string, (args: Args) => unknown> = {
     const { [key]: _before, ...rest } = shuffles;
     shuffles = a.mods.length >= 2 ? { ...rest, [key]: a.mods } : rest;
     return { heroes: shuffles };
+  },
+  // Two skins of a hero clash in 27 files here; ?skinparts: the second one is a
+  // weapon that changes files of its own; ?skininside: everything the first
+  // one changes is in the second as well.
+  skin_overlaps: async (a: { id: string }): Promise<SkinOverlap[]> => {
+    await delay(60);
+    const mod = need(a.id);
+    const entries = activeProfile().entries;
+    const others = entries.filter((e) => e.enabled && e.modId !== mod.id).map((e) => need(e.modId)).filter((m) => m.kind === "skin" && m.hero === mod.hero && !!mod.hero);
+    const at = (id: string) => entries.findIndex((e) => e.modId === id);
+    const code = (mod.hero ?? "").toLowerCase();
+    return others.map((other) => {
+      const above = at(other.id) < at(mod.id);
+      if (params.has("skinparts")) return { modId: other.id, files: 0, examples: [], models: [], own: 4, theirs: 66, above };
+      return { modId: other.id, files: 27, examples: [`models/heroes_staging/${code}/${code}.vmdl_c`, ...Array.from({ length: 7 }, (_, i) => `materials/models/heroes_staging/${code}/${code}_part_${i + 1}.vmat_c`)], models: [code], own: 12, theirs: params.has("skininside") ? 0 : 39, above };
+    });
+  },
+  add_skin: (a: { id: string; onTop: boolean | null }) => {
+    const mod = need(a.id);
+    const entries = activeProfile().entries;
+    const beside = entries.filter((e) => e.enabled && e.modId !== mod.id && need(e.modId).kind === "skin" && need(e.modId).hero === mod.hero);
+    const mine = entries.find((e) => e.modId === mod.id)!;
+    mine.enabled = true;
+    mod.held = false;
+    if (a.onTop !== null && beside.length > 0) {
+      entries.splice(entries.indexOf(mine), 1);
+      const places = beside.map((e) => entries.indexOf(e));
+      entries.splice(a.onTop ? Math.min(...places) : Math.max(...places) + 1, 0, mine);
+    }
+    return changed();
   },
   select_hero_skin: (a: { hero: string; modId: string | null }) => {
     for (const entry of activeProfile().entries) {

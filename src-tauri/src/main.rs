@@ -541,6 +541,8 @@ fn main() {
             commands::library::remove_all_mods,
             commands::library::patch_mod,
             commands::library::select_hero_skin,
+            commands::library::skin_overlaps,
+            commands::library::add_skin,
             commands::library::mod_files,
             commands::library::mod_maps,
             commands::preview::preview_models,

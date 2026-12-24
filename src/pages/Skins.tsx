@@ -1,4 +1,4 @@
-import { AudioLines, Check, Compass, Images, Paintbrush, Shirt, Shuffle, Sparkles } from "lucide-react";
+import { AudioLines, Check, Compass, Images, Paintbrush, Shirt, Shuffle, Sparkles, Square, SquareCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PreviewButton, PreviewIcon } from "../components/ModelPreview";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
@@ -79,7 +79,16 @@ export function Skins() {
   const current = groups.find((g) => g.key === open) ?? null;
 
   const toggleMod = useApp((s) => s.toggleMod);
-  const several = useApp((s) => s.settings.severalSkins);
+  const several = useApp((s) => s.settings.skinsTogether);
+  /** Where two of a hero's skins that are on change the same files, without
+   *  what DCMM puts together. */
+  const clashes = (group: HeroGroup) =>
+    library.conflicts.filter((c) => !(c.combined && c.files === c.tables.length) && [c.winner, c.loser].every((id) => group.active.some((m) => m.id === id)));
+  /** Puts a skin that is on above the hero's others: it counts where both change a file. */
+  const putOnTop = async (id: string) => {
+    const updated = await run("skin", () => api.addSkin(id, true));
+    if (updated) setLibrary(updated);
+  };
   const toast = useApp((s) => s.toast);
   // The skins that take turns at every modded launch, by hero.
   const shuffle = useAsync(() => api.shuffleGet(), [], "skin shuffle");
@@ -102,7 +111,7 @@ export function Skins() {
         title="Hero Skins"
         sub={
           several
-            ? "Switch each skin of a hero on or off. Several can be on at once: where they change the same files, the one higher in the load order wins."
+            ? "Switch a hero's skins on and off, one or several at once. When two get in each other's way, DCMM says so before both are on."
             : "Choose one look per hero. Picking a skin enables it and switches the hero's other skins off. A hero's other mods, such as voice lines, are listed with it."
         }
         actions={
@@ -178,6 +187,11 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     {shuffled(group).length > 0 && (
                       <Badge tone="info" title={`Another of ${shuffled(group).length} skins at every modded launch`}>
                         <Shuffle size={11} aria-hidden /> shuffle
+                      </Badge>
+                    )}
+                    {several && clashes(group).length > 0 && (
+                      <Badge tone="warning" title="Two skins that are on change the same files. Open the hero to choose which one counts">
+                        clash
                       </Badge>
                     )}
                     {group.active.length > 1 && !several && (
@@ -289,7 +303,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                       <strong>{skin.name}</strong>
                       <span className="muted small">{skin.recolored ? `Made from ${skin.recolored.from === null ? "the default look" : skin.recolored.fromName}` : skin.author ? `by ${skin.author}` : "Local mod"}</span>
                     </span>
-                    {selected && <Check size={18} aria-hidden />}
+                    {several ? selected ? <SquareCheck size={19} aria-hidden /> : <Square size={19} className="faint" aria-hidden /> : selected && <Check size={18} aria-hidden />}
                   </button>
                   <PreviewButton mod={skin} small />
                   {turns.length > 0 && (
@@ -307,6 +321,22 @@ Skins and other mods made for one hero appear here, grouped by hero.
               );
             })}
           </ul>
+          {clashes(current).map((clash) => {
+            const [winner, loser] = [clash.winner, clash.loser].map((id) => current.active.find((m) => m.id === id)!);
+            return (
+              <Notice
+                key={`${clash.winner} ${clash.loser}`}
+                tone="warning"
+                actions={
+                  <Button size="sm" disabled={busy} title={`Moves "${loser!.name}" above "${winner!.name}" in the load order`} onClick={() => void putOnTop(loser!.id)}>
+                    Show the other one
+                  </Button>
+                }
+              >
+                "{winner!.name}" and "{loser!.name}" both change {plural(clash.files, "file")}. There the game shows "{winner!.name}".
+              </Notice>
+            );
+          })}
           {current.skins.length >= 2 && (
             <div className="field field-inline shuffle-field">
               <span className="field-text">

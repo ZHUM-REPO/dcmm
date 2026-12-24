@@ -301,6 +301,22 @@ export interface Conflict {
   combined: boolean;
 }
 
+/** What a skin about to be switched on shares with one of its hero that is on. */
+export interface SkinOverlap {
+  /** The skin that is on. */
+  modId: string;
+  /** Files both change, each in its own way. */
+  files: number;
+  examples: string[];
+  /** The 3D models among them, by name. */
+  models: string[];
+  /** Files only the new skin changes, and only the one that is on. */
+  own: number;
+  theirs: number;
+  /** The one that is on stands higher in the load order now. */
+  above: boolean;
+}
+
 /** What to do with a mod that was made for an older version of the game. */
 export type FixChoice = "ask" | "fix" | "original";
 
@@ -675,10 +691,11 @@ export interface Settings {
   enableNewMods: boolean;
   /** Skins without a picture get one of their 3D model. */
   makeCovers: boolean;
-  /** Switching on a second skin for a hero asks: swap, or keep both. */
+  /** Switching on a second skin for a hero says what both change and asks
+   *  whether to use both or only the new one. */
   heroConflictWarning: boolean;
-  /** A hero may have several skins on at once. */
-  severalSkins: boolean;
+  /** On the Hero Skins page each skin is a switch of its own. */
+  skinsTogether: boolean;
   /** Launching with a map mod switched on asks first. */
   mapModWarning: boolean;
   /** Notice when the game crashes soon after its start. */

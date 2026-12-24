@@ -3,6 +3,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
 use crate::state::{lock, snapshot, AppState, LibraryState};
+use dcmm_core::conflicts::Overlap;
 use dcmm_core::fonts::ModFont;
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
@@ -163,6 +164,20 @@ pub async fn select_hero_skin(
     state
         .change(move |m| m.select_hero_skin(&hero, mod_id.as_deref()))
         .await
+}
+
+/// What a skin would share with the hero's skins that are on. Asked before it
+/// is switched on beside them.
+#[tauri::command]
+pub async fn skin_overlaps(state: State<'_, AppState>, id: String) -> CmdResult<Vec<Overlap>> {
+    state.run(move |m| m.skin_overlaps(&id)).await
+}
+
+/// Switches a skin on beside the hero's others, above or below them in the
+/// load order (`on_top`), or where it stands.
+#[tauri::command]
+pub async fn add_skin(state: State<'_, AppState>, id: String, on_top: Option<bool>) -> CmdResult<LibraryState> {
+    state.change(move |m| m.add_skin(&id, on_top)).await
 }
 
 /// Files packed inside an installed mod (up to 5000 per VPK).

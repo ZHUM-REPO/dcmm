@@ -1433,9 +1433,38 @@ button.mod-name:hover {
   color: var(--accent);
 }
 
+.skin-options svg.faint {
+  color: var(--text-faint);
+}
+
 .skin-thumb {
   width: 96px;
   flex-shrink: 0;
+}
+
+/* Two skins for one hero: which one counts, and what of the other is left. */
+.skin-ask {
+  margin: 14px 0 8px;
+  font-weight: 600;
+}
+
+.skin-covered {
+  margin: 10px 0 0;
+  color: var(--warning);
+}
+
+.skin-options + .notice {
+  margin-top: 10px;
+}
+
+.notice details {
+  margin-top: 6px;
+}
+
+.notice details ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
 }
 
 /* ---- downloads ---------------------------------------------------------- */

@@ -18,6 +18,7 @@ import { readPref, writePref } from "../lib/prefs";
 import { applyNsfwBlur, isMature, itemKey, veilOf, type NsfwChoice } from "../lib/mature";
 import { applyTheme, DEFAULT_THEME, findTheme, parseTheme, type Theme } from "../lib/themes";
 import type {
+  SkinOverlap,
   AppUpdateStatus,
   CrashReport,
   DownloadItem,
@@ -397,27 +398,31 @@ async function askAboutMaps(get: () => AppStore, modded: boolean): Promise<boole
   );
 }
 
-/** Switching on a skin while another skin for the same hero is on: swap
- *  them, keep both, or neither ("cancel"). "none" when nothing is in the way. */
-async function askAboutHeroConflict(get: () => AppStore, id: string): Promise<"none" | "swap" | "keep" | "cancel"> {
+/** Switching on a skin while its hero has another one on: says what both
+ *  change and asks. `null` when no other skin is on. */
+async function askAboutSkins(get: () => AppStore, set: (change: Partial<AppStore>) => void, id: string): Promise<SkinChoice | null> {
   const { library } = get();
   const mod = library.mods.find((m) => m.id === id);
-  if (!mod?.hero || !isSkin(mod)) return "none";
-  const key = heroKey(mod.hero);
+  if (!mod?.hero || !isSkin(mod)) return null;
+  const { hero } = mod;
+  const key = heroKey(hero);
   const on = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
-  const others = library.mods.filter((m) => m.id !== id && on.has(m.id) && isSkin(m) && !!m.hero && heroKey(m.hero) === key);
-  if (others.length === 0) return "none";
-  const names = others.map((m) => `"${m.name}"`);
-  const listed = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
-  const one = others.length === 1;
-  const answer = await get().choose({
-    title: `Another ${mod.hero} skin is on`,
-    message: `${listed} ${one ? "is" : "are"} already switched on for ${mod.hero}. Swap switches ${one ? "it" : "them"} off and "${mod.name}" on. Keep both switches "${mod.name}" on as well: where two skins change the same files, the one higher in the Mods Library wins. Settings > Mods can turn this question off.`,
-    confirmLabel: "Swap",
-    altLabel: "Keep both",
+  const beside = library.mods.filter((m) => m.id !== id && on.has(m.id) && isSkin(m) && !!m.hero && heroKey(m.hero) === key);
+  if (beside.length === 0) return null;
+  // Not known (a file is missing, for example): the question comes all the same.
+  const overlaps = await api.skinOverlaps(id).catch((error) => {
+    logger.warn(`what "${mod.name}" shares with the hero's other skins could not be found out`, error);
+    return [];
   });
-  const choice = answer === "confirm" ? "swap" : answer === "alt" ? "keep" : "cancel";
-  logger.info(`hero conflict for ${mod.hero}: "${mod.name}" against ${listed}: ${choice}`);
+  const others = beside.map((m) => ({ mod: m, overlap: overlaps.find((o) => o.modId === m.id) ?? null }));
+  const choice = await new Promise<SkinChoice>((resolve) => {
+    get().skinQuestion?.resolve({ what: "cancel" });
+    set({ skinQuestion: { mod, hero, others, resolve } });
+  });
+  set({ skinQuestion: null });
+  logger.info(
+    `skins for ${hero}: "${mod.name}" beside ${others.map((o) => `"${o.mod.name}" (${o.overlap ? plural(o.overlap.files, "file") : "unknown"})`).join(", ")}: ${choice.what}${choice.what === "both" && choice.onTop !== null ? (choice.onTop ? ", the new one counts" : ", the others count") : ""}`,
+  );
   return choice;
 }
 
@@ -549,6 +554,18 @@ export interface ConfirmOptions {
 /** How a question was answered: the main button, the second one, or neither. */
 export type Choice = "confirm" | "alt" | "cancel";
 
+/** What to do with a skin whose hero has others on. */
+export type SkinChoice = { what: "cancel" } | { what: "only" } | { what: "both"; onTop: boolean | null };
+
+/** A skin is to be switched on beside others of its hero. */
+export interface SkinQuestion {
+  mod: InstalledMod;
+  hero: string;
+  /** The ones that are on; `overlap` is null when it could not be found out. */
+  others: { mod: InstalledMod; overlap: SkinOverlap | null }[];
+  resolve: (choice: SkinChoice) => void;
+}
+
 interface ConfirmRequest extends ConfirmOptions {
   resolve: (choice: Choice) => void;
 }
@@ -610,7 +627,7 @@ const DEFAULT_SETTINGS: Settings = {
   enableNewMods: true,
   makeCovers: true,
   heroConflictWarning: true,
-  severalSkins: false,
+  skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,
   storeMapsTab: false,
@@ -724,6 +741,7 @@ interface AppStore {
   quickQueued: Record<string, number>;
   toasts: Toast[];
   confirm: ConfirmRequest | null;
+  skinQuestion: SkinQuestion | null;
   busy: Record<string, boolean>;
 
   init: () => Promise<void>;
@@ -1020,6 +1038,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   toasts: [],
   confirm: null,
+  skinQuestion: null,
   busy: {},
 
   init: async () => {
@@ -1626,17 +1645,15 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   toggleMod: async (id, enabled) => {
-    if (enabled && get().settings.heroConflictWarning && !get().settings.severalSkins) {
-      const conflict = await askAboutHeroConflict(get, id);
-      if (conflict === "cancel") return;
-      if (conflict === "swap") {
-        const mod = get().library.mods.find((m) => m.id === id);
-        if (mod?.hero) {
-          const library = await get().run(`mod:${id}`, () => api.selectHeroSkin(mod.hero ?? "", id), `"${mod.name}" is on for ${mod.hero}`);
-          if (library) get().setLibrary(library);
-          return;
-        }
-      }
+    const choice = enabled && get().settings.heroConflictWarning ? await askAboutSkins(get, set, id) : null;
+    if (choice?.what === "cancel") return;
+    if (choice) {
+      const mod = get().library.mods.find((m) => m.id === id);
+      const library = await (choice.what === "only"
+        ? get().run(`mod:${id}`, () => api.selectHeroSkin(mod?.hero ?? "", id), `"${mod?.name}" is on for ${mod?.hero}`)
+        : get().run(`mod:${id}`, () => api.addSkin(id, choice.onTop)));
+      if (library) get().setLibrary(library);
+      return;
     }
     const library = await get().run(`mod:${id}`, () => api.setModEnabled(id, enabled));
     if (library) get().setLibrary(library);
@@ -1659,7 +1676,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setManyEnabled: async (ids, enabled) => {
     if (ids.length === 0) return false;
-    if (enabled && get().settings.heroConflictWarning && !get().settings.severalSkins && !(await askAboutHeroDoubles(get, ids))) return false;
+    if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
     const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
     if (library) get().setLibrary(library);
     return !!library;

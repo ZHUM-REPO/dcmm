@@ -594,7 +594,7 @@ try {
     await page.waitForSelector('button:has-text("Update all")', { state: "detached", timeout: 8000 });
   });
 
-  await check("hero conflict: switching on a second skin for a hero asks: Cancel, Keep both or Swap; the question can be turned off", async () => {
+  await check("two skins: switching on a second skin for a hero says what both change and asks: Cancel, both or only the new one; it can be turned off", async () => {
     await toLibraryList(page);
     const row = (name) => page.locator(".mod-row").filter({ hasText: name });
     const isOn = async (name) => (await row(name).locator(".toggle").first().getAttribute("aria-checked")) === "true";
@@ -603,50 +603,66 @@ try {
         ([n, o]) => [...document.querySelectorAll(".mod-row")].some((r) => r.textContent.includes(n) && r.querySelector(".toggle")?.getAttribute("aria-checked") === String(o)),
         [name, on],
       );
+    const place = (name) => page.evaluate((n) => [...document.querySelectorAll(".mod-row")].findIndex((r) => r.textContent.includes(n)), name);
     const noir = "Noir Detective Haze";
     const midnight = "Midnight Haze";
     expect((await isOn(noir)) && !(await isOn(midnight)), "one Haze skin is on to begin with");
-    const question = page.locator('.modal:has-text("Another Haze skin is on")');
+    const question = page.locator('.modal:has(h2:text-is("Two skins for Haze"))');
 
     await row(midnight).locator(".toggle").first().click();
     await question.waitFor();
     const said = await question.innerText();
-    expect(said.includes(`"${noir}" is already switched on for Haze`) && said.includes("higher in the Mods Library wins"), said);
+    expect(said.includes(`"${midnight}" and "${noir}" can get in each other's way: both change 27 files, among them the 3D model "haze"`), said);
+    await question.locator('summary:has-text("Which files")').click();
+    await question.locator("text=models/heroes_staging/haze/haze.vmdl_c").waitFor();
+    await question.locator("text=and 19 more").waitFor();
+    expect((await question.locator('[role="radio"][aria-checked="true"]').innerText()).includes(midnight), "the new one counts unless told otherwise");
     await question.locator('button:has-text("Cancel")').click();
     await question.waitFor({ state: "detached" });
     expect(!(await isOn(midnight)), "Cancel leaves it off");
 
+    // Both, and the new one counts: it moves right above the other.
     await row(midnight).locator(".toggle").first().click();
-    await question.locator('button:has-text("Keep both")').click();
+    await question.locator('button:has-text("Use both")').click();
     await waitOn(midnight, true);
-    expect(await isOn(noir), "Keep both leaves the other on");
+    expect(await isOn(noir), "the other stays on");
+    expect((await place(midnight)) + 1 === (await place(noir)), `right above it: ${await place(midnight)}, ${await place(noir)}`);
+    await row(midnight).locator(".toggle").first().click();
+    await waitOn(midnight, false);
+    // Both, and the one that was on counts.
+    await row(midnight).locator(".toggle").first().click();
+    await question.locator('[role="radio"]').filter({ hasText: noir }).click();
+    await question.locator('button:has-text("Use both")').click();
+    await waitOn(midnight, true);
+    expect((await place(noir)) < (await place(midnight)), "it stands higher now");
     await row(midnight).locator(".toggle").first().click();
     await waitOn(midnight, false);
 
     await row(midnight).locator(".toggle").first().click();
-    await question.locator('button:has-text("Swap")').click();
+    await question.locator('button:has-text("Only the new one")').click();
     await waitOn(noir, false);
-    expect(await isOn(midnight), "Swap switches the new one on");
-    // Back as it was, with a swap the other way.
+    expect(await isOn(midnight), "only the new one is on");
+    // Back as it was, the other way.
     await row(noir).locator(".toggle").first().click();
-    await question.locator('button:has-text("Swap")').click();
+    await question.locator('button:has-text("Only the new one")').click();
     await waitOn(midnight, false);
     await waitOn(noir, true);
 
     // Without the question, both are simply on.
-    await settingsSection(page, "Mods");
-    await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').click();
-    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Ask when a second skin for a hero is switched on"]')?.getAttribute("aria-checked") === "false");
-    await toLibraryList(page);
+    const warn = '.toggle[aria-label="Warn when a second skin for a hero is switched on"]';
+    const setWarn = async (on) => {
+      await settingsSection(page, "Mods");
+      await page.locator(warn).click();
+      await page.waitForFunction(([t, o]) => document.querySelector(t)?.getAttribute("aria-checked") === String(o), [warn, on]);
+      await toLibraryList(page);
+    };
+    await setWarn(false);
     await row(midnight).locator(".toggle").first().click();
     await waitOn(midnight, true);
     expect((await question.count()) === 0 && (await isOn(noir)), "no question with the setting off");
     await row(midnight).locator(".toggle").first().click();
     await waitOn(midnight, false);
-    await settingsSection(page, "Mods");
-    await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').click();
-    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Ask when a second skin for a hero is switched on"]')?.getAttribute("aria-checked") === "true");
-    await toLibraryList(page);
+    await setWarn(true);
   });
 
   // ---- skins ---------------------------------------------------------------------
@@ -658,6 +674,7 @@ try {
     const other = page.locator(".skin-options button:not(.active, .preview-open)").filter({ hasNotText: "Default look" }).first();
     const otherName = (await other.locator("strong").innerText()).trim();
     await other.click();
+    await page.click('.modal button:has-text("Only the new one")');
     await page.waitForFunction((n) => document.querySelector(".skin-options button.active")?.textContent?.includes(n), otherName);
     await page.click('.modal button:has-text("Done")');
     await toLibraryList(page);
@@ -1433,9 +1450,9 @@ try {
     // it no longer waits for anything.
     await installed.locator(".toggle").click();
     // A skin for a hero that has one switched on already asks first (0.32.0).
-    const question = page.locator('.modal:has-text("skin is on")');
+    const question = page.locator('.modal:has-text("skins for")');
     if (await question.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
-      await question.locator('button:has-text("Keep both")').click();
+      await question.locator('button:has-text("Use both"), button:has-text("Use all of them")').click();
     }
     await page.waitForFunction(
       (n) => {
@@ -2721,6 +2738,7 @@ try {
     expect((await modal.locator(".skin-options button.active").innerText()).trim() === before, "the skin stays as it was");
     // Picking another skin leaves the voice lines alone.
     await modal.locator(".skin-options button:not(.active, .preview-open)").filter({ hasNotText: "Default look" }).first().click();
+    await page.click('.modal button:has-text("Only the new one")');
     await page.waitForFunction((b) => document.querySelector(".skin-options button.active")?.textContent?.trim() !== b, before);
     expect((await voice.locator(".toggle").getAttribute("aria-checked")) === "false", "still off");
     await modal.locator('button:has-text("Done")').click();
@@ -2734,31 +2752,82 @@ try {
   await page.context().close();
 
   page = await openApp(browser, "", problems);
-  await check("hero skins: with several skins per hero allowed, each skin is switched by itself and nothing asks about a second one", async () => {
-    await settingsSection(page, "Mods");
-    await page.locator('.toggle[aria-label="Allow several skins per hero"]').click();
-    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Allow several skins per hero"]')?.getAttribute("aria-checked") === "true");
-    expect(await page.locator('.toggle[aria-label="Ask when a second skin for a hero is switched on"]').isDisabled(), "the question is off with it");
+  await check("hero skins: each skin is a switch; a second one asks first, and what clashes is said and can be turned round", async () => {
     await nav(page, "Hero Skins");
-    await page.click('.hero-card:has-text("Haze")');
-    const modal = page.locator(".modal");
-    await modal.locator('.skin-options button[aria-pressed="true"]').first().waitFor();
+    const card = page.locator('.hero-card:has-text("Haze")');
+    expect((await card.locator('.badge:has-text("clash")').count()) === 0, "one skin is on");
+    await card.click();
+    const modal = page.locator('.modal:has(h2:text-is("Haze · skins"))');
+    const first = (await modal.locator('.skin-options button[aria-pressed="true"] strong').innerText()).trim();
     const off = modal.locator('.skin-options button[aria-pressed="false"]').first();
-    const name = (await off.locator("strong").innerText()).trim();
+    const second = (await off.locator("strong").innerText()).trim();
     await off.click();
+    const question = page.locator('.modal:has(h2:text-is("Two skins for Haze"))');
+    await question.locator('button:has-text("Use both")').click();
     await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 2);
-    expect((await page.locator('.modal:has-text("Swap")').count()) === 0, "nothing asks");
+    const clash = modal.locator(".notice");
+    await clash.filter({ hasText: `"${second}" and "${first}" both change 27 files. There the game shows "${second}".` }).waitFor();
+    await clash.locator('button:has-text("Show the other one")').click();
+    await clash.filter({ hasText: `There the game shows "${first}".` }).waitFor();
     await modal.locator('button:has-text("Done")').click();
-    expect((await page.locator('.hero-card:has-text("Haze")').innerText()).includes("+ 1 more"), "the card names both");
-    // In the library a second skin goes on without a question, too.
-    await toLibraryList(page);
-    const row = page.locator(".mod-row").filter({ hasText: name });
-    expect(!(await row.evaluate((e) => e.classList.contains("off"))), `${name} is on`);
-    // The default look still switches all of them off.
-    await nav(page, "Hero Skins");
-    await page.click('.hero-card:has-text("Haze")');
+    expect((await card.innerText()).includes("+ 1 more"), "the card names both");
+    await card.locator('.badge:has-text("clash")').waitFor();
+    // One off again: no question for that, and nothing clashes any more.
+    await card.click();
+    await modal.locator(`.skin-options button[aria-pressed="true"]:has-text("${second}")`).click();
+    await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 1);
+    expect((await clash.count()) === 0 && (await question.count()) === 0, "nothing to say");
+    // The default look switches all of them off.
     await modal.locator('.skin-options button:has-text("Default look")').click();
     await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 0);
+    await modal.locator('button:has-text("Done")').click();
+  });
+  await check("hero skins: with several skins per hero switched off, picking a skin replaces the one before without a question", async () => {
+    await settingsSection(page, "Mods");
+    const allow = page.locator('.toggle[aria-label="Allow several skins per hero"]');
+    expect((await allow.getAttribute("aria-checked")) === "true", "on unless told otherwise");
+    await allow.click();
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Allow several skins per hero"]')?.getAttribute("aria-checked") === "false");
+    await nav(page, "Hero Skins");
+    await page.click('.hero-card:has-text("Haze")');
+    const modal = page.locator('.modal:has(h2:text-is("Haze · choose a skin"))');
+    const skins = modal.locator(".skin-options button:not(.preview-open)").filter({ hasNotText: "Default look" });
+    for (const at of [0, 1]) {
+      const name = (await skins.nth(at).locator("strong").innerText()).trim();
+      await skins.nth(at).click();
+      await page.waitForFunction((n) => document.querySelector(".skin-options button.active")?.textContent?.includes(n), name);
+      expect((await modal.locator(".skin-options button.active").count()) === 1, "one at a time");
+    }
+    expect((await page.locator('.modal:has-text("Only the new one")').count()) === 0, "nothing asks");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?skinparts", problems);
+  await check("two skins: when they change different files, that is said, and nothing has to be chosen", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.hero-card:has-text("Haze")');
+    await page.locator('.skin-options button[aria-pressed="false"]').first().click();
+    const question = page.locator('.modal:has(h2:text-is("Two skins for Haze"))');
+    await question.locator('.notice-info:has-text("change different files, so nothing should get lost")').waitFor();
+    expect((await question.locator('[role="radio"]').count()) === 0, "nothing to choose");
+    await question.locator('button:has-text("Use both")').click();
+    await page.waitForFunction(() => document.querySelectorAll('.skin-options button[aria-pressed="true"]').length === 2);
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?skininside", problems);
+  await check("two skins: a skin of which nothing would be left to see is named", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.hero-card:has-text("Haze")');
+    const first = (await page.locator('.skin-options button[aria-pressed="true"] strong').innerText()).trim();
+    await page.locator('.skin-options button[aria-pressed="false"]').first().click();
+    const question = page.locator('.modal:has(h2:text-is("Two skins for Haze"))');
+    await question.locator(".skin-covered").filter({ hasText: `Nothing of "${first}" would be left to see then` }).waitFor();
+    await question.locator('[role="radio"]').filter({ hasText: first }).click();
+    await question.locator(".skin-covered").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await question.waitFor({ state: "detached" });
+    expect((await page.locator('.skin-options button[aria-pressed="true"]').count()) === 1, "Escape changes nothing");
   });
   await page.context().close();
 
@@ -4114,7 +4183,7 @@ try {
     await row("Midnight Haze").click({ button: "right" });
     expect(await item("Show in game folder").isDisabled(), "a mod that is off is not in the game folder");
     await item("Enable").click();
-    const question = page.locator('.modal:has-text("Another Haze skin is on")');
+    const question = page.locator('.modal:has-text("Two skins for Haze")');
     await question.waitFor();
     await question.locator('button:has-text("Cancel")').click();
     await question.waitFor({ state: "detached" });
@@ -6732,7 +6801,7 @@ try {
     expect((await held.innerText()).includes('"Midnight Haze" has 11 files this mod needs, but is switched off.') && (await held.innerText()).includes("and 6 more files"), await held.innerText());
     expect((await page.locator('.installed-head .badge:has-text("Needs another mod")').count()) === 1, "the page has the same badge as the list");
     await held.locator('button:has-text("Switch it on")').click();
-    await page.locator('.modal:has-text("Another Haze skin is on") button:has-text("Keep both")').click();
+    await page.locator('.modal:has-text("Two skins for Haze") button:has-text("Use both")').click();
     await held.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });

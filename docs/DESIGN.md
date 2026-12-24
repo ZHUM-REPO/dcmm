@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.100.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.101.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 511 tests pass (510 without RAR support) |
+| `cargo test -p dcmm-core` | 513 tests pass (512 without RAR support) |
 | `cargo test -p dcmm` | 75 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 245 interface checks pass |
+| `npm run test:ui` | 248 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,27 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.101.0: two skins, with a warning.** Asked for on 24 December 2026: "a button
+that enables 2 mods, but warns that they might be conflicted", and then to have
+several skins per hero (0.65.0) on by default. Older copies have that setting
+saved as off, because every save writes all settings; that was the default and
+no choice. So the setting has another name in the file now (`skinsTogether`),
+and starts as on everywhere.
+
+*The question* (`SkinsTogether.tsx`) comes wherever a skin is switched on while
+its hero has another one on: the hero's window and the library, where until now
+a plain "Swap or keep both" was asked. `Manager::skin_overlaps` compares the
+file lists of the VPKs in use: files both change with different bytes, the 3D
+models among them, and how many files only one of them has. With no such file
+it says that nothing should get lost. Otherwise it asks which of the two counts
+there, the new one unless told otherwise: on top it moves right above the
+hero's other skins in the load order, else right below them (`add_skin`). Where
+the one that counts changes everything the other one does, it says that nothing
+of the other would be left to see. "Only the new one" is the old swap.
+
+In the hero's window two skins that are on and clash are named below the list,
+with what the game shows, and a button turns that round.
 
 **0.100.0: download all.** Asked for on 24 December 2026 with a picture of a
 mod with 13 files, each with its own button. In the list of a mod's other files

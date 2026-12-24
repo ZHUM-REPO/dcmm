@@ -667,6 +667,47 @@ fn choosing_a_hero_skin_disables_the_others() {
 }
 
 #[test]
+fn a_second_skin_can_be_on_and_says_what_both_change() {
+    let mut w = World::new();
+    let model = "models/heroes_staging/haze/haze.vmdl_c";
+    let one = w.install("Haze One", &[(model, b"one"), ("materials/haze/coat.vtex_c", b"blue"), ("materials/haze/hat.vtex_c", b"hat")]);
+    let two = w.install("Haze Two", &[(model, b"two"), ("materials/haze/coat.vtex_c", b"red")]);
+    let gun = w.install("Haze Gun", &[("models/heroes_staging/haze/gun.vmdl_c", b"gun")]);
+    let bebop = w.install("Bebop", &[("models/heroes_staging/bebop/b.vmdl_c", b"bb")]);
+    let order = |w: &World| -> Vec<String> {
+        w.manager.profiles().active().entries.iter().filter(|e| e.enabled).map(|e| w.manager.get_mod(&e.mod_id).unwrap().name.clone()).collect()
+    };
+    w.manager.reorder(&[bebop.id.clone(), one.id.clone(), gun.id.clone(), two.id.clone()]).unwrap();
+    w.manager.select_hero_skin("Haze", None).unwrap();
+    assert!(w.manager.skin_overlaps(&two.id).unwrap().is_empty(), "no other skin of the hero is on");
+
+    w.manager.select_hero_skin("Haze", Some(&one.id)).unwrap();
+    let found = w.manager.skin_overlaps(&two.id).unwrap();
+    assert_eq!(found.len(), 1);
+    let shared = &found[0];
+    assert_eq!((shared.mod_id.as_str(), shared.files, shared.own, shared.theirs, shared.above), (one.id.as_str(), 2, 0, 1, true), "{shared:?}");
+    assert_eq!(shared.models, ["haze"]);
+    assert_eq!(w.manager.skin_overlaps(&gun.id).unwrap()[0].files, 0, "a weapon beside an outfit");
+    assert!(w.manager.skin_overlaps(&bebop.id).unwrap().is_empty(), "another hero");
+
+    // On top of the one that is on: it moves right above it, not to the top of all.
+    w.manager.add_skin(&two.id, Some(true)).unwrap();
+    assert_eq!(order(&w), ["Bebop", "Haze Two", "Haze One"]);
+    let found = w.manager.conflicts().unwrap();
+    assert_eq!((found[0].winner.as_str(), found[0].files), (two.id.as_str(), 2));
+    // Below both, for one that stands between them.
+    w.manager.add_skin(&gun.id, Some(false)).unwrap();
+    assert_eq!(order(&w), ["Bebop", "Haze Two", "Haze One", "Haze Gun"]);
+    // The other way round again, and without a word on the order.
+    w.manager.add_skin(&two.id, Some(false)).unwrap();
+    assert_eq!(order(&w), ["Bebop", "Haze One", "Haze Gun", "Haze Two"]);
+    w.manager.set_enabled(&one.id, false).unwrap();
+    w.manager.add_skin(&one.id, None).unwrap();
+    assert_eq!(order(&w), ["Bebop", "Haze One", "Haze Gun", "Haze Two"], "the order is left alone");
+    assert!(w.manager.add_skin("missing", None).is_err());
+}
+
+#[test]
 fn unmanaged_vpks_are_respected_and_can_be_imported() {
     let mut w = World::new();
     let addons = w.game.addons();

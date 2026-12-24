@@ -5,7 +5,7 @@
 //! instance behind a mutex and calls these methods from its commands.
 
 use crate::archive::{self, ExtractedVpk, Limits};
-use crate::conflicts::{self, Conflict, IndexEntry, ModIndex};
+use crate::conflicts::{self, Conflict, IndexEntry, ModIndex, Overlap};
 use crate::deploy::{self, DeployReport, DeployStatus, DesiredUnit};
 use crate::error::{Error, IoContext, Result};
 use crate::fonts;
@@ -2617,6 +2617,72 @@ impl Manager {
             "skin for {hero}: {} ({} skin mod(s) for this hero)",
             mod_id.unwrap_or("default look"),
             skins.len()
+        );
+        Ok(())
+    }
+
+    /// The skins that are on for the hero of this skin, without itself, in
+    /// load order.
+    fn skins_beside(&self, id: &str) -> Result<Vec<String>> {
+        let m = self.get_mod(id)?;
+        let Some(key) = m.hero.as_deref().map(hero_key).filter(|_| m.is_skin()) else { return Ok(Vec::new()) };
+        Ok(self
+            .profiles
+            .active()
+            .entries
+            .iter()
+            .filter(|e| e.enabled && e.mod_id != id)
+            .filter(|e| self.mods.iter().any(|m| m.id == e.mod_id && m.is_skin() && m.hero.as_deref().map(hero_key).as_ref() == Some(&key)))
+            .map(|e| e.mod_id.clone())
+            .collect())
+    }
+
+    /// What a skin would share with each of its hero's skins that are on.
+    /// Empty: none is on, or this is no skin of a hero.
+    pub fn skin_overlaps(&mut self, id: &str) -> Result<Vec<Overlap>> {
+        let others: Vec<String> = self.skins_beside(id)?.into_iter().filter(|other| !self.mods.iter().any(|m| m.id == *other && self.files_missing(m))).collect();
+        for each in others.iter().map(String::as_str).chain([id]) {
+            self.index(each)?;
+        }
+        let files = |id: &str| -> Vec<&IndexEntry> {
+            let units: Vec<usize> = self.mods.iter().find(|m| m.id == id).map(|m| m.enabled_units().map(|(i, _)| i).collect()).unwrap_or_default();
+            units.iter().filter_map(|u| self.index_cache[id].units.get(*u)).flatten().collect()
+        };
+        let place = |id: &str| self.profiles.active().position(id).unwrap_or(usize::MAX);
+        let mine = files(id);
+        Ok(others.iter().map(|other| conflicts::overlap(other, &mine, &files(other), place(other) < place(id))).collect())
+    }
+
+    /// Switches a skin on beside the ones its hero has on. `on_top` puts it
+    /// right above them in the load order, or right below: the upper one
+    /// counts where two change the same file. `None` leaves the order alone.
+    pub fn add_skin(&mut self, id: &str, on_top: Option<bool>) -> Result<()> {
+        let others = self.skins_beside(id)?;
+        let profile = self.profiles.active_mut();
+        profile.set_enabled(id, true);
+        if let Some(on_top) = on_top {
+            let at: Vec<usize> = others.iter().filter_map(|other| profile.position(other)).collect();
+            let mine = profile.position(id);
+            if let (Some(mine), Some(first), Some(last)) = (mine, at.iter().min().copied(), at.iter().max().copied()) {
+                if on_top && mine > first {
+                    let entry = profile.entries.remove(mine);
+                    profile.entries.insert(first, entry);
+                } else if !on_top && mine < last {
+                    let entry = profile.entries.remove(mine);
+                    profile.entries.insert(last, entry);
+                }
+            }
+        }
+        self.save_profiles()?;
+        self.forget_held(&[id])?;
+        log::info!(
+            "skin {id} is on beside {} other(s) of its hero{}",
+            others.len(),
+            match on_top {
+                Some(true) => ", above them",
+                Some(false) => ", below them",
+                None => "",
+            }
         );
         Ok(())
     }

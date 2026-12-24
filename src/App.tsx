@@ -18,6 +18,7 @@ import { Backdrop } from "./components/Backdrop";
 import { useShortcuts } from "./components/Shortcuts";
 import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
+import { SkinsTogether } from "./components/SkinsTogether";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
@@ -153,6 +154,7 @@ export default function App() {
       <WhatsNew />
       <CrashDialog />
       <CoverMaker />
+      <SkinsTogether />
       <ConfirmDialog />
       <Toasts />
       {dragging && (

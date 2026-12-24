@@ -408,22 +408,21 @@ export function SettingsPage() {
         </Field>
         <Field
           inline
-          label="Ask when a second skin for a hero is switched on"
-          hint="Switching on a skin while another skin for the same hero is on asks whether to swap them or keep both, as Deadlock Mod Manager's hero conflict warning does. The Hero Skins page always swaps."
+          label="Warn when a second skin for a hero is switched on"
+          hint="DCMM compares the two, says which files both change, and asks whether to use both or only the new one, and which one the game should show where they clash."
         >
           <Toggle
-            checked={settings.heroConflictWarning && !settings.severalSkins}
-            disabled={settings.severalSkins}
-            label="Ask when a second skin for a hero is switched on"
+            checked={settings.heroConflictWarning}
+            label="Warn when a second skin for a hero is switched on"
             onChange={(heroConflictWarning) => void saveSettings({ heroConflictWarning })}
           />
         </Field>
         <Field
           inline
           label="Allow several skins per hero"
-          hint="For skins made to be combined, like a new outfit with a separate weapon. On the Hero Skins page each skin is then switched on or off by itself, and nothing asks about a second one. Where two skins change the same files, the one higher in the load order wins."
+          hint="On the Hero Skins page each skin is switched on or off by itself, for example a new outfit and a separate weapon. With this off, picking a skin there switches the hero's other skins off. Where two skins change the same files, the one higher in the load order wins."
         >
-          <Toggle checked={settings.severalSkins} label="Allow several skins per hero" onChange={(severalSkins) => void saveSettings({ severalSkins })} />
+          <Toggle checked={settings.skinsTogether} label="Allow several skins per hero" onChange={(skinsTogether) => void saveSettings({ skinsTogether })} />
         </Field>
         <Field
           inline

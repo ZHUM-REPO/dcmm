@@ -187,6 +187,9 @@ mod tests {
     #[test]
     fn every_launch_puts_another_skin_on() {
         let (mut w, ids) = world();
+        // One skin per hero.
+        let one = Settings { several_skins: false, ..w.manager.settings().clone() };
+        w.manager.update_settings(one).unwrap();
         w.manager.set_shuffle("Haze", ids[..3].to_vec()).unwrap();
         // Everything is on at first, so any of the three can come.
         let picks = w.manager.shuffle_now(&mut |n| {

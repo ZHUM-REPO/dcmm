@@ -5,6 +5,7 @@
 import { readPictures } from "./heroPictures";
 import type { Moves } from "./moves";
 import type {
+  SkinOverlap,
   AppUpdateStatus,
   Autoexec,
   Backups,
@@ -316,6 +317,10 @@ export const api = {
     call<LibraryState>("patch_mod", { id, patch }),
   selectHeroSkin: (hero: string, modId: string | null) =>
     call<LibraryState>("select_hero_skin", { hero, modId }),
+  /** What a skin shares with each of its hero's skins that are on. */
+  skinOverlaps: (id: string) => call<SkinOverlap[]>("skin_overlaps", { id }),
+  /** Switches a skin on beside the others: above or below them in the load order, or where it stands. */
+  addSkin: (id: string, onTop: boolean | null) => call<LibraryState>("add_skin", { id, onTop }),
   // sharing a profile
   shareProfile: (id: string) => call<SharedCode>("share_profile", { id }),
   shareSave: (id: string, folder: string) => call<string>("share_save", { id, folder }),

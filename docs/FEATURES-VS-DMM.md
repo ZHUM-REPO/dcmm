@@ -73,7 +73,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Sounds and other hero mods listed separately from skins | since 0.64.0: a hero's other mods (voice lines, effects) are counted on its card and listed below its skins, each with its own switch |
-| Setting to allow several skins per hero | since 0.65.0: **Settings > Mods > Allow several skins per hero**; each skin is then switched by itself |
+| Setting to allow several skins per hero | since 0.65.0, and by default since 0.101.0: each skin is switched by itself (**Settings > Mods > Allow several skins per hero**); before a second one goes on, DCMM says which files both change and asks which one counts |
 | Skin randomizer: shuffle chosen skins at every launch | since 0.66.0: **Shuffle** in a hero's window; "Launch modded" puts another of the ticked skins on every time |
 | 3D preview of supported models (**L**) | since 0.78.0: a mod's models in 3D (its page, the right-click menu, Hero Skins), each variant, compared with the game's own and with all mods that are on, weapon positions and other looks, save as a picture. The model stands in the pose it was made in. Not there: animations, cloth, effects |
 | Next-match skins and hero portraits (**R**: "a penalty can't be ruled out", Windows only) | no, on purpose: it touches the running game |
