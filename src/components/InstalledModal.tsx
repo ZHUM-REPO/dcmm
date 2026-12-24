@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../lib/modFiles";
+import { isUnchanged } from "../lib/recolor";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
 import { itemKey, veilOf } from "../lib/mature";
 import { activeProfile, useApp } from "../store/app";
@@ -20,7 +21,11 @@ const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** Where the mod's files came from, in one line. */
 function sourceLine(mod: InstalledMod): string {
   const source = mod.source;
-  if (mod.recolored) return `Made with DCMM from ${mod.recolored.from === null ? `the game's own look of ${mod.recolored.fromName}` : `"${mod.recolored.fromName}"`} by changing its colors`;
+  if (mod.recolored) {
+    const { from, fromName, recolor, hidden = [] } = mod.recolored;
+    const how = [!isUnchanged(recolor) && "changing its colors", hidden.length > 0 && `hiding ${plural(hidden.length, "part")} of the model`].filter(Boolean).join(" and ");
+    return `Made with DCMM from ${from === null ? `the game's own look of ${fromName}` : `"${fromName}"`} by ${how}`;
+  }
   if (mod.pictures) return `Made with DCMM: pictures of ${mod.pictures.hero} you chose`;
   if (mod.sounds) return `Made with DCMM: ${plural(mod.sounds.count, "sound")} of ${mod.sounds.hero}`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;

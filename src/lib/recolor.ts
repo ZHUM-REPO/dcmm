@@ -112,7 +112,8 @@ function ready(change: ColorChange): Ready {
 
 const shifts = (all: Shift) => !(((all.hue % 360) + 360) % 360 < 0.01 && Math.abs(all.strength - 1) < 0.001 && Math.abs(all.light - 1) < 0.001);
 
-export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && recolor.changes.length === 0;
+/** Whether nothing would be painted. */
+export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && recolor.changes.every((c) => c.from === c.to);
 
 /** The changes that count for a texture, with their place in the list. */
 const forTexture = (recolor: Recolor, texture: string | null) =>

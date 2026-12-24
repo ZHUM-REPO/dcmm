@@ -5388,7 +5388,12 @@ li:hover > .perf-row-tools > .mini.quiet,
   cursor: crosshair;
 }
 
-.preview-stage.picking canvas:active {
+.preview-stage.pointing canvas {
+  cursor: pointer;
+}
+
+.preview-stage.picking canvas:active,
+.preview-stage.pointing canvas:active {
   cursor: grabbing;
 }
 
@@ -5483,6 +5488,50 @@ button.swatch.active {
   flex-direction: column;
   gap: 10px;
   padding: 4px 8px 10px;
+}
+
+.model-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-parts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.model-parts svg {
+  flex: none;
+}
+
+.model-parts .faint {
+  flex: none;
+}
+
+.model-parts .marked button {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.model-parts .off button {
+  color: var(--text-faint);
+}
+
+.model-parts .off .grow {
+  text-decoration: line-through;
 }
 
 .color-slider {

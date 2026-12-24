@@ -93,8 +93,8 @@ export interface InstalledMod {
   /** Added switched off because Deadlock was running; DCMM switches it on
    *  when the game is closed (unless the user decides first). */
   held?: boolean;
-  /** Set for a skin DCMM made from another one by changing its colors. */
-  recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor; pictures: boolean } | null;
+  /** Set for a skin DCMM made from another one by changing its colors or hiding parts of its model. */
+  recolored?: { from: string | null; fromName: string; model: string; recolor: Recolor; pictures: boolean; hidden?: string[] } | null;
   /** Set for a mod DCMM made of pictures the player chose for a hero. */
   pictures?: { hero: string; kinds: PictureKind[] } | null;
   /** Set for a mod DCMM made of sounds the player chose for a hero. */
@@ -1148,7 +1148,7 @@ export interface PreviewModel {
 /** What a model is shown with: this mod, every mod that is on, or none. */
 export type PreviewWith = "mod" | "all" | "game";
 
-/** The skin that is looked at or gets other colors: a mod (and one of its
+/** The skin that is looked at or changed: a mod (and one of its
  *  VPKs), or the game's own look of a hero. */
 export type PaintFrom = { type: "mod"; id: string; unit: number } | { type: "hero"; hero: string };
 
@@ -1157,10 +1157,12 @@ export interface PaintRequest {
   /** The model's path. */
   model: string;
   recolor: Recolor;
+  /** The parts of the model that are not to be seen, by the materials they wear. */
+  hidden: string[];
   name: string;
   /** A picture of it, as a data URL. */
   cover: string | null;
-  /** A skin made this way before that gets these colors instead of its own. */
+  /** A skin made this way before that is changed again. */
   replace: string | null;
   /** Switch the skin it is made from off, and this one on in its place. */
   instead: boolean;
@@ -1247,7 +1249,7 @@ export interface SoundsRequest {
   drop: string[];
 }
 
-/** A mod that was made here (other colors, pictures, sounds), or changed again. */
+/** A mod that was made here (a skin, pictures, sounds), or changed again. */
 export interface MadeMod {
   id: string;
   name: string;

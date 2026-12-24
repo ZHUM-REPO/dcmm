@@ -253,6 +253,9 @@ struct SceneMesh {
 #[serde(rename_all = "camelCase")]
 struct ScenePart {
     material: usize,
+    /// The material the model itself names for it, by which it is hidden
+    /// (see `hide.rs`). A look can put another one in its place.
+    wears: String,
     first: u32,
     count: u32,
     tint: [f32; 4],
@@ -508,7 +511,13 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
             parts: m
                 .parts
                 .iter()
-                .map(|p| ScenePart { material: names.iter().position(|n| *n == dressed(&p.material)).unwrap_or(0), first: p.first, count: p.count, tint: p.tint })
+                .map(|p| ScenePart {
+                    material: names.iter().position(|n| *n == dressed(&p.material)).unwrap_or(0),
+                    wears: compiled(&p.material).trim_end_matches("_c").to_string(),
+                    first: p.first,
+                    count: p.count,
+                    tint: p.tint,
+                })
                 .collect(),
         })
         .collect();
@@ -766,6 +775,8 @@ mod tests {
         let bytes = scene(&w.sources(&[0]), 0, HAZE, 2).unwrap();
         let (info, _) = open(&bytes);
         assert_eq!((info["look"].as_u64(), info["materials"][0]["name"].as_str(), info["materials"][1]["name"].as_str()), (Some(2), Some("m/gold.vmat"), Some("models/heroes_staging/haze/materials/gun.vmat")));
+        // A part keeps its own name, whatever it is dressed in.
+        assert_eq!(info["meshes"][0]["parts"][0]["wears"], "models/heroes_staging/haze/materials/skin.vmat");
         assert_eq!(info["missing"], serde_json::json!(["m/gold.vmat_c"]), "it is shown without it");
         assert!(info["materials"][0]["color"].is_null());
         assert!(scene(&w.sources(&[0]), 0, "models/none.vmdl", 0).unwrap_err().contains("not there"));

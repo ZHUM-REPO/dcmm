@@ -487,7 +487,7 @@ export const api = {
   /** A model with everything on it, as the bytes `readScene` takes apart.
    *  `plain`: a skin with changed colors as it was before. */
   previewScene: (from: PaintFrom, path: string, look: number, shownWith: PreviewWith, plain: boolean) => bytesOf("preview_scene", { from, path, look, with: shownWith, plain }),
-  /** Makes a skin with other colors; `EVENTS.painting` says how far it is. */
+  /** Makes a skin with other colors or fewer parts; `EVENTS.painting` says how far it is. */
   paintSkin: (request: PaintRequest) => call<MadeMod>("paint_skin", { request }),
   /** The pictures of a hero as the game has them, or as a mod shows them. */
   heroPictures: async (hero: string, id: string | null) => readPictures(await bytesOf("hero_pictures", { hero, id })),

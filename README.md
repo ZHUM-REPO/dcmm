@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Hiding parts of a model** (since 0.85.0): a backpack, a hat, a cape, or
+  the smoke around a head. "Change look" shows the skin in 3D; on its "Parts"
+  tab the part under the pointer lights up, and a click hides it. The list
+  beside it shows where each part is, also behind the rest, and brings it
+  back. The skin is saved as one of its own, with other colors if you like,
+  and nobody but you sees the difference.
 - **Sounds of your own for a hero** (since 0.84.0): "Hero sounds" on the Hero
   Skins page lists everything a hero is heard with, by ability, weapon, voice
   lines (with what is said, so that you can search for it), pings, steps and
@@ -217,9 +223,9 @@ compared with side by side on Windows:
   take the view from the 3D preview. They become one mod, which stays on
   whichever skin you use and can be changed later. A skin with other colors
   can give its colors to the hero's pictures, too.
-- **Other colors for a skin** (since 0.82.0): "Change colors" in the 3D
-  preview, on a mod's page, in its right-click menu and, for the game's own
-  look of any hero, on the Hero Skins page. Click a color on the model, say
+- **Other colors for a skin** (since 0.82.0): "Change look" on a mod's page
+  and in its right-click menu, "Colors" in the 3D preview, and for the game's
+  own look of any hero "Hero look" on the Hero Skins page. Click a color on the model, say
   what it becomes, and its shadows and folds change with it; or shift the hue,
   strength and brightness of everything. What you see is what is saved: a skin
   of its own, with a picture of it, that works without the one it was made
@@ -1085,9 +1091,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 427 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 429 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 213 interface checks in a real browser
+npm run test:ui             # 216 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1106,7 +1112,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.84.0. The test suites above pass, and the real application was run in
+Version 0.85.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

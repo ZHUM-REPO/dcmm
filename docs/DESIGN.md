@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.84.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.85.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 427 tests pass (426 without RAR support) |
+| `cargo test -p dcmm-core` | 429 tests pass (428 without RAR support) |
 | `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 213 interface checks pass |
+| `npm run test:ui` | 216 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,37 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.85.0: hiding parts of a model.** DMM's Mod Foundry has eyes beside a
+skin's materials; DCMM adds a third tab to the 3D preview.
+- **What a part is** (`core::hide`): a model is drawn in pieces, each with a
+  material and a number of corners. All pieces with one material are a part.
+  Setting the number of corners to 0 takes a piece out of sight, in every
+  level of detail; its shape stays in the file. In Haze's model four numbers
+  change and nothing else. In the 27 hero models at hand no material is used
+  from afar only, so nothing hidden comes back at a distance.
+- **Older models** keep their description in KV3 version 4, which `kv3doc`
+  can change now, too.
+- **By the model's own names**: a look can dress a part in another material,
+  so the scene also carries the one the model names (`wears`), and the part is
+  hidden by that in every look.
+- **In the window** a part is found the way a color is: a few pixels around
+  the pointer are drawn with the number of the part, once a frame while the
+  pointer moves. The part pointed at is lit up, and drawn a second time where
+  something is in front of it, so that a backpack can be found from the front.
+  A hidden one is shown as a shade while its row is pointed at.
+- **The skin** is made as one with other colors is, and can have both. The
+  changed model lies in the same VPK as the painted textures, and is always
+  made again from the model underneath. The whole model cannot be hidden.
+- See-through parts (hair, glass) had a dark rim in the preview where nothing
+  was behind them: the picture is now made with its colors times the opacity.
+Tested: every part of some 190 models of the game hidden on its own and the result
+read again (598 parts; the others keep all their triangles); version 4 of KV3
+against 899 blocks of the game; making, changing and refusing in the library;
+three interface checks; and the whole program on Linux with Haze. **Not
+tested: such a skin in the game.** A skin with hidden parts holds a copy of
+the model, so after a game update that changes the hero it needs the same care
+as any other skin with a model (see 0.25.0).
 
 **0.84.0: sounds of your own for a hero.** DMM's Mod Foundry replaces, mutes
 and turns up the sounds in a skin, one clip at a time. DCMM starts from the

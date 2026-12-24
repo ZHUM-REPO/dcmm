@@ -1,6 +1,7 @@
 // A mod's model in 3D: turn it around, compare it with the game's own, and
 // see which of a mod's variants is which before playing with it. Its colors
-// can be changed here, which makes a skin of its own (`ColorPanel.tsx`).
+// can be changed here (`ColorPanel.tsx`) and parts of it hidden
+// (`PartsPanel.tsx`), which makes a skin of its own (`SaveSkin.tsx`).
 
 import { Box, Maximize, Paintbrush, Pause, RotateCw, Save, SquareUser } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,9 +11,11 @@ import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
 import { UNCHANGED } from "../lib/recolor";
 import type { InstalledMod, PaintFrom, PreviewModel, PreviewWith } from "../lib/types";
-import { ModelView, readScene, type Light, type Picked, type Scene } from "../lib/viewer3d";
+import { ModelView, readScene, type Light, type Scene, type ScenePart } from "../lib/viewer3d";
 import { useApp } from "../store/app";
-import { cleaned, ColorPanel, draftOf, takeUp, type SaveHow } from "./ColorPanel";
+import { cleaned, ColorPanel, draftOf, takeUp } from "./ColorPanel";
+import { partName, PartsPanel } from "./PartsPanel";
+import { SaveSkin, type SaveHow } from "./SaveSkin";
 import { Button, Empty, Modal, Notice, Segmented, Spinner } from "./ui";
 
 /** Whether a VPK or a mod may hold something to look at. */
@@ -36,10 +39,15 @@ const words = (name: string) => name.replace(/_/g, " ").trim() || "model";
 /** Scenes kept for switching back and forth; each can hold some 50 MB. */
 const KEPT = 3;
 
-const TABS = [
-  { value: "view" as const, label: "View" },
-  { value: "colors" as const, label: "Change colors" },
+type Tab = "view" | "colors" | "parts";
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: "view", label: "View" },
+  { value: "colors", label: "Colors" },
+  { value: "parts", label: "Parts" },
 ];
+
+const NONE: string[] = [];
 
 export function ModelPreview() {
   const target = useApp((s) => s.previewing);
@@ -59,7 +67,7 @@ function PreviewWindow({ mod, hero, unit: asked, colors }: Subject & { unit: num
   const ask = useApp((s) => s.ask);
   const [models, setModels] = useState<PreviewModel[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** Colors were changed and not saved. */
+  /** Something was changed and not saved. */
   const unsaved = useRef(false);
   const id = mod?.id;
 
@@ -77,7 +85,7 @@ function PreviewWindow({ mod, hero, unit: asked, colors }: Subject & { unit: num
   }, [id, hero]);
 
   const close = async () => {
-    if (unsaved.current && !(await ask({ title: "Close without saving?", message: "The colors you changed are not saved and will be lost.", confirmLabel: "Close", danger: true }))) return;
+    if (unsaved.current && !(await ask({ title: "Close without saving?", message: "What you changed on this skin is not saved and will be lost.", confirmLabel: "Close", danger: true }))) return;
     show(null);
   };
 
@@ -130,17 +138,24 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [light, setLight] = useState<Light>("studio");
   const [spinning, setSpinning] = useState(false);
 
-  const [tab, setTab] = useState<"view" | "colors">(colors ? "colors" : "view");
+  const [tab, setTab] = useState<Tab>(colors ? "colors" : "view");
   const saved = made?.recolor ?? UNCHANGED;
   const [draft, setDraft] = useState(() => draftOf(saved));
-  const dirty = JSON.stringify(cleaned(draft.recolor)) !== JSON.stringify(cleaned(saved));
+  /** The hidden parts of each model that was looked at. */
+  const [without, setWithout] = useState<Record<string, string[]>>(() => (made ? { [made.model]: made.hidden ?? NONE } : {}));
+  const hiddenHere = without[path] ?? NONE;
+  const hidden = useMemo(() => new Set(hiddenHere), [hiddenHere]);
+  const savedHidden = made?.model === path ? (made.hidden ?? NONE) : NONE;
+  const dirty = JSON.stringify(cleaned(draft.recolor)) !== JSON.stringify(cleaned(saved)) || [...hidden].sort().join("|") !== [...savedHidden].sort().join("|");
+  const [parts, setParts] = useState<ScenePart[]>([]);
+  const [marked, setMarked] = useState<string | null>(null);
   const [main, setMain] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [lit, setLit] = useState(false);
   const [peek, setPeek] = useState(false);
   const [progress, setProgress] = useState<[number, number] | null>(null);
-  /** The colors as they are being changed are shown, on what they are changed of. */
-  const changing = (tab === "colors" || dirty) && shownWith === base;
+  /** The skin is shown as it is being changed, on what it is changed from. */
+  const changing = (tab !== "view" || dirty) && shownWith === base;
   useEffect(() => {
     onUnsaved(dirty);
     return () => onUnsaved(false);
@@ -153,11 +168,22 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [options, setOptions] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
-  /** The model on screen, so that a comparison keeps the camera where it is. */
+  /** What the scene on screen is (`key`), and its model, so that a comparison keeps the camera where it is. */
+  const [drawn, setDrawn] = useState("");
   const onScreen = useRef("");
-  const onPick = useRef<(picked: Picked | null) => void>(() => {});
-  onPick.current = (picked) => {
-    if (tab !== "colors" || shownWith !== base || !picked) return;
+  const toggle = (part: string) => setWithout((old) => ({ ...old, [path]: hidden.has(part) ? hiddenHere.filter((p) => p !== part) : [...hiddenHere, part] }));
+  const onClick = useRef<(x: number, y: number) => void>(() => {});
+  onClick.current = (x, y) => {
+    if (tab === "view" || shownWith !== base) return;
+    if (tab === "parts") {
+      const part = parts.length > 1 && view.current?.partAt(x, y);
+      if (!part) return;
+      logger.debug(`preview: ${part} is hidden`);
+      toggle(part);
+      return;
+    }
+    const picked = view.current?.pick(x, y);
+    if (!picked) return;
     if (!picked.paint) {
       setNote("This part wears a texture the game uses for other things, too, so its colors cannot be changed.");
       return;
@@ -165,6 +191,26 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
     const next = takeUp(draft, picked.color, picked.texture);
     setNote(next ? null : "These are as many colors as can be changed at once.");
     if (next) setDraft(next);
+  };
+  // Looking up what the pointer is on draws the model, so once a frame is enough.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const looking = useRef(0);
+  const onPoint = useRef<(place: { x: number; y: number } | null) => void>(() => {});
+  onPoint.current = (place) => {
+    if (tab !== "parts" || shownWith !== base || parts.length < 2) return;
+    pointer.current = place;
+    if (!place) {
+      // At once: the pointer may be on a row of the list next.
+      cancelAnimationFrame(looking.current);
+      looking.current = 0;
+      setMarked(null);
+      return;
+    }
+    looking.current ||= requestAnimationFrame(() => {
+      looking.current = 0;
+      const { x, y } = pointer.current!;
+      setMarked(view.current?.partAt(x, y) ?? null);
+    });
   };
 
   useEffect(() => {
@@ -176,20 +222,23 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           if (state.spinning !== undefined) setSpinning(state.spinning);
           if (state.lost) logger.warn("preview: the graphics card dropped the picture; it is drawn again when it is back");
         },
-        (picked) => onPick.current(picked),
+        (x, y) => onClick.current(x, y),
+        (place) => onPoint.current(place),
       );
     } catch (e) {
       logger.error("preview: models cannot be drawn here", e);
       setProblem(e instanceof Error ? e.message : String(e));
     }
     return () => {
+      cancelAnimationFrame(looking.current);
+      looking.current = 0;
       view.current?.dispose();
       view.current = null;
       onScreen.current = "";
     };
   }, []);
 
-  // The colors of a skin made here are changed from the ones underneath.
+  // A skin made here is changed from what is underneath.
   const plain = changing && made !== null;
   const key = [path, shownWith === "mod" ? unit : "", shownWith, look, ...(plain ? ["plain"] : [])].join("|");
   const modId = mod?.id;
@@ -199,6 +248,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
       const same = onScreen.current === path;
       onScreen.current = path;
       setScene(next);
+      setDrawn(key);
       setProblem(null);
       setLoading(false);
       setOptions((old) => Object.fromEntries(next.info.choices.map((c) => [c.name, (same && c.options.some((o) => o.number === old[c.name]) ? old[c.name] : c.options.find((o) => o.on)?.number) ?? c.options[0]!.number])));
@@ -238,9 +288,12 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   useEffect(() => view.current?.choose(Object.values(options)), [options, scene]);
   useEffect(() => view.current?.setLight(light), [light]);
   useEffect(() => view.current?.setColors(changing ? draft.recolor : null, changing && (lit || peek) ? draft.open : null), [changing, draft, lit, peek, scene]);
+  useEffect(() => view.current?.setParts(changing ? hidden : new Set(), changing && tab === "parts" ? marked : null), [changing, hidden, marked, tab, scene]);
   useEffect(() => {
     if (tab === "colors" && scene && !loading) setMain(view.current?.mainColors() ?? []);
-  }, [tab, scene, loading, options]);
+    // A skin made here lacks the hidden ones until it is shown without its changes.
+    if (tab === "parts" && scene && !loading && drawn === key) setParts(view.current?.parts() ?? []);
+  }, [tab, scene, loading, options, drawn, key]);
 
   const info = scene?.info;
   const missing = info?.missing.length ?? 0;
@@ -283,14 +336,14 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
         return null;
       });
       const from: PaintFrom = mod ? { type: "mod", id: mod.id, unit } : { type: "hero", hero };
-      return api.paintSkin({ from, model: path, recolor: cleaned(draft.recolor), name: name.trim(), cover: cover ?? null, replace: again && mod ? mod.id : null, instead, pictures });
+      return api.paintSkin({ from, model: path, recolor: cleaned(draft.recolor), hidden: hiddenHere, name: name.trim(), cover: cover ?? null, replace: again && mod ? mod.id : null, instead, pictures });
     });
     off();
     setProgress(null);
     if (!done) return;
-    logger.info(`preview: "${done.name}" (${done.id}) ${again ? "got other colors" : "was made"}`);
+    logger.info(`preview: "${done.name}" (${done.id}) ${again ? "was changed" : "was made"}`);
     const open = { label: "Open", run: () => showInstalled(done.id) };
-    if (again) toast("success", `"${done.name}" has its new colors`, open);
+    if (again) toast("success", `"${done.name}" was changed`, open);
     else if (done.held) toast("info", `"${done.name}" was made and is switched on when Deadlock closes`, open);
     else toast("success", `"${done.name}" was made and is switched ${done.on ? "on" : "off"}`, open);
     onUnsaved(false);
@@ -300,17 +353,17 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   return (
     <div className="preview3d">
       <div className="preview-main">
-        <div className={`preview-stage light-${light}${tab === "colors" && changing ? " picking" : ""}`}>
+        <div className={`preview-stage light-${light}${tab === "colors" && changing ? " picking" : ""}${tab === "parts" && changing && marked ? " pointing" : ""}`}>
           <canvas
             ref={canvas}
             tabIndex={0}
             role="img"
             aria-label={`${words(model.name)} in 3D. Turn it with the arrow keys, plus and minus zoom, Home shows all of it.`}
-            data-shown={!loading && !problem ? key : undefined}
+            data-shown={!loading && !problem && drawn === key ? key : undefined}
           />
           {painting && !loading && !problem && (
             <div className="preview-over">
-              <Spinner label={progress && progress[1] > 0 ? `Painting texture ${Math.min(progress[0] + 1, progress[1])} of ${progress[1]}…` : "Painting…"} />
+              <Spinner label={progress && progress[1] > 0 ? `Painting texture ${Math.min(progress[0] + 1, progress[1])} of ${progress[1]}…` : "Making the skin…"} />
             </div>
           )}
           {(loading || problem) && (
@@ -336,6 +389,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
         <p className="faint small">
           Drag to turn it, right-drag to move it, the wheel zooms, a double click shows all of it again.
           {tab === "colors" && " Click a color to change it."}
+          {tab === "parts" && parts.length > 1 && ` Click a part to hide it.${marked ? ` This is ${partName(marked)}.` : ""}`}
           {info && ` ${info.triangles.toLocaleString("en-US")} triangles, ${plural(info.materials.length, "material")}.`} The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown.
         </p>
         {missing > 0 && (
@@ -352,7 +406,8 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           onChange={(next) => {
             setTab(next);
             setNote(null);
-            if (next === "colors") setWish(base);
+            setMarked(null);
+            if (next !== "view") setWish(base);
           }}
         />
         {models.length > 1 && (
@@ -364,6 +419,8 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
               onChange={(e) => {
                 setPath(e.target.value);
                 setLook(0);
+                setParts([]);
+                setMarked(null);
               }}
             >
               {models.map((m) => (
@@ -434,15 +491,16 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             </select>
           </label>
         ))}
-        {tab === "view" ? (
+        {tab === "view" && (
           <>
             <div className="field">
               <span className="field-label">Light</span>
               <Segmented label="Light" value={light} options={LIGHTS} onChange={setLight} />
             </div>
-            {dirty && <p className="small">The colors you changed are shown, but not saved yet.</p>}
+            {dirty && <p className="small">What you changed is shown, but not saved yet.</p>}
           </>
-        ) : (
+        )}
+        {tab === "colors" && (
           <ColorPanel
             draft={draft}
             onDraft={(next) => {
@@ -454,20 +512,29 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             lit={lit}
             onLit={setLit}
             onPeek={setPeek}
-            dirty={dirty}
-            from={mod ? (made?.fromName ?? mod.name) : null}
-            made={made && mod ? mod.name : null}
-            suggested={mod ? `${mod.name} (my colors)` : `${hero} (my colors)`}
-            hero={mod ? mod.hero : hero}
-            painted={!!made?.pictures}
-            saving={painting || loading || !!problem}
-            onSave={(how) => void paint(how)}
           />
         )}
+        {tab === "parts" && parts.length > 0 && <PartsPanel parts={parts} hidden={hidden} onToggle={toggle} onAll={() => setWithout((old) => ({ ...old, [path]: NONE }))} marked={marked} onMark={setMarked} />}
+        <SaveSkin
+          recolor={draft.recolor}
+          hidden={hidden.size}
+          bare={parts.length > 0 && parts.every((p) => hidden.has(p.path))}
+          dirty={dirty}
+          from={mod ? (made?.fromName ?? mod.name) : null}
+          made={made && mod ? mod.name : null}
+          suggested={`${mod?.name ?? hero} (my version)`}
+          hero={mod ? mod.hero : hero}
+          painted={!!made?.pictures}
+          saving={painting || loading || !!problem}
+          away={tab === "view"}
+          onSave={(how) => void paint(how)}
+        />
       </div>
     </div>
   );
 }
+
+export const CHANGE_LOOK = "Make a skin of your own out of it: other colors, parts taken off";
 
 /** Opens the preview, for a mod or for one VPK of it. */
 export function PreviewButton({ mod, unit, name, small = false }: { mod: InstalledMod; unit?: number; name?: string; small?: boolean }) {
@@ -480,8 +547,8 @@ export function PreviewButton({ mod, unit, name, small = false }: { mod: Install
       <Button size="sm" icon={<Box size={14} aria-hidden />} onClick={() => open({ modId: mod.id, unit })}>
         3D preview
       </Button>
-      <Button size="sm" icon={<Paintbrush size={14} aria-hidden />} title="Make a skin with other colors out of it" onClick={() => open({ modId: mod.id, unit, colors: true })}>
-        Change colors
+      <Button size="sm" icon={<Paintbrush size={14} aria-hidden />} title={CHANGE_LOOK} onClick={() => open({ modId: mod.id, unit, colors: true })}>
+        Change look
       </Button>
     </>
   );

@@ -6,7 +6,7 @@
 import { heroKey } from "./format";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
-import type { Recolor } from "./recolor";
+import { isUnchanged, type Recolor } from "./recolor";
 import type {
   AppUpdateStatus,
   Autoexec,
@@ -1643,7 +1643,7 @@ function addMade(old: InstalledMod | null, id: string, r: { name: string; hero: 
   emit("library://changed", changed());
   return { id, name: r.name, held, on: activeProfile().entries.some((e) => e.modId === id && e.enabled) };
 }
-/** The skins with other colors it asked for. */
+/** The changed skins it asked for. */
 const paints: PaintRequest[] = [];
 const pictures: { path: string; bytes: number; png: boolean; data: number[] }[] = [];
 /** ?notype: too few matches for a player type; ?unranked, ?alone: no rank, no teammates. */
@@ -2274,11 +2274,12 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   // ?mapunnamed: no map file is found in the preview's map mod; ?maptwo: it has two.
   // ?nomodel: nothing to see in 3D; ?manymodels: a second, repainted model;
-  // ?previewfail: a model that cannot be read; ?previewmissing: a file is missing.
+  // ?previewfail: a model that cannot be read; ?previewmissing: a file is missing;
+  // ?onepiece: a model without parts that can be hidden.
   preview_models: async (a: { id: string }): Promise<PreviewModel[]> => {
     await delay(80);
     const mod = need(a.id);
-    // The VPKs of a skin with changed colors belong together and count as one.
+    // The VPKs of a skin changed with DCMM belong together and count as one.
     const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
     if (units.length === 0 || params.has("nomodel")) return [];
     const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own, inGame, hero: true, size: 4_000_000 });
@@ -2298,10 +2299,10 @@ const commands: Record<string, (args: Args) => unknown> = {
     const { mockScene } = await import("./mockScene");
     const mod = a.from.type === "mod" ? need(a.from.id) : null;
     const colors: Record<PreviewWith, [number, number, number]> = { mod: a.from.type === "hero" || (a.from.unit === 0 || mod?.recolored) ? [215, 45, 40] : [45, 180, 70], all: [160, 60, 205], game: [45, 85, 215] };
-    // A skin with changed colors, as its painted textures are.
-    const recolor = a.with === "mod" && !a.plain ? mod?.recolored?.recolor : undefined;
+    // A skin that was changed, as its painted textures and its model are.
+    const changed = a.with === "mod" && !a.plain ? mod?.recolored : undefined;
     const body = colors[a.with === "mod" && mod?.recolored && mod.recolored.from === null ? "game" : a.with];
-    return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), recolor });
+    return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), onePiece: params.has("onepiece"), recolor: changed?.recolor, hidden: changed?.hidden });
   },
   hero_pictures: async (a: { hero: string; id: string | null }): Promise<ArrayBuffer> => {
     await delay(80);
@@ -2403,14 +2404,17 @@ const commands: Record<string, (args: Args) => unknown> = {
     const held = holding() && settings.enableNewMods && !r.replace;
     const on = settings.enableNewMods && !held;
     const origin = source?.recolored ?? (source ? { from: source.id, fromName: source.name } : { from: null, fromName: r.from.type === "hero" ? r.from.hero : "" });
-    const recolored = { from: origin.from, fromName: origin.fromName, model: r.model, recolor: r.recolor, pictures: r.pictures };
+    const recolored = { from: origin.from, fromName: origin.fromName, model: r.model, recolor: r.recolor, pictures: r.pictures, hidden: r.hidden };
+    const colors = !isUnchanged(r.recolor);
+    const label = r.hidden.length === 0 ? "Changed colors.vpk" : colors ? "Changed colors and parts.vpk" : "Hidden parts.vpk";
+    const labels = ["Changed colors.vpk", "Changed colors and parts.vpk", "Hidden parts.vpk"];
     if (r.replace) {
       const mod = need(r.replace);
-      Object.assign(mod, { name: r.name, recolored, thumbnail: r.cover ?? mod.thumbnail, updatedAt: Math.floor(Date.now() / 1000) });
+      Object.assign(mod, { name: r.name, recolored, units: mod.units.map((u) => (labels.includes(u.label) ? { ...u, label } : u)), thumbnail: r.cover ?? mod.thumbnail, updatedAt: Math.floor(Date.now() / 1000) });
       emit("library://changed", changed());
       return { id: mod.id, name: mod.name, held: false, on: activeProfile().entries.some((e) => e.modId === mod.id && e.enabled) };
     }
-    const colorsUnit = { label: "Changed colors.vpk", file: "u00_Changed_colors.vpk", chunks: [], enabled: true, size: 8_000_000, entryCount: 3, folders: { models: 3 } };
+    const changes = { label, file: `u00_${label.replace(/ /g, "_")}`, chunks: [], enabled: true, size: 8_000_000, entryCount: 3, folders: { models: 3 } };
     const mod = installed(70 + mods.length, r.name, "skin", source ? source.hero : r.from.type === "hero" ? r.from.hero : null, {
       id: `local-painted-${mods.length}`,
       source: { type: "local", originalPath: "" },
@@ -2421,7 +2425,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       description: `"${origin.fromName}" with other colors, made with DCMM.`,
       version: null,
       hasVariants: false,
-      units: [colorsUnit, ...(source?.units ?? []).filter((u) => u.enabled && u.label !== colorsUnit.label).map((u) => ({ ...u }))],
+      units: [changes, ...(source?.units ?? []).filter((u) => u.enabled && !labels.includes(u.label)).map((u) => ({ ...u }))],
       recolored,
     });
     mod.held = held;

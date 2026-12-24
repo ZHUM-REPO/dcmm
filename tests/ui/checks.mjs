@@ -154,7 +154,7 @@ const colors = async () => {
     return { main, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, name: saved.path };
   });
 };
-/** The skins with other colors the window asked for. */
+/** The changed skins the window asked for. */
 const paints = () => page.evaluate(() => window.__dcmmPreview.paints);
 /** Clicks the model at a place given as shares of the stage. */
 const clickModel = async (x, y) => {
@@ -4002,7 +4002,7 @@ try {
     await row("Noir Detective Haze").click({ button: "right" });
     await menu.waitFor();
     const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
-    expect(labels.join() === "Open,Disable,3D preview,Change colors,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(labels.join() === "Open,Disable,3D preview,Change look,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
     expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
     await page.keyboard.press("ArrowDown");
     expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
@@ -4990,7 +4990,7 @@ try {
   });
   await check("colors: a click on the model, a new color, and a skin of its own that takes the other one's place", async () => {
     await openMod("Noir Detective Haze");
-    await page.click('.installed-head button:has-text("Change colors")');
+    await page.click('.installed-head button:has-text("Change look")');
     await shown(0, "mod", 0);
     const main = page.locator('.colors .field:has-text("Main colors") .swatch');
     await main.nth(1).waitFor();
@@ -5033,16 +5033,16 @@ try {
   });
   await check("colors: a skin made here gets other ones again, from the colors underneath", async () => {
     await openMod("Blue detective");
-    await page.click('.installed-head button:has-text("Change colors")');
+    await page.click('.installed-head button:has-text("Change look")');
     await shown(0, "mod", 0, "plain");
     expect((await changed()) === "#d72d28 becomes #2f7bd0", "its colors are there again");
     expect((await colors()).main === "blue", "and shown");
     const save = page.locator('.color-save button[type="submit"]');
-    expect((await save.innerText()) === "Save these colors" && (await save.isDisabled()), "nothing new to save");
+    expect((await save.innerText()) === "Save the changes" && (await save.isDisabled()), "nothing new to save");
     await page.click('.preview-side [role="radio"]:has-text("View")');
     await shown(0, "mod", 0);
     expect((await colors()).main === "blue", "as it was saved");
-    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
     await shown(0, "mod", 0, "plain");
     await page.getByLabel("Hue", { exact: true }).fill("0");
     await page.getByLabel("Strength", { exact: true }).fill("0");
@@ -5051,11 +5051,11 @@ try {
     await page.click('button[aria-label="Leave #d72d28 as it was"]');
     expect((await colors()).main === "gray", "without it all is gray");
     await page.click('.preview-side [role="radio"]:has-text("View")');
-    await page.locator("text=The colors you changed are shown, but not saved yet.").waitFor();
+    await page.locator("text=What you changed is shown, but not saved yet.").waitFor();
     expect((await colors()).main === "gray", "still shown there");
-    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
     await save.click();
-    await page.locator('.toast:has-text("Blue detective\\" has its new colors")').waitFor();
+    await page.locator('.toast:has-text("Blue detective\\" was changed")').waitFor();
     const again = (await paints()).at(-1);
     expect(again.replace === again.from.id && again.recolor.changes.length === 0 && again.recolor.all.strength === 0 && again.instead === false, JSON.stringify({ ...again, cover: null }));
     await page.keyboard.press("Escape");
@@ -5063,7 +5063,7 @@ try {
   });
   await check("colors: the game's own look of a hero, and a question before unsaved colors are lost", async () => {
     await nav(page, "Hero Skins");
-    await page.click('.page-head button:has-text("Color a hero")');
+    await page.click('.page-head button:has-text("Hero look")');
     await page.locator('.modal .chip:has-text("Infernus")').click();
     await page.locator('.modal h2:has-text("Infernus in 3D")').waitFor();
     await shown("", "game", 0);
@@ -5077,12 +5077,12 @@ try {
     expect((await page.locator(".preview3d").count()) === 1 && (await changed()) === "#2d55d7 becomes #ffcc22", "nothing is lost");
     expect((await page.locator('.color-save label:has-text("in place of")').count()) === 0, "there is no skin to take the place of");
     await page.locator('.color-save button[type="submit"]').click();
-    await page.locator('.toast:has-text("Infernus (my colors)\\" was made")').waitFor();
+    await page.locator('.toast:has-text("Infernus (my version)\\" was made")').waitFor();
     const asked = (await paints()).at(-1);
     expect(asked.from.type === "hero" && asked.from.hero === "Infernus" && asked.replace === null && asked.instead === false, JSON.stringify({ ...asked, cover: null }));
     // From a hero's own window, too; without a change it closes at once.
     await page.locator('.hero-card:has-text("Infernus")').click();
-    await page.locator('.skin-options li:has-text("Infernus (my colors)") >> text=Other colors on the default look').waitFor();
+    await page.locator('.skin-options li:has-text("Infernus (my version)") >> text=Made from the default look').waitFor();
     await page.click('button[aria-label="Look at Infernus without mods in 3D"]');
     await shown("", "game", 0);
     await page.keyboard.press("Escape");
@@ -5093,7 +5093,7 @@ try {
   page = await openApp(browser, "?sharedtexture&paintfail", colorsLogged);
   await check("colors: what cannot be changed or saved says so, and the colors are kept", async () => {
     await openMod("Noir Detective Haze");
-    await page.click('.installed-head button:has-text("Change colors")');
+    await page.click('.installed-head button:has-text("Change look")');
     await shown(0, "mod", 0);
     await clickModel(0.577, 0.5);
     await page.locator('.colors [role="status"]:has-text("a texture the game uses for other things")').waitFor();
@@ -5110,6 +5110,120 @@ try {
   await page.context().close();
   // The refusal is logged as an error, which is right; anything else is not.
   problems.push(...colorsLogged.filter((line) => !line.includes("None of these colors is on this model")));
+  // ---- parts of a model ----------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  /** The list of parts as it stands: what is off is in brackets. */
+  const partList = async () => (await page.locator(".model-parts button").evaluateAll((all) => all.map((b) => (b.getAttribute("aria-checked") === "true" ? b.innerText : `(${b.innerText})`).replace(/\s+/g, " ")))).join(", ");
+  await check("parts: the one under the pointer is marked, a click hides it, the list brings it back, and a skin is made without it", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change look")');
+    await shown(0, "mod", 0);
+    await page.click('.preview-side [role="radio"]:has-text("Parts")');
+    await page.locator(".model-parts button").first().waitFor();
+    expect((await partList()) === "mock body 50%, mock head 17%, mock gun 17%, mock holster not in view", await partList());
+    const whole = await colors();
+    const save = page.locator('.color-save button[type="submit"]');
+    expect(await save.isDisabled(), "nothing to save yet");
+    const box = await stage().boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.16);
+    await page.locator('.model-parts .marked:has-text("mock head")').waitFor();
+    await page.locator("text=This is mock head.").waitFor();
+    await page.mouse.move(box.x + box.width * 0.02, box.y + box.height * 0.5);
+    await page.locator(".model-parts .marked").waitFor({ state: "detached" });
+    await clickModel(0.5, 0.16);
+    await page.locator('.model-parts button[aria-checked="false"]:has-text("mock head")').waitFor();
+    const headless = await colors();
+    expect(headless.share < whole.share * 0.95 && headless.gray > whole.gray, `less of it is seen: ${whole.share} -> ${headless.share}`);
+    await page.click('.model-parts button:has-text("mock gun")');
+    expect((await colors()).gray === 0, "the gun is gone, too");
+    expect((await partList()) === "mock body 50%, (mock head 17%), (mock gun 17%), mock holster not in view", await partList());
+    // Pointing at a hidden one shows where it would be.
+    const look = async () => {
+      await page.waitForTimeout(120);
+      return page.evaluate(async (bytes) => {
+        const image = await createImageBitmap(new Blob([Uint8Array.from(bytes)], { type: "image/png" }));
+        const canvas = document.createElement("canvas");
+        [canvas.width, canvas.height] = [image.width, image.height];
+        const pen = canvas.getContext("2d");
+        pen.drawImage(image, 0, 0);
+        return Array.from(pen.getImageData(Math.round(image.width * 0.5), Math.round(image.height * 0.16), 1, 1).data);
+      }, Array.from(await stage().screenshot()));
+    };
+    await page.mouse.move(box.x + 5, box.y + box.height + 40);
+    const nothing = await look();
+    await page.locator('.model-parts button:has-text("mock head")').hover();
+    const shade = await look();
+    expect(Math.max(...shade.map((v, i) => Math.abs(v - nothing[i]))) > 12, `a shade of it: ${nothing} -> ${shade}`);
+    await page.click('button:has-text("Show all parts again")');
+    expect(!(await partList()).includes("(") && (await save.isDisabled()), "all of it is there again");
+    // All of it cannot go.
+    for (const part of ["body", "head", "gun", "holster"]) await page.click(`.model-parts button:has-text("mock ${part}")`);
+    await page.locator("text=Every part is hidden: something has to stay.").waitFor();
+    expect(await save.isDisabled(), "so it cannot be saved");
+    for (const part of ["body", "gun", "holster"]) await page.click(`.model-parts button:has-text("mock ${part}")`);
+    await page.locator(".color-save:has-text('1 part hidden.')").waitFor();
+    expect((await page.locator('.color-save label:has-text("pictures of")').count()) === 0, "there are no colors for the pictures");
+    await page.fill(".color-save .input", "Headless");
+    await save.click();
+    await page.locator('.toast:has-text("Headless\\" was made and is switched on")').waitFor();
+    const [asked] = await paints();
+    expect(asked.hidden.join() === "models/mock/mock_head.vmat" && asked.recolor.changes.length === 0 && asked.instead === true && asked.replace === null, JSON.stringify({ ...asked, cover: null }));
+    await page.click('.toast:has-text("Headless") button:has-text("Open")');
+    await page.locator('text=Made with DCMM from "Noir Detective Haze" by hiding 1 part of the model').waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+    expect((await page.locator('.mod-card:has-text("Headless") .flag:has-text("Parts"), .mod-row:has-text("Headless") .badge:has-text("Parts")').count()) === 1, "the library says what was changed");
+  });
+  await check("parts: a skin made here gets them back, and colors as well", async () => {
+    await openMod("Headless");
+    await page.click('.installed-head button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    const bare = (await colors()).share;
+    await page.click('.preview-side [role="radio"]:has-text("Parts")');
+    await shown(0, "mod", 0, "plain");
+    await page.locator(".model-parts button").first().waitFor();
+    expect((await partList()).includes("(mock head 17%)") && (await colors()).share === bare, "it is hidden, but can be had back");
+    const save = page.locator('.color-save button[type="submit"]');
+    expect(await save.isDisabled(), "nothing new to save");
+    await page.click('.model-parts button:has-text("mock head")');
+    await page.click('.model-parts button:has-text("mock gun")');
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
+    const main = page.locator('.colors .field:has-text("Main colors") .swatch');
+    await main.first().waitFor();
+    expect((await main.count()) === 1, "the color of a hidden part is not offered");
+    await main.first().click();
+    await page.click('.color-change-more button[aria-label="Make it #2f7bd0"]');
+    await page.click('.preview-side [role="radio"]:has-text("View")');
+    await page.locator("text=What you changed is shown, but not saved yet.").waitFor();
+    const both = await colors();
+    expect(both.main === "blue" && both.gray === 0, `blue, and without the gun: ${JSON.stringify(both)}`);
+    await page.click('.preview-side [role="radio"]:has-text("Parts")');
+    await page.locator(".color-save:has-text('1 color changed, 1 part hidden.')").waitFor();
+    await save.click();
+    await page.locator('.toast:has-text("Headless\\" was changed")').waitFor();
+    const again = (await paints()).at(-1);
+    expect(again.replace === again.from.id && again.hidden.join() === "models/mock/mock_gun.vmat" && again.recolor.changes[0].to === "#2f7bd0", JSON.stringify({ ...again, cover: null }));
+    await page.locator('text=Made with DCMM from "Noir Detective Haze" by changing its colors and hiding 1 part of the model').waitFor();
+    await page.click('.installed-head button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    const saved = await colors();
+    expect(saved.main === "blue" && saved.gray === 0, "as it was saved");
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?onepiece", problems);
+  await check("parts: a model in one piece has none to hide", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change look")');
+    await shown(0, "mod", 0);
+    await page.click('.preview-side [role="radio"]:has-text("Parts")');
+    await page.locator("text=This model is made in one piece, so nothing of it can be hidden.").waitFor();
+    await clickModel(0.5, 0.42);
+    expect((await page.locator(".model-parts").count()) === 0 && (await page.locator('.color-save button[type="submit"]').isDisabled()), "a click does nothing");
+  });
+  await page.context().close();
+
   // ---- pictures of a hero --------------------------------------------------------------
   page = await openApp(browser, "", problems);
   /** A picture 400 wide and 200 high, red on the left and blue on the right, as a file. */
@@ -5244,7 +5358,7 @@ try {
     expect((await page.locator(".preview3d").count()) === 1, "the preview is still there");
   });
   await check("colors: the hero's pictures get them, too, if wanted", async () => {
-    await page.click('.preview-side [role="radio"]:has-text("Change colors")');
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
     await page.locator(".color-save").waitFor();
     await page.getByLabel("Strength", { exact: true }).fill("0");
     expect((await page.locator(".painted-card").count()) === 0, "only if wanted");
@@ -5256,7 +5370,7 @@ try {
       return canvas.width === 280 && a === 255 && Math.abs(r - g) < 4 && Math.abs(g - b) < 4;
     });
     await page.locator('.color-save button[type="submit"]').click();
-    await page.locator('.toast:has-text("Midnight Haze (my colors)\\" was made")').waitFor();
+    await page.locator('.toast:has-text("Midnight Haze (my version)\\" was made")').waitFor();
     expect((await paints()).at(-1).pictures === true, "the request says so");
   });
   await page.context().close();

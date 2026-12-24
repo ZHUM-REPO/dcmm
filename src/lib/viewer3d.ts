@@ -3,7 +3,7 @@
 // the length of a JSON description, the description, then vertices,
 // triangles and pictures. Nothing is drawn while nothing changes.
 
-import { distance, hexOf, PAINTER, painterValues, toLight, toScreen, type Recolor } from "./recolor";
+import { distance, hexOf, PAINTER, painterValues, rgbOf, toLight, toScreen, type Recolor } from "./recolor";
 
 export interface SceneMesh {
   name: string;
@@ -12,7 +12,9 @@ export interface SceneMesh {
   verticesAt: number;
   indices: number;
   indicesAt: number;
-  parts: { material: number; first: number; count: number; tint: [number, number, number, number] }[];
+  /** `wears` is the material the model itself names for the part; a look can
+   *  put another one (`material`) in its place. Parts are hidden by it. */
+  parts: { material: number; wears: string; first: number; count: number; tint: [number, number, number, number] }[];
 }
 
 export interface SceneChoice {
@@ -111,9 +113,13 @@ uniform vec3 uEye, uTint, uAdjust, uAverage, uGlowTint;
 uniform vec3 uKey, uKeyColor, uSky, uGround, uRim;
 uniform vec4 uPart;
 uniform float uGlowScale, uGlowColor, uCut, uOpacity, uPaint;
-// What is drawn: 0 the model, 1 the plain colors of its textures, 2 the
-// number of the material, 3 the model with one change of color lit up.
-uniform int uDraw, uMaterial;
+// What is drawn: 0 the model, 1 the plain colors of its textures, 2 a number
+// for each of its parts, 3 the model with one change of color lit up.
+uniform int uDraw, uNumber;
+// The part pointed at: 1 it is lit up, 2 it is hidden and drawn as a shade,
+// 3 what is in front of it lets it shine through.
+uniform int uMark;
+uniform vec3 uMarkColor;
 out vec4 result;
 ${PAINTER}
 vec3 linear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
@@ -141,7 +147,7 @@ void main() {
   if (uDraw == 1 || uDraw == 2) {
     if (opacity < 0.5) discard;
     vec3 plain = mix(1.055 * pow(color.rgb, vec3(1.0 / 2.4)) - 0.055, color.rgb * 12.92, vec3(lessThanEqual(color.rgb, vec3(0.0031308))));
-    result = uDraw == 1 ? vec4(plain, 1.0) : vec4(float(uMaterial & 255) / 255.0, float(uMaterial >> 8) / 255.0, 0.0, 1.0);
+    result = uDraw == 1 ? vec4(plain, 1.0) : vec4(float(uNumber & 255) / 255.0, float(uNumber >> 8) / 255.0, 0.0, 1.0);
     return;
   }
 
@@ -175,7 +181,14 @@ void main() {
   // Bright parts fade towards white instead of being cut off.
   light = light * (1.0 + light / 9.0) / (1.0 + light);
   if (uDraw == 3) light = mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722)) * 0.12 + 0.01), light, mark);
-  result = vec4(pow(light * 1.25, vec3(1.0 / 2.2)), opacity);
+  if (uMark > 0) {
+    float edge = pow(1.0 - abs(dot(n, toEye)), 2.0);
+    light = uMark == 1 ? light * 0.5 + linear(uMarkColor) * (0.22 + 0.7 * edge) : linear(uMarkColor) * (0.6 + 0.4 * edge);
+    if (uMark == 2) opacity = 0.3 + 0.5 * edge;
+    if (uMark == 3) opacity = 0.22 + 0.45 * edge;
+  }
+  // Times its opacity, so that hair and glass have no dark rim where nothing is behind them.
+  result = vec4(pow(light * 1.25, vec3(1.0 / 2.2)) * opacity, opacity);
 }`;
 
 type Vec = [number, number, number];
@@ -185,6 +198,15 @@ const unit = (a: Vec): Vec => {
   const l = Math.hypot(...a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
+
+/** A part of the model, by the material it wears. */
+export interface ScenePart {
+  /** `models/heroes_staging/haze/materials/haze_backpack.vmat` */
+  path: string;
+  triangles: number;
+  /** It belongs to what the current choices show. */
+  here: boolean;
+}
 
 /** A color of the model, as its texture has it, and where it is. */
 export interface Picked {
@@ -203,9 +225,12 @@ interface Loaded {
 }
 
 const FIELD = (32 * Math.PI) / 180;
-const DRAW = { model: 0, colors: 1, materials: 2, lit: 3 };
+const DRAW = { model: 0, colors: 1, materials: 2, lit: 3, parts: 4 };
 /** Pixels in each direction that are looked at to pick a color. */
 const PICK = 5;
+const MIDDLE = (PICK * PICK) >> 1;
+/** The number a pixel was drawn with; 0: nothing is there. */
+const numberAt = (pixels: Uint8Array, i: number) => pixels[i * 4]! + pixels[i * 4 + 1]! * 256;
 /** Places on a triangle, as shares of its corners. */
 const SAMPLES = [
   [0.34, 0.33, 0.33],
@@ -220,6 +245,8 @@ export class ModelView {
   private places = new Map<string, WebGLUniformLocation | null>();
   private white!: WebGLTexture;
   private loaded: Loaded | null = null;
+  /** The parts of the model, for numbers to draw them with. */
+  private names: string[] = [];
   private chosen = new Set<number>();
   private light: Light = "studio";
   private radius = 60;
@@ -236,15 +263,22 @@ export class ModelView {
   private recolor: Recolor | null = null;
   /** The change that is lit up, by its place in the list. */
   private shown: number | null = null;
+  /** Parts that are not drawn, and the one that is pointed at. */
+  private hidden: ReadonlySet<string> = new Set();
+  private marked: string | null = null;
+  /** The theme's accent, as red, green and blue from 0 to 1. */
+  private markColor: Vec = [1, 0.62, 0.2];
   private picking: WebGLFramebuffer | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private onChange: (state: { lost?: boolean; spinning?: boolean }) => void = () => {},
-    /** A click on the model that did not turn it. */
-    private onPick: (picked: Picked | null) => void = () => {},
+    /** A click that did not turn the model, by its place in the window. */
+    private onClick: (x: number, y: number) => void = () => {},
+    /** Where the pointer is while it does not turn the model; `null`: gone. */
+    private onPoint: (place: { x: number; y: number } | null) => void = () => {},
   ) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false });
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true });
     if (!gl) throw new Error("WebGL 2 is not available, so models cannot be drawn here.");
     this.gl = gl;
     this.prepare();
@@ -262,9 +296,10 @@ export class ModelView {
       this.spin(false);
     });
     on("pointermove", (e) => {
-      if (!held) return;
+      if (!held) return this.onPoint({ x: e.clientX, y: e.clientY });
       // A hand that shakes a little still clicks.
       if (click && Math.hypot(e.clientX - click.x, e.clientY - click.y) < 4) return;
+      if (click) this.onPoint(null);
       click = null;
       const [dx, dy] = [e.clientX - held.x, e.clientY - held.y];
       held.x = e.clientX;
@@ -273,10 +308,11 @@ export class ModelView {
       else this.rotate(-dx * 0.008, dy * 0.006);
     });
     on("pointerup", () => {
-      if (click) this.onPick(this.pick(click.x, click.y));
+      if (click) this.onClick(click.x, click.y);
       held = click = null;
     });
     on("pointercancel", () => (held = click = null));
+    on("pointerleave", () => this.onPoint(null));
     on("contextmenu", (e) => e.preventDefault());
     on("wheel", (e) => {
       e.preventDefault();
@@ -399,6 +435,7 @@ export class ModelView {
       return t;
     });
     this.loaded = { scene, meshes, pictures, buffers };
+    this.names = [...new Set(info.meshes.flatMap((m) => m.parts.map((p) => p.wears)))];
     if (!keep) this.chosen = new Set(info.choices.flatMap((c) => c.options.filter((o) => o.on).map((o) => o.number)));
     if (fit) this.fit();
     else this.draw();
@@ -438,8 +475,8 @@ export class ModelView {
     const high: Vec = [-Infinity, -Infinity, -Infinity];
     const materials = this.loaded?.scene.info.materials ?? [];
     const all = this.visible();
-    // A glow around a model does not count for its size.
-    const solid = all.filter((m) => m.info.parts.some((p) => materials[p.material]?.blend === "solid"));
+    // A glow around a model does not count for its size, nor does what is hidden.
+    const solid = all.filter((m) => m.info.parts.some((p) => materials[p.material]?.blend === "solid" && !this.hidden.has(p.wears)));
     for (const mesh of solid.length > 0 ? solid : all) {
       for (let a = 0; a < 3; a++) {
         low[a] = Math.min(low[a]!, mesh.low[a]!);
@@ -552,7 +589,8 @@ export class ModelView {
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.place("uView"), false, view);
     gl.uniform3fv(this.place("uEye"), eye);
-    gl.uniform1i(this.place("uDraw"), what);
+    gl.uniform1i(this.place("uDraw"), what === DRAW.parts ? DRAW.materials : what);
+    gl.uniform3fv(this.place("uMarkColor"), this.markColor);
     const light = LIGHTS[this.light];
     // The light turns with the camera, so the side one looks at is never dark.
     const side: Vec = unit([
@@ -568,29 +606,42 @@ export class ModelView {
     ["uColor", "uNormal", "uOcclusion", "uGlow", "uTintMask"].forEach((name, i) => gl.uniform1i(this.place(name), i));
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const picking = what === DRAW.colors || what === DRAW.materials;
+    const picking = what === DRAW.colors || what === DRAW.materials || what === DRAW.parts;
     const { materials } = this.loaded.scene.info;
-    for (const pass of picking ? (["solid", "mix"] as const) : (["solid", "mix", "add"] as const)) {
-      if (pass === "solid" || picking) gl.disable(gl.BLEND);
-      else {
-        gl.enable(gl.BLEND);
-        if (pass === "mix") gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
-      }
-      gl.depthMask(pass === "solid" || picking);
+    const marked = what === DRAW.model ? this.marked : null;
+    const drawParts = (mark: 1 | 2 | 3, wanted: (part: SceneMesh["parts"][number], material: SceneMaterial) => boolean) => {
       for (const mesh of this.visible()) {
         let bound = false;
         for (const part of mesh.info.parts) {
           const m = materials[part.material];
-          if (!m || m.blend !== pass) continue;
+          if (!m || !wanted(part, m)) continue;
           if (!bound) gl.bindVertexArray(mesh.array);
           bound = true;
           this.wear(m);
-          gl.uniform1i(this.place("uMaterial"), part.material + 1);
+          gl.uniform1i(this.place("uNumber"), (what === DRAW.parts ? this.names.indexOf(part.wears) : part.material) + 1);
+          gl.uniform1i(this.place("uMark"), part.wears === marked ? mark : 0);
           gl.uniform4fv(this.place("uPart"), part.tint);
           gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, part.first * 4);
         }
       }
+    };
+    for (const pass of picking ? (["solid", "mix"] as const) : (["solid", "mix", "add"] as const)) {
+      if (pass === "solid" || picking) gl.disable(gl.BLEND);
+      else {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, pass === "mix" ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+      }
+      gl.depthMask(pass === "solid" || picking);
+      drawParts(1, (part, m) => m.blend === pass && !this.hidden.has(part.wears));
+    }
+    if (marked !== null) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      // Where the hidden part would be; and either way what is behind the rest.
+      if (this.hidden.has(marked)) drawParts(2, (part) => part.wears === marked);
+      gl.depthFunc(gl.GREATER);
+      drawParts(3, (part) => part.wears === marked);
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
@@ -603,6 +654,30 @@ export class ModelView {
     this.draw();
   }
 
+  /** Leaves parts of the model out, and lights up the one that is pointed at. */
+  setParts(hidden: ReadonlySet<string>, marked: string | null = null) {
+    this.hidden = hidden;
+    this.marked = marked;
+    const accent = marked === null ? "" : getComputedStyle(this.canvas).getPropertyValue("--accent").trim();
+    if (/^#[0-9a-f]{6}$/i.test(accent)) this.markColor = rgbOf(accent).map((v) => v / 255) as Vec;
+    this.draw();
+  }
+
+  /** What the model is made of, the largest part first. */
+  parts(): ScenePart[] {
+    const here = new Set(this.visible().map((m) => m.info));
+    const found = new Map<string, ScenePart>();
+    for (const mesh of this.loaded?.scene.info.meshes ?? []) {
+      for (const { wears, count } of mesh.parts) {
+        const part = found.get(wears) ?? { path: wears, triangles: 0, here: false };
+        part.triangles += count / 3;
+        part.here ||= here.has(mesh);
+        found.set(wears, part);
+      }
+    }
+    return [...found.values()].sort((a, b) => b.triangles - a.triangles);
+  }
+
   /** The color texture of a material. */
   private texture(material: number) {
     const info = this.loaded?.scene.info;
@@ -610,9 +685,8 @@ export class ModelView {
     return color === null || color === undefined ? null : (info?.pictures[color] ?? null);
   }
 
-  /** The plain color of the texture at a place on the screen: the mean of the
-   *  pixels right around it that are like the one in the middle. */
-  pick(x: number, y: number): Picked | null {
+  /** Draws the few pixels around a place in the window, once for each of `what`. */
+  private around(x: number, y: number, ...what: number[]): Uint8Array[] | null {
     const { gl, canvas } = this;
     if (!this.loaded || this.lost || gl.isContextLost()) return null;
     const box = canvas.getBoundingClientRect();
@@ -634,25 +708,37 @@ export class ModelView {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.picking);
     // The whole picture as on screen, moved so that the few pixels wanted fall into the small one.
     gl.viewport((PICK >> 1) - px, (PICK >> 1) - py, w, h);
-    const read = (what: number) => {
-      this.render(w / h, what);
+    const read = what.map((one) => {
+      this.render(w / h, one);
       const pixels = new Uint8Array(PICK * PICK * 4);
       gl.readPixels(0, 0, PICK, PICK, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       return pixels;
-    };
-    const [colors, materials] = [read(DRAW.colors), read(DRAW.materials)];
+    });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const middle = (PICK * PICK) >> 1;
+    return read;
+  }
+
+  /** The part of the model at a place in the window. */
+  partAt(x: number, y: number): string | null {
+    const [numbers] = this.around(x, y, DRAW.parts) ?? [];
+    return numbers ? (this.names[numberAt(numbers, MIDDLE) - 1] ?? null) : null;
+  }
+
+  /** The plain color of the texture at a place in the window: the mean of the
+   *  pixels right around it that are like the one in the middle. */
+  pick(x: number, y: number): Picked | null {
+    const [colors, materials] = this.around(x, y, DRAW.colors, DRAW.materials) ?? [];
+    if (!colors || !materials) return null;
     const at = (pixels: Uint8Array, i: number): [number, number, number] => [pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!];
-    const material = materials[middle * 4]! + materials[middle * 4 + 1]! * 256;
+    const material = numberAt(materials, MIDDLE);
     const picture = material > 0 ? this.texture(material - 1) : null;
     if (!picture) return null;
-    const here = at(colors, middle);
+    const here = at(colors, MIDDLE);
     const sum = [0, 0, 0];
     let count = 0;
     for (let i = 0; i < PICK * PICK; i++) {
       const color = at(colors, i);
-      if (materials[i * 4]! + materials[i * 4 + 1]! * 256 !== material || distance(here, color) > 0.08) continue;
+      if (numberAt(materials, i) !== material || distance(here, color) > 0.08) continue;
       color.forEach((v, c) => (sum[c]! += toLight(v)));
       count++;
     }
@@ -671,7 +757,7 @@ export class ModelView {
       const number = (vertex: number, at: number) => vertices.getFloat32(vertex * VERTEX_BYTES + at, true);
       for (const part of mesh.info.parts) {
         const picture = this.texture(part.material);
-        if (!picture?.paint) continue;
+        if (!picture?.paint || this.hidden.has(part.wears)) continue;
         const pixels = new Uint8Array(bytes, data + picture.at, picture.width * picture.height * 4);
         const triangles = Math.floor(part.count / 3);
         const step = Math.max(1, Math.floor(triangles / 3000));
@@ -764,9 +850,9 @@ export class ModelView {
   /** The whole model from the front, as the cover of a mod (a data URL). */
   async cover(): Promise<string> {
     const { canvas } = this;
-    const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, shown: this.shown };
+    const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, shown: this.shown, marked: this.marked };
     const [w, h] = [640, 360];
-    this.shown = null;
+    this.shown = this.marked = null;
     this.fit();
     // Nearer than what leaves room to turn it, but all of its width on the cover.
     this.away *= 0.87 * Math.max(1, (canvas.clientWidth || 1) / (canvas.clientHeight || 1) / (w / h));

@@ -1,9 +1,11 @@
-//! Makes a skin out of another one by changing its colors. The textures its
-//! model wears are painted (`repaint.rs`) and put into a VPK of their own,
-//! which lies above the VPKs of the skin it was made from. The new mod holds
-//! all of them, so it works without the other one.
+//! Makes a skin out of another one by changing its colors, by taking parts of
+//! its model out of sight, or both. The textures the model wears are painted
+//! (`repaint.rs`), the model loses what is hidden (`hide.rs`), and both go
+//! into a VPK of their own, which lies above the VPKs of the skin it was made
+//! from. The new mod holds all of them, so it works without the other one.
 
 use crate::archive::VpkPart;
+use crate::hide;
 use crate::preview::{self, Sources};
 use crate::recolor::Recolor;
 use crate::repaint;
@@ -12,7 +14,7 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The skin whose colors are changed.
+/// The skin that is changed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum PaintFrom {
@@ -48,11 +50,14 @@ pub struct PaintRequest {
     /// `models/heroes_staging/haze/haze.vmdl`
     pub model: String,
     pub recolor: Recolor,
+    /// The parts of the model that are not to be seen, by the materials they wear.
+    #[serde(default)]
+    pub hidden: Vec<String>,
     pub name: String,
     /// A picture of it as a data URL.
     #[serde(default)]
     pub cover: Option<String>,
-    /// A skin made this way before, whose colors are changed again.
+    /// A skin made this way before, which is changed again.
     #[serde(default)]
     pub replace: Option<String>,
     /// Switch the skin it was made from off, and this one on in its place.
@@ -75,14 +80,26 @@ pub fn may_paint(path: &str, own: bool, bytes: &[u8]) -> bool {
     !shared && format().is_some_and(repaint::can_paint)
 }
 
-/// Paints the textures of a model, in all of its looks. `step` hears how many
-/// of them are done, and how many there are. The painted ones are returned
-/// with their paths.
-pub fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step: &dyn Fn(usize, usize)) -> Result<Vec<(String, Vec<u8>)>, String> {
+/// The files that differ from the skin's own, with their paths: the painted
+/// textures of the model, and the model without its `hidden` parts. `step`
+/// hears how many textures are done, and how many there are.
+pub fn change(sources: &Sources, own: usize, model: &str, recolor: &Recolor, hidden: &[String], step: &dyn Fn(usize, usize)) -> Result<Vec<(String, Vec<u8>)>, String> {
     recolor.check()?;
-    if recolor.is_none() {
-        return Err("No color was changed.".into());
+    if recolor.is_none() && hidden.is_empty() {
+        return Err("Nothing was changed.".into());
     }
+    let mut files = if recolor.is_none() { Vec::new() } else { paint(sources, own, model, recolor, step)? };
+    if files.is_empty() && !recolor.is_none() && hidden.is_empty() {
+        return Err("None of these colors is on this model, so nothing would change.".into());
+    }
+    if !hidden.is_empty() {
+        files.extend(hide::without(sources, model, hidden)?);
+    }
+    Ok(files)
+}
+
+/// Paints the textures of a model, in all of its looks.
+fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step: &dyn Fn(usize, usize)) -> Result<Vec<(String, Vec<u8>)>, String> {
     let begun = std::time::Instant::now();
     let names = preview::color_textures(sources, model)?;
     let mut painted = Vec::new();
@@ -108,9 +125,6 @@ pub fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step
         painted.iter().map(|p| p.1.len()).sum::<usize>(),
         begun.elapsed().as_millis()
     );
-    if painted.is_empty() {
-        return Err("None of these colors is on this model, so nothing would change.".into());
-    }
     Ok(painted)
 }
 
@@ -189,7 +203,7 @@ mod tests {
         );
         let sources = Sources { archives: vec![game.clone()] };
         let steps = RefCell::new(Vec::new());
-        let painted = paint(&sources, 0, "models/heroes_staging/haze/haze.vmdl", &blue(), &|done, of| steps.borrow_mut().push((done, of))).unwrap();
+        let painted = change(&sources, 0, "models/heroes_staging/haze/haze.vmdl", &blue(), &[], &|done, of| steps.borrow_mut().push((done, of))).unwrap();
         // The gun's steel is the game's and used elsewhere; the gold look is gray.
         assert_eq!(painted.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["models/heroes_staging/haze/skin.vtex_c"]);
         let blue_of = |bytes: &[u8]| crate::texture::read(bytes, 4, crate::texture::Keep::Color).unwrap().pixels[2];
@@ -199,11 +213,19 @@ mod tests {
         // The same steel in a mod is the mod's own.
         let skin = archive("mod", &[("materials/steel.vtex_c", color(ORANGE))]);
         let both = Sources { archives: vec![skin, game] };
-        let painted = paint(&both, 1, "models/heroes_staging/haze/haze.vmdl", &blue(), &|_, _| {}).unwrap();
+        let painted = change(&both, 1, "models/heroes_staging/haze/haze.vmdl", &blue(), &[], &|_, _| {}).unwrap();
         assert_eq!(painted.len(), 2);
 
-        let none = |r: &Recolor| paint(&sources, 0, "models/heroes_staging/haze/haze.vmdl", r, &|_, _| {}).unwrap_err();
-        assert_eq!(none(&Recolor::default()), "No color was changed.");
+        // Without the gun: the model joins the textures, or is all there is.
+        let gun = ["models/heroes_staging/haze/materials/gun.vmat".to_string()];
+        let changed = |r: &Recolor, hidden: &[String]| change(&sources, 0, "models/heroes_staging/haze/haze.vmdl", r, hidden, &|_, _| {});
+        let paths = |files: Vec<(String, Vec<u8>)>| files.into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(paths(changed(&blue(), &gun).unwrap()), ["models/heroes_staging/haze/skin.vtex_c", HAZE]);
+        assert_eq!(paths(changed(&Recolor::default(), &gun).unwrap()), [HAZE]);
+        assert!(changed(&blue(), &["models/x.vmat".into()]).unwrap_err().contains("none of these parts"));
+
+        let none = |r: &Recolor| changed(r, &[]).unwrap_err();
+        assert_eq!(none(&Recolor::default()), "Nothing was changed.");
         // Pictures of the interface get the same colors, but not those meant for one texture.
         let card = "panorama/images/heroes/haze_card_psd.vtex_c".to_string();
         let cards = Sources { archives: vec![archive("cards", &[(&card, color(ORANGE))])] };

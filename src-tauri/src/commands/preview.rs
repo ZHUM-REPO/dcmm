@@ -1,6 +1,6 @@
 //! The 3D preview: which models a mod changes, and one of them with
 //! everything on it, ready to be drawn. And what is made here: skins with
-//! other colors, and pictures of a hero for the game's interface.
+//! other colors or fewer parts, and pictures of a hero for the game's interface.
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::EVENT_LIBRARY;
@@ -43,7 +43,7 @@ pub async fn preview_hero(state: State<'_, AppState>, hero: String) -> CmdResult
 }
 
 /// A model with its materials and textures, as the bytes the window draws
-/// from. `plain`: a skin with changed colors as it was before.
+/// from. `plain`: a skin changed with DCMM as it was before.
 #[tauri::command]
 pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: String, look: usize, with: With, plain: Option<bool>) -> CmdResult<Response> {
     let (sources, own) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
@@ -108,7 +108,8 @@ pub(crate) async fn add_made(app: AppHandle, again: bool, make: impl FnOnce(&App
     Ok(made)
 }
 
-/// Makes a skin with other colors, or gives one made this way new colors.
+/// Makes a skin with other colors or without some of its parts, or changes one
+/// made this way again.
 #[tauri::command]
 pub async fn paint_skin(app: AppHandle, request: PaintRequest) -> CmdResult<Made> {
     add_made(app, request.replace.is_some(), move |app, manager, on| {
@@ -121,13 +122,13 @@ pub async fn paint_skin(app: AppHandle, request: PaintRequest) -> CmdResult<Made
                 log::warn!("could not report how far the painting is: {e}");
             }
         };
-        let mut painted = recolored::paint(&job.sources, job.own, &request.model, &request.recolor, &step).map_err(|e| CmdError::new("colors", e))?;
+        let mut changed = recolored::change(&job.sources, job.own, &request.model, &request.recolor, &request.hidden, &step).map_err(|e| CmdError::new("colors", e))?;
         if request.pictures {
-            painted.extend(recolored::paint_pictures(&job.sources, &job.pictures, &request.recolor));
+            changed.extend(recolored::paint_pictures(&job.sources, &job.pictures, &request.recolor));
         }
-        let file = folder.join("colors.vpk");
-        let result = vpk::write_vpk(&file, &painted).and_then(|()| {
-            drop(painted);
+        let file = folder.join("changes.vpk");
+        let result = vpk::write_vpk(&file, &changed).and_then(|()| {
+            drop(changed);
             lock(manager).add_painted(&job, &file, &request, on)
         });
         if let Err(e) = util::remove_dir_if_exists(&folder) {

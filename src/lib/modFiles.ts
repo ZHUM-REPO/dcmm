@@ -2,6 +2,7 @@
 // are its `files` (variants of each other when they change the same things).
 // These helpers answer the questions the interface asks about them.
 
+import { isUnchanged } from "./recolor";
 import type { InstalledMod, ModFile } from "./types";
 
 /** The library's entry of a GameBanana page, if it has one. */
@@ -62,6 +63,6 @@ export function pendingFiles(mod: InstalledMod): ModFile[] {
 }
 
 /** What a mod that was made in DCMM consists of; null for any other. */
-export function madeHere(mod: InstalledMod): "Colors" | "Pictures" | "Sounds" | null {
-  return mod.recolored ? "Colors" : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : null;
+export function madeHere(mod: InstalledMod): "Colors" | "Parts" | "Pictures" | "Sounds" | null {
+  return mod.recolored ? (mod.recolored.hidden?.length && isUnchanged(mod.recolored.recolor) ? "Parts" : "Colors") : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : null;
 }

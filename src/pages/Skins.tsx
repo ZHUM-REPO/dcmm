@@ -35,7 +35,7 @@ export function Skins() {
   const showInstalled = useApp((s) => s.showInstalled);
   const showPreview = useApp((s) => s.showPreview);
   const [open, setOpen] = useState<string | null>(null);
-  /** Choosing the hero whose own look gets other colors, or other pictures. */
+  /** Choosing the hero whose own look, pictures or sounds are changed. */
   const [picking, setPicking] = useState<"colors" | "pictures" | "sounds" | null>(null);
   const showPictures = useApp((s) => s.showPictures);
   const showSounds = useApp((s) => s.showSounds);
@@ -103,8 +103,8 @@ export function Skins() {
         }
         actions={
           <>
-            <Button icon={<Paintbrush size={15} aria-hidden />} title="Give a hero's own look other colors, without a skin" onClick={() => setPicking("colors")}>
-              Color a hero
+            <Button icon={<Paintbrush size={15} aria-hidden />} title="Change a hero's own look, without a skin: other colors, parts taken off" onClick={() => setPicking("colors")}>
+              Hero look
             </Button>
             <Button icon={<Images size={15} aria-hidden />} title="Card, portrait, minimap icon and more: pictures of your own for a hero" onClick={() => setPicking("pictures")}>
               Hero pictures
@@ -204,7 +204,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
         <Modal size="md" title="Which hero?" onClose={() => setPicking(null)}>
           <p className="faint small">
             {picking === "colors"
-              ? 'Its own look is shown in 3D, and the colors you change become a skin. To change those of a skin you have, use "Change colors" on that mod.'
+              ? 'Its own look is shown in 3D. The colors you change and the parts you hide become a skin. To change a skin you have, use "Change look" on that mod.'
               : picking === "pictures"
                 ? "Choose pictures of your own for its card, its icons and the rest. They become a mod that stays on whichever skin you use."
                 : "Hear what the hero sounds like, and put your own sounds or silence in place of any of it. They become a mod."}
@@ -277,7 +277,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                     <Thumb src={skin.thumbnail} alt="" blur={skin.nsfw && nsfwMode !== "show"} className="skin-thumb" />
                     <span className="grow">
                       <strong>{skin.name}</strong>
-                      <span className="muted small">{skin.recolored ? `Other colors on ${skin.recolored.from === null ? "the default look" : skin.recolored.fromName}` : skin.author ? `by ${skin.author}` : "Local mod"}</span>
+                      <span className="muted small">{skin.recolored ? `Made from ${skin.recolored.from === null ? "the default look" : skin.recolored.fromName}` : skin.author ? `by ${skin.author}` : "Local mod"}</span>
                     </span>
                     {selected && <Check size={18} aria-hidden />}
                   </button>

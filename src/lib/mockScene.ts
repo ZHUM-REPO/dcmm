@@ -14,11 +14,15 @@ interface MockLook {
   missing: string[];
   /** The gun's texture is one the game shares, so its colors stay. */
   shared?: boolean;
+  /** All of it wears one material. */
+  onePiece?: boolean;
   /** Painted already, as a saved skin is. */
   recolor?: Recolor;
+  /** Parts that are not in it any more. */
+  hidden?: string[];
 }
 
-export function mockScene({ name, body, own, look, choices, missing, shared = false, recolor }: MockLook): ArrayBuffer {
+export function mockScene({ name, body, own, look, choices, missing, shared = false, onePiece = false, recolor, hidden = [] }: MockLook): ArrayBuffer {
   const parts: number[][] = [];
   let length = 0;
   const place = (bytes: Uint8Array) => {
@@ -70,7 +74,10 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
     });
     return { vertices: new Uint8Array(vertices.buffer), indices: new Uint8Array(new Uint32Array(indices).buffer) };
   };
-  const mesh = (label: string, options: number[] | null, material: number, boxes: ReturnType<typeof box>[]) => {
+  /** Its parts are named by the material they wear, each with some of the boxes. */
+  const mesh = (label: string, options: number[] | null, material: number, pieces: [string, ReturnType<typeof box>[]][]) => {
+    const boxes = pieces.flatMap((p) => p[1]);
+    let first = 0;
     const vertices = new Uint8Array(boxes.length * 24 * 28);
     const indices = new Uint32Array(boxes.length * 36);
     boxes.forEach((b, i) => {
@@ -84,7 +91,13 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
       verticesAt: place(vertices),
       indices: indices.length,
       indicesAt: place(new Uint8Array(indices.buffer)),
-      parts: [{ material, first: 0, count: indices.length, tint: [1, 1, 1, 1] as [number, number, number, number] }],
+      parts: pieces
+        .map(([wears, own]) => {
+          const part = { material, wears: `models/mock/${onePiece ? "mock_body" : wears}.vmat`, first, count: own.length * 36, tint: [1, 1, 1, 1] as [number, number, number, number] };
+          first += part.count;
+          return part;
+        })
+        .filter((p) => !hidden.includes(p.wears)),
     };
   };
   const plain = {
@@ -112,9 +125,12 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
   };
   const pictures = [picture("skin.vtex_c", skin, true), picture("gun.vtex_c", [90, 90, 95], !shared)];
   const meshes = [
-    mesh("body", null, 0, [box(0, -8, 0, 11, 11, 42), box(0, 8, 0, 11, 11, 42), box(0, 0, 42, 16, 30, 32), box(0, 0, 76, 14, 14, 16)]),
-    mesh("gun", choices ? [1] : null, 1, [box(16, 22, 44, 26, 5, 8)]),
-    ...(choices ? [mesh("hip", [2], 1, [box(0, 18, 26, 6, 5, 24)])] : []),
+    mesh("body", null, 0, [
+      ["mock_body", [box(0, -8, 0, 11, 11, 42), box(0, 8, 0, 11, 11, 42), box(0, 0, 42, 16, 30, 32)]],
+      ["mock_head", [box(0, 0, 76, 14, 14, 16)]],
+    ]),
+    mesh("gun", choices ? [1] : null, 1, [["mock_gun", [box(16, 22, 44, 26, 5, 8)]]]),
+    ...(choices ? [mesh("hip", [2], 1, [["mock_holster", [box(0, 18, 26, 6, 5, 24)]]])] : []),
   ];
   const info: SceneInfo = {
     name,

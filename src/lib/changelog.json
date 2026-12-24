@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.85.0",
+    "date": "2026-12-24",
+    "added": [
+      "Hide parts of a model, such as a backpack, a hat or a cape: \"Change look\" on a skin, then \"Parts\". Click a part of the model or use the list beside it, and save the result as a skin of its own.",
+      "The part you point at lights up, also through what is in front of it, and a hidden one is shown as a shade.",
+      "Hidden parts and other colors can be in one skin, and both can be changed again later."
+    ],
+    "changed": [
+      "\"Change colors\" is called \"Change look\" now, and \"Color a hero\" on the Hero Skins page \"Hero look\"."
+    ],
+    "fixed": [
+      "Hair, glass and other see-through parts no longer have a dark rim in the 3D preview."
+    ]
+  },
+  {
     "version": "0.84.0",
     "date": "2026-12-24",
     "added": [

@@ -1,4 +1,4 @@
-//! A binary KV3 block of version 5 as a tree that can be changed and written
+//! A binary KV3 block (version 4 or 5) as a tree that can be changed and written
 //! again. Unlike [`crate::kv3::Block`], which changes values where they lie,
 //! a text or number may take more room here. Every value remembers how it was
 //! stored, so that a block nothing was changed in comes out with the same
@@ -6,11 +6,11 @@
 
 use crate::kv3::{decompress, lanes, put_u16, put_u32, string_ranges, u16_at, u32_at, Lane, Lanes, MAX_DEPTH};
 
+const VERSION_4: u32 = 0x4B56_3304;
 const VERSION_5: u32 = 0x4B56_3305;
 const TRAILER: u32 = 0xFFEE_DD00;
 const LZ4: u32 = 1;
 const LZ4_FRAME: u16 = 16384;
-const HEADER: usize = 120;
 
 const DOUBLE: u8 = 5;
 const TEXT: u8 = 6;
@@ -92,6 +92,8 @@ impl New<'_> {
 
 #[derive(Debug, Clone)]
 pub struct Doc {
+    /// Version 4 keeps everything in one buffer, version 5 in two.
+    split: bool,
     header: Vec<u8>,
     strings: Vec<Vec<u8>>,
     root: Item,
@@ -104,9 +106,11 @@ pub struct Doc {
 
 struct Reader<'a> {
     types: Lane<'a>,
-    sizes: Lane<'a>,
+    /// Version 5 only: how many members each object has.
+    sizes: Option<Lane<'a>>,
     main: Lanes<'a>,
-    aux: Lanes<'a>,
+    /// Version 5 only.
+    aux: Option<Lanes<'a>>,
     depth: usize,
 }
 
@@ -135,7 +139,7 @@ impl<'a> Reader<'a> {
 
     fn what(&mut self, kind: u8, aux: bool) -> Result<What, String> {
         if let Some(size) = width(kind) {
-            let from = if aux { &mut self.aux } else { &mut self.main };
+            let from = if aux { self.aux.as_mut().unwrap_or(&mut self.main) } else { &mut self.main };
             let lane = match size {
                 0 => return Ok(What::Number(Vec::new())),
                 1 => &mut from.b1,
@@ -149,7 +153,7 @@ impl<'a> Reader<'a> {
             TEXT => What::Text(self.main.b4.i32()?),
             BLOB => What::Blob,
             OBJECT => {
-                let count = self.sizes.i32()?;
+                let count = self.sizes.as_mut().unwrap_or(&mut self.main.b4).i32()?;
                 let mut members = Vec::new();
                 for _ in 0..count {
                     let tag = self.tag()?;
@@ -206,10 +210,12 @@ impl Out {
 struct Writer {
     /// How many values say what they are themselves.
     nodes: u32,
+    objects: u32,
     types: Vec<u8>,
-    sizes: Vec<u8>,
+    /// Version 5 only, as when reading.
+    sizes: Option<Vec<u8>>,
     main: Out,
-    aux: Out,
+    aux: Option<Out>,
 }
 
 impl Writer {
@@ -222,7 +228,7 @@ impl Writer {
     fn item(&mut self, item: &Item, aux: bool) {
         match &item.what {
             What::Number(bytes) => {
-                let to = if aux { &mut self.aux } else { &mut self.main };
+                let to = if aux { self.aux.as_mut().unwrap_or(&mut self.main) } else { &mut self.main };
                 match bytes.len() {
                     0 => return,
                     1 => &mut to.b1,
@@ -235,7 +241,8 @@ impl Writer {
             What::Text(id) => self.main.b4.extend_from_slice(&id.to_le_bytes()),
             What::Blob => {}
             What::Object(members) => {
-                self.sizes.extend_from_slice(&(members.len() as i32).to_le_bytes());
+                self.objects += 1;
+                self.sizes.as_mut().unwrap_or(&mut self.main.b4).extend_from_slice(&(members.len() as i32).to_le_bytes());
                 for (name, value) in members {
                     self.tag(value);
                     self.main.b4.extend_from_slice(&name.to_le_bytes());
@@ -265,10 +272,13 @@ impl Writer {
 
 impl Doc {
     pub fn read(bytes: &[u8]) -> Result<Doc, String> {
-        if u32_at(bytes, 0)? != VERSION_5 {
-            return Err("only KV3 blocks of version 5 can be changed this way".into());
-        }
-        let header = bytes.get(..HEADER).ok_or("the block ends inside its header")?.to_vec();
+        let split = match u32_at(bytes, 0)? {
+            VERSION_5 => true,
+            VERSION_4 => false,
+            _ => return Err("only KV3 blocks of version 4 and 5 can be changed".into()),
+        };
+        let long = if split { 120 } else { 72 };
+        let header = bytes.get(..long).ok_or("the block ends inside its header")?.to_vec();
         if u16_at(bytes, 24)? != 0 {
             return Err("a compression dictionary is not supported".into());
         }
@@ -277,31 +287,39 @@ impl Doc {
         if method != LZ4 && word(60)? != 0 {
             return Err("binary data can only be kept in a block packed with LZ4".into());
         }
-        let mut at = HEADER;
+        let mut at = long;
         let mut take = |packed: usize, size: usize| -> Result<Vec<u8>, String> {
             let packed = if method == 0 { size } else { packed };
             let input = bytes.get(at..at + packed).ok_or("the block is shorter than it says")?;
             at += packed;
             decompress(method, input, size)
         };
-        let one = take(word(76)?, word(72)?)?;
-        let two = take(word(84)?, word(80)?)?;
+        let version = if split { 5 } else { 4 };
+        // The buffer with the texts, and the one with the values.
+        let (one, two) = if split { (take(word(76)?, word(72)?)?, take(word(84)?, word(80)?)?) } else { (Vec::new(), take(word(52)?, word(48)?)?) };
         let rest = bytes[at..].to_vec();
+        let first = if split { &one } else { &two };
+        let (mut lead, end) = lanes(first, 0, [word(28)?, word(64)?, word(32)?, word(36)?], version)?;
+        let count = usize::try_from(lead.b4.i32()?).map_err(|_| "a wrong number of texts")?;
+        let (ranges, text_end) = string_ranges(first, if split { 0 } else { end }, count)?;
+        let strings = ranges.iter().map(|(from, to)| first[*from..*to].to_vec()).collect();
 
-        let (mut aux, end) = lanes(&one, 0, [word(28)?, word(64)?, word(32)?, word(36)?], 5)?;
-        if end != one.len() {
-            return Err("the first buffer has bytes left over".into());
-        }
-        let count = aux.b4.i32()?;
-        let (ranges, text_end) = string_ranges(&one, 0, usize::try_from(count).map_err(|_| "a wrong number of texts")?)?;
-        aux.b1.take(text_end)?;
-        let strings = ranges.iter().map(|(from, to)| one[*from..*to].to_vec()).collect();
-
-        let objects = word(108)?;
-        let sizes = Lane { data: two.get(..objects * 4).ok_or("object sizes lie outside the buffer")? };
-        let (main, end) = lanes(&two, objects * 4, [word(88)?, word(92)?, word(96)?, word(100)?], 5)?;
-        let types_end = end + word(40)?;
-        let types = Lane { data: two.get(end..types_end).ok_or("the types lie outside the buffer")? };
+        let (sizes, main, aux, types_at, types_long) = if split {
+            if end != one.len() {
+                return Err("the first buffer has bytes left over".into());
+            }
+            lead.b1.take(text_end)?;
+            let objects = word(108)?;
+            let sizes = Lane { data: two.get(..objects * 4).ok_or("object sizes lie outside the buffer")? };
+            let (main, end) = lanes(&two, objects * 4, [word(88)?, word(92)?, word(96)?, word(100)?], 5)?;
+            (Some(sizes), main, Some(lead), end, word(40)?)
+        } else {
+            // Here the texts lie between the values and what they are, and count as such.
+            let types = word(40)?.checked_sub(text_end - end).ok_or("the types are cut off")?;
+            (None, lead, None, text_end, types)
+        };
+        let types_end = types_at + types_long;
+        let types = Lane { data: two.get(types_at..types_end).ok_or("the types lie outside the buffer")? };
         let blobs = two.get(types_end..types_end + word(56)? * 4).ok_or("the lengths of binary data lie outside the buffer")?.to_vec();
         if u32_at(&two, types_end + blobs.len())? != TRAILER {
             return Err("the types are not followed by the end mark".into());
@@ -311,64 +329,68 @@ impl Doc {
         let tag = reader.tag()?;
         let root = reader.item(tag, false)?;
         let left = |l: &Lanes<'_>| l.b1.data.len() + l.b2.data.len() + l.b4.data.len() + l.b8.data.len();
-        if reader.types.data.len() + reader.sizes.data.len() + left(&reader.main) + left(&reader.aux) != 0 {
+        if reader.types.data.len() + reader.sizes.map_or(0, |s| s.data.len()) + left(&reader.main) + reader.aux.as_ref().map_or(0, left) != 0 {
             return Err("some values were not read".into());
         }
-        Ok(Doc { header, strings, root, blobs, pieces, rest })
+        Ok(Doc { split, header, strings, root, blobs, pieces, rest })
     }
 
     /// The header, with the counts and sizes it gives, and the two buffers
-    /// that belong to it, not packed.
+    /// that belong to it, not packed. Version 4 only has the second.
     pub fn buffers(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-        let mut out = Writer::default();
+        let mut out = if self.split { Writer { sizes: Some(Vec::new()), aux: Some(Out::default()), ..Writer::default() } } else { Writer::default() };
+        let count = (self.strings.len() as u32).to_le_bytes();
+        if !self.split {
+            out.main.b4.extend_from_slice(&count);
+        }
         out.tag(&self.root);
         out.item(&self.root, false);
-        let mut first = Out { b1: self.strings.iter().flat_map(|s| s.iter().copied().chain([0])).collect(), b4: (self.strings.len() as u32).to_le_bytes().to_vec(), ..Out::default() };
-        first.b1.extend_from_slice(&out.aux.b1);
-        first.b2 = out.aux.b2;
-        first.b4.extend_from_slice(&out.aux.b4);
-        first.b8 = out.aux.b8;
-        let mut one = Vec::new();
-        first.onto(&mut one);
-        let mut two = out.sizes.clone();
-        out.main.onto(&mut two);
+        let texts: Vec<u8> = self.strings.iter().flat_map(|s| s.iter().copied().chain([0])).collect();
+
+        let (mut one, mut two) = (Vec::new(), Vec::new());
+        let mut header = self.header.clone();
+        let mut say = |fields: &[(usize, usize)]| fields.iter().for_each(|(at, value)| put_u32(&mut header, *at, *value as u32));
+        // The lanes that come first are counted in fields of their own.
+        let lead = |o: &Out| [(28, o.b1.len()), (64, o.b2.len() / 2), (32, o.b4.len() / 4), (36, o.b8.len() / 8)];
+        if let Some(aux) = out.aux.take() {
+            let first = Out { b1: [texts, aux.b1].concat(), b2: aux.b2, b4: [&count[..], &aux.b4].concat(), b8: aux.b8 };
+            say(&lead(&first));
+            first.onto(&mut one);
+            two = out.sizes.take().unwrap_or_default();
+            out.main.onto(&mut two);
+            say(&[(40, out.types.len()), (72, one.len()), (88, out.main.b1.len()), (92, out.main.b2.len() / 2), (96, out.main.b4.len() / 4), (100, out.main.b8.len() / 8), (104, out.nodes as usize), (108, out.objects as usize)]);
+        } else {
+            say(&lead(&out.main));
+            out.main.onto(&mut two);
+            // This version makes room for the largest numbers even without any.
+            two.resize(two.len().div_ceil(8) * 8, 0);
+            say(&[(40, texts.len() + out.types.len())]);
+            two.extend_from_slice(&texts);
+        }
         two.extend_from_slice(&out.types);
         two.extend_from_slice(&self.blobs);
         two.extend_from_slice(&TRAILER.to_le_bytes());
         two.extend_from_slice(&self.pieces);
-
-        let mut header = self.header.clone();
-        put_u16(&mut header, 44, (out.sizes.len() / 4) as u16);
-        for (at, value) in [
-            (28, first.b1.len()),
-            (32, first.b4.len() / 4),
-            (36, first.b8.len() / 8),
-            (40, out.types.len()),
-            (48, one.len() + two.len()),
-            (64, first.b2.len() / 2),
-            (72, one.len()),
-            (80, two.len()),
-            (88, out.main.b1.len()),
-            (92, out.main.b2.len() / 2),
-            (96, out.main.b4.len() / 4),
-            (100, out.main.b8.len() / 8),
-            (104, out.nodes as usize),
-            (108, out.sizes.len() / 4),
-        ] {
-            put_u32(&mut header, at, value as u32);
+        say(&[(48, one.len() + two.len())]);
+        if self.split {
+            say(&[(80, two.len())]);
         }
+        put_u16(&mut header, 44, out.objects as u16);
         (header, one, two)
     }
 
     /// The block's bytes, packed with LZ4 like almost all of the game's own.
     pub fn to_bytes(&self) -> Vec<u8> {
         let (mut header, one, two) = self.buffers();
-        let (first, second) = (lz4_flex::block::compress(&one), lz4_flex::block::compress(&two));
+        let first = if self.split { lz4_flex::block::compress(&one) } else { Vec::new() };
+        let second = lz4_flex::block::compress(&two);
         put_u32(&mut header, 20, LZ4);
         put_u16(&mut header, 26, LZ4_FRAME);
         put_u32(&mut header, 52, (first.len() + second.len()) as u32);
-        put_u32(&mut header, 76, first.len() as u32);
-        put_u32(&mut header, 84, second.len() as u32);
+        if self.split {
+            put_u32(&mut header, 76, first.len() as u32);
+            put_u32(&mut header, 84, second.len() as u32);
+        }
         [header, first, second, self.rest.clone()].concat()
     }
 
@@ -412,9 +434,11 @@ impl Doc {
         if count > 255 && matches!(kind, TYPED_SHORT | TYPED_ASIDE) {
             list.tag[0] = list.tag[0] & 0xc0 | TYPED;
         }
-        // The header also counts the entries of lists.
-        let counted = u32_at(&self.header, 116)?;
-        put_u32(&mut self.header, 116, counted.wrapping_sub(before).wrapping_add(count.max(1) as u32));
+        // The header of version 5 also counts the entries of lists.
+        if self.split {
+            let counted = u32_at(&self.header, 116)?;
+            put_u32(&mut self.header, 116, counted.wrapping_sub(before).wrapping_add(count.max(1) as u32));
+        }
         Ok(())
     }
 }

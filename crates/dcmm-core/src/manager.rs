@@ -1872,10 +1872,10 @@ impl Manager {
     }
 
     /// A mod's VPKs with the files a model can be made of. The VPKs of a skin
-    /// with changed colors belong together and count as one.
+    /// changed with DCMM belong together and count as one.
     pub fn preview_units(&mut self, id: &str) -> Result<Vec<crate::preview::Unit>> {
         let archives = self.preview_archives(id)?;
-        let colors = self.get_mod(id)?.colors_unit();
+        let changes = self.get_mod(id)?.changes_unit();
         let index = self.index(id)?;
         let visual = |path: &str| path.starts_with("models/") || path.starts_with("materials/");
         let mut units: Vec<crate::preview::Unit> = archives
@@ -1884,7 +1884,7 @@ impl Manager {
             .enumerate()
             .map(|(number, (archive, entries))| crate::preview::Unit { number, archive, files: entries.iter().map(|e| e.0.clone()).filter(|p| visual(p)).collect() })
             .collect();
-        if colors.is_some() {
+        if changes.is_some() {
             let files: std::collections::BTreeSet<String> = units.iter().flat_map(|u| u.files.iter().cloned()).collect();
             units.truncate(1);
             if let Some(one) = units.first_mut() {
@@ -1903,11 +1903,11 @@ impl Manager {
     /// The VPKs a mod is shown with, the first one wins: the one looked at,
     /// then the others that are on. One that is off is shown in place of
     /// those that bring the same model, as if it had been chosen instead.
-    /// `plain` leaves painted textures out, to show the colors underneath.
+    /// `plain` leaves out what DCMM changed, to show what is underneath.
     fn shown_units(&mut self, id: &str, unit: usize, plain: bool) -> Result<Vec<usize>> {
         let m = self.get_mod(id)?.clone();
-        if let Some(colors) = m.colors_unit() {
-            return Ok((0..m.units.len()).filter(|i| m.units[*i].enabled && !(plain && *i == colors)).collect());
+        if let Some(changes) = m.changes_unit() {
+            return Ok((0..m.units.len()).filter(|i| m.units[*i].enabled && !(plain && *i == changes)).collect());
         }
         let chosen = m.units.get(unit).ok_or_else(|| Error::invalid("this mod has no such VPK"))?;
         let index = self.index(id)?;
@@ -1955,7 +1955,7 @@ impl Manager {
         Ok((crate::preview::Sources { archives }, own))
     }
 
-    // -- skins with other colors ---------------------------------------------
+    // -- skins with other colors, or without some of their parts -------------
 
     /// The name the game has for a hero (`ghost` for Lady Geist).
     pub fn hero_code(&self, hero: &str) -> Option<String> {
@@ -1963,7 +1963,7 @@ impl Manager {
         self.heroes.entries().into_iter().find(|(_, name)| heroes::hero_key(name) == key).map(|(code, _)| code)
     }
 
-    /// Collects what a skin with other colors is made of.
+    /// Collects what a changed skin is made of.
     pub fn paint_job(&mut self, from: &PaintFrom) -> Result<PaintJob> {
         let (sources, own) = self.preview_sources(from, crate::preview::With::Mod, true)?;
         Ok(match from {
@@ -1977,9 +1977,9 @@ impl Manager {
                 let pictures = hero.as_deref().map(|h| self.hero_picture_files(h)).unwrap_or_default();
                 let m = self.get_mod(id)?;
                 let parts = crate::recolored::parts_of(&units.iter().map(|i| &m.units[*i]).collect::<Vec<_>>(), &self.paths.mod_dir(id));
-                // A second change of colors still starts from the first skin.
+                // A second change still starts from the first skin.
                 let (from, from_name) = match &m.recolored {
-                    Some(r) if m.colors_unit().is_some() => (r.from.clone(), r.from_name.clone()),
+                    Some(r) if m.changes_unit().is_some() => (r.from.clone(), r.from_name.clone()),
                     _ => (Some(m.id.clone()), m.name.clone()),
                 };
                 PaintJob { sources, own, parts, from, from_name, hero, pictures, nsfw: m.nsfw }
@@ -1987,9 +1987,9 @@ impl Manager {
         })
     }
 
-    /// Adds a skin with other colors to the library, or puts new colors on
-    /// one made this way. `painted` is the VPK with its textures.
-    pub fn add_painted(&mut self, job: &PaintJob, painted: &Path, request: &PaintRequest, enable_new: bool) -> Result<InstalledMod> {
+    /// Adds a skin with other colors or fewer parts to the library, or changes
+    /// one made this way again. `changes` is the VPK with what differs.
+    pub fn add_painted(&mut self, job: &PaintJob, changes: &Path, request: &PaintRequest, enable_new: bool) -> Result<InstalledMod> {
         check_cover(request.cover.as_deref())?;
         let name = request.name.trim();
         if name.is_empty() {
@@ -1997,20 +1997,26 @@ impl Manager {
         }
         if let Some(id) = &request.replace {
             if self.get_mod(id)?.recolored.is_none() {
-                return Err(Error::invalid("only a skin with changed colors can get other ones"));
+                return Err(Error::invalid("only a skin changed with DCMM can be changed again"));
             }
         }
-        let size = fs::metadata(painted).ctx("inspect", painted)?.len();
-        let mut parts = vec![archive::VpkPart { label: crate::model::COLORS_LABEL.into(), path: painted.to_path_buf(), chunks: Vec::new(), size }];
+        let colors = !request.recolor.is_none();
+        let hidden: Vec<String> = request.hidden.iter().map(|p| p.to_ascii_lowercase()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let size = fs::metadata(changes).ctx("inspect", changes)?.len();
+        let label = crate::model::changes_label(colors, !hidden.is_empty());
+        let mut parts = vec![archive::VpkPart { label: label.into(), path: changes.to_path_buf(), chunks: Vec::new(), size }];
         parts.extend(job.parts.iter().cloned());
         let meta = ModMeta {
             name: name.to_string(),
             category: Some("Skins".into()),
             hero: job.hero.clone(),
             thumbnail: request.cover.clone(),
-            description: Some(match &job.from {
-                Some(_) => format!("\"{}\" with other colors, made with DCMM.", job.from_name),
-                None => format!("{} with other colors, made with DCMM.", job.from_name),
+            description: Some({
+                let what = if hidden.is_empty() { "with other colors" } else if !colors { "without some of its parts" } else { "with other colors and without some of its parts" };
+                match &job.from {
+                    Some(_) => format!("\"{}\" {what}, made with DCMM.", job.from_name),
+                    None => format!("{} {what}, made with DCMM.", job.from_name),
+                }
             }),
             nsfw: job.nsfw,
             source: Some(ModSource::Local { original_path: String::new() }),
@@ -2019,9 +2025,16 @@ impl Manager {
         let made = self.install_from(InstallFrom::Own(&parts), meta, request.replace.as_deref(), None, enable_new)?;
         let id = made.id.clone();
         let m = self.get_mod_mut(&id)?;
-        m.recolored = Some(Recolored { from: job.from.clone(), from_name: job.from_name.clone(), model: request.model.clone(), recolor: request.recolor.clone(), pictures: request.pictures });
+        m.recolored = Some(Recolored {
+            from: job.from.clone(),
+            from_name: job.from_name.clone(),
+            model: request.model.clone(),
+            recolor: request.recolor.clone(),
+            pictures: request.pictures && colors,
+            hidden: hidden.clone(),
+        });
         if request.replace.is_some() {
-            // The name can be changed along with the colors.
+            // The name can be changed along with the skin.
             m.name = name.to_string();
         }
         self.save_library()?;
@@ -2046,10 +2059,11 @@ impl Manager {
             }
         }
         log::info!(
-            "\"{name}\" ({id}): {} with {} change(s) of color{}{}",
+            "\"{name}\" ({id}): {} with {} change(s) of color and {} hidden part(s){}{}",
             job.from_name,
             request.recolor.changes.len(),
-            if request.replace.is_some() { ", in place of its former colors" } else { "" },
+            hidden.len(),
+            if request.replace.is_some() { ", in place of what was changed before" } else { "" },
             if request.instead { "; it takes the place of the skin it was made from" } else { "" }
         );
         self.get_mod(&id).cloned()

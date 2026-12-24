@@ -346,9 +346,10 @@ pub struct HeroPictures {
     pub kinds: Vec<crate::heropics::Kind>,
 }
 
-/// What a skin with other colors was made from, so that they can be changed
-/// again. Its painted textures are the VPK called [`COLORS_LABEL`]; its other
-/// VPKs are those of the skin it was made from.
+/// What a skin with other colors, or without some of its parts, was made
+/// from, so that it can be changed again. What was changed is a VPK of its own
+/// (see [`changes_label`]); its other VPKs are those of the skin it was made
+/// from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recolored {
@@ -362,20 +363,30 @@ pub struct Recolored {
     /// The hero's pictures (card, icons) got these colors, too.
     #[serde(default)]
     pub pictures: bool,
+    /// The parts of the model that are not shown, by the materials they wear
+    /// (`models/heroes_staging/haze/materials/haze_backpack.vmat`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
 }
 
-/// The name of the VPK with the painted textures.
-pub const COLORS_LABEL: &str = "Changed colors.vpk";
+/// The names of the VPK with what was changed on a skin: its colors, its
+/// parts, or both.
+const CHANGES_LABELS: [&str; 3] = ["Changed colors.vpk", "Hidden parts.vpk", "Changed colors and parts.vpk"];
+
+pub fn changes_label(colors: bool, parts: bool) -> &'static str {
+    CHANGES_LABELS[if !parts { 0 } else if !colors { 1 } else { 2 }]
+}
+
 /// The name of the VPK with pictures the player chose.
 pub const PICTURES_LABEL: &str = "Hero pictures.vpk";
 /// The name of the VPK with sounds the player chose.
 pub const SOUNDS_LABEL: &str = "Hero sounds.vpk";
 
 impl InstalledMod {
-    /// The number of the VPK with the painted textures.
-    pub fn colors_unit(&self) -> Option<usize> {
+    /// The number of the VPK with what DCMM changed on the skin.
+    pub fn changes_unit(&self) -> Option<usize> {
         self.recolored.as_ref()?;
-        self.units.iter().position(|u| u.label == COLORS_LABEL)
+        self.units.iter().position(|u| CHANGES_LABELS.contains(&u.label.as_str()))
     }
 
     pub fn enabled_units(&self) -> impl Iterator<Item = (usize, &VpkUnit)> {

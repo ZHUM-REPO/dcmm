@@ -1567,12 +1567,12 @@ fn sounds_of_a_hero_become_a_mod_that_can_be_changed() {
     }
 }
 
-/// Makes the skin with other colors the way the app does: collect, paint, add.
+/// Makes the changed skin the way the app does: collect, change, add.
 fn paint(w: &mut World, request: &PaintRequest, on: bool) -> crate::error::Result<InstalledMod> {
     let job = w.manager.paint_job(&request.from)?;
-    let painted = crate::recolored::paint(&job.sources, job.own, &request.model, &request.recolor, &|_, _| {}).map_err(crate::error::Error::invalid)?;
-    let file = w.dir.path().join("tmp").join("colors.vpk");
-    crate::vpk::write_vpk(&file, &painted)?;
+    let changed = crate::recolored::change(&job.sources, job.own, &request.model, &request.recolor, &request.hidden, &|_, _| {}).map_err(crate::error::Error::invalid)?;
+    let file = w.dir.path().join("tmp").join("changes.vpk");
+    crate::vpk::write_vpk(&file, &changed)?;
     w.manager.add_painted(&job, &file, request, on)
 }
 
@@ -1604,6 +1604,7 @@ fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
         from: PaintFrom::Mod { id: suit.id.clone(), unit: 0 },
         model: "models/heroes_staging/haze/haze.vmdl".into(),
         recolor: change("#2b6fd9"),
+        hidden: Vec::new(),
         name: " Blue suit ".into(),
         cover: Some("data:image/webp;base64,AA==".into()),
         replace: None,
@@ -1661,8 +1662,37 @@ fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
     assert!(near(&top(&mut w, &own.id), [0x30, 0xa0, 0x40]));
     assert_eq!(crate::preview::models(&w.manager.preview_units(&own.id).unwrap(), &w.manager.preview_game()).iter().map(|m| m.path.as_str()).collect::<Vec<_>>(), ["models/heroes_staging/haze/haze.vmdl"]);
 
+    // Without the gun, in the same colors: both are in the VPK on top.
+    let drawn = |w: &mut World, id: &str, plain: bool| {
+        let (sources, _) = w.manager.preview_sources(&PaintFrom::Mod { id: id.into(), unit: 0 }, With::Mod, plain).unwrap();
+        let file = sources.get(&std::collections::BTreeSet::from([HAZE.to_string()])).remove(HAZE).unwrap().1;
+        crate::mesh::read(&file, |_| None).unwrap().meshes.iter().map(|m| m.parts.len()).sum::<usize>()
+    };
+    let gun = "models/heroes_staging/haze/materials/gun.vmat".to_string();
+    request.replace = Some(own.id.clone());
+    request.from = PaintFrom::Mod { id: own.id.clone(), unit: 0 };
+    request.hidden = vec![gun.to_uppercase(), gun.clone()];
+    let bare = paint(&mut w, &request, true).unwrap();
+    let state = |m: &InstalledMod| (m.units.iter().map(|u| u.label.clone()).collect::<Vec<_>>().join("+"), m.recolored.as_ref().map(|r| (r.hidden.clone(), r.pictures)), m.description.clone().unwrap_or_default());
+    assert_eq!(state(&bare), ("Changed colors and parts.vpk".into(), Some((vec![gun.clone()], true)), "Haze with other colors and without some of its parts, made with DCMM.".into()));
+    assert_eq!((drawn(&mut w, &own.id, false), drawn(&mut w, &own.id, true)), (1, 3));
+    // Only the gun is gone: nothing is painted, not even the pictures.
+    request.recolor = Recolor::default();
+    let bare = paint(&mut w, &request, true).unwrap();
+    assert_eq!(state(&bare), ("Hidden parts.vpk".into(), Some((vec![gun.clone()], false)), "Haze without some of its parts, made with DCMM.".into()));
+    w.reopen();
+    assert_eq!((drawn(&mut w, &own.id, false), w.manager.preview_units(&own.id).unwrap().len()), (1, 1));
+    // It is there again.
+    request.recolor = change("#30a040");
+    request.recolor.changes[0].from = "#c82828".into();
+    request.hidden.clear();
+    let whole = paint(&mut w, &request, true).unwrap();
+    assert_eq!(state(&whole), ("Changed colors.vpk".into(), Some((Vec::new(), true)), "Haze with other colors, made with DCMM.".into()));
+    assert!(near(&top(&mut w, &own.id), [0x30, 0xa0, 0x40]));
+
     // What cannot be done is refused and leaves no mod behind.
     let count = w.manager.mods().len();
+    request.replace = None;
     request.name = "  ".into();
     assert!(paint(&mut w, &request, true).unwrap_err().to_string().contains("name"));
     request.name = "x".into();
@@ -1670,7 +1700,7 @@ fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
     assert!(paint(&mut w, &request, true).is_err());
     request.cover = None;
     request.replace = Some(w.manager.mods().iter().find(|m| m.name == "Above").unwrap().id.clone());
-    assert!(paint(&mut w, &request, true).unwrap_err().to_string().contains("changed colors"));
+    assert!(paint(&mut w, &request, true).unwrap_err().to_string().contains("changed with DCMM"));
     assert_eq!(w.manager.mods().len(), count);
 }
 

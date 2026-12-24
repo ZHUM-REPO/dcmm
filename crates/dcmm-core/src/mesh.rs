@@ -338,7 +338,8 @@ fn assemble(name: &str, mask: u64, data: &Node, vertex: &[Buffer], index: &[Buff
     let mut placed: Vec<(Vec<usize>, usize, usize)> = Vec::new();
     for call in data.at("m_sceneObjects").list().iter().flat_map(|o| o.at("m_drawCalls").list()) {
         let kind = call.at("m_nPrimitiveType");
-        if !(kind.text() == "RENDER_PRIM_TRIANGLES" || kind.whole() == Some(5)) {
+        // Without corners it is not drawn (see `hide.rs`).
+        if !(kind.text() == "RENDER_PRIM_TRIANGLES" || kind.whole() == Some(5)) || call.at("m_nIndexCount").whole() == Some(0) {
             continue;
         }
         let handles: Vec<usize> = call.at("m_vertexBuffers").list().iter().map(handle).collect();
