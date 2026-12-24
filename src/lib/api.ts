@@ -217,7 +217,10 @@ export const api = {
   setModsEnabled: (enabled: boolean) => call<GameStatus>("set_mods_enabled", { enabled }),
   /** Applies the active profile; `force` goes ahead while Deadlock runs. */
   applyMods: (force = false) => call<LibraryState>("apply_mods", { force }),
-  launchGame: (modded: boolean) => call<Launched>("launch_game", { modded }),
+  /** With `map` the game opens that map instead of its menu. */
+  launchGame: (modded: boolean, map: string | null = null) => call<Launched>("launch_game", { modded, map }),
+  /** What friends type to join the map the game was started with; null: not known yet. */
+  mapServer: () => call<string | null>("map_server"),
   /** Whether Deadlock's process is running right now. */
   gameRunning: () => call<boolean>("game_running"),
   gameUpdate: () => call<GameUpdate>("game_update"),
@@ -277,6 +280,8 @@ export const api = {
   shuffleGet: () => call<{ heroes: Record<string, string[]> }>("shuffle_get"),
   shuffleSet: (hero: string, mods: string[]) => call<{ heroes: Record<string, string[]> }>("shuffle_set", { hero, mods }),
   modFiles: (id: string) => call<UnitFiles[]>("mod_files", { id }),
+  /** The maps a mod brings, by the name the game knows them by. */
+  modMaps: (id: string) => call<string[]>("mod_maps", { id }),
   importFiles: (paths: string[]) => call<ImportOutcome>("import_files", { paths }),
   /** "Add local mod": what the chosen files and folders hold. */
   previewLocalMod: (paths: string[]) => call<LocalPreview>("preview_local_mod", { paths }),

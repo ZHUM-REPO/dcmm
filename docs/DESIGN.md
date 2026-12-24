@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.74.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.75.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 338 tests pass (337 without RAR support) |
+| `cargo test -p dcmm-core` | 344 tests pass (343 without RAR support) |
 | `cargo test -p dcmm` | 70 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 172 interface checks pass |
+| `npm run test:ui` | 175 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,34 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.75.0: playing a custom map.** DMM's page of an installed map has steps for
+playing it, "Launch Map" when the map's name is known, and an invitation once
+the map's server is up.
+- **Names**: a map is `maps/<name>.vpk` inside a mod's VPK, so the names come
+  from the file lists DCMM keeps anyway; only VPKs that are switched on count.
+  Where none is found the name can be typed. Letters, digits, `-` and `_` are
+  all a name may hold, checked again in the shell, because it becomes part of
+  a console command.
+- **Opening it**: the launch is the usual one with mods, plus `+map <name>` as
+  the last argument and `-condebug` if it is not on already. DMM writes a `map`
+  line into autoexec.cfg instead, which stays there and opens the map at every
+  later start until it is removed (DCMM's own question before a launch,
+  0.53.0, is about such lines). The question about map mods is skipped.
+- **The address**: with `-condebug` the game writes `console.log`, and a line
+  with `ServerSteamID=[A:…]` when its server for the map is up. DCMM reads
+  the log from where it ended before the launch, or from the start when the
+  game began a new one (it is shorter, or begins differently), and takes the
+  newest address. The launch window's new last step waits up to five minutes
+  for it, and then has `connect [A:…]` and an invitation with the map's
+  GameBanana page to copy. It says what to type by hand when the menu opens
+  instead of the map.
+Tested: names, arguments and the log (another session's address, a line that
+is only half written, a second map, a log that starts anew) with files; three
+interface checks (one map to the invitation; two maps, a mod that is off, no
+address; a typed name, Cancel). **Not tested: with the game.** Whether Deadlock
+takes `+map` from its command line has to be seen; the command to type is
+shown either way.
 
 **0.74.0: the tabs of the player page.** DMM's Stats has a form chart and
 pages for heroes, items and a squad. DCMM's player page gets the same as tabs;

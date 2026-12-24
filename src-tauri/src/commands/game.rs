@@ -8,6 +8,7 @@ use crate::state::{lock, snapshot, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
+use dcmm_core::maps::{self, ConsoleLog};
 use dcmm_core::sessions::Report;
 use dcmm_core::{steam, util};
 use serde::Serialize;
@@ -381,14 +382,20 @@ fn random() -> u64 {
 ///   the active profile first.
 /// * vanilla: restores the stock search paths so no addon is loaded (the mods
 ///   stay installed).
+/// * map: opens this map instead of the menu; [`map_server`] then finds the
+///   address friends can join it by.
 #[tauri::command]
 pub async fn launch_game(
     app: AppHandle,
     state: State<'_, AppState>,
     modded: bool,
+    map: Option<String>,
 ) -> CmdResult<Launched> {
     let kind = if modded { "modded" } else { "vanilla" };
-    log::info!("launch ({kind}) requested");
+    if let Some(name) = map.as_deref().filter(|name| !maps::is_name(name)) {
+        return Err(CmdError::invalid(format!("\"{name}\" cannot be the name of a map. Use letters, numbers, - and _ only.")));
+    }
+    log::info!("launch ({kind}) requested{}", map.as_deref().map(|name| format!(", opening the map {name}")).unwrap_or_default());
 
     state.launch_cancel.store(false, Ordering::SeqCst);
     // Checked between the steps: "Cancel" stops the launch before the next
@@ -463,7 +470,7 @@ pub async fn launch_game(
         report(&app, "apply", "done", Some(detail));
     }
 
-    let (launched, options) = state
+    let (launched, mut options, folder) = state
         .run(move |m| {
             Ok((
                 Launched {
@@ -471,11 +478,19 @@ pub async fn launch_game(
                     library: snapshot(m, None),
                 },
                 m.settings().launch.args(modded),
+                m.game().ok().map(|g| g.citadel()),
             ))
         })
         .await?;
 
     cancelled("steam")?;
+    if let Some(name) = &map {
+        options = maps::with_map(options, name);
+    }
+    // The log is looked at from here on: what it holds now is older.
+    if let Ok(mut log) = state.map_log.lock() {
+        *log = map.as_ref().and(folder.as_deref()).map(ConsoleLog::now);
+    }
     report(&app, "steam", "active", None);
     start_through_steam(&app, launched.game.steam_path.as_deref(), &options)
         .map_err(|e| fail("steam", e))?;
@@ -483,3 +498,28 @@ pub async fn launch_game(
     report(&app, "steam", "done", None);
     Ok(launched)
 }
+
+/// What friends type to join the map this session was started with, once the
+/// game has written its server's address into the console log.
+#[tauri::command]
+pub async fn map_server(state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    let Some(mut watched) = state.map_log.lock().ok().and_then(|log| log.clone()) else {
+        return Err(CmdError::invalid("Deadlock was not started with a map."));
+    };
+    let first = watched.known().is_none();
+    let (watched, address) = tauri::async_runtime::spawn_blocking(move || {
+        let address = watched.server();
+        (watched, address)
+    })
+    .await
+    .map_err(|e| CmdError::new("internal", e.to_string()))?;
+    if let Ok(mut log) = state.map_log.lock() {
+        *log = Some(watched);
+    }
+    let address = address?;
+    if first && address.is_some() {
+        log::info!("the map's server is ready to be joined");
+    }
+    Ok(address.as_deref().map(maps::connect_command))
+}
+

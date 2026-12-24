@@ -203,6 +203,10 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Play a custom map** (since 0.75.0): a map mod's page in the library names
+  its maps and has **Launch map**, which starts Deadlock with your mods and
+  opens the map. The launch window then shows the console command friends
+  join you with, and copies an invitation with the map's page in it.
 - **Player page tabs** (since 0.74.0): next to the overview, which now shows
   your form over the last 50 matches, **Heroes** (won, KDA, souls, damage,
   accuracy, headshots and MVP per hero), **Items** (how the matches with each
@@ -1029,9 +1033,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 338 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 344 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 71 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 172 interface checks in a real browser
+npm run test:ui             # 175 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1050,7 +1054,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.74.0. The test suites above pass, and the real application was run in
+Version 0.75.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

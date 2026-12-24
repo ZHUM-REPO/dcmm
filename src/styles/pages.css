@@ -3865,6 +3865,56 @@ button.mod-name:hover {
   display: block;
 }
 
+/* ---- opening a map ---- */
+
+.play-map {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.play-map h3,
+.play-map p {
+  margin: 0;
+}
+
+.play-map-line {
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.play-map-line > strong {
+  align-self: center;
+  font-size: 15px;
+}
+
+.console-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  vertical-align: middle;
+}
+
+.console-command code {
+  color: var(--text);
+  user-select: all;
+}
+
+.invite-friends {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.invite-friends p {
+  margin: 0;
+}
+
 /* ---- one match in detail ---- */
 
 .match-title {

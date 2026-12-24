@@ -10,6 +10,7 @@ import { activeProfile, useApp } from "../store/app";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
 import { OtherFiles } from "./OtherFiles";
+import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
@@ -449,6 +450,8 @@ export function InstalledModal() {
       )}
 
       {health && <GameVersion mod={mod} health={health} />}
+
+      {mod.kind === "map" && <PlayMap mod={mod} />}
 
       <div className="form-grid">
         <label className="field">

@@ -1383,6 +1383,21 @@ fn a_mod_with_files_missing_comes_back_when_downloaded_again() {
 }
 
 #[test]
+fn a_mods_maps_come_from_the_vpks_that_are_on() {
+    let mut w = World::new();
+    let day = build_vpk(&[("maps/arena_day.vpk", b"map"), ("materials/a.vmat_c", b"a")]);
+    let night = build_vpk(&[("maps/arena_night.vpk", b"map"), ("maps/arena_night/notes.txt", b"n")]);
+    let zip = w.downloads().join("arena.zip");
+    write_zip(&zip, &[("Day/pak01_dir.vpk", &day), ("Night/pak02_dir.vpk", &night)]);
+    let m = w.manager.install(&zip, ModMeta::default(), None).unwrap();
+    w.manager.set_units(&m.id, &[true, true]).unwrap();
+    assert_eq!(w.manager.mod_maps(&m.id).unwrap(), ["arena_day", "arena_night"]);
+    w.manager.set_units(&m.id, &[false, true]).unwrap();
+    assert_eq!(w.manager.mod_maps(&m.id).unwrap(), ["arena_night"], "a VPK that is off is not in the game");
+    assert!(w.manager.mod_maps("no-such-mod").is_err());
+}
+
+#[test]
 fn rebuilt_index_matches_after_index_file_is_lost() {
     let mut w = World::new();
     let m = w.install("A", &[("models/a.vmdl_c", b"AAA"), ("models/b.vmdl_c", b"B")]);

@@ -253,13 +253,22 @@ function asFavorite(mod: GbSummary, savedAt: number): Favorite {
   };
 }
 
-export type LaunchStepId = "check" | "gameinfo" | "apply" | "steam" | "wait";
+export type LaunchStepId = "check" | "gameinfo" | "apply" | "steam" | "wait" | "map";
 
 export interface LaunchStep {
   id: LaunchStepId;
   label: string;
   state: "pending" | "active" | "done" | "failed";
   detail: string | null;
+}
+
+/** A map to open with the game. */
+export interface LaunchMap {
+  name: string;
+  /** The page friends get the map from, when there is one. */
+  page: string | null;
+  /** `connect [A:…]`, once the game's server has an address. */
+  connect: string | null;
 }
 
 /** A launch of the game, as the launch dialog shows it. */
@@ -270,6 +279,8 @@ export interface Launching {
    *  shown up in time; failed: a step failed; already: the game was open. */
   outcome: "working" | "running" | "slow" | "failed" | "already" | "cancelled";
   message: string | null;
+  /** The map the game opens, and what friends type to join it. */
+  map: LaunchMap | null;
   /** Cancel was pressed and the shell has not answered yet. */
   cancelling?: boolean;
   /** The dialog is on screen. A launch keeps going when it is hidden. */
@@ -451,7 +462,7 @@ async function searchStep(get: () => AppStore, set: (state: Partial<AppStore>) =
 let askingToLaunch = false;
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-function launchSteps(modded: boolean): LaunchStep[] {
+function launchSteps(modded: boolean, map: string | null): LaunchStep[] {
   const step = (id: LaunchStepId, label: string): LaunchStep => ({ id, label, state: "pending", detail: null });
   return [
     step("check", "Making sure Deadlock is closed"),
@@ -459,6 +470,7 @@ function launchSteps(modded: boolean): LaunchStep[] {
     ...(modded ? [step("apply", "Putting your mods into the addons folder")] : []),
     step("steam", "Asking Steam to start Deadlock"),
     step("wait", "Waiting for Deadlock to open"),
+    ...(map ? [step("map", `Waiting for ${map} to be ready`)] : []),
   ];
 }
 
@@ -685,7 +697,8 @@ interface AppStore {
   removeMod: (mod: InstalledMod) => Promise<void>;
   reorder: (order: string[]) => Promise<void>;
   applyNow: () => Promise<void>;
-  launch: (modded: boolean) => Promise<void>;
+  /** `map`: opens this map instead of the menu. */
+  launch: (modded: boolean, map?: { name: string; page: string | null }) => Promise<void>;
   /** Hides the launch dialog; a launch that is still going keeps going. */
   hideLaunch: () => void;
   /** Stops the launch: before Steam is asked, or the waiting after it. */
@@ -1651,19 +1664,19 @@ export const useApp = create<AppStore>((set, get) => ({
   cancelLaunch: async () => {
     const launching = get().launching;
     if (!launching || launching.outcome !== "working" || launching.cancelling) return;
-    const waiting = launching.steps.find((s) => s.id === "wait")?.state === "active";
+    const waiting = launching.steps.find((s) => (s.id === "wait" || s.id === "map") && s.state === "active");
     if (waiting) {
       // Steam has the request already: all that can stop is the waiting.
-      logger.info("launch: stopped waiting for Deadlock (cancelled)");
+      logger.info(`launch: stopped waiting for ${waiting.id === "map" ? "the map's address" : "Deadlock"} (cancelled)`);
       launchNo += 1;
-      const message = "Stopped waiting. Steam already has the request, so Deadlock may still open.";
+      const message = waiting.id === "map" ? "Deadlock is running. DCMM stopped looking for the map's address." : "Stopped waiting. Steam already has the request, so Deadlock may still open.";
       if (launching.open) {
         set({
           launching: {
             ...launching,
-            outcome: "cancelled",
+            outcome: waiting.id === "map" ? "running" : "cancelled",
             message,
-            steps: launching.steps.map((s) => (s.id === "wait" ? { ...s, state: "failed", detail: "cancelled" } : s)),
+            steps: launching.steps.map((s) => (s === waiting ? { ...s, state: "failed", detail: "cancelled" } : s)),
           },
         });
       } else {
@@ -1744,7 +1757,7 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  launch: async (modded) => {
+  launch: async (modded, map) => {
     const current = get().launching;
     if (current?.outcome === "working") {
       // One launch at a time: show the one that is going.
@@ -1756,15 +1769,16 @@ export const useApp = create<AppStore>((set, get) => ({
     askingToLaunch = true;
     try {
       if (modded && !(await askAboutSteamUpdate(get))) return;
-      if (!(await askAboutMaps(get, modded))) return;
+      // Somebody who opens a map wants its mod on.
+      if (!(await askAboutMaps(get, modded && !map))) return;
       if (modded && !(await askAboutOutdatedMods(get))) return;
     } finally {
       askingToLaunch = false;
     }
     const mine = ++launchNo;
     const kind = modded ? "with mods" : "without mods";
-    logger.info(`launch ${kind}: started`);
-    set({ launching: { modded, steps: launchSteps(modded), outcome: "working", message: null, open: true } });
+    logger.info(`launch ${kind}: started${map ? `, map ${map.name}` : ""}`);
+    set({ launching: { modded, steps: launchSteps(modded, map?.name ?? null), outcome: "working", message: null, open: true, map: map ? { ...map, connect: null } : null } });
 
     /** Changes this launch's state, unless a newer launch has replaced it. */
     const update = (change: (launching: Launching) => Launching): Launching | null => {
@@ -1786,7 +1800,7 @@ export const useApp = create<AppStore>((set, get) => ({
     };
 
     try {
-      const launched = await api.launchGame(modded);
+      const launched = await api.launchGame(modded, map?.name ?? null);
       set({ game: launched.game });
       get().setLibrary(launched.library);
     } catch (raw) {
@@ -1814,7 +1828,7 @@ export const useApp = create<AppStore>((set, get) => ({
     // Steam has been asked, so every step before the wait is done, whether or
     // not its progress event has arrived yet. Now the game's process has to
     // show up.
-    const asked = update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "active" } : { ...s, state: "done" })) }));
+    const asked = update((l) => ({ ...l, steps: l.steps.map((s) => (s.id === "wait" ? { ...s, state: "active" } : s.id === "map" ? s : { ...s, state: "done" })) }));
     if (asked?.cancelling) {
       // Cancel arrived after the last point where the launch could stop.
       logger.info(`launch ${kind}: the cancel came after Steam was asked`);
@@ -1822,6 +1836,34 @@ export const useApp = create<AppStore>((set, get) => ({
       finish("cancelled", "Too late to stop the launch: Steam already had the request, so Deadlock may still open. DCMM has stopped waiting.");
       return;
     }
+    /** The game is open: its console log says when the map can be joined. */
+    const waitForMap = async () => {
+      setStep("map", "active");
+      const since = Date.now();
+      const giveUp = (why: string) => {
+        logger.warn(`launch ${kind}: no address of ${map?.name}: ${why}`);
+        setStep("map", "failed", why);
+        finish("running", `Deadlock is running, but DCMM found no address to invite friends with (${why}).`);
+      };
+      while (mine === launchNo) {
+        await sleep(launchTiming.pollMs);
+        if (mine !== launchNo) return;
+        try {
+          const connect = await api.mapServer();
+          if (connect) {
+            logger.info(`launch ${kind}: ${map?.name} can be joined after ${Math.round((Date.now() - since) / 1000)} s`);
+            setStep("map", "done");
+            // There is something to copy: the dialog comes back when it was hidden.
+            update((l) => ({ ...l, open: true, outcome: "running", message: "Deadlock is running and the map can be joined.", map: l.map && { ...l.map, connect } }));
+            return;
+          }
+          if (!(await api.gameRunning())) return giveUp("the game was closed");
+        } catch (error) {
+          logger.warn("launch: could not ask for the map's address", error);
+        }
+        if (Date.now() - since > launchTiming.mapMs) return giveUp("nothing in the game's console log");
+      }
+    };
     const started = Date.now();
     while (mine === launchNo) {
       await sleep(launchTiming.pollMs);
@@ -1836,6 +1878,10 @@ export const useApp = create<AppStore>((set, get) => ({
         logger.info(`launch ${kind}: Deadlock is running after ${Math.round((Date.now() - started) / 1000)} s`);
         setStep("wait", "done");
         set({ gameRunning: true });
+        if (map) {
+          await waitForMap();
+          return;
+        }
         finish("running", "Deadlock is running.");
         // Nothing left to read: the dialog closes by itself.
         await sleep(2500);

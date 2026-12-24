@@ -1,5 +1,6 @@
 import { Check, Circle, Loader2, X } from "lucide-react";
 import { useApp, type Launching, type LaunchStep } from "../store/app";
+import { ConsoleCommand, InviteFriends } from "./PlayMap";
 import { Button, Modal, Notice, Progress } from "./ui";
 
 function StepIcon({ state }: { state: LaunchStep["state"] }) {
@@ -19,9 +20,10 @@ const STATE_WORDS: Record<LaunchStep["state"], string> = {
 function titleOf(launching: Launching): string {
   switch (launching.outcome) {
     case "working":
+      if (launching.map) return `Opening ${launching.map.name}`;
       return launching.modded ? "Starting Deadlock with mods" : "Starting Deadlock without mods";
     case "running":
-      return "Deadlock is running";
+      return launching.map?.connect ? `${launching.map.name} is open` : "Deadlock is running";
     case "already":
       return "Deadlock is already running";
     case "slow":
@@ -41,7 +43,7 @@ export function LaunchModal() {
   const cancel = useApp((s) => s.cancelLaunch);
   if (!launching || !launching.open) return null;
 
-  const { steps, outcome, message } = launching;
+  const { steps, outcome, message, map } = launching;
   const working = outcome === "working";
   const done = steps.filter((s) => s.state === "done").length;
   // The failed step already carries the reason: it is not said twice.
@@ -49,7 +51,7 @@ export function LaunchModal() {
 
   return (
     <Modal
-      size="sm"
+      size={launching.map ? "md" : "sm"}
       title={titleOf(launching)}
       onClose={hide}
       footer={
@@ -90,6 +92,12 @@ export function LaunchModal() {
         <Progress value={done / steps.length} tone={outcome === "failed" ? "danger" : outcome === "running" ? "success" : "accent"} />
         {working && <p className="faint small launch-note">Hide keeps the launch going; Cancel stops it.</p>}
         {outcome === "running" && <Notice tone="success">{message}</Notice>}
+        {outcome === "running" && map?.connect && <InviteFriends map={{ ...map, connect: map.connect }} />}
+        {map && !map.connect && steps.some((s) => s.id === "wait" && s.state === "done") && (
+          <p className="muted small">
+            If Deadlock shows its menu instead of the map: press F7 for the console and type <ConsoleCommand command={`map ${map.name}`} />
+          </p>
+        )}
         {outcome === "already" && <Notice tone="info">{message}</Notice>}
         {outcome === "cancelled" && <Notice tone="info">{message}</Notice>}
         {outcome === "slow" && <Notice tone="warning">{message}</Notice>}

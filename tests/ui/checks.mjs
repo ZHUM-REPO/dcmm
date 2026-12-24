@@ -4388,6 +4388,76 @@ try {
   });
   await page.context().close();
 
+  // ---- opening a map -----------------------------------------------------------------
+  page = await openApp(browser, "?mapmod", problems);
+  const openMapMod = async () => {
+    await nav(page, "Mods Library");
+    await page.locator('.mod-row:has-text("Rooftop Arena") .row-title, .mod-row:has-text("Rooftop Arena") .truncate, .mod-card:has-text("Rooftop Arena") .mod-name').first().click();
+    await page.locator('.modal .play-map').waitFor();
+  };
+  await check("maps: a map mod's page opens its map, and the launch window has what friends need to join", async () => {
+    await openMapMod();
+    const box = page.locator(".play-map");
+    expect((await box.locator("strong").innerText()) === "rooftop_arena" && (await box.locator("code").innerText()) === "map rooftop_arena", "the map is named, and the command for an open game");
+    await box.locator('button:has-text("Launch map")').click();
+    const dialog = page.locator(".modal:has(.launch-steps)");
+    await dialog.locator('h2:has-text("Opening rooftop_arena")').waitFor();
+    // Nobody asks about map mods when a map is what was asked for.
+    await dialog.locator('[data-step="map"][data-state="active"]').waitFor({ timeout: 15_000 });
+    await dialog.locator("text=If Deadlock shows its menu instead of the map").waitFor();
+    await dialog.locator('h2:has-text("rooftop_arena is open")').waitFor({ timeout: 15_000 });
+    expect((await dialog.locator(".invite-friends code").innerText()) === "connect [A:1:3695290372:49365]", "the command friends type");
+    await dialog.locator('.invite-friends button:has-text("Copy invitation")').click();
+    await page.locator('.toast:has-text("Invitation copied")').waitFor();
+    const text = await page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+    if (text !== null) expect(text.includes("rooftop_arena") && text.includes("connect [A:1:3695290372:49365]") && /https:\/\/gamebanana\.com\//.test(text), `the invitation: ${text}`);
+    // It stays until it is closed: there is something to copy.
+    await page.waitForTimeout(3000);
+    await dialog.locator('button:has-text("Close")').click();
+    await dialog.waitFor({ state: "detached" });
+    expect((await page.evaluate(() => window.__dcmmPreview.launchedMaps)).join() === "rooftop_arena", "the game was asked to open the map");
+    expect(await page.locator('.play-map button:has-text("Launch map")').isDisabled(), "not while Deadlock runs");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?mapmod&maptwo&mapquiet", problems);
+  await check("maps: one of several maps; a mod that is off is switched on; without an address the launch still ends well", async () => {
+    await openMapMod();
+    await page.click('.modal .toggle[aria-label="Disable mod"]');
+    await page.locator('.play-map button:has-text("Enable and launch map")').waitFor();
+    await page.selectOption('select[aria-label="Map"]', "rooftop_night");
+    await page.click('.play-map button:has-text("Enable and launch map")');
+    const dialog = page.locator(".modal:has(.launch-steps)");
+    await dialog.locator('[data-step="map"][data-state="active"]').waitFor({ timeout: 15_000 });
+    expect((await page.locator('.toggle[aria-label="Disable mod"]').count()) === 1, "the mod is on");
+    await dialog.locator("text=DCMM found no address to invite friends with").waitFor({ timeout: 15_000 });
+    expect((await dialog.locator(".console-command code").innerText()) === "map rooftop_night" && (await dialog.locator(".invite-friends").count()) === 0, "the command stays, there is nothing to invite with");
+    expect((await page.evaluate(() => window.__dcmmPreview.launchedMaps)).join() === "rooftop_night", "the chosen map");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?mapmod&mapunnamed&mapquiet", problems);
+  await check("maps: a name can be typed when no map is found, but only one the console takes; Cancel ends the search for the address", async () => {
+    await openMapMod();
+    const button = page.locator('.play-map button:has-text("Launch map")');
+    expect(await button.isDisabled(), "no name yet");
+    await page.fill('.play-map input', "street test; quit");
+    await page.locator("text=Use letters, numbers, - and _ only.").waitFor();
+    expect(await button.isDisabled(), "that is no name");
+    await page.fill('.play-map input', "street_test");
+    await button.click();
+    const dialog = page.locator(".modal:has(.launch-steps)");
+    await dialog.locator('[data-step="map"][data-state="active"]').waitFor({ timeout: 15_000 });
+    await dialog.locator('button:has-text("Cancel")').click();
+    await dialog.locator("text=DCMM stopped looking for the map's address").waitFor();
+    // An ordinary launch has no step for a map.
+    await dialog.locator('button:has-text("Close")').click();
+    await page.evaluate(() => window.__dcmmPreview.closeGame());
+    await page.keyboard.press("Escape");
+    await page.locator('.titlebar button:has-text("Launch without mods")').click({ timeout: 15_000 });
+    await dialog.waitFor();
+    expect((await dialog.locator('[data-step="map"]').count()) === 0, "no map this time");
+  });
+  await page.context().close();
+
   // ---- the launch dialog -----------------------------------------------------------
   page = await openApp(browser, "", problems);
   const stepState = (id) => page.locator(`.launch-step[data-step="${id}"]`).getAttribute("data-state");

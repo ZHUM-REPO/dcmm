@@ -257,6 +257,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         release_watch: Default::default(),
         sessions: Default::default(),
         launch_cancel: Default::default(),
+        map_log: Default::default(),
         data_dir: data_dir.clone(),
         log_dir,
     };
@@ -444,6 +445,7 @@ fn main() {
             commands::game::set_mods_enabled,
             commands::game::apply_mods,
             commands::game::launch_game,
+            commands::game::map_server,
             commands::game::game_running,
             commands::game::game_update,
             commands::game::game_update_seen,
@@ -498,6 +500,7 @@ fn main() {
             commands::library::patch_mod,
             commands::library::select_hero_skin,
             commands::library::mod_files,
+            commands::library::mod_maps,
             commands::library::import_files,
             commands::library::import_unmanaged,
             commands::library::list_unmanaged,

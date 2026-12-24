@@ -231,6 +231,12 @@ const JOINED_OFF_NOTE = 'Added to the mod you already have from this page, not i
 const JOINED_USED_NOTE = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
 // ?launchslow: the pretend game never opens, so the wait is cut short.
 if (params.has("launchslow")) Object.assign(launchTiming, { waitMs: 3500, pollMs: 500 });
+// ?mapmod: a map mod in the library; ?mapquiet: the game never writes the map's address.
+if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000 });
+/** The map the pretend game was started with, and when its server is ready. */
+let openedMap: { name: string; readyAt: number } | null = null;
+/** The maps Deadlock was asked to open. */
+const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
 // never asks (so it can be made to launch while the game is open).
 Object.assign(gameWatch, { everyMs: params.has("nowatch") ? 0 : 700 });
@@ -280,6 +286,10 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   countQueries,
   consoleQueries,
   matchQueries,
+  launchedMaps,
+  closeGame: () => {
+    gameRunning = false;
+  },
   allowStats: () => {
     statsFail = false;
   },
@@ -1702,7 +1712,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   // Starting the game: the steps arrive one by one, then "Deadlock" opens a
   // few seconds later. With ?gamerunning the game counts as open already.
-  launch_game: async (a: { modded: boolean }) => {
+  launch_game: async (a: { modded: boolean; map: string | null }) => {
     const step = async (id: string, detail: string | null = null) => {
       emit("launch://progress", { step: id, state: "active", detail: null });
       await delay(350);
@@ -1752,11 +1762,17 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     stopIfCancelled("steam");
     await step("steam");
+    launchedMaps.push(a.map);
+    openedMap = a.map ? { name: a.map, readyAt: Date.now() + 4000 } : null;
     // The pretend game needs a moment to open, or never does with ?launchslow.
     if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), 2500);
     return { game, library: library() };
   },
   game_running: () => gameRunning,
+  map_server: () => {
+    if (!openedMap) throw { code: "invalid", message: "Deadlock was not started with a map." };
+    return Date.now() >= openedMap.readyAt && !params.has("mapquiet") ? "connect [A:1:3695290372:49365]" : null;
+  },
   game_update: () => gameUpdate,
   game_update_seen: () => {
     gameUpdate = { state: "none", percent: null, updated: false };
@@ -1982,6 +1998,8 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     return changed();
   },
+  // ?mapunnamed: no map file is found in the preview's map mod; ?maptwo: it has two.
+  mod_maps: (a: { id: string }): string[] => (need(a.id).kind !== "map" || params.has("mapunnamed") ? [] : params.has("maptwo") ? ["rooftop_arena", "rooftop_night"] : ["rooftop_arena"]),
   mod_files: (a: { id: string }): UnitFiles[] => need(a.id).units.map((u) => ({ label: u.label, enabled: u.enabled, total: SAMPLE_FILES.length, files: SAMPLE_FILES })),
   import_files: async (a: { paths: string[] }) => {
     await delay(500);

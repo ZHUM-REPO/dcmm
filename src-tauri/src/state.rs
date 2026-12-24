@@ -12,6 +12,7 @@ use dcmm_core::deadlock_api::Hero;
 use dcmm_core::deploy::DeployStatus;
 use dcmm_core::gamebanana::OneClick;
 use dcmm_core::health::ModHealth;
+use dcmm_core::maps::ConsoleLog;
 use dcmm_core::model::InstalledMod;
 use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
@@ -65,6 +66,8 @@ pub struct AppState {
     pub sessions: SessionWatch,
     /// "Cancel" was pressed for the launch in progress.
     pub launch_cancel: std::sync::atomic::AtomicBool,
+    /// The console log of the session that was started with a map.
+    pub map_log: Mutex<Option<ConsoleLog>>,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

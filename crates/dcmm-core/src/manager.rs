@@ -1840,6 +1840,14 @@ impl Manager {
             .collect())
     }
 
+    /// The maps in the VPKs of a mod that are switched on, by name.
+    pub fn mod_maps(&mut self, id: &str) -> Result<Vec<String>> {
+        let on: Vec<bool> = self.get_mod(id)?.units.iter().map(|u| u.enabled).collect();
+        let index = self.index(id)?;
+        let files = on.iter().zip(&index.units).filter(|(on, _)| **on).flat_map(|(_, entries)| entries);
+        Ok(crate::maps::names(files.map(|e| e.0.as_str())))
+    }
+
     // -- profiles ------------------------------------------------------------
 
     /// Marks a mod that was just added switched off because Deadlock is

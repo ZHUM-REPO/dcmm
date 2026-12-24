@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.75.0",
+    "date": "2026-12-24",
+    "added": [
+      "Play this map: the page of a map mod in your library names its maps and has a Launch map button. Deadlock starts with your mods and opens the map.",
+      "Invite friends: once the map is open, the launch window shows the console command friends join you with, and copies an invitation with the map's GameBanana page."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.74.0",
     "date": "2026-12-24",
     "added": [

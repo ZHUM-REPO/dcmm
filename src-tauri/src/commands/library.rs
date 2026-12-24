@@ -147,6 +147,12 @@ pub async fn select_hero_skin(
 }
 
 /// Files packed inside an installed mod (up to 5000 per VPK).
+/// The maps a mod brings, for opening one of them.
+#[tauri::command]
+pub async fn mod_maps(state: State<'_, AppState>, id: String) -> CmdResult<Vec<String>> {
+    state.run(move |m| m.mod_maps(&id)).await
+}
+
 #[tauri::command]
 pub async fn mod_files(state: State<'_, AppState>, id: String) -> CmdResult<Vec<UnitFiles>> {
     state.run(move |m| m.mod_files(&id, 5000)).await

@@ -35,6 +35,7 @@ pub mod interchange;
 pub mod launch;
 pub mod linking;
 pub mod manager;
+pub mod maps;
 pub mod matches;
 pub mod model;
 pub mod modelfix;
