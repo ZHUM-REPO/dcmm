@@ -2,13 +2,14 @@
 // copy its GameBanana link, show its files in the game folder or DCMM's
 // storage, select it, update, reinstall or remove it.
 
-import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, Paintbrush, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, PackageOpen, Paintbrush, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, copyText } from "../lib/api";
 import { logger } from "../lib/log";
 import type { InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { CHANGE_LOOK, hasModels } from "./ModelPreview";
+import { saveAsVpk } from "./SaveVpk";
 
 export interface ModMenuAt {
   mod: InstalledMod;
@@ -65,6 +66,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
       title: enabled ? "Show its VPK in the game's addons folder" : "A mod that is switched off is not in the game folder",
       run: () => void run(`reveal:${mod.id}`, () => api.revealDeployed(mod.id)),
     },
+    { label: "Save as one VPK…", icon: <PackageOpen size={14} aria-hidden />, title: "All of it in one file, for a friend or another mod manager", run: () => saveAsVpk(mod) },
     { label: "Open storage folder", icon: <FolderOpen size={14} aria-hidden />, title: "Where DCMM keeps this mod's files", run: () => void api.openFolder(`mod:${mod.id}`) },
     "line",
     ...(mod.update ? [{ label: "Update", icon: <ArrowUpCircle size={14} aria-hidden />, run: () => updateMods(mod.id) } as Item] : []),

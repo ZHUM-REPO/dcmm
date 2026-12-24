@@ -328,6 +328,8 @@ export const api = {
   revealUnmanaged: (file: string) => call<void>("reveal_unmanaged", { file }),
   /** Shows a mod's VPK in the game's addons folder, selected. */
   revealDeployed: (id: string) => call<void>("reveal_deployed", { id }),
+  /** Saves the VPKs of a mod that are on as one file. */
+  saveVpk: (id: string, path: string) => call<{ files: number; size: number; covered: number }>("save_vpk", { id, path }),
   /** Writes the library as a Mod Interchange bundle in a new folder inside `destination`. */
   exportInterchange: (destination: string, profiles: boolean, crosshairs: boolean) =>
     call<ExportSummary>("export_interchange", { destination, profiles, crosshairs }),
@@ -586,6 +588,16 @@ export async function pickPicturePath(suggested: string): Promise<string | null>
   if (!isTauri) return previewPick()?.[0] ?? `/preview/${suggested}`;
   const { save } = await import("@tauri-apps/plugin-dialog");
   return await save({ title: "Save your picture", defaultPath: suggested, filters: [{ name: "Picture", extensions: ["png"] }] });
+}
+
+/** Asks where to save a mod as one VPK; `null` when cancelled. */
+export async function pickVpkPath(suggested: string): Promise<string | null> {
+  if (!isTauri) {
+    const next = previewPick();
+    return next ? (next[0] ?? null) : `/preview/${suggested}`;
+  }
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return await save({ title: "Save the mod as one VPK", defaultPath: suggested, filters: [{ name: "Valve pak", extensions: ["vpk"] }] });
 }
 
 /** File picker for a single .vpk; `null` when cancelled. */

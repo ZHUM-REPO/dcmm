@@ -7,10 +7,11 @@ use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
+use dcmm_core::vpk::{self, Joined};
 use dcmm_core::util;
 use serde::Serialize;
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -186,6 +187,33 @@ pub async fn reveal_deployed(app: AppHandle, state: State<'_, AppState>, id: Str
     app.opener()
         .reveal_item_in_dir(first)
         .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", first.display())))
+}
+
+/// Saves a mod as one VPK where the user chose to, for a friend or another
+/// mod manager.
+#[tauri::command]
+pub async fn save_vpk(state: State<'_, AppState>, id: String, path: String) -> CmdResult<Joined> {
+    let (parts, own) = state.run(move |m| Ok((m.vpks_to_join(&id)?, m.paths().mods_dir()))).await?;
+    let path = vpk_path(&path, &own)?;
+    let shown = path.display().to_string();
+    let joined = tauri::async_runtime::spawn_blocking(move || vpk::join(&parts, &path)).await.map_err(CmdError::internal)?.map_err(CmdError::from)?;
+    log::info!("a mod was saved as one VPK to {shown}: {} file(s), {} bytes, {} left out because an earlier VPK has them", joined.files, joined.size, joined.covered);
+    Ok(joined)
+}
+
+/// Only under a `.vpk` name, only by its full path, and not among the files
+/// DCMM keeps itself.
+fn vpk_path(path: &str, own: &Path) -> CmdResult<PathBuf> {
+    let mut path = PathBuf::from(path);
+    if !path.is_absolute() || path.file_name().is_none() || path.starts_with(own) {
+        return Err(CmdError::invalid("choose another place to save the VPK"));
+    }
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("vpk")) {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".vpk");
+        path.set_file_name(name);
+    }
+    Ok(path)
 }
 
 /// Opens a web page in the default browser. Only `https://` is accepted.
@@ -425,7 +453,20 @@ pub fn app_update_install_now(app: AppHandle, state: State<'_, AppState>) -> Cmd
 
 #[cfg(test)]
 mod tests {
-    use super::STORES;
+    use super::{vpk_path, STORES};
+    use std::path::Path;
+
+    #[test]
+    fn a_vpk_is_saved_where_the_user_chose_to_and_nowhere_else() {
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        let own = Path::new(root).join("dcmm").join("mods");
+        let at = |parts: &[&str]| parts.iter().fold(Path::new(root).to_path_buf(), |p, part| p.join(part)).display().to_string();
+        assert!(vpk_path(&at(&["x", "Blue suit"]), &own).unwrap().ends_with("Blue suit.vpk"));
+        assert!(vpk_path(&at(&["x", "v1.2"]), &own).unwrap().ends_with("v1.2.vpk"));
+        assert!(vpk_path(&at(&["x", "a.VPK"]), &own).unwrap().ends_with("a.VPK"));
+        assert!(vpk_path("a.vpk", &own).is_err() && vpk_path("", &own).is_err());
+        assert!(vpk_path(&at(&["dcmm", "mods", "a", "u00.vpk"]), &own).is_err());
+    }
 
     /// The names the interface passes to `storeGet` and `storeSet`.
     fn stores_in(text: &str, names: &mut std::collections::BTreeSet<String>) {

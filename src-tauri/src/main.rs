@@ -437,6 +437,7 @@ fn main() {
             commands::app::open_folder,
             commands::app::reveal_unmanaged,
             commands::app::reveal_deployed,
+            commands::app::save_vpk,
             commands::app::export_interchange,
             commands::app::open_export_folder,
             commands::app::preview_interchange,

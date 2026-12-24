@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.87.0",
+    "date": "2026-12-24",
+    "added": [
+      "Save a mod as one VPK, for a friend or another mod manager: on the mod's page under \"Contents\", or in its right-click menu. A skin you made with DCMM comes with everything it needs."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.86.0",
     "date": "2026-12-24",
     "added": [

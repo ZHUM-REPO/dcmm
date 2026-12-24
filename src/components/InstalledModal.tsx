@@ -1,4 +1,4 @@
-import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
+import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
@@ -14,6 +14,7 @@ import { PreviewButton } from "./ModelPreview";
 import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
 import { ReplaceFiles } from "./ReplaceFiles";
+import { saveAsVpk } from "./SaveVpk";
 import { Badge, Button, Modal, Notice, Spinner, Thumb, Toggle } from "./ui";
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -589,9 +590,14 @@ export function InstalledModal() {
         {filesError ? (
           <Notice tone="danger">{filesError}</Notice>
         ) : files === null ? (
-          <Button size="sm" onClick={loadFiles}>
-            Show packed files
-          </Button>
+          <div className="row">
+            <Button size="sm" onClick={loadFiles}>
+              Show packed files
+            </Button>
+            <Button size="sm" icon={<PackageOpen size={14} aria-hidden />} title="All of it in one file, for a friend or another mod manager" busy={busy[`vpk:${mod.id}`]} onClick={() => void saveAsVpk(mod)}>
+              Save as one VPK
+            </Button>
+          </div>
         ) : (
           <>
             <div className="search-box">

@@ -2699,6 +2699,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     revealed.push(`export:${a.path}`);
     return null;
   },
+  // ?vpkfail: the disk is full.
+  save_vpk: async (a: { id: string; path: string }) => {
+    await delay(120);
+    if (params.has("vpkfail")) throw { code: "io", message: "could not write the file: there is not enough space on the disk" };
+    const on = need(a.id).units.filter((u) => u.enabled);
+    revealed.push(`vpk:${need(a.id).name}:${a.path}`);
+    return { files: on.reduce((n, u) => n + u.entryCount, 0), size: on.reduce((n, u) => n + u.size, 0), covered: 0 };
+  },
   reveal_deployed: (a: { id: string }) => {
     const mod = mods.find((m) => m.id === a.id);
     const on = activeProfile().entries.find((e) => e.modId === a.id)?.enabled;

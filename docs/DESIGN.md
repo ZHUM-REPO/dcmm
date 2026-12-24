@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.86.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.87.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 435 tests pass (434 without RAR support) |
-| `cargo test -p dcmm` | 73 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 436 tests pass (435 without RAR support) |
+| `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 220 interface checks pass |
+| `npm run test:ui` | 221 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,16 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.87.0: a mod as one VPK.** DMM's Mod Foundry saves what it made as a file.
+In DCMM every mod can be saved so (`vpk::join`): the VPKs that are switched on
+become one, and where two have the same file the first one's is taken, as the
+game does. The bytes are copied piece by piece with their checksums, so the
+size of a mod does not matter; more than 4 GB do not fit into one VPK and are
+refused. The file is written beside its name first, so nothing half-done is
+left. Tested: three VPKs, one with its files in a part beside it, and what is
+missing; one interface check; a mod with colored effects saved by the real
+program and read back.
 
 **0.86.0: colors of ability effects.** DMM's Mod Foundry paints all effects of
 a hero as one part. DCMM has a window for them, with the abilities apart.

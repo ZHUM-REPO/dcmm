@@ -203,6 +203,10 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **A mod as one VPK** (since 0.87.0): "Save as one VPK" on a mod's page or in
+  its right-click menu puts all of it into one file, for a friend or another
+  mod manager. A skin you made comes with the one it was made from, so it
+  works for whoever gets it. Ask before you pass on the work of others.
 - **Other colors for a hero's abilities** (since 0.86.0): "Hero effects" on
   the Hero Skins page lists the effects of every ability and of the weapon
   with their colors. Give all of them one color with a click, or each ability
@@ -1097,9 +1101,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 435 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 74 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 220 interface checks in a real browser
+cargo test -p dcmm-core     # 436 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 221 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1118,7 +1122,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.86.0. The test suites above pass, and the real application was run in
+Version 0.87.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

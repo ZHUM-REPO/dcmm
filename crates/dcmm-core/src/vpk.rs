@@ -22,7 +22,7 @@ use crate::error::{Error, IoContext, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 const SIGNATURE: u32 = 0x55aa_1234;
@@ -282,6 +282,127 @@ pub fn write_vpk(path: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
     Ok(())
 }
 
+/// What went into a VPK made out of several.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Joined {
+    pub files: usize,
+    pub size: u64,
+    /// Files that were left out, because an earlier VPK has them, too.
+    pub covered: usize,
+}
+
+/// Makes one VPK of several, each with its numbered chunk archives. Where two
+/// have the same file the first one's is taken, as the game does. The files
+/// are copied piece by piece, so that a large mod needs little memory.
+pub fn join(parts: &[(PathBuf, Vec<PathBuf>)], out: &Path) -> Result<Joined> {
+    let bad = |path: &Path, reason: String| Error::Vpk { path: path.to_path_buf(), reason };
+    // Extension, folder and name of each file, and where its bytes are.
+    let mut tree: BTreeMap<(String, String), BTreeMap<String, (usize, Location)>> = BTreeMap::new();
+    let mut starts = Vec::with_capacity(parts.len());
+    let mut done = Joined::default();
+    for (i, (dir, _)) in parts.iter().enumerate() {
+        let (_, start, bytes) = read_tree(dir)?;
+        starts.push(start);
+        for location in parse_tree(&bytes).map_err(|e| bad(dir, e))? {
+            let path = &location.entry.path;
+            let (folder, file) = path.rsplit_once('/').unwrap_or((" ", path));
+            let (name, ext) = file.rsplit_once('.').unwrap_or((file, " "));
+            let slot = tree.entry((ext.to_string(), folder.to_string())).or_default().entry(name.to_string());
+            match slot {
+                std::collections::btree_map::Entry::Occupied(_) => done.covered += 1,
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert((i, location));
+                }
+            }
+        }
+    }
+    let mut head = Vec::new();
+    let mut order: Vec<&(usize, Location)> = Vec::new();
+    let mut size: u64 = 0;
+    let mut last_ext: Option<&str> = None;
+    for ((ext, folder), files) in &tree {
+        if last_ext != Some(ext) {
+            if last_ext.is_some() {
+                head.push(0);
+            }
+            head.extend_from_slice(ext.as_bytes());
+            head.push(0);
+            last_ext = Some(ext);
+        }
+        head.extend_from_slice(folder.as_bytes());
+        head.push(0);
+        for (name, file) in files {
+            let entry = &file.1.entry;
+            let at = u32::try_from(size).ok().filter(|at| u64::from(*at) + entry.size <= u64::from(u32::MAX));
+            let at = at.ok_or_else(|| bad(out, "more than 4 GB do not fit into one VPK".into()))?;
+            head.extend_from_slice(name.as_bytes());
+            head.push(0);
+            head.extend_from_slice(&entry.crc.to_le_bytes());
+            head.extend_from_slice(&0u16.to_le_bytes()); // no preload bytes
+            head.extend_from_slice(&EMBEDDED_ARCHIVE.to_le_bytes());
+            head.extend_from_slice(&at.to_le_bytes());
+            head.extend_from_slice(&(entry.size as u32).to_le_bytes());
+            head.extend_from_slice(&0xffffu16.to_le_bytes());
+            size += entry.size;
+            order.push(file);
+        }
+        head.push(0);
+    }
+    if last_ext.is_some() {
+        head.push(0);
+    }
+    head.push(0);
+    done.files = order.len();
+    if done.files == 0 {
+        return Err(bad(out, "there is no file to put into it".into()));
+    }
+
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).ctx("create", parent)?;
+    }
+    let temp = out.with_extension(format!("vpk.tmp-{}", std::process::id()));
+    let write = || -> Result<()> {
+        let mut file = std::io::BufWriter::with_capacity(1 << 20, File::create(&temp).ctx("create", &temp)?);
+        for word in [SIGNATURE, 2, head.len() as u32, size as u32, 0, 0, 0] {
+            file.write_all(&word.to_le_bytes()).ctx("write", &temp)?;
+        }
+        file.write_all(&head).ctx("write", &temp)?;
+        let mut open: BTreeMap<(usize, u16), (PathBuf, File)> = BTreeMap::new();
+        for (i, location) in &order {
+            file.write_all(&location.preload).ctx("write", &temp)?;
+            if location.length == 0 {
+                continue;
+            }
+            let (dir, chunks) = &parts[*i];
+            let index = location.entry.archive_index;
+            let embedded = index == EMBEDDED_ARCHIVE;
+            let slot = match open.entry((*i, index)) {
+                std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let source = if embedded { Some(dir) } else { chunks.get(usize::from(index)) };
+                    let source = source.ok_or_else(|| bad(dir, format!("{} is in chunk {index}, which is missing", location.entry.path)))?;
+                    slot.insert((source.clone(), File::open(source).ctx("open", source)?))
+                }
+            };
+            let (source, from) = (&slot.0, &mut slot.1);
+            let start = u64::from(location.offset) + if embedded { starts[*i] } else { 0 };
+            from.seek(SeekFrom::Start(start)).ctx("read", source)?;
+            let length = u64::from(location.length);
+            if std::io::copy(&mut from.take(length), &mut file).ctx("copy", source)? != length {
+                return Err(bad(source, format!("{} runs past its end", location.entry.path)));
+            }
+        }
+        file.flush().ctx("write", &temp)
+    };
+    if let Err(e) = write().and_then(|()| std::fs::rename(&temp, out).ctx("rename", out)) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e);
+    }
+    done.size = size + 28 + head.len() as u64;
+    Ok(done)
+}
+
 struct Cursor<'a> {
     data: &'a [u8],
     pos: usize,
@@ -513,6 +634,39 @@ mod tests {
         let texts = read_files(&path, &[], |p| p.ends_with(".txt"), 1 << 20).unwrap();
         assert_eq!(texts.len(), 2);
         assert!(read_files(&path, &[], |p| p.ends_with(".vmdl_c"), 1000).is_err());
+    }
+
+    #[test]
+    fn several_become_one_and_the_first_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: Vec<u8>| {
+            let path = dir.path().join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        let top = dir.path().join("top.vpk");
+        write_vpk(&top, &[("models/a.vmdl_c".into(), b"mine".to_vec()), ("readme".into(), b"no extension".to_vec())]).unwrap();
+        // The next one keeps its file in a part beside it.
+        let below = (file("pak01_dir.vpk", build_vpk_with(&[("models/b.vmdl_c", &[7u8; 5000])], 0)), vec![file("pak01_000.vpk", vec![7u8; 5000])]);
+        let last = dir.path().join("last.vpk");
+        write_vpk(&last, &[("models/a.vmdl_c".into(), b"theirs".to_vec()), ("top.txt".into(), b"no folder".to_vec()), ("materials/c.vtex_c".into(), Vec::new())]).unwrap();
+        let out = dir.path().join("new").join("one.vpk");
+        let made = join(&[(top.clone(), Vec::new()), below.clone(), (last.clone(), Vec::new())], &out).unwrap();
+        assert_eq!((made.files, made.covered, made.size), (5, 1, fs::metadata(&out).unwrap().len()));
+        let mut read = read_files(&out, &[], |_| true, 1 << 20).unwrap();
+        read.sort();
+        let expected = [("materials/c.vtex_c", &b""[..]), ("models/a.vmdl_c", b"mine"), ("models/b.vmdl_c", &[7u8; 5000]), ("readme", b"no extension"), ("top.txt", b"no folder")];
+        assert_eq!(read.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect::<Vec<_>>(), expected);
+        // The checksums came along.
+        let crc = |path: &Path, name: &str| read_directory(path).unwrap().entries.iter().find(|e| e.path == name).unwrap().crc;
+        assert_eq!((crc(&out, "models/a.vmdl_c"), crc(&out, "models/b.vmdl_c"), crc(&out, "top.txt")), (crc(&top, "models/a.vmdl_c"), crc(&below.0, "models/b.vmdl_c"), crc(&last, "top.txt")));
+
+        // A part that is gone, or no file at all: nothing is left behind.
+        fs::remove_file(&below.1[0]).unwrap();
+        let other = dir.path().join("new").join("two.vpk");
+        assert!(join(&[(below.0, Vec::new())], &other).unwrap_err().to_string().contains("chunk 0"));
+        assert!(join(&[], &other).is_err());
+        assert_eq!(fs::read_dir(out.parent().unwrap()).unwrap().count(), 1);
     }
 
     #[test]

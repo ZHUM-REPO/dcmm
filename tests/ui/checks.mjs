@@ -4002,7 +4002,7 @@ try {
     await row("Noir Detective Haze").click({ button: "right" });
     await menu.waitFor();
     const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
-    expect(labels.join() === "Open,Disable,3D preview,Change look,Select,Copy link,Show in game folder,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(labels.join() === "Open,Disable,3D preview,Change look,Select,Copy link,Show in game folder,Save as one VPK…,Open storage folder,Update,Reinstall,Remove", labels.join());
     expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
     await page.keyboard.press("ArrowDown");
     expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
@@ -4038,6 +4038,29 @@ try {
     expect(await row("Jazz Club Menu Music").locator(".row-select").isChecked(), "the mod is ticked");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".selection-bar", { state: "detached" });
+  });
+  await page.context().close();
+
+  // ---- a mod as one VPK ----------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("one VPK: a mod is saved as one file, from its window and from the menu", async () => {
+    await openMod("Noir Detective Haze");
+    await page.evaluate(() => (window.__dcmmNextPick = ["C:\\Mods\\Noir.vpk"]));
+    await page.click('.modal button:has-text("Save as one VPK")');
+    await page.locator(".toast:has-text('Saved ')").waitFor();
+    const saved = () => page.evaluate(() => window.__dcmmPreview.revealed.filter((r) => r.startsWith("vpk:")).join("|"));
+    expect((await saved()) === "vpk:Noir Detective Haze:C:\\Mods\\Noir.vpk", await saved());
+    expect(/Saved [\d,]+ files?, [\d.]+ [KMG]B\./.test(await page.locator(".toast").first().innerText()), await page.locator(".toast").first().innerText());
+    // Cancelled: nothing is saved.
+    await page.evaluate(() => (window.__dcmmNextPick = []));
+    await page.click('.modal button:has-text("Save as one VPK")');
+    await page.waitForTimeout(250);
+    expect((await saved()).split("|").length === 1, "a cancelled choice saves nothing");
+    await page.keyboard.press("Escape");
+    await page.locator(".installed-head").waitFor({ state: "detached" });
+    await page.locator('.mod-card:has-text("Midnight Haze"), .mod-row:has-text("Midnight Haze")').first().click({ button: "right" });
+    await page.click('.context-menu button:has-text("Save as one VPK…")');
+    await page.waitForFunction(() => window.__dcmmPreview.revealed.some((r) => r === "vpk:Midnight Haze:/preview/Midnight Haze.vpk"));
   });
   await page.context().close();
 

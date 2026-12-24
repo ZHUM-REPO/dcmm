@@ -1918,6 +1918,18 @@ impl Manager {
         Ok(std::iter::once(unit).chain(beside).collect())
     }
 
+    /// The VPKs of a mod that are switched on, each with its chunk archives,
+    /// to be made into one file. The first one's files count.
+    pub fn vpks_to_join(&self, id: &str) -> Result<Vec<(PathBuf, Vec<PathBuf>)>> {
+        let m = self.get_mod(id)?;
+        if self.files_missing(m) {
+            return Err(Error::invalid("some of this mod's files are missing"));
+        }
+        let dir = self.paths.mod_dir(id);
+        let on: Vec<&VpkUnit> = m.units.iter().filter(|u| u.enabled).collect();
+        Ok(on.iter().map(|u| (dir.join(&u.file), u.chunks.iter().map(|c| dir.join(c)).collect())).collect())
+    }
+
     /// The game's own archives.
     pub fn preview_game(&mut self) -> crate::preview::Sources {
         let archives = match self.game() {

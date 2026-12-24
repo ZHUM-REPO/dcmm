@@ -121,7 +121,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | since 0.77.0: paste or open a config, look at every setting next to the game's value, use one at a time; it survives game updates and comes out without a trace. Since 0.79.0 values can be changed, settings added, and a history undoes the last step or brings older versions back. Since 0.80.0 settings for `video.txt` as well, with the game's own names; what is changed in the game since is kept or taken back. Since 0.81.0 from archives and GameBanana pages, and downloads with a config in them say so. DMM's own presets are not taken over |
-| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. Since 0.83.0: pictures of your own for a hero's card, portrait, minimap and top bar icon and weapon, placed in the game's frames. Since 0.84.0: sounds of your own, or silence, for everything a hero is heard with. Since 0.85.0: hiding parts of a model, found by pointing at them. Since 0.86.0: colors of the effects of each ability and of the weapon. VPK inspector. Not yet: patterns, a preview of moving effects |
+| Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. Since 0.83.0: pictures of your own for a hero's card, portrait, minimap and top bar icon and weapon, placed in the game's frames. Since 0.84.0: sounds of your own, or silence, for everything a hero is heard with. Since 0.85.0: hiding parts of a model, found by pointing at them. Since 0.86.0: colors of the effects of each ability and of the weapon. Since 0.87.0: any mod saved as one VPK. VPK inspector. Not yet: patterns, a preview of moving effects |
 | Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates; since 0.50.0 a player profile, since 0.51.0 Deadlock Wrapped (not in DMM), since 0.73.0 match details with builds over time, since 0.74.0 tabs for heroes, items and people. No live match view |
 | Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
 | Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
@@ -172,8 +172,8 @@ group 6 from 0.69.0 to 0.72.0. Group 8 has match details (0.73.0), the player
 page's tabs (0.74.0), playing maps and server checks (0.75.0 and 0.76.0),
 performance configs (0.77.0 and 0.79.0 to 0.81.0), the 3D preview (0.78.0) and
 other colors for a skin (0.82.0), pictures (0.83.0) and sounds (0.84.0) of
-your own for a hero, hiding parts of a model (0.85.0), and the colors of
-ability effects (0.86.0). Next:
+your own for a hero, hiding parts of a model (0.85.0), the colors of ability
+effects (0.86.0), and saving a mod as one VPK (0.87.0). Next:
 
 1. Patterns on skins.
 2. What is left of DMM's repairs for old mods.
