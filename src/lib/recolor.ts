@@ -4,6 +4,8 @@
 // in the preview's drawing program (`PAINTER`). An interface check compares
 // both with examples from the Rust side (tests/fixtures/recolor.json).
 
+import { MAX_COLORS, PATTERN, patternNumber, type Pattern } from "./patterns";
+
 export interface ColorChange {
   /** `#rrggbb`, as it is on the model. */
   from: string;
@@ -12,6 +14,8 @@ export interface ColorChange {
   reach: number;
   /** Only on this texture; `null`: on all. */
   only: string | null;
+  /** It becomes a pattern, of which `to` is the first color. */
+  pattern?: Pattern;
 }
 
 export interface Shift {
@@ -91,6 +95,10 @@ interface Ready {
   scale: number;
 }
 
+/** The colors of what a change makes, in OKLab. */
+const palette = (change: ColorChange): Lab[] => [change.to, ...(change.pattern?.colors ?? []).slice(0, MAX_COLORS - 1)].map((c) => labOf(rgbOf(c)));
+
+/** For a pattern: as if all became its first color. */
 function ready(change: ColorChange): Ready {
   const [from, to] = [labOf(rgbOf(change.from)), labOf(rgbOf(change.to))];
   const [f, t] = [toneOf(from), toneOf(to)];
@@ -114,7 +122,9 @@ function ready(change: ColorChange): Ready {
 const shifts = (all: Shift) => !!all.one || !(((all.hue % 360) + 360) % 360 < 0.01 && Math.abs(all.strength - 1) < 0.001 && Math.abs(all.light - 1) < 0.001);
 
 /** Whether nothing would be painted. */
-export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && recolor.changes.every((c) => c.from === c.to);
+export const isUnchanged = (recolor: Recolor) => !shifts(recolor.all) && !recolor.changes.some(changesSomething);
+
+export const changesSomething = (change: ColorChange) => change.from !== change.to || !!change.pattern;
 
 /** The changes that count for a texture, with their place in the list. */
 const forTexture = (recolor: Recolor, texture: string | null) =>
@@ -178,6 +188,18 @@ export function mainOf(colors: { rgb: Rgb; weight: number }[], most: number, lea
     .map((g) => g.light.map((v) => toScreen(v / g.weight)) as Rgb);
 }
 
+/** A color made lighter or darker, stronger or weaker, and turned around the color circle. */
+export function shadeOf(hex: string, light: number, strength = 1, turn = 0): string {
+  const [l, a, b] = labOf(rgbOf(hex));
+  const [angle, next] = [(turn * Math.PI) / 180, clamp(l + light, 0.12, 0.97)];
+  // As much color as before for its light, as a shade has it.
+  const k = (strength * next) / Math.max(l, 0.05);
+  return hexOf(rgbOfLab([next, (a * Math.cos(angle) - b * Math.sin(angle)) * k, (a * Math.sin(angle) + b * Math.cos(angle)) * k]));
+}
+
+export const lightOf = (hex: string) => labOf(rgbOf(hex))[0];
+export const isGray = (hex: string) => Math.hypot(...toneOf(labOf(rgbOf(hex)))) < 0.03;
+
 /** The place of a color on the color circle, in degrees. */
 export function hueOf(rgb: Rgb): number {
   const [, a, b] = labOf(rgb);
@@ -200,6 +222,9 @@ export interface PainterValues {
   from: Float32Array;
   to: Float32Array;
   turn: Float32Array;
+  /** For each change the number of its pattern or -1, how many colors it has, and its size. */
+  pattern: Float32Array;
+  palette: Float32Array;
   shift: Float32Array;
   shifted: boolean;
   /** One hue for everything. */
@@ -208,26 +233,54 @@ export interface PainterValues {
   shown: number;
 }
 
-export function painterValues(recolor: Recolor | null, texture: string, shown: number | null): PainterValues {
+/** `patterned`: there is room for a pattern on the texture. */
+export function painterValues(recolor: Recolor | null, texture: string, shown: number | null, patterned = true): PainterValues {
   const [from, to, turn] = [new Float32Array(MAX_CHANGES * 4), new Float32Array(MAX_CHANGES * 4), new Float32Array(MAX_CHANGES * 4)];
+  const [pattern, colors] = [new Float32Array(MAX_CHANGES * 4).fill(-1), new Float32Array(MAX_CHANGES * MAX_COLORS * 3)];
   const list = recolor ? forTexture(recolor, texture).slice(0, MAX_CHANGES) : [];
   list.forEach(({ change }, i) => {
     const c = ready(change);
     from.set([c.from[0], ...c.fromTone, c.reach], i * 4);
     to.set([c.to[0], ...c.toTone, c.byLight], i * 4);
     turn.set([...c.turn, c.scale, 0], i * 4);
+    if (!change.pattern || !patterned) return;
+    const own = palette(change);
+    pattern.set([patternNumber(change.pattern.kind), own.length, clamp(change.pattern.size, 0.1, 10), 0], i * 4);
+    colors.set(own.flat(), i * MAX_COLORS * 3);
   });
   const all = recolor?.all ?? UNCHANGED.all;
   const angle = (all.hue * Math.PI) / 180;
   const shifted = shifts(all);
-  return { on: shifted || list.length > 0, count: list.length, from, to, turn, shift: new Float32Array([Math.cos(angle), Math.sin(angle), all.strength, all.light]), shifted, one: !!all.one, shown: list.findIndex(({ index }) => index === shown) };
+  return { on: shifted || list.length > 0, count: list.length, from, to, turn, pattern, palette: colors, shift: new Float32Array([Math.cos(angle), Math.sin(angle), all.strength, all.light]), shifted, one: !!all.one, shown: list.findIndex(({ index }) => index === shown) };
 }
 
-/** The same work for the graphics card; `color` is light, not a screen's numbers. */
+/** Hands the numbers to a drawing program; `at` finds its uniforms. */
+export function setPainter(gl: WebGL2RenderingContext, at: (name: string) => WebGLUniformLocation | null, values: PainterValues, span: readonly [number, number]) {
+  gl.uniform1i(at("uPainted"), values.on ? 1 : 0);
+  if (!values.on) return;
+  gl.uniform1i(at("uShifted"), values.shifted ? 1 : 0);
+  gl.uniform1i(at("uOne"), values.one ? 1 : 0);
+  gl.uniform1i(at("uChanges"), values.count);
+  gl.uniform1i(at("uShown"), values.shown);
+  gl.uniform4fv(at("uShift"), values.shift);
+  gl.uniform4fv(at("uFrom"), values.from);
+  gl.uniform4fv(at("uTo"), values.to);
+  gl.uniform4fv(at("uTurn"), values.turn);
+  gl.uniform4fv(at("uPattern"), values.pattern);
+  gl.uniform3fv(at("uPalette"), values.palette);
+  gl.uniform2fv(at("uSpan"), span);
+}
+
+/** The same work for the graphics card; `color` is light, not a screen's
+ *  numbers, and `place` where on the model it is. */
 export const PAINTER = `
 uniform bool uPainted, uShifted, uOne;
 uniform int uChanges, uShown;
-uniform vec4 uFrom[${MAX_CHANGES}], uTo[${MAX_CHANGES}], uTurn[${MAX_CHANGES}], uShift;
+uniform vec4 uFrom[${MAX_CHANGES}], uTo[${MAX_CHANGES}], uTurn[${MAX_CHANGES}], uPattern[${MAX_CHANGES}], uShift;
+uniform vec3 uPalette[${MAX_CHANGES * MAX_COLORS}];
+// From where to where the model reaches in height.
+uniform vec2 uSpan;
+${PATTERN}
 
 vec3 toLab(vec3 c) {
   c = max(vec3(dot(c, vec3(0.41222147, 0.53633254, 0.051445993)), dot(c, vec3(0.2119035, 0.68069955, 0.10739696)), dot(c, vec3(0.08830246, 0.28171884, 0.6299787))), 0.0);
@@ -241,10 +294,21 @@ vec3 fromLab(vec3 c) {
   return clamp(vec3(dot(k, vec3(4.0767417, -3.3077116, 0.23096993)), dot(k, vec3(-1.268438, 2.6097574, -0.3413194)), dot(k, vec3(-0.004196086, -0.7034186, 1.7076147))), 0.0, 1.0);
 }
 
-vec3 painted(vec3 color, out float mark) {
+vec2 toneOf(vec3 lab) { return lab.yz * (smoothstep(0.04, 0.2, lab.x) / max(lab.x, 0.02)); }
+
+// What a color of a pattern makes of the old one, as uTo and uTurn say it for a single color.
+void becomes(vec3 from, vec3 to, out vec3 goal, out vec3 turn) {
+  vec2 t = toneOf(to);
+  float a = length(from.yz), b = length(t);
+  vec2 w = a < 0.02 || b < 0.02 ? vec2(1.0, 0.0) : vec2(dot(from.yz, t), from.y * t.y - from.z * t.x) / (a * b);
+  goal = vec3(to.x, t);
+  turn = vec3(w * min(b / max(a, 0.02), 1.0), clamp(to.x / max(from.x, 0.02), 0.4, 1.6));
+}
+
+vec3 painted(vec3 color, vec3 place, out float mark) {
   mark = 0.0;
   vec3 lab = toLab(color);
-  vec2 tone = lab.yz * smoothstep(0.04, 0.2, lab.x) / max(lab.x, 0.02);
+  vec2 tone = toneOf(lab);
   vec3 result = lab;
   bool touched = uShifted;
   if (uShifted) {
@@ -259,8 +323,14 @@ vec3 painted(vec3 color, out float mark) {
     if (i == uShown) mark = w;
     if (w <= 0.0) continue;
     touched = true;
-    float l = clamp(uTo[i].x + (lab.x - uFrom[i].x) * uTurn[i].z, 0.0, 1.0);
-    vec2 t = uTo[i].yz + vec2(d.x * uTurn[i].x - d.y * uTurn[i].y, d.x * uTurn[i].y + d.y * uTurn[i].x);
+    vec3 goal = uTo[i].xyz, turn = uTurn[i].xyz;
+    if (uPattern[i].x >= 0.0) {
+      vec3 at = patternAt(int(uPattern[i].x), place, uPattern[i].y, uPattern[i].z, uSpan);
+      int first = i * ${MAX_COLORS};
+      becomes(uFrom[i].xyz, mix(uPalette[first + int(at.x)], uPalette[first + int(at.y)], at.z), goal, turn);
+    }
+    float l = clamp(goal.x + (lab.x - uFrom[i].x) * turn.z, 0.0, 1.0);
+    vec2 t = goal.yz + vec2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
     result = mix(result, vec3(l, t * l), w);
   }
   return touched ? fromLab(result) : color;

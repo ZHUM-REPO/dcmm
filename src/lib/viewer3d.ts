@@ -3,13 +3,15 @@
 // the length of a JSON description, the description, then vertices,
 // triangles and pictures. Nothing is drawn while nothing changes.
 
-import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, toLight, toScreen, type Recolor } from "./recolor";
+import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, setPainter, toLight, toScreen, type Recolor } from "./recolor";
 
 export interface SceneMesh {
   name: string;
   options: number[] | null;
   vertices: number;
   verticesAt: number;
+  /** For each vertex the place whose pattern it shows; `null`: its own. */
+  groundsAt: number | null;
   indices: number;
   indicesAt: number;
   /** `wears` is the material the model itself names for the part; a look can
@@ -48,12 +50,18 @@ export interface SceneInfo {
   name: string;
   own: boolean;
   triangles: number;
+  /** From where to where it reaches in height. */
+  span: [number, number];
+  /** A pattern is the same on both sides. */
+  mirrored: boolean;
   meshes: SceneMesh[];
   choices: SceneChoice[];
   looks: [number, string][];
   look: number;
   materials: SceneMaterial[];
-  pictures: { name: string; own: boolean; paint: boolean; width: number; height: number; channels: number; at: number }[];
+  /** `sheet`: a pattern lies flat on it, its middle at this place of the model
+   *  and as wide as the last number says; 0: there is no room for a pattern. */
+  pictures: { name: string; own: boolean; paint: boolean; sheet: [number, number, number, number] | null; width: number; height: number; channels: number; at: number }[];
   missing: string[];
 }
 
@@ -88,13 +96,16 @@ layout(location=0) in vec3 aPlace;
 layout(location=1) in vec3 aFacing;
 layout(location=2) in vec2 aTexture;
 layout(location=3) in vec4 aPaint;
+layout(location=4) in vec3 aGround;
 uniform mat4 uView;
 out vec3 vPlace;
+out vec3 vGround;
 out vec3 vFacing;
 out vec2 vTexture;
 out vec4 vPaint;
 void main() {
   vPlace = aPlace;
+  vGround = aGround;
   vFacing = aFacing;
   vTexture = aTexture;
   vPaint = aPaint;
@@ -104,6 +115,7 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 vPlace;
+in vec3 vGround;
 in vec3 vFacing;
 in vec2 vTexture;
 in vec4 vPaint;
@@ -120,8 +132,19 @@ uniform int uDraw, uNumber;
 // 3 what is in front of it lets it shine through.
 uniform int uMark;
 uniform vec3 uMarkColor;
+// Where patterns lie: on the model, or flat on the texture (see SceneInfo).
+uniform bool uMirrored;
+uniform vec4 uSheet;
 out vec4 result;
 ${PAINTER}
+vec3 ground() {
+  if (uSheet.w > 0.0) {
+    vec2 at = (fract(vTexture) - 0.5) * uSheet.w;
+    return vec3(uSheet.x, uSheet.y + at.x, uSheet.z - at.y);
+  }
+  return uMirrored ? vec3(vGround.x, abs(vGround.y), vGround.z) : vGround;
+}
+
 vec3 linear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
 
 // The normal map stores a direction on half an octahedron. The model carries
@@ -152,7 +175,7 @@ void main() {
   }
 
   float mark = 0.0;
-  vec3 albedo = uPainted ? painted(color.rgb, mark) : color.rgb;
+  vec3 albedo = uPainted ? painted(color.rgb, ground(), mark) : color.rgb;
   albedo = ((albedo - uAverage) * uAdjust.x + uAverage) * uAdjust.z;
   float gray = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
   albedo = max(mix(vec3(gray), albedo, uAdjust.y), 0.0);
@@ -397,14 +420,16 @@ export class ModelView {
       gl.bindVertexArray(array);
       buffer(gl.ARRAY_BUFFER, mesh.verticesAt, mesh.vertices * VERTEX_BYTES);
       buffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indicesAt, mesh.indices * 4);
-      const field = (index: number, size: number, type: number, normalized: boolean, offset: number) => {
+      const field = (index: number, size: number, type: number, normalized: boolean, offset: number, step = VERTEX_BYTES) => {
         gl.enableVertexAttribArray(index);
-        gl.vertexAttribPointer(index, size, type, normalized, VERTEX_BYTES, offset);
+        gl.vertexAttribPointer(index, size, type, normalized, step, offset);
       };
       field(0, 3, gl.FLOAT, false, 0);
       field(1, 3, gl.BYTE, true, 12);
       field(2, 2, gl.FLOAT, false, 16);
       field(3, 4, gl.UNSIGNED_BYTE, true, 24);
+      if (mesh.groundsAt !== null) buffer(gl.ARRAY_BUFFER, mesh.groundsAt, mesh.vertices * 12);
+      field(4, 3, gl.FLOAT, false, 0, mesh.groundsAt === null ? VERTEX_BYTES : 12);
       const view = new DataView(bytes, data + mesh.verticesAt, mesh.vertices * VERTEX_BYTES);
       const low: Vec = [Infinity, Infinity, Infinity];
       const high: Vec = [-Infinity, -Infinity, -Infinity];
@@ -795,18 +820,10 @@ export class ModelView {
     picture(3, m.glow);
     picture(4, m.tintMask);
     const own = m.color === null ? null : this.loaded!.scene.info.pictures[m.color];
-    const values = painterValues(own?.paint ? this.recolor : null, own?.name ?? "", this.shown);
-    gl.uniform1i(this.place("uPainted"), values.on ? 1 : 0);
-    if (values.on) {
-      gl.uniform1i(this.place("uShifted"), values.shifted ? 1 : 0);
-      gl.uniform1i(this.place("uOne"), values.one ? 1 : 0);
-      gl.uniform1i(this.place("uChanges"), values.count);
-      gl.uniform1i(this.place("uShown"), values.shown);
-      gl.uniform4fv(this.place("uShift"), values.shift);
-      gl.uniform4fv(this.place("uFrom"), values.from);
-      gl.uniform4fv(this.place("uTo"), values.to);
-      gl.uniform4fv(this.place("uTurn"), values.turn);
-    }
+    const { span, mirrored } = this.loaded!.scene.info;
+    setPainter(gl, (name) => this.place(name), painterValues(own?.paint ? this.recolor : null, own?.name ?? "", this.shown, own?.sheet?.[3] !== 0), span);
+    gl.uniform1i(this.place("uMirrored"), mirrored ? 1 : 0);
+    gl.uniform4fv(this.place("uSheet"), own?.sheet ?? [0, 0, 0, 0]);
     gl.uniform1i(this.place("uHasNormal"), m.normal === null ? 0 : 1);
     gl.uniform1i(this.place("uUnlit"), m.unlit ? 1 : 0);
     gl.uniform1i(this.place("uSolid"), m.blend === "solid" ? 1 : 0);

@@ -8,7 +8,7 @@ use crate::archive::VpkPart;
 use crate::hide;
 use crate::preview::{self, Sources};
 use crate::recolor::Recolor;
-use crate::repaint;
+use crate::repaint::{self, On};
 use crate::texture::Stored;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -101,8 +101,10 @@ pub fn change(sources: &Sources, own: usize, model: &str, recolor: &Recolor, hid
 /// Paints the textures of a model, in all of its looks.
 fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step: &dyn Fn(usize, usize)) -> Result<Vec<(String, Vec<u8>)>, String> {
     let begun = std::time::Instant::now();
-    let names = preview::color_textures(sources, model)?;
+    let worn = preview::worn(sources, model)?;
+    let names = worn.textures();
     let mut painted = Vec::new();
+    let mut grounds = None;
     for (i, name) in names.iter().enumerate() {
         step(i, names.len());
         let Some(painter) = recolor.for_texture(name) else { continue };
@@ -111,7 +113,9 @@ fn paint(sources: &Sources, own: usize, model: &str, recolor: &Recolor, step: &d
             log::debug!("colors: {name} is left as it is");
             continue;
         }
-        match repaint::repaint(&bytes, &painter) {
+        // A pattern has to know where on the model the texture lies.
+        let ground = if painter.needs_places() { grounds.get_or_insert_with(|| worn.lay_out().grounds()).get(name) } else { None };
+        match repaint::repaint(&bytes, &painter, ground.map_or(On::Nothing, On::Model)) {
             Ok(Some(new)) => painted.push((name.clone(), new)),
             Ok(None) => log::debug!("colors: nothing changes on {name}"),
             Err(e) => log::warn!("colors: {name} cannot be painted: {e}"),
@@ -135,7 +139,7 @@ pub fn paint_pictures(sources: &Sources, files: &[String], recolor: &Recolor) ->
     let found = sources.get(&files.iter().cloned().collect());
     let mut painted: Vec<(String, Vec<u8>)> = found
         .into_iter()
-        .filter_map(|(path, (_, bytes))| match repaint::repaint(&bytes, &painter) {
+        .filter_map(|(path, (_, bytes))| match repaint::repaint(&bytes, &painter, On::Picture) {
             Ok(new) => new.map(|new| (path, new)),
             Err(e) => {
                 log::warn!("colors: {path} cannot be painted: {e}");
@@ -178,7 +182,7 @@ mod tests {
     const ORANGE: [u8; 3] = [0xd9, 0x82, 0x2b];
 
     fn blue() -> Recolor {
-        Recolor { changes: vec![Change { from: "#d9822b".into(), to: "#2b6fd9".into(), reach: 0.15, only: None }], ..Recolor::default() }
+        Recolor { changes: vec![Change { from: "#d9822b".into(), to: "#2b6fd9".into(), reach: 0.15, only: None, pattern: None }], ..Recolor::default() }
     }
 
     #[test]

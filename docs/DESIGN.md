@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.89.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.90.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 450 tests pass (449 without RAR support) |
+| `cargo test -p dcmm-core` | 465 tests pass (464 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 223 interface checks pass |
+| `npm run test:ui` | 225 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,60 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.90.0: patterns on skins.** DMM has "patterns" for its recolored skins (a
+list of effects that are painted onto the texture as a flat picture, without
+showing them first). In DCMM a pattern takes the place of the new color of a
+change: `Change::pattern` with its kind, one to three more colors and a size.
+The shadows and folds of the old color stay, as with a single color.
+
+*Where a pattern lies.* It belongs to the model and not to the texture:
+`pattern::at` says for a place in the model's space which two of the colors are
+there and how far it is from one to the other. So stripes go on from the coat
+to the trousers, and the pieces are as large on the arm as on the back. When a
+texture is saved, each of its pixels needs the place it is on:
+`ground.rs` draws the model's triangles flat onto the texture, with a rim of
+eight pixels around each piece, because the game mixes neighboring pixels.
+
+*Pieces that share a spot.* On real models that is the rule. Measured on the
+heroes at hand: 85% of the body texture of Haze lies on two places, 100% of
+the head of Vindicta, 17% of the body of Dynamo. One pixel can only have one color, so
+one piece has the spot (the one furthest in a fixed direction, mostly the
+left side) and lends its place to the others. The preview gets these lent
+places for each vertex (`groundsAt`) and shows the pattern as it will be
+saved. If more than a fifth of a model is there twice as in a mirror,
+everything is mirrored, or the pattern would break off where a sleeve that is
+there twice meets a coat that is not. If more than a fifth of a texture still
+shows another piece's place, or there are more than three layers of pieces on
+it, the texture counts as a sheet by itself and the pattern lies flat on it
+(strands of hair, the strips of metal on guns). A piece of cloth that is
+repeated every few units has no room for a pattern and gets its first color.
+
+*Tiny textures.* The color of most guns and of much else is one plain color in
+4 x 4 pixels. For a pattern such a texture is made larger: 16 pixels for each
+unit of the model, at most 2048 on a side. The smaller sizes of a texture are
+the larger one seen from further away wherever a pattern is.
+
+*Two programs.* The preview works the pattern out for each pixel on the
+screen (`src/lib/patterns.ts`), the saving side for each pixel of the texture
+(`pattern.rs`). Both use the same whole-number arithmetic for what looks
+random. The examples in `tests/fixtures/recolor.json` (160 places for each of
+the twelve patterns) are written by the Rust side and compared by an interface
+check. The small pictures of the patterns in the panel come from the same
+drawing program.
+
+Effects of abilities have no place on a model; there a color stays a color.
+A pattern on a hero's pictures lies flat on them, as on a model as tall as the
+picture.
+
+Tested: every pattern uses all its colors; what a pixel gets, in every size of
+a texture; lent, mirrored, repeated and shared pieces; a scene with two
+sleeves; an interface check that chooses a pattern, its colors and its size,
+saves the skin and opens it again. On the real Haze the picture before saving
+and the one of the saved skin were compared, with two patterns on three
+colors: 93 of 100 pixels of the model are the same, and the others lie where
+one color of the texture goes over into another. Not tested: a skin with a
+pattern in the running game.
 
 **0.89.0: several mods that change the same table.** The game reads the first
 copy of a table it finds, so of two mods that each give a hero another model

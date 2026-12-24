@@ -5524,6 +5524,78 @@ button.swatch.active {
   border-radius: 6px;
 }
 
+.swatch.pictured {
+  background-size: cover;
+}
+
+.pattern-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pattern-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 6px;
+}
+
+.pattern-tile {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-2) center / cover;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.pattern-tile:hover {
+  transform: scale(1.08);
+}
+
+.pattern-tile:focus-visible,
+.pattern-tile.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pattern-colors {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pattern-color {
+  position: relative;
+  display: flex;
+}
+
+.pattern-colors input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 1px;
+  border-radius: 6px;
+}
+
+.pattern-color button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  cursor: pointer;
+}
+
 .color-changes {
   display: flex;
   flex-direction: column;

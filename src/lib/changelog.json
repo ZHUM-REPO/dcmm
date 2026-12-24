@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.90.0",
+    "date": "2026-12-24",
+    "added": [
+      "Patterns on skins: under \"Change look\", a color can become a pattern: a fade, stripes, tiger, camouflage, leopard, dots, marble, liquid, galaxy, cracks, checks or pixels, in two to four colors and any size. The 3D view shows it on the model before you save it, on guns too."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.89.0",
     "date": "2026-12-24",
     "added": [

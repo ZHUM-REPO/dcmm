@@ -131,7 +131,7 @@ pub fn pack(pictures: &[Picture]) -> Vec<u8> {
 }
 
 /// Half the size; see-through pixels do not darken the edge of the others.
-fn half(pixels: &[u8], width: usize, height: usize) -> (Vec<u8>, usize, usize) {
+pub(crate) fn half(pixels: &[u8], width: usize, height: usize) -> (Vec<u8>, usize, usize) {
     let (w, h) = ((width / 2).max(1), (height / 2).max(1));
     let mut out = Vec::with_capacity(w * h * 4);
     for y in 0..h {
@@ -176,7 +176,7 @@ fn opacity(block: &bc7::Block) -> [u8; 8] {
 
 /// The picture in 32 x 32 pixels, packed as BC3: it stands in while the
 /// large one loads.
-fn stand_in(pixels: &[u8], width: usize, height: usize, blocks: usize) -> Vec<u8> {
+pub(crate) fn stand_in(pixels: &[u8], width: usize, height: usize, blocks: usize) -> Vec<u8> {
     // As many blocks across as down; the game has eight.
     let across = (blocks as f64).sqrt() as usize;
     if across == 0 || across * across != blocks {
@@ -228,9 +228,9 @@ pub fn replace(file: &[u8], pixels: &[u8]) -> Result<Vec<u8>, String> {
     }
     let count = (pixels.len() / 4) as f64;
     let average = std::array::from_fn(|c| (pixels.as_chunks::<4>().0.iter().map(|p| f64::from(p[c])).sum::<f64>() / count / 255.0) as f32);
-    repaint::write(&resource, &stored, BGRA, &levels, average, |kind, data| {
+    repaint::write(&resource, &stored, BGRA, (width, height), &levels, average, |kind, data| {
         let new = if kind == repaint::EXTRA_STAND_IN { stand_in(pixels, width, height, data.len() / 16) } else { Vec::new() };
-        if new.len() == data.len() { new } else { data.to_vec() }
+        Some(if new.len() == data.len() { new } else { data.to_vec() })
     })
 }
 

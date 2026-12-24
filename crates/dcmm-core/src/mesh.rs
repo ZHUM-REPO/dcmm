@@ -66,6 +66,14 @@ pub struct Model {
     pub looks: Vec<Look>,
 }
 
+impl Mesh {
+    /// Where its vertices are.
+    pub fn places(&self) -> Vec<[f32; 3]> {
+        let f = |v: &[u8], at: usize| f32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]);
+        self.vertices.chunks_exact(VERTEX_BYTES).map(|v| [f(v, 0), f(v, 4), f(v, 8)]).collect()
+    }
+}
+
 impl Model {
     pub fn vertices(&self) -> usize {
         self.meshes.iter().map(|m| m.vertices.len() / VERTEX_BYTES).sum()
@@ -73,6 +81,12 @@ impl Model {
 
     pub fn triangles(&self) -> usize {
         self.meshes.iter().map(|m| m.indices.len() / 3).sum()
+    }
+
+    /// From where to where it reaches in height.
+    pub fn span(&self) -> (f32, f32) {
+        let (low, high) = self.meshes.iter().flat_map(Mesh::places).fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), [_, _, z]| (low.min(z), high.max(z)));
+        if low <= high { (low, high) } else { (0.0, 0.0) }
     }
 
     /// The materials of all parts and looks, each once.

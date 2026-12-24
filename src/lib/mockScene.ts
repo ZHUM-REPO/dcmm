@@ -89,6 +89,7 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
       options,
       vertices: boxes.length * 24,
       verticesAt: place(vertices),
+      groundsAt: null,
       indices: indices.length,
       indicesAt: place(new Uint8Array(indices.buffer)),
       parts: pieces
@@ -121,7 +122,7 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
   const skin: [number, number, number] = look === 1 ? [235, 190, 60] : body;
   const picture = (label: string, plain: [number, number, number], paint: boolean) => {
     const color = recolor && paint ? paintColor(recolor, plain, label).color : plain;
-    return { name: label, own, paint, width: 2, height: 2, channels: 4, at: place(new Uint8Array([...color, 255, ...color, 255, ...color, 255, ...color, 255])) };
+    return { name: label, own, paint, sheet: null, width: 2, height: 2, channels: 4, at: place(new Uint8Array([...color, 255, ...color, 255, ...color, 255, ...color, 255])) };
   };
   const pictures = [picture("skin.vtex_c", skin, true), picture("gun.vtex_c", [90, 90, 95], !shared)];
   const meshes = [
@@ -136,6 +137,8 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
     name,
     own,
     triangles: meshes.reduce((n, m) => n + m.indices / 3, 0),
+    span: [0, 92],
+    mirrored: false,
     meshes,
     choices: choices
       ? [

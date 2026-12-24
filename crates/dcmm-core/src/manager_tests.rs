@@ -1637,7 +1637,7 @@ fn a_skin_gets_other_colors_as_a_mod_of_its_own() {
     w.manager.set_units(&suit.id, &[true, true, false]).unwrap();
     w.install("Above", &[("panorama/b.vtex_c", b"b")]);
 
-    let change = |to: &str| Recolor { changes: vec![Change { from: "#d9822b".into(), to: to.into(), reach: 0.15, only: None }], ..Recolor::default() };
+    let change = |to: &str| Recolor { changes: vec![Change { from: "#d9822b".into(), to: to.into(), reach: 0.15, only: None, pattern: None }], ..Recolor::default() };
     let mut request = PaintRequest {
         from: PaintFrom::Mod { id: suit.id.clone(), unit: 0 },
         model: "models/heroes_staging/haze/haze.vmdl".into(),

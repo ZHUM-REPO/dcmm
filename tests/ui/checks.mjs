@@ -151,7 +151,8 @@ const colors = async () => {
     }
     const solid = image.width * image.height - count.none;
     const main = Object.entries(count).filter(([k]) => k !== "none").sort((a, b) => b[1] - a[1])[0][0];
-    return { main, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, name: saved.path };
+    const of = Object.fromEntries(Object.entries(count).map(([k, n]) => [k, n / solid]));
+    return { main, of, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, name: saved.path };
   });
 };
 /** The changed skins the window asked for. */
@@ -5002,13 +5003,25 @@ try {
   await check("colors: what the window shows is what the saved textures get", async () => {
     const examples = JSON.parse(readFileSync(join(root, "tests", "fixtures", "recolor.json"), "utf8"));
     expect(examples.length >= 5, "there are examples");
-    for (const [i, { recolor, colors: before, painted }] of examples.entries()) {
+    for (const [i, { recolor, colors: before, painted }] of examples.filter((e) => !e.places).entries()) {
       const both = await page.evaluate(([r, c]) => window.__dcmmPreview.paintBoth(r, c), [recolor, before]);
       for (const [who, most] of [["here", 1], ["card", 2]]) {
         const off = painted.map((want, k) => Math.max(...want.map((v, c) => Math.abs(v - both[who][k][c]))));
         const worst = off.indexOf(Math.max(...off));
         expect(off[worst] <= most, `example ${i + 1}, ${who}: ${before[worst]} becomes ${both[who][worst]} instead of ${painted[worst]}`);
       }
+    }
+  });
+  await check("patterns: what the window shows is what the saved textures get", async () => {
+    const examples = JSON.parse(readFileSync(join(root, "tests", "fixtures", "recolor.json"), "utf8")).filter((e) => e.places);
+    expect(new Set(examples.map((e) => e.recolor.changes[0].pattern.kind)).size === 12, "each pattern is among the examples");
+    for (const { recolor, colors: before, places, painted } of examples) {
+      const { card } = await page.evaluate(([r, c, p]) => window.__dcmmPreview.paintBoth(r, c, p), [recolor, before, places]);
+      const off = painted.map((want, k) => Math.max(...want.map((v, c) => Math.abs(v - card[k][c]))));
+      // Just at an edge between two colors the last digit can decide.
+      const others = off.flatMap((o, k) => (o > 3 ? [`${before[k]} at ${places[k]} becomes ${card[k]} instead of ${painted[k]}`] : []));
+      expect(others.length <= 1, `${recolor.changes[0].pattern.kind}: ${others.length} of ${off.length} differ: ${others.slice(0, 3).join("; ")}`);
+      expect(new Set(painted.map(String)).size > 4, `${recolor.changes[0].pattern.kind}: several colors came out`);
     }
   });
   await check("colors: a click on the model, a new color, and a skin of its own that takes the other one's place", async () => {
@@ -5110,6 +5123,54 @@ try {
     await shown("", "game", 0);
     await page.keyboard.press("Escape");
     await page.locator(".preview3d").waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("patterns: a color becomes checks in colors and a size of their own, and the skin keeps them", async () => {
+    await openMod("Noir Detective Haze");
+    await page.click('.installed-head button:has-text("Change look")');
+    await shown(0, "mod", 0);
+    await clickModel(0.5, 0.42);
+    const tile = (name) => page.locator(`.pattern-tile[aria-label="${name}"]`);
+    const chosen = () => page.locator('.pattern-tile[aria-pressed="true"]').evaluateAll((all) => all.map((b) => b.title).join());
+    const others = () => page.locator('.pattern-colors input[type="color"]').evaluateAll((all) => all.map((i) => i.value).join());
+    expect((await page.locator(".pattern-tile").count()) === 13 && (await chosen()) === "One color", "twelve patterns, none chosen");
+    const pictures = await page.locator('.pattern-tile[style*="data:image/png"]').evaluateAll((all) => new Set(all.map((b) => b.style.backgroundImage)).size);
+    expect(pictures === 12, `each pattern has a picture of its own: ${pictures}`);
+    const save = page.locator('.color-save button[type="submit"]');
+    expect(await save.isDisabled(), "nothing to save yet");
+    await tile("Checks").click();
+    expect((await chosen()) === "Checks" && (await changed()) === "#d72d28 becomes checks" && !(await save.isDisabled()), "a pattern on the old color is a change, too");
+    await page.click('.color-change-more button[aria-label="Make it #2f7bd0"]');
+    await page.getByLabel("Second color of the pattern").fill("#e0b13a");
+    const both = await colors();
+    expect(both.of.blue > 0.25 && both.of.gold > 0.25 && both.of.red < 0.02, `blue and gold on the model: ${JSON.stringify(both.of)}`);
+    // Colors that were chosen stay with another pattern; those that came with one do not.
+    await tile("Stripes").click();
+    expect((await others()) === "#e0b13a", "the gold stays");
+    await page.getByLabel("One more color for the pattern").click();
+    expect((await others()).split(",").length === 2, "a third color");
+    await page.getByLabel("Third color of the pattern").fill("#ececec");
+    await page.getByLabel("Size of the pattern").fill("1");
+    await page.locator('.color-slider:has-text("Size of the pattern"):has-text("200%")').waitFor();
+    const three = await colors();
+    expect(three.of.blue > 0.12 && three.of.gold > 0.12 && three.of.gray > both.of.gray + 0.12, `three colors: ${JSON.stringify(three.of)}`);
+    await page.fill('.color-save input[type="text"], .color-save .input', "Striped detective");
+    await save.click();
+    await page.locator('.toast:has-text("Striped detective\\" was made")').waitFor();
+    const [asked] = await paints();
+    expect(JSON.stringify(asked.recolor.changes) === '[{"from":"#d72d28","to":"#2f7bd0","reach":0.12,"only":null,"pattern":{"kind":"stripes","colors":["#e0b13a","#ececec"],"size":2}}]', JSON.stringify(asked.recolor));
+    await page.click('.toast:has-text("Striped detective") button:has-text("Open")');
+    await page.click('.installed-head button:has-text("Change look")');
+    await shown(0, "mod", 0, "plain");
+    expect((await changed()) === "#d72d28 becomes stripes" && (await save.isDisabled()), "it is there again");
+    await page.click(".color-change-open");
+    expect((await chosen()) === "Stripes" && (await others()) === "#e0b13a,#ececec", "with its colors");
+    await page.getByLabel("Without the second color").click();
+    expect((await others()) === "#ececec" && (await page.getByLabel("Without the second color").count()) === 0, "one other color has to stay");
+    await tile("One color").click();
+    expect((await changed()) === "#d72d28 becomes #2f7bd0" && (await page.locator(".pattern-colors").count()) === 0, "plain again");
+    expect((await colors()).main === "blue", "and so on the model");
   });
   await page.context().close();
   const colorsLogged = [];

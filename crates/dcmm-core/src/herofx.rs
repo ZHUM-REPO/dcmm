@@ -523,7 +523,7 @@ impl Place {
                     Kind::Effect => paint_effect(&file.bytes, painter),
                     Kind::Material => paint_material(&file.bytes, painter),
                     Kind::Picture if colors_in(&file.bytes).is_empty() => Ok(None),
-                    Kind::Picture => repaint::repaint(&file.bytes, painter),
+                    Kind::Picture => repaint::repaint(&file.bytes, painter, repaint::On::Nothing),
                 };
                 match painted {
                     Ok(Some(new)) => out.push((file.path, new)),
@@ -754,7 +754,7 @@ pub(crate) mod tests {
         assert!(!made.keys().any(|p| p.contains("timer") || p.contains("slow") || p.contains("shiv") || p.contains("steel")));
 
         // White becomes pink where an effect says no color, too.
-        let pink = Recolor { changes: vec![Change { from: "#ffffff".into(), to: "#ff80c0".into(), reach: 0.12, only: None }], ..Recolor::default() };
+        let pink = Recolor { changes: vec![Change { from: "#ffffff".into(), to: "#ff80c0".into(), reach: 0.12, only: None, pattern: None }], ..Recolor::default() };
         let made = place.build(&BTreeMap::from([("ability1".to_string(), pink)]), &|_, _| {}).unwrap();
         assert_eq!(made.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["particles/abilities/haze/haze_dagger_timer.vpcf_c"]);
         let new = data(&made[0].1).unwrap();

@@ -8,6 +8,7 @@
 //! folds of a cloth change with it, and a red coat does not take the brown
 //! leather along.
 
+use crate::pattern::{self, Kind, MAX_COLORS};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -26,6 +27,28 @@ pub struct Change {
     /// Only on this texture (`models/x/y.vtex_c`); `None`: on all.
     #[serde(default)]
     pub only: Option<String>,
+    /// It becomes a pattern, of which `to` is the first color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<Pattern>,
+}
+
+/// Several colors in place of a new one (see [`pattern`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pattern {
+    pub kind: Kind,
+    /// Its colors after the first one: one to three.
+    pub colors: Vec<String>,
+    /// How large its pieces are; 1 as usual.
+    pub size: f32,
+}
+
+/// The place on the model a color is on, and from where to where the model
+/// reaches in height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    pub place: [f32; 3],
+    pub span: (f32, f32),
 }
 
 /// What is done to all colors.
@@ -85,7 +108,7 @@ pub fn to_light(v: u8) -> f32 {
     LIGHT[usize::from(v)]
 }
 
-fn to_screen(v: f32) -> u8 {
+pub fn to_screen(v: f32) -> u8 {
     let v = v.clamp(0.0, 1.0);
     let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
     (v * 255.0 + 0.5) as u8
@@ -122,28 +145,66 @@ fn tone([light, a, b]: Lab) -> [f32; 2] {
 struct Ready {
     from: Lab,
     from_tone: [f32; 2],
-    to: Lab,
-    to_tone: [f32; 2],
     reach: f32,
     /// How much a difference in lightness counts.
     by_light: f32,
-    /// Differences inside the old color, turned and scaled into the new one.
+    /// What it becomes; for a pattern where no place is known, its first color.
+    to: Target,
+    pattern: Option<ReadyPattern>,
+}
+
+/// A pattern made ready: its colors, and what they make of the old one.
+struct ReadyPattern {
+    kind: Kind,
+    size: f32,
+    colors: Vec<Lab>,
+    targets: Vec<Target>,
+}
+
+/// A new color, and what becomes of the differences inside the old one.
+#[derive(Clone, Copy)]
+struct Target {
+    light: f32,
+    tone: [f32; 2],
+    /// Turned and scaled into the new color.
     turn: [f32; 2],
     scale: f32,
 }
 
+fn long(t: [f32; 2]) -> f32 {
+    t[0].hypot(t[1])
+}
+
+impl Target {
+    fn of(from: Lab, from_tone: [f32; 2], to: Lab) -> Target {
+        let to_tone = tone(to);
+        let (a, b) = (long(from_tone), long(to_tone));
+        // Between grays there is no direction to turn.
+        let turn = if a < 0.02 || b < 0.02 { [1.0, 0.0] } else { [(from_tone[0] * to_tone[0] + from_tone[1] * to_tone[1]) / (a * b), (from_tone[0] * to_tone[1] - from_tone[1] * to_tone[0]) / (a * b)] };
+        let share = (b / a.max(0.02)).min(1.0);
+        Target { light: to[0], tone: to_tone, turn: turn.map(|t| t * share), scale: (to[0] / from[0].max(0.02)).clamp(0.4, 1.6) }
+    }
+}
+
+fn mix(a: Lab, b: Lab, share: f32) -> Lab {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share)
+}
+
 fn ready(change: &Change) -> Option<Ready> {
     let (from, to) = (to_lab(color(&change.from)?), to_lab(color(&change.to)?));
-    let (from_tone, to_tone) = (tone(from), tone(to));
-    let long = |t: [f32; 2]| t[0].hypot(t[1]);
-    let (a, b) = (long(from_tone), long(to_tone));
-    // Between grays there is no direction to turn.
-    let turn = if a < 0.02 || b < 0.02 { [1.0, 0.0] } else { [(from_tone[0] * to_tone[0] + from_tone[1] * to_tone[1]) / (a * b), (from_tone[0] * to_tone[1] - from_tone[1] * to_tone[0]) / (a * b)] };
-    let share = (b / a.max(0.02)).min(1.0);
+    let from_tone = tone(from);
+    let target = |to: Lab| Target::of(from, from_tone, to);
+    let pattern = match &change.pattern {
+        Some(p) => {
+            let colors: Option<Vec<Lab>> = p.colors.iter().take(MAX_COLORS - 1).map(|c| color(c).map(to_lab)).collect();
+            let colors: Vec<Lab> = std::iter::once(to).chain(colors?).collect();
+            Some(ReadyPattern { kind: p.kind, size: p.size.clamp(0.1, 10.0), targets: colors.iter().map(|c| target(*c)).collect(), colors })
+        }
+        None => None,
+    };
     // White, gray and black differ in nothing but their lightness.
-    let by_light = 0.6 + (0.12 - 0.6) * smooth(0.03, 0.12, a);
-    let scale = (to[0] / from[0].max(0.02)).clamp(0.4, 1.6);
-    Some(Ready { from, from_tone, to, to_tone, reach: change.reach.clamp(0.02, 1.0), by_light, turn: turn.map(|t| t * share), scale })
+    let by_light = 0.6 + (0.12 - 0.6) * smooth(0.03, 0.12, long(from_tone));
+    Some(Ready { from, from_tone, reach: change.reach.clamp(0.02, 1.0), by_light, to: target(to), pattern })
 }
 
 impl Ready {
@@ -153,11 +214,21 @@ impl Ready {
         1.0 - smooth(self.reach * 0.6, self.reach, (da * da + db * db + dl * dl).sqrt())
     }
 
-    fn apply(&self, lab: Lab, tone: [f32; 2]) -> Lab {
-        let light = (self.to[0] + (lab[0] - self.from[0]) * self.scale).clamp(0.0, 1.0);
+    /// What the color becomes in a place.
+    fn target(&self, spot: Option<Spot>) -> Target {
+        let (Some(p), Some(spot)) = (&self.pattern, spot) else { return self.to };
+        match pattern::at(p.kind, spot.place, p.colors.len(), p.size, spot.span) {
+            (a, _, w) if w <= 0.0 => p.targets[a],
+            (_, b, w) if w >= 1.0 => p.targets[b],
+            (a, b, w) => Target::of(self.from, self.from_tone, mix(p.colors[a], p.colors[b], w)),
+        }
+    }
+
+    fn apply(&self, lab: Lab, tone: [f32; 2], to: &Target) -> Lab {
+        let light = (to.light + (lab[0] - self.from[0]) * to.scale).clamp(0.0, 1.0);
         let (x, y) = (tone[0] - self.from_tone[0], tone[1] - self.from_tone[1]);
-        let a = self.to_tone[0] + x * self.turn[0] - y * self.turn[1];
-        let b = self.to_tone[1] + x * self.turn[1] + y * self.turn[0];
+        let a = to.tone[0] + x * to.turn[0] - y * to.turn[1];
+        let b = to.tone[1] + x * to.turn[1] + y * to.turn[0];
         [light, a * light, b * light]
     }
 }
@@ -183,6 +254,11 @@ impl Recolor {
         if let Some(bad) = self.changes.iter().find(|c| color(&c.from).is_none() || color(&c.to).is_none() || !c.reach.is_finite()) {
             return Err(format!("{} to {} is not a change of color.", bad.from, bad.to));
         }
+        for p in self.changes.iter().filter_map(|c| c.pattern.as_ref()) {
+            if !(1..MAX_COLORS).contains(&p.colors.len()) || p.colors.iter().any(|c| color(c).is_none()) || !p.size.is_finite() {
+                return Err(format!("A pattern needs two to {MAX_COLORS} colors and a size."));
+            }
+        }
         let Shift { hue, strength, light, .. } = self.all;
         if ![hue, strength, light].iter().all(|v| v.is_finite()) || !(0.0..=4.0).contains(&strength) || !(0.0..=4.0).contains(&light) {
             return Err("These values for all colors cannot be used.".into());
@@ -202,8 +278,25 @@ impl Recolor {
 }
 
 impl Painter {
+    /// Whether it matters where on the model a color is.
+    pub fn needs_places(&self) -> bool {
+        self.changes.iter().any(|c| c.pattern.is_some())
+    }
+
+    /// How much of a color becomes a pattern, 0 to 1.
+    pub fn patterned(&self, rgb: [u8; 3]) -> f32 {
+        let lab = to_lab(rgb);
+        let tone = tone(lab);
+        self.changes.iter().filter(|c| c.pattern.is_some()).map(|c| c.weight(lab, tone)).fold(0.0, f32::max)
+    }
+
     /// The new color, or `None` when it stays.
     pub fn paint(&self, rgb: [u8; 3]) -> Option<[u8; 3]> {
+        self.paint_at(rgb, None)
+    }
+
+    /// The new color in a place of the model.
+    pub fn paint_at(&self, rgb: [u8; 3], spot: Option<Spot>) -> Option<[u8; 3]> {
         let lab = to_lab(rgb);
         let tone = tone(lab);
         let mut out = lab;
@@ -220,8 +313,7 @@ impl Painter {
             let w = change.weight(lab, tone);
             if w > 0.0 {
                 touched = true;
-                let new = change.apply(lab, tone);
-                out = std::array::from_fn(|i| out[i] + (new[i] - out[i]) * w);
+                out = mix(out, change.apply(lab, tone, &change.target(spot)), w);
             }
         }
         touched.then(|| from_lab(out)).filter(|n| *n != rgb)
@@ -292,7 +384,7 @@ mod tests {
     use super::*;
 
     fn change(from: &str, to: &str, reach: f32) -> Change {
-        Change { from: from.into(), to: to.into(), reach, only: None }
+        Change { from: from.into(), to: to.into(), reach, only: None, pattern: None }
     }
     fn paint(r: &Recolor, rgb: [u8; 3]) -> [u8; 3] {
         r.for_texture("a.vtex_c").and_then(|p| p.paint(rgb)).unwrap_or(rgb)
@@ -385,6 +477,45 @@ mod tests {
         assert!(main_colors(std::iter::empty(), 4).is_empty());
     }
 
+    fn patterned(from: &str, to: &str, kind: Kind, colors: &[&str], size: f32) -> Recolor {
+        let pattern = Pattern { kind, colors: colors.iter().map(|c| c.to_string()).collect(), size };
+        Recolor { changes: vec![Change { pattern: Some(pattern), ..change(from, to, 0.12) }], ..Recolor::default() }
+    }
+
+    #[test]
+    fn a_pattern_puts_its_colors_where_they_belong() {
+        let r = patterned("#d9822b", "#2b6fd9", Kind::Fade, &["#20c060"], 1.0);
+        let painter = r.for_texture("x").unwrap();
+        let at = |rgb: [u8; 3], z: f32| painter.paint_at(rgb, Some(Spot { place: [3.0, -9.0, z], span: (0.0, 75.0) }));
+        let orange = [0xd9, 0x82, 0x2b];
+        assert!(near(at(orange, 0.0).unwrap(), [0x2b, 0x6f, 0xd9], 2) && near(at(orange, 75.0).unwrap(), [0x20, 0xc0, 0x60], 2), "{:?} {:?}", at(orange, 0.0), at(orange, 75.0));
+        // Shadows stay shadows, and other colors what they are.
+        let shade = orange.map(|v| to_screen(to_light(v) * 0.4));
+        let [dark, bright] = [shade, orange].map(|c| to_lab(at(c, 75.0).unwrap())[0]);
+        assert!(dark < bright * 0.8, "{dark} {bright}");
+        assert_eq!((at([90, 90, 90], 40.0), painter.patterned([90, 90, 90])), (None, 0.0));
+        assert!(painter.needs_places() && painter.patterned(orange) == 1.0);
+        // Half way up it is the middle of the two, and the first one where nobody knows the place.
+        let middle: Lab = std::array::from_fn(|i| (to_lab([0x2b, 0x6f, 0xd9])[i] + to_lab([0x20, 0xc0, 0x60])[i]) / 2.0);
+        assert!(near(at(orange, 37.5).unwrap(), from_lab(middle), 2) && painter.paint(orange) == at(orange, 0.0), "{:?}", painter.paint(orange));
+        assert!(!Recolor { changes: vec![change("#d9822b", "#2b6fd9", 0.1)], ..Recolor::default() }.for_texture("x").unwrap().needs_places());
+    }
+
+    #[test]
+    fn a_pattern_needs_colors_and_a_size() {
+        let made = |colors: &[&str], size: f32| patterned("#d9822b", "#2b6fd9", Kind::Tiger, colors, size).check();
+        assert!(made(&["#101010"], 1.0).is_ok() && made(&["#101010", "#ffffff", "#ff0000"], 0.5).is_ok());
+        for bad in [made(&[], 1.0), made(&["#101010"; 4], 1.0), made(&["black"], 1.0), made(&["#101010"], f32::NAN)] {
+            assert!(bad.unwrap_err().contains("two to 4 colors"));
+        }
+        // It is kept as it is, and a skin without one is saved as before.
+        let r = patterned("#d9822b", "#2b6fd9", Kind::Camo, &["#101010"], 1.5);
+        let text = serde_json::to_string(&r).unwrap();
+        assert!(text.contains(r##""pattern":{"kind":"camo","colors":["#101010"],"size":1.5}"##), "{text}");
+        assert_eq!(serde_json::from_str::<Recolor>(&text).unwrap(), r);
+        assert!(!serde_json::to_string(&change("#ff0000", "#0000ff", 0.2)).unwrap().contains("pattern"));
+    }
+
     /// The window's drawing program and its own copy of this file have to give
     /// the same colors: an interface check compares them with these examples.
     /// `DCMM_WRITE_EXAMPLES=1` writes them anew.
@@ -394,6 +525,9 @@ mod tests {
         struct Example {
             recolor: Recolor,
             colors: Vec<[u8; 3]>,
+            /// Where each of them is on a model 75 units tall, for patterns.
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            places: Vec<[f32; 3]>,
             painted: Vec<[u8; 3]>,
         }
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/recolor.json");
@@ -414,7 +548,23 @@ mod tests {
             Recolor { all: Shift { hue: -120.0, strength: 0.3, light: 1.5, one: false }, changes: vec![] },
             Recolor { all: Shift { hue: 150.0, strength: 1.2, light: 0.9, one: true }, changes: vec![change("#2b2bc8", "#c02060", 0.3)] },
         ];
-        let made: Vec<Example> = recolors.into_iter().map(|recolor| Example { painted: colors.iter().map(|c| paint(&recolor, *c)).collect(), colors: colors.clone(), recolor }).collect();
+        let mut made: Vec<Example> = recolors.into_iter().map(|recolor| Example { painted: colors.iter().map(|c| paint(&recolor, *c)).collect(), colors: colors.clone(), places: Vec::new(), recolor }).collect();
+        // Places strewn over a model, always the same ones.
+        let mut number = 7u32;
+        let mut random = |low: f32, high: f32| {
+            number = number.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            low + (high - low) * (number >> 16 & 0x3ff) as f32 / 1024.0
+        };
+        for (i, kind) in pattern::KINDS.into_iter().enumerate() {
+            let more = &["#1c1c22", "#e8d9b0", "#8c1c5c"][..1 + i % 3];
+            let recolor = patterned("#d9822b", "#2b6fd9", kind, more, [1.0, 0.6, 1.7][i / 3 % 3]);
+            let places: Vec<[f32; 3]> = (0..160).map(|_| [random(-12.0, 12.0), random(-30.0, 30.0), random(0.0, 75.0)]).collect();
+            // The color itself, darker, brighter, and one that is only half of it.
+            let colors: Vec<[u8; 3]> = (0..places.len()).map(|i| [[0xd9, 0x82, 0x2b], [0xa8, 0x5f, 0x1c], [0xe8, 0x9a, 0x50], [0xc0, 0x8a, 0x50]][i % 4]).collect();
+            let painter = recolor.for_texture("x").unwrap();
+            let painted = colors.iter().zip(&places).map(|(c, place)| painter.paint_at(*c, Some(Spot { place: *place, span: (0.0, 75.0) })).unwrap_or(*c)).collect();
+            made.push(Example { recolor, colors, places, painted });
+        }
         if std::env::var_os("DCMM_WRITE_EXAMPLES").is_some() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, serde_json::to_string(&made).unwrap() + "\n").unwrap();
@@ -422,7 +572,7 @@ mod tests {
         let kept: Vec<Example> = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(kept.len(), made.len());
         for (kept, made) in kept.iter().zip(&made) {
-            assert_eq!((&kept.recolor, &kept.colors), (&made.recolor, &made.colors));
+            assert_eq!((&kept.recolor, &kept.colors, &kept.places), (&made.recolor, &made.colors, &made.places));
             // The last digit may differ from one kind of processor to another.
             assert!(kept.painted.iter().zip(&made.painted).all(|(a, b)| near(*a, *b, 1)), "write them anew with DCMM_WRITE_EXAMPLES=1");
         }

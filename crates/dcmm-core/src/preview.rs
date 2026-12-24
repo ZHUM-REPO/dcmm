@@ -7,6 +7,7 @@
 //! JSON description, the description, and then the vertices, triangles and
 //! pictures it points into.
 
+use crate::ground::{self, Ground, Lay};
 use crate::material::{self, Material};
 use crate::mesh::{self, Model};
 use crate::resource::Resource;
@@ -214,26 +215,123 @@ pub fn hero_model(game: &Sources, code: &str) -> Result<Shown, String> {
     Ok(Shown { path, name, units: Vec::new(), own: false, in_game: true, hero: true, size: 0 })
 }
 
-/// The files of the color textures a model wears in any of its looks.
-pub(crate) fn color_textures(sources: &Sources, path: &str) -> Result<Vec<String>, String> {
+/// The color textures a model wears in any of its looks.
+pub(crate) struct Worn {
+    model: Model,
+    /// Material (`x.vmat_c`) to the file of its color texture.
+    colors: BTreeMap<String, String>,
+}
+
+impl Worn {
+    /// Their files, each once.
+    pub fn textures(&self) -> Vec<String> {
+        self.colors.values().collect::<BTreeSet<_>>().into_iter().cloned().collect()
+    }
+
+    /// Its color texture in any look, for the parts of a mesh: mesh, part and
+    /// file. Another look puts the material in the same place of its list.
+    fn everywhere(&self) -> BTreeMap<&str, Vec<(usize, usize)>> {
+        let looks = &self.model.looks;
+        let mut out: BTreeMap<&str, Vec<(usize, usize)>> = BTreeMap::new();
+        for (m, mesh) in self.model.meshes.iter().enumerate() {
+            for (p, part) in mesh.parts.iter().enumerate() {
+                let place = looks.first().and_then(|l| l.materials.iter().position(|m| *m == part.material));
+                let others = place.into_iter().flat_map(|at| looks.iter().filter_map(move |l| l.materials.get(at)));
+                for texture in std::iter::once(&part.material).chain(others).filter_map(|m| self.colors.get(&compiled(m))) {
+                    let parts = out.entry(texture).or_default();
+                    if parts.last() != Some(&(m, p)) {
+                        parts.push((m, p));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// How all its color textures lie on the model.
+    pub fn lay_out(&self) -> Laid {
+        let jobs: Vec<(&str, Vec<(usize, usize)>)> = self.everywhere().into_iter().collect();
+        let lays = in_parallel(&jobs, |(_, parts)| ground::lay(&self.model.meshes, parts));
+        let (area, twice) = lays.iter().flatten().fold((0.0, 0.0), |(a, t), l| (a + l.area, t + l.twice));
+        // Where much of a model shows the same on both sides, a pattern only
+        // goes on without a break if all of it does.
+        let mirrored = twice > area * 0.2;
+        let lays = jobs.iter().zip(lays).filter_map(|((name, _), lay)| Some((name.to_string(), lay?))).collect();
+        Laid { lays, mirrored, span: self.model.span() }
+    }
+}
+
+/// How the color textures of a model lie on it.
+pub(crate) struct Laid {
+    lays: BTreeMap<String, Lay>,
+    pub mirrored: bool,
+    span: (f32, f32),
+}
+
+impl Laid {
+    /// For each mesh the places its vertices show the pattern of, if some of
+    /// them are lent one. `dressed` gives a part's material in a look.
+    fn lent(&self, whole: &Worn, dressed: &impl Fn(&str) -> String) -> Vec<Option<Vec<ground::Place>>> {
+        let meshes = &whole.model.meshes;
+        let wears: Vec<Vec<Option<&String>>> = meshes.iter().map(|m| m.parts.iter().map(|p| whole.colors.get(&dressed(&p.material))).collect()).collect();
+        let mut out = vec![None; meshes.len()];
+        for (name, lay) in &self.lays {
+            for (m, _, v, place) in lay.lent.iter().filter(|(m, p, ..)| wears[*m][*p] == Some(name)) {
+                out[*m].get_or_insert_with(|| meshes[*m].places())[*v as usize] = *place;
+            }
+        }
+        out
+    }
+
+    /// For each texture where it lies on the model.
+    pub fn grounds(self) -> BTreeMap<String, Ground> {
+        self.lays.into_iter().map(|(name, lay)| (name, Ground { sheet: lay.sheet, side: lay.side, triangles: lay.triangles, span: self.span, mirrored: self.mirrored })).collect()
+    }
+}
+
+/// Does something with each of `jobs`, on all processor cores.
+fn in_parallel<T: Sync, R: Send>(jobs: &[T], one: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new((0..jobs.len()).map(|_| None).collect::<Vec<Option<R>>>());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(2, usize::from).min(8).min(jobs.len()) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(job) = jobs.get(i) else { break };
+                let result = one(job);
+                if let Ok(mut done) = done.lock() {
+                    done[i] = Some(result);
+                }
+            });
+        }
+    });
+    done.into_inner().unwrap_or_default()
+}
+
+pub(crate) fn worn(sources: &Sources, path: &str) -> Result<Worn, String> {
     let path = compiled(path);
     let (_, bytes) = sources.get(&BTreeSet::from([path.clone()])).remove(&path).ok_or_else(|| format!("{path} is not there"))?;
     let model = mesh::read(&bytes, |name| {
         let name = compiled(name);
         sources.get(&BTreeSet::from([name.clone()])).remove(&name).map(|f| f.1)
     })?;
+    Ok(with_colors(sources, model))
+}
+
+/// Looks up the color textures of a model's materials.
+fn with_colors(sources: &Sources, model: Model) -> Worn {
     let names: BTreeSet<String> = model.materials().iter().map(|m| compiled(m)).collect();
-    let mut out: BTreeSet<String> = BTreeSet::new();
+    let mut colors = BTreeMap::new();
     for (name, (_, bytes)) in sources.get(&names) {
         match material::read(&bytes) {
             Ok(m) if !m.color.is_empty() => {
-                out.insert(compiled(&m.color));
+                colors.insert(name, compiled(&m.color));
             }
             Ok(_) => {}
             Err(e) => log::warn!("preview: {name} could not be read: {e}"),
         }
     }
-    Ok(out.into_iter().collect())
+    Worn { model, colors }
 }
 
 #[derive(Debug, Serialize)]
@@ -244,6 +342,9 @@ struct SceneMesh {
     options: Option<Vec<u32>>,
     vertices: usize,
     vertices_at: usize,
+    /// For each vertex the place whose pattern it shows, if others share
+    /// their spot of the texture (see `ground.rs`).
+    grounds_at: Option<usize>,
     indices: usize,
     indices_at: usize,
     parts: Vec<ScenePart>,
@@ -309,6 +410,9 @@ struct ScenePicture {
     own: bool,
     /// Its colors can be changed (see `recolored.rs`).
     paint: bool,
+    /// For a pattern it is a sheet by itself (see `ground.rs`): where its
+    /// middle is, and how wide it is there.
+    sheet: Option<[f32; 4]>,
     width: u32,
     height: u32,
     channels: usize,
@@ -322,6 +426,10 @@ struct Scene {
     /// The model's file is in the mod.
     own: bool,
     triangles: usize,
+    /// From where to where the model reaches in height.
+    span: (f32, f32),
+    /// A pattern is the same on both sides.
+    mirrored: bool,
     meshes: Vec<SceneMesh>,
     choices: Vec<SceneChoice>,
     /// Sets of materials that look different, by number.
@@ -368,6 +476,10 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         sources.get(&BTreeSet::from([name.clone()])).remove(&name).map(|f| f.1)
     })?;
     drop(bytes);
+    let whole = with_colors(sources, model);
+    let laid = whole.lay_out();
+    let model = &whole.model;
+    let spread = begun.elapsed();
 
     // The material of a part in the look asked for.
     let base = model.looks.first().map(|l| l.materials.as_slice()).unwrap_or_default();
@@ -457,6 +569,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
                     name: job.0.clone(),
                     own: files.get(&job.0).is_some_and(|f| f.0 < own),
                     paint: job.1 == Keep::Color.channels() && files.get(&job.0).is_some_and(|f| crate::recolored::may_paint(&job.0, f.0 < own, &f.1)),
+                    sheet: laid.lays.get(&job.0).and_then(|l| l.sheet).map(|s| [s.middle[0], s.middle[1], s.middle[2], s.side]),
                     width: picture.width,
                     height: picture.height,
                     channels: picture.channels,
@@ -501,11 +614,13 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
     let meshes = model
         .meshes
         .iter()
-        .map(|m| SceneMesh {
+        .zip(laid.lent(&whole, &dressed))
+        .map(|(m, lent)| SceneMesh {
             name: m.name.clone(),
             options: (!options.is_empty() && m.mask != u64::MAX).then(|| options.iter().copied().filter(|o| m.mask >> o & 1 == 1).collect()),
             vertices: m.vertices.len() / mesh::VERTEX_BYTES,
             vertices_at: place(&m.vertices),
+            grounds_at: lent.map(|places| place(&places.iter().flatten().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())),
             indices: m.indices.len(),
             indices_at: place(&m.indices.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>()),
             parts: m
@@ -525,6 +640,8 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         name: path.trim_end_matches("_c").to_string(),
         own: from < own,
         triangles: model.triangles(),
+        span: model.span(),
+        mirrored: laid.mirrored,
         meshes,
         choices: model
             .choices
@@ -532,7 +649,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
             .filter(|c| c.options.len() > 1)
             .map(|c| SceneChoice { name: c.name.clone(), options: c.options.iter().map(|(name, number)| SceneOption { name: name.clone(), number: *number, on: model.shown >> number & 1 == 1 }).collect() })
             .collect(),
-        looks: looks(&model),
+        looks: looks(model),
         look,
         materials: scene_materials,
         pictures,
@@ -546,7 +663,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
     out.extend_from_slice(&json);
     out.extend_from_slice(&data);
     log::info!(
-        "preview: {path}: {} vertices, {} triangles, {} material(s), {} picture(s) of at most {side} pixels, {} missing file(s), {} bytes in {} ms ({} ms reading)",
+        "preview: {path}: {} vertices, {} triangles, {} material(s), {} picture(s) of at most {side} pixels, {} missing file(s), {} bytes in {} ms ({} ms for the model and where its textures lie, then {} ms reading)",
         model.vertices(),
         scene.triangles,
         scene.materials.len(),
@@ -554,7 +671,8 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         scene.missing.len(),
         out.len(),
         begun.elapsed().as_millis(),
-        read.as_millis()
+        spread.as_millis(),
+        (read - spread).as_millis()
     );
     for file in &scene.missing {
         log::debug!("preview: neither the mod nor the game has {file}");
@@ -573,21 +691,7 @@ fn decode(jobs: &[(&(String, usize), Keep)], files: &HashMap<String, (usize, Vec
         let most = if *keep == Keep::Color { side } else { side / 2 };
         Ok((texture::read_from(bytes, &resource, most, *keep)?, average))
     };
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let done = std::sync::Mutex::new((0..jobs.len()).map(|_| None).collect::<Vec<Option<Decoded>>>());
-    std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(2, usize::from).min(8) {
-            scope.spawn(|| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(job) = jobs.get(i) else { break };
-                let result = one(job);
-                if let Ok(mut done) = done.lock() {
-                    done[i] = Some(result);
-                }
-            });
-        }
-    });
-    done.into_inner().unwrap_or_default().into_iter().map(|d| d.unwrap_or_else(|| Err("the picture was not unpacked".into()))).collect()
+    in_parallel(jobs, one).into_iter().map(|d| d.unwrap_or_else(|| Err("the picture was not unpacked".into()))).collect()
 }
 
 /// Reads a finished scene again, for tests here and in the manager.
@@ -738,8 +842,38 @@ mod tests {
         assert!(hero_model(&w.sources(&[0]), "haze").unwrap_err().contains("no model"));
         assert!(hero_model(&w.sources(&[1]), "ghost").unwrap_err().contains("not found"));
         // The second look's texture counts, the glow of the gun does not.
-        assert_eq!(color_textures(&w.sources(&[0]), "models/heroes_staging/haze/haze.vmdl").unwrap(), ["t/gold.vtex_c", "t/gun.vtex_c", "t/skin.vtex_c"]);
-        assert!(color_textures(&w.sources(&[1]), "models/heroes_staging/haze/haze.vmdl").is_err());
+        let all = worn(&w.sources(&[0]), "models/heroes_staging/haze/haze.vmdl").unwrap();
+        assert_eq!(all.textures(), ["t/gold.vtex_c", "t/gun.vtex_c", "t/skin.vtex_c"]);
+        assert!(worn(&w.sources(&[1]), "models/heroes_staging/haze/haze.vmdl").is_err());
+        // The gold is worn where the skin is, only in another look.
+        let on = all.everywhere();
+        assert!(on["t/gold.vtex_c"] == on["t/skin.vtex_c"] && on["t/gun.vtex_c"] != on["t/skin.vtex_c"], "{on:?}");
+        let grounds = all.lay_out().grounds();
+        assert!(grounds.keys().eq(all.textures().iter()) && grounds.values().all(|g| g.span == all.model.span() && !g.mirrored));
+    }
+
+    #[test]
+    fn pieces_on_one_spot_show_the_pattern_of_the_one_that_has_it() {
+        // Two sleeves on one spot of the texture, and a coat that has its own.
+        let sleeve = |y: f32| ([[0.0, 0.0], [0.4, 0.4]], [[0.0, y, 40.0], [0.0, y * 1.5, 45.0]]);
+        let coat = ([[0.5, 0.5], [0.95, 0.95]], [[0.0, -8.0, 20.0], [0.0, 8.0, 36.0]]);
+        let model = Model {
+            meshes: vec![ground::testing::mesh(&[coat]), ground::testing::mesh(&[sleeve(10.0), sleeve(-10.0)])],
+            looks: ["x", "gold"].map(|m| mesh::Look { name: m.into(), materials: vec![format!("{m}.vmat")] }).to_vec(),
+            ..Model::default()
+        };
+        let whole = Worn { model, colors: ["x", "gold"].map(|m| (format!("{m}.vmat_c"), format!("{m}.vtex_c"))).into() };
+        let laid = whole.lay_out();
+        // Of 306 square units 50 are there twice.
+        assert!(!laid.mirrored && laid.lays.len() == 2, "too little of it to make all of it the same on both sides");
+        for look in ["x", "gold"] {
+            let lent = laid.lent(&whole, &|_| format!("{look}.vmat_c"));
+            let own = whole.model.meshes[1].places();
+            assert!(lent[0].is_none() && lent[1].as_ref().is_some_and(|l| l[..4] == own[..4] && l[4..] == own[..4]), "{lent:?}");
+        }
+        assert!(laid.lent(&whole, &|_| "other.vmat_c".into()).iter().all(Option::is_none), "nothing is lent on a texture it does not wear");
+        let grounds = laid.grounds();
+        assert!(grounds["x.vtex_c"].triangles.len() == 6 && grounds["x.vtex_c"].side > 20.0 && grounds["x.vtex_c"].sheet.is_none());
     }
 
     #[test]
@@ -762,6 +896,9 @@ mod tests {
         assert_eq!((value(0, "color"), value(1, "color"), value(1, "glow")), ((77, true, 4), (20, false, 4), (30, false, 1)));
         assert_eq!((info["materials"][1]["glowScale"].as_f64(), info["materials"][0]["glowScale"].as_f64(), info["materials"][0]["average"][0].as_f64()), (Some(2.0), Some(0.0), Some(0.5)));
         assert_eq!(info["missing"], serde_json::json!([]));
+        // All corners of its squares wear one pixel, so there is no room for a pattern.
+        assert_eq!((&info["span"], info["mirrored"].as_bool(), &info["meshes"][0]["groundsAt"]), (&serde_json::json!([7.0, 7.0]), Some(false), &serde_json::Value::Null));
+        assert_eq!(info["pictures"][info["materials"][0]["color"].as_u64().unwrap() as usize]["sheet"], serde_json::json!([4.0, 2.0, 7.0, 0.0]));
         // The game alone.
         let bytes = scene(&w.sources(&[0]), 0, HAZE, 0).unwrap();
         let (info, data) = open(&bytes);

@@ -276,7 +276,7 @@ function EffectsWindow({ target: { hero }, mod }: { target: EffectsTarget; mod: 
               </div>
             ) : (
               <>
-                <ColorPanel key={group} draft={draft} onDraft={set} main={main} hint="Choose a color and what it becomes. Lighter and darker shades of it change along." note={null} lit={lit} onLit={setLit} onPeek={setPeek} />
+                <ColorPanel key={group} draft={draft} onDraft={set} main={main} hint="Choose a color and what it becomes. Lighter and darker shades of it change along." note={null} lit={lit} onLit={setLit} onPeek={setPeek} patterns={false} />
                 {group !== ALL && drafts[group] && colors[ALL] && (
                   <Button size="sm" variant="ghost" onClick={() => forget(group)}>
                     Color it like all of them

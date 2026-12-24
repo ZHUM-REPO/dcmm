@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Patterns on skins** (since 0.90.0): under "Change look", a color can become
+  a pattern instead of another color: a fade from the feet to the head,
+  stripes, tiger, camouflage, leopard, dots, marble, liquid, galaxy, cracks,
+  checks or pixels, in two to four colors and any size. It goes on over the
+  model from one part to the next, folds and shadows stay, and the 3D view
+  shows it at once, as it will be saved. Guns get enough pixels for it, too.
 - **Several mods, one list** (since 0.89.0): two mods that each change a hero
   both bring the game's whole list of heroes along, and the game reads only
   one of them. "Put them together" on either mod's page, or the switch in
@@ -753,9 +759,7 @@ DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
 application are **not** in DCMM:
 
-- From DMM's "Mod Foundry": swapping sounds (changing a skin's colors and a
-  hero's pictures is there since 0.82.0 and 0.83.0); and animations, cloth
-  and effects in the 3D preview.
+- From DMM's "Mod Foundry": animations, cloth and effects in the 3D preview.
 - A live match view and the region/server picker.
 - What needs DMM's own servers or an account there: cloud backup of profiles,
   a community crosshair library, squads, reports of broken mods, and a hosted
@@ -1112,9 +1116,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 450 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 465 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 223 interface checks in a real browser
+npm run test:ui             # 225 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1133,7 +1137,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.89.0. The test suites above pass, and the real application was run in
+Version 0.90.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

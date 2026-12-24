@@ -501,7 +501,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   /** What works out how loud a sound is and makes it louder. */
   soundTools: () => import("./heroSounds"),
   /** A recolor worked out by the window's code and by its drawing program. */
-  paintBoth: async (recolor: Recolor, colors: [number, number, number][]) => (await import("./mockPaint")).paintBoth(recolor, colors),
+  paintBoth: async (recolor: Recolor, colors: [number, number, number][], places?: [number, number, number][]) => (await import("./mockPaint")).paintBoth(recolor, colors, places),
   get pictures() {
     return pictures;
   },
