@@ -1,12 +1,12 @@
 {
-  "version": "0.83.0",
-  "notes": "Pictures of your own for a hero: the card, the portrait, the icons and the weapon, placed in the game's frames and saved as one mod. A skin with changed colors can give them to the hero's pictures.",
+  "version": "0.84.0",
+  "notes": "Sounds of your own for a hero: everything a hero is heard with, by ability, weapon and voice lines with their text. Play it, put your own sound or silence in its place, as loud as the game's, and save it as one mod.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.83.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.83.0-setup.exe",
-    "size": 4790078,
-    "sha256": "4e94395d7d0468d13931d94067fca6084f9daaa52c1f8c80b2d00e6b23d9105c"
+    "name": "DCMM-0.84.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.84.0-setup.exe",
+    "size": 4873826,
+    "sha256": "2d6170bfe55bb5c34bc8013379d05c6976663dd50b8f30653f60be8ab5c24b33"
   },
-  "signature": "DtGTao6JuZ9Dx6olhGhE7LdQFTe3B9duHwkESE8PwTztVSLttTTvMDgZfG3yfr2WQPVf+baOC50TJH/NCtrKDw=="
+  "signature": "kYLcYFypViXDMK++sXN4OCCdoLEjwzLmlkZl8cefDm0m6sZ1/mCeEIF9sbAqfmmpNZ7RUIahRl+6FZFAtYqBBg=="
 }
