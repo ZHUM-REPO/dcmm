@@ -70,7 +70,7 @@ impl Mesh {
     /// Where its vertices are.
     pub fn places(&self) -> Vec<[f32; 3]> {
         let f = |v: &[u8], at: usize| f32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]);
-        self.vertices.chunks_exact(VERTEX_BYTES).map(|v| [f(v, 0), f(v, 4), f(v, 8)]).collect()
+        self.vertices.as_chunks::<VERTEX_BYTES>().0.iter().map(|v| [f(v, 0), f(v, 4), f(v, 8)]).collect()
     }
 }
 
