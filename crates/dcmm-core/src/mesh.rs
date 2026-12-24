@@ -7,6 +7,7 @@
 //! their own (`MVTX`, `MIDX`), described by the `CTRL` block, and the older
 //! one with all buffers of a mesh in one `MBUF` block.
 
+use crate::anim::{Bone, Stand};
 use crate::kv3::{self, Node};
 use crate::meshopt;
 use crate::resource::Resource;
@@ -15,6 +16,9 @@ use crate::resource::Resource;
 /// direction it faces (three signed bytes and one unused), texture
 /// coordinate (two 32-bit floats), color (four bytes).
 pub const VERTEX_BYTES: usize = 28;
+/// Bytes of a vertex in [`Mesh::bones`]: four numbers of 16 bits, four
+/// shares of 8 bits that make 255 together.
+pub const BONE_BYTES: usize = 12;
 
 /// Far more than any hero has; keeps a broken file from filling the memory.
 const MAX_VERTICES: usize = 4_000_000;
@@ -25,6 +29,9 @@ pub struct Mesh {
     /// The choices that show this mesh, a bit for each ([`Choice`]).
     pub mask: u64,
     pub vertices: Vec<u8>,
+    /// The bones each vertex moves with, [`BONE_BYTES`] for each: four
+    /// numbers of bones of the model and four shares; empty if none moves.
+    pub bones: Vec<u8>,
     /// Three corners for each triangle.
     pub indices: Vec<u32>,
     pub parts: Vec<Part>,
@@ -59,6 +66,8 @@ pub struct Look {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Model {
     pub name: String,
+    /// What its vertices hang on, and the animations move.
+    pub bones: Vec<Bone>,
     pub meshes: Vec<Mesh>,
     pub choices: Vec<Choice>,
     /// The choices the game starts with.
@@ -341,13 +350,94 @@ fn convert(buffers: &[&Buffer], out: &mut Vec<u8>) -> Result<usize, String> {
     Ok(count)
 }
 
+/// Writes which bones the vertices of a draw call's buffers move with. A
+/// mesh that names none hangs on the first one of its list. `bone` turns a
+/// number in the buffer into one of the model's bones.
+fn hang(buffers: &[&Buffer], count: usize, bone: &dyn Fn(usize) -> u16, out: &mut Vec<u8>) {
+    let find = |name: &str| buffers.iter().find_map(|b| b.field(name).map(|f| (*b, f)));
+    let (numbers, shares) = (find("BLENDINDICES"), find("BLENDWEIGHT").or_else(|| find("BLENDWEIGHTS")));
+    let bytes = |found: Option<(&Buffer, &Field)>, i: usize| -> [u8; 16] {
+        let mut out = [0; 16];
+        if let Some((b, f)) = found {
+            let from = i * b.size + f.offset;
+            let raw = b.data.get(from..((i + 1) * b.size).min(from + 16)).unwrap_or_default();
+            out[..raw.len()].copy_from_slice(raw);
+        }
+        out
+    };
+    // Two, four or eight bones for each vertex, in one or two bytes.
+    let (most, wide) = match numbers.map(|(_, f)| f.format) {
+        Some(30) => (4, false),
+        Some(12) => (8, false),
+        Some(14) => (4, true),
+        Some(3 | 4) => (8, true),
+        Some(38) => (2, true),
+        _ => (0, false),
+    };
+    let share_format = shares.map(|(_, f)| f.format);
+    out.reserve(count * BONE_BYTES);
+    for i in 0..count {
+        let (n, s) = (bytes(numbers, i), bytes(shares, i));
+        let mut all: Vec<(u16, u32)> = (0..most)
+            .map(|k| {
+                let number = if wide { usize::from(u16::from_le_bytes([n[k * 2], n[k * 2 + 1]])) } else { usize::from(n[k]) };
+                let share = match share_format {
+                    Some(28) if k < 4 => u32::from(s[k]),
+                    Some(11) => u32::from(s[k]),
+                    Some(35) if k < 2 => u32::from(s[k * 2 + 1]),
+                    None if k == 0 => 255,
+                    _ => 0,
+                };
+                (bone(number), share)
+            })
+            .filter(|(_, share)| *share > 0)
+            .collect();
+        if all.is_empty() {
+            all.push((bone(0), 255));
+        }
+        all.sort_by_key(|a| std::cmp::Reverse(a.1));
+        all.truncate(4);
+        let sum: u32 = all.iter().map(|a| a.1).sum();
+        let mut left = 255;
+        let mut four = [(0u16, 0u8); 4];
+        for (k, (bone, share)) in all.iter().enumerate().rev() {
+            // The heaviest comes last here and takes what rounding left over.
+            let share = if k == 0 { left } else { share * 255 / sum };
+            left -= share;
+            four[k] = (*bone, share as u8);
+        }
+        out.extend(four.iter().flat_map(|f| f.0.to_le_bytes()));
+        out.extend(four.iter().map(|f| f.1));
+    }
+}
+
+/// The model's own bones.
+fn bones(node: &Node) -> Vec<Bone> {
+    let numbers = |node: &Node| node.list().iter().map(|v| v.number().unwrap_or(0.0) as f32).collect::<Vec<f32>>();
+    let (on, places, turns, scales) = (node.at("m_nParent").list(), node.at("m_bonePosParent").list(), node.at("m_boneRotParent").list(), node.at("m_boneScaleParent").list());
+    node.at("m_boneName")
+        .list()
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Bone {
+            name: name.text().to_string(),
+            on: on.get(i).and_then(Node::number).filter(|p| *p >= 0.0).map(|p| p as usize),
+            rest: Stand {
+                place: places.get(i).and_then(|v| numbers(v).try_into().ok()).unwrap_or([0.0; 3]),
+                turn: turns.get(i).and_then(|v| numbers(v).try_into().ok()).unwrap_or([0.0, 0.0, 0.0, 1.0]),
+                scale: scales.get(i).and_then(Node::number).unwrap_or(1.0) as f32,
+            },
+        })
+        .collect()
+}
+
 fn handle(node: &Node) -> usize {
     node.at("m_hBuffer").whole().unwrap_or(0) as usize
 }
 
 /// Puts a mesh together from its description (`m_sceneObjects`) and buffers.
-fn assemble(name: &str, mask: u64, data: &Node, vertex: &[Buffer], index: &[Buffer]) -> Result<Mesh, String> {
-    let mut mesh = Mesh { name: name.to_string(), mask, vertices: Vec::new(), indices: Vec::new(), parts: Vec::new() };
+fn assemble(name: &str, mask: u64, data: &Node, vertex: &[Buffer], index: &[Buffer], bone: Option<&dyn Fn(usize) -> u16>) -> Result<Mesh, String> {
+    let mut mesh = Mesh { name: name.to_string(), mask, vertices: Vec::new(), bones: Vec::new(), indices: Vec::new(), parts: Vec::new() };
     // Where the corners of a set of buffers start, and how many there are.
     let mut placed: Vec<(Vec<usize>, usize, usize)> = Vec::new();
     for call in data.at("m_sceneObjects").list().iter().flat_map(|o| o.at("m_drawCalls").list()) {
@@ -363,6 +453,9 @@ fn assemble(name: &str, mask: u64, data: &Node, vertex: &[Buffer], index: &[Buff
             None => {
                 let start = mesh.vertices.len() / VERTEX_BYTES;
                 let corners = convert(&used, &mut mesh.vertices)?;
+                if let Some(bone) = bone {
+                    hang(&used, corners, bone, &mut mesh.bones);
+                }
                 placed.push((handles, start, corners));
                 (start, corners)
             }
@@ -414,6 +507,13 @@ fn choices(names: &[Node]) -> Vec<Choice> {
     out
 }
 
+/// The bones of a model, without the rest of it.
+pub fn bones_of(bytes: &[u8]) -> Result<Vec<Bone>, String> {
+    let resource = Resource::parse(bytes)?;
+    let data = kv3::read(&resource.block("DATA").ok_or("the model has no DATA block")?.data)?;
+    Ok(bones(data.at("m_modelSkeleton")))
+}
+
 /// Reads a model. `other` gets the files it refers to (older models keep
 /// their meshes in files of their own), by path, `None` when there is none.
 pub fn read(bytes: &[u8], other: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Model, String> {
@@ -425,6 +525,15 @@ pub fn read(bytes: &[u8], other: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
     let finest = details.iter().filter(|m| **m != 0).map(|m| m.trailing_zeros()).min().unwrap_or(0);
     let wanted = |i: usize| details.get(i).is_none_or(|m| m >> finest & 1 == 1);
     let mask = |i: usize| groups.get(i).copied().unwrap_or(u64::MAX);
+    let bones = bones(data.at("m_modelSkeleton"));
+    // Which bone of the model a number in the buffers of a mesh means.
+    let (table, starts) = (data.at("m_remappingTable").list(), data.at("m_remappingTableStarts").list());
+    let bone = |mesh: usize, number: usize| -> u16 {
+        let start = starts.get(mesh).and_then(Node::whole).map(|s| s as usize);
+        let found = start.map_or(Some(number), |s| table.get(s + number).and_then(Node::whole).map(|b| b as usize));
+        found.filter(|b| *b < bones.len()).unwrap_or(0) as u16
+    };
+    let moves = !bones.is_empty();
 
     let mut meshes = Vec::new();
     let mut trouble = None;
@@ -456,7 +565,7 @@ pub fn read(bytes: &[u8], other: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
             } else {
                 packed_together(&block(entry.at("vbib_block").whole())?.data)?
             };
-            assemble(name, mask(number), &node, &vertex, &index)
+            assemble(name, mask(number), &node, &vertex, &index, moves.then_some(&|n| bone(number, n)))
         })());
     }
     for (i, path) in data.at("m_refMeshes").list().iter().enumerate() {
@@ -476,7 +585,7 @@ pub fn read(bytes: &[u8], other: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                 }
             };
             let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".vmesh");
-            assemble(name, mask(i), &node, &vertex, &index)
+            assemble(name, mask(i), &node, &vertex, &index, moves.then_some(&|n| bone(i, n)))
         })());
     }
     if meshes.is_empty() {
@@ -490,6 +599,7 @@ pub fn read(bytes: &[u8], other: impl Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
         .collect();
     Ok(Model {
         name: data.at("m_name").text().to_string(),
+        bones,
         meshes,
         choices: choices(data.at("m_meshGroups").list()),
         shown: data.at("m_nDefaultMeshGroupMask").whole().unwrap_or(u64::MAX),
@@ -641,6 +751,37 @@ mod tests {
 
     fn floats(b: &[u8]) -> Vec<f32> {
         b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
+    }
+
+    #[test]
+    fn the_bones_a_vertex_moves_with() {
+        let wide = |all: &[u16]| all.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        let read = |numbers: (u64, Vec<u8>), shares: Option<(u64, Vec<u8>)>| -> Vec<(u16, u8)> {
+            let field = |name: &str, format: u64, offset: usize| Field { name: name.into(), index: 0, format, offset };
+            let mut fields = vec![field("POSITION", 6, 0), field("BLENDINDICES", numbers.0, 12)];
+            let mut one = [vec![0; 12], numbers.1].concat();
+            if let Some((format, bytes)) = shares {
+                fields.push(field("BLENDWEIGHT", format, one.len()));
+                one.extend(bytes);
+            }
+            let buffer = Buffer { count: 2, size: one.len(), fields, data: [one.clone(), one].concat() };
+            let mut out = Vec::new();
+            hang(&[&buffer], 2, &|n| n as u16 + 100, &mut out);
+            assert!(out.len() == 2 * BONE_BYTES && out[..BONE_BYTES] == out[BONE_BYTES..], "both vertices are the same");
+            let four: Vec<(u16, u8)> = (0..4).map(|k| (u16::from_le_bytes([out[k * 2], out[k * 2 + 1]]), out[8 + k])).filter(|f| f.1 > 0).collect();
+            assert_eq!(four.iter().map(|f| u32::from(f.1)).sum::<u32>(), 255);
+            four
+        };
+        // Four bones in bytes, the heaviest first, and one of them without a share.
+        assert_eq!(read((30, vec![1, 2, 3, 4]), Some((28, vec![55, 0, 150, 50]))), [(103, 150), (101, 55), (104, 50)]);
+        // Eight of them: the four heaviest share what the others had.
+        assert_eq!(read((12, vec![1, 2, 3, 4, 5, 6, 7, 8]), Some((11, vec![40, 40, 5, 5, 40, 40, 45, 40]))), [(107, 71), (101, 61), (102, 61), (105, 61)].map(|(b, s)| (b, if b == 107 { 255 - 3 * (40 * 255 / 165) as u8 } else { s })));
+        // Numbers of two bytes, four or eight or two of them.
+        assert_eq!(read((14, wide(&[300, 2, 0, 0])), Some((28, vec![200, 55, 0, 0]))), [(400, 200), (102, 55)]);
+        assert_eq!(read((4, wide(&[300, 2, 3, 4, 5, 6, 7, 8])), Some((11, vec![0, 0, 0, 0, 0, 0, 0, 255]))), [(108, 255)]);
+        assert_eq!(read((38, wide(&[7, 9])), Some((35, wide(&[0x4000, 0xbfff])))), [(109, 191), (107, 64)]);
+        // Only one bone, or none that is named.
+        assert_eq!((read((30, vec![5, 0, 0, 0]), None), read((99, vec![5, 0, 0, 0]), None)), (vec![(105, 255)], vec![(100, 255)]));
     }
 
     #[test]

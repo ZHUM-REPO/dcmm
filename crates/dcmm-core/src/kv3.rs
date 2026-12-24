@@ -32,7 +32,8 @@ pub enum Value {
     F32 { value: f32, at: Pos },
     /// Index into the string table; `None` for the empty string.
     Str(Option<usize>),
-    Blob,
+    /// Binary data, by its number in the block.
+    Blob(usize),
     Array(Vec<Value>),
     Object(Vec<(String, Value)>),
 }
@@ -104,8 +105,8 @@ pub enum Node {
     UInt(u64),
     Float(f64),
     Text(String),
-    /// Binary data; its bytes are not read.
-    Blob,
+    /// Binary data, by its number in the block ([`read_whole`] has its bytes).
+    Blob(usize),
     List(Vec<Node>),
     Object(Vec<(String, Node)>),
 }
@@ -122,7 +123,7 @@ impl Node {
             Value::Float(f) => Node::Float(*f),
             Value::F32 { value, .. } => Node::Float(f64::from(*value)),
             Value::Str(_) => Node::Text(block.text(value).unwrap_or_default().to_string()),
-            Value::Blob => Node::Blob,
+            Value::Blob(number) => Node::Blob(*number),
             Value::Array(items) => Node::List(items.iter().map(|v| Node::from(block, v)).collect()),
             Value::Object(members) => Node::Object(members.iter().map(|(k, v)| (k.clone(), Node::from(block, v))).collect()),
         }
@@ -181,6 +182,12 @@ impl Node {
 pub fn read(bytes: &[u8]) -> Result<Node, String> {
     let (block, root) = Block::open(bytes, true)?;
     Ok(Node::from(&block, &root))
+}
+
+/// Reads a block's values together with its binary blobs.
+pub fn read_whole(bytes: &[u8]) -> Result<(Node, Vec<Vec<u8>>), String> {
+    let (block, root) = Block::open(bytes, true)?;
+    Ok((Node::from(&block, &root), block.read_blobs(bytes)?))
 }
 
 pub(crate) fn u32_at(b: &[u8], at: usize) -> Result<u32, String> {
@@ -487,6 +494,85 @@ impl Block {
         out
     }
 
+    /// What follows the types: how long each blob is, the end mark, and for
+    /// LZ4 how long each packed piece of the blobs is.
+    fn behind_types(&self) -> Result<&[u8], String> {
+        let number = |at: usize| u32_at(&self.header, at).map(|v| v as usize);
+        let (buffer, end) = if self.version == 5 {
+            let (_, end) = lanes(&self.buffer2, number(108)? * 4, [number(88)?, number(92)?, number(96)?, number(100)?], 5)?;
+            (&self.buffer2, end + number(40)?)
+        } else {
+            let (_, end) = lanes(&self.buffer1, 0, [number(28)?, number(64)?, number(32)?, number(36)?], 4)?;
+            // The strings count as types there.
+            let strings_end = self.strings.last().map_or(end, |&(_, e)| e + 1);
+            (&self.buffer1, strings_end + number(40)?.saturating_sub(strings_end - end))
+        };
+        buffer.get(end..).ok_or_else(|| "the types lie outside the buffer".to_string())
+    }
+
+    fn end_mark(&self) -> Result<u32, String> {
+        u32_at(self.behind_types()?, self.blobs * 4)
+    }
+
+    /// The binary blobs of the block, which `bytes` is, in their order.
+    fn read_blobs(&self, bytes: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+        if self.blobs == 0 {
+            return Ok(Vec::new());
+        }
+        let number = |at: usize| u32_at(&self.header, at).map(|v| v as usize);
+        let table = self.behind_types()?;
+        let lengths = (0..self.blobs).map(|i| Ok(u32_at(table, i * 4)? as usize)).collect::<Result<Vec<usize>, String>>()?;
+        let total = lengths.iter().try_fold(0usize, |sum, l| sum.checked_add(*l)).filter(|t| *t <= MAX_UNPACKED).ok_or("the binary blobs are too large")?;
+        // They follow the buffers.
+        let compression = number(20)?;
+        let packed = match (self.version, compression) {
+            (5, 0) => number(72)? + number(80)?,
+            (5, _) => number(76)? + number(84)?,
+            (_, 0) => number(48)?,
+            _ => number(52)?,
+        };
+        let mut input = bytes.get(self.header.len() + packed..).ok_or("the binary blobs are missing")?;
+        let all = match compression {
+            0 => input.get(..total).ok_or("the binary blobs are shorter than the block says")?.to_vec(),
+            1 => {
+                // Pieces of at most a frame each, which may refer to all that came before them.
+                let mut sizes = Lane { data: table.get(self.blobs * 4 + 4..).unwrap_or_default() };
+                let mut all = vec![0u8; total];
+                let mut done = 0;
+                for length in &lengths {
+                    let end = done + length;
+                    while done < end {
+                        let size = u16_at(sizes.take(2)?, 0)? as usize;
+                        let (piece, rest) = input.split_at_checked(size).ok_or("the binary blobs are shorter than the block says")?;
+                        input = rest;
+                        let (before, now) = all.split_at_mut(done);
+                        let before = &before[done.saturating_sub(65536)..];
+                        let now = &mut now[..(end - done).min(LZ4_FRAME as usize)];
+                        let wanted = now.len();
+                        let got = lz4_flex::block::decompress_into_with_dict(piece, now, before).map_err(|e| format!("LZ4: {e}"))?;
+                        if got != wanted {
+                            return Err(format!("LZ4 gave {got} bytes of a blob, {wanted} expected"));
+                        }
+                        done += got;
+                    }
+                }
+                all
+            }
+            // Before version 5 they are packed in another way.
+            method if self.version == 5 => decompress(method as u32, input, total)?,
+            method => return Err(format!("binary blobs with compression method {method} are not supported")),
+        };
+        let mut rest = &all[..];
+        Ok(lengths
+            .iter()
+            .map(|l| {
+                let (one, others) = rest.split_at(*l);
+                rest = others;
+                one.to_vec()
+            })
+            .collect())
+    }
+
     /// Decodes the values from the buffers as they are now.
     fn values(&self) -> Result<Value, String> {
         let h = &self.header;
@@ -517,10 +603,10 @@ impl Block {
             let types = Lane {
                 data: self.buffer2.get(end..end + count_types).ok_or("the types lie outside the buffer")?,
             };
-            if u32_at(&self.buffer2, end + count_types + self.blobs * 4)? != TRAILER {
+            if self.end_mark()? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 5, blobs: self.blobs, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes, main, aux }
+            Reader { version: 5, blobs: self.blobs, seen: 0, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes, main, aux }
         } else {
             let (mut main, end) = lanes(&self.buffer1, 0, [count1, count2, count4, count8], 4)?;
             main.b4.take(4)?;
@@ -530,10 +616,10 @@ impl Block {
             let types = Lane {
                 data: self.buffer1.get(strings_end..strings_end + types_len).ok_or("the types lie outside the buffer")?,
             };
-            if u32_at(&self.buffer1, strings_end + types_len + self.blobs * 4)? != TRAILER {
+            if self.end_mark()? != TRAILER {
                 return Err("the types are not followed by the end mark".into());
             }
-            Reader { version: 4, blobs: self.blobs, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
+            Reader { version: 4, blobs: self.blobs, seen: 0, depth: 0, buffers: self.bases(), strings: &strings, types, object_sizes: Lane::default(), main, aux: main }
         };
         let (kind, _) = reader.kind()?;
         let root = reader.value(kind, Which::Main)?;
@@ -559,8 +645,9 @@ enum Which {
 
 struct Reader<'a> {
     version: u8,
-    /// Binary blobs not yet come across.
+    /// How many binary blobs there are, and how many were come across.
     blobs: usize,
+    seen: usize,
     /// How many lists and objects the value being read is inside of.
     depth: usize,
     /// Address and length of each buffer, to say where a value was read.
@@ -665,8 +752,11 @@ impl<'a> Reader<'a> {
             }
             6 => Value::Str(self.string_index()?),
             7 => {
-                self.blobs = self.blobs.checked_sub(1).ok_or("a binary blob is missing")?;
-                Value::Blob
+                if self.seen == self.blobs {
+                    return Err("a binary blob is missing".into());
+                }
+                self.seen += 1;
+                Value::Blob(self.seen - 1)
             }
             8 => {
                 let len = self.main.b4.i32()?;
@@ -712,8 +802,8 @@ pub(crate) mod testing {
         S(&'a str),
         I(i32),
         F(f32),
-        /// Binary data of this many bytes (its contents are zeros).
-        Blob(u32),
+        /// Binary data.
+        Blob(&'a [u8]),
     }
 
     impl T<'_> {
@@ -730,7 +820,7 @@ pub(crate) mod testing {
     }
 
     pub fn encode(root: &T) -> Vec<u8> {
-        fn walk<'a>(t: &T<'a>, strings: &mut Vec<&'a str>, sizes: &mut Vec<i32>, b4: &mut Vec<i32>, types: &mut Vec<u8>, blobs: &mut Vec<u32>) {
+        fn walk<'a>(t: &T<'a>, strings: &mut Vec<&'a str>, sizes: &mut Vec<i32>, b4: &mut Vec<i32>, types: &mut Vec<u8>, blobs: &mut Vec<&'a [u8]>) {
             let index = |s: &'a str, strings: &mut Vec<&'a str>| -> i32 {
                 let i = strings.iter().position(|x| *x == s).unwrap_or_else(|| {
                     strings.push(s);
@@ -745,7 +835,7 @@ pub(crate) mod testing {
                 }
                 T::I(number) => b4.push(*number),
                 T::F(number) => b4.push(number.to_bits() as i32),
-                T::Blob(length) => blobs.push(*length),
+                T::Blob(bytes) => blobs.push(bytes),
                 T::List(items) => {
                     b4.push(items.len() as i32);
                     for item in items {
@@ -789,13 +879,13 @@ pub(crate) mod testing {
         let mut buffer2: Vec<u8> = sizes.iter().flat_map(|v| v.to_le_bytes()).collect();
         buffer2.extend(b4.iter().flat_map(|v| v.to_le_bytes()));
         buffer2.extend_from_slice(&types);
-        buffer2.extend(blobs.iter().flat_map(|v| v.to_le_bytes()));
+        buffer2.extend(blobs.iter().flat_map(|v| (v.len() as u32).to_le_bytes()));
         buffer2.extend_from_slice(&0xFFEE_DD00u32.to_le_bytes());
         let fields: [(usize, u32); 23] = [
             (112, lists),
             (116, entries),
             (56, blobs.len() as u32),
-            (60, blobs.iter().sum()),
+            (60, blobs.iter().map(|b| b.len() as u32).sum()),
             (0, 0x4B56_3305),
             (28, count1 as u32),
             (32, 1),
@@ -822,7 +912,7 @@ pub(crate) mod testing {
         }
         out.extend_from_slice(&buffer1);
         out.extend_from_slice(&buffer2);
-        out.resize(out.len() + blobs.iter().sum::<u32>() as usize, 0);
+        out.extend(blobs.concat());
         out
     }
 }
@@ -850,20 +940,66 @@ mod tests {
         assert!(Block::decode(&bytes[..bytes.len() - 6]).is_err());
     }
 
+    /// The same block packed with LZ4, its blobs in pieces of a frame that
+    /// refer to those before them.
+    fn packed(plain: &[u8], blobs: &[&[u8]]) -> Vec<u8> {
+        let number = |at: usize| u32_at(plain, at).unwrap() as usize;
+        let (size1, size2) = (number(72), number(80));
+        let mut second = plain[120 + size1..120 + size1 + size2].to_vec();
+        let all = blobs.concat();
+        let (mut done, mut pieces) = (0, Vec::new());
+        for blob in blobs {
+            for piece in blob.chunks(LZ4_FRAME as usize) {
+                let packed = lz4_flex::block::compress_with_dict(piece, &all[done.max(65536) - 65536..done]);
+                second.extend((packed.len() as u16).to_le_bytes());
+                pieces.extend(packed);
+                done += piece.len();
+            }
+        }
+        let (one, two) = (lz4_flex::block::compress(&plain[120..120 + size1]), lz4_flex::block::compress(&second));
+        let mut out = plain[..120].to_vec();
+        for (at, v) in [(20, 1), (52, one.len() + two.len()), (76, one.len()), (80, second.len()), (84, two.len())] {
+            put_u32(&mut out, at, v as u32);
+        }
+        [out, one, two, pieces].concat()
+    }
+
+    #[test]
+    fn packed_blobs_are_put_together_again() {
+        use testing::T;
+        // Longer than a frame, and the second one is much like the first.
+        let long: Vec<u8> = (0..40_000u32).map(|i| (i * i / 7 % 251) as u8).collect();
+        let mut other = long.clone();
+        other[20_000] ^= 1;
+        let root = T::Obj(vec![("a", T::Blob(&long)), ("none", T::Blob(&[])), ("b", T::Blob(&other)), ("last", T::I(7))]);
+        let plain = testing::encode(&root);
+        let packed = packed(&plain, &[&long, &[], &other]);
+        assert!(packed.len() < plain.len() / 2, "{} of {}", packed.len(), plain.len());
+        for bytes in [&plain, &packed] {
+            let (root, blobs) = read_whole(bytes).unwrap();
+            assert_eq!((root.at("b"), root.at("last").whole(), blobs.len()), (&Node::Blob(2), Some(7), 3));
+            assert!(blobs[0] == long && blobs[1].is_empty() && blobs[2] == other);
+        }
+        assert!(read_whole(&packed[..packed.len() - 9]).is_err());
+    }
+
     #[test]
     fn a_block_with_blobs_can_be_read_but_not_changed() {
         use testing::T;
         let bytes = testing::encode(&T::Obj(vec![
             ("name", T::S("glow")),
             ("numbers", T::List(vec![T::I(-3), T::F(0.5), T::S("")])),
-            ("formula", T::Blob(5)),
-            ("inner", T::Obj(vec![("more", T::Blob(2)), ("last", T::I(7))])),
+            ("formula", T::Blob(&[1, 2, 3, 4, 5])),
+            ("inner", T::Obj(vec![("more", T::Blob(&[8, 9])), ("last", T::I(7))])),
         ]));
         assert!(Block::decode(&bytes).unwrap_err().contains("binary blobs"));
         let root = read(&bytes).unwrap();
         assert_eq!(root.at("name").text(), "glow");
         assert_eq!(root.at("numbers").list(), [Node::Int(-3), Node::Float(0.5), Node::Text(String::new())]);
-        assert_eq!((root.at("formula"), root.at("inner").at("last").whole()), (&Node::Blob, Some(7)));
+        assert_eq!((root.at("formula"), root.at("inner").at("last").whole()), (&Node::Blob(0), Some(7)));
+        let (same, blobs) = read_whole(&bytes).unwrap();
+        assert_eq!((&same, same.at("inner").at("more"), &blobs), (&root, &Node::Blob(1), &vec![vec![1, 2, 3, 4, 5], vec![8, 9]]));
+        assert!(read_whole(&bytes[..bytes.len() - 1]).unwrap_err().contains("shorter"));
         // What is not there is nothing, however deep one looks.
         assert_eq!((root.at("inner").at("no").at("such").number(), root.at("name").list().len(), root.has("formula"), root.has("x")), (None, 0, true, false));
         assert_eq!((Node::Int(-1).whole(), Node::Bool(true).whole(), Node::UInt(u64::MAX).whole()), (None, Some(1), Some(u64::MAX)));

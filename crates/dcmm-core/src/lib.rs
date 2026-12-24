@@ -15,6 +15,7 @@
 //! * [`selfupdate`]        - the rules for DCMM updating itself (signed version file, pending installer)
 
 pub mod a2s;
+pub mod anim;
 pub mod archive;
 pub mod autoexec;
 pub mod backup;
@@ -50,6 +51,7 @@ pub mod meshopt;
 pub mod model;
 pub mod modelfix;
 pub mod oldtables;
+pub mod moves;
 pub mod paths;
 pub mod pattern;
 pub mod perf;

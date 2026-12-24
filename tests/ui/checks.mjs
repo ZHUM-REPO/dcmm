@@ -130,6 +130,7 @@ const colors = async () => {
     const count = { red: 0, green: 0, blue: 0, purple: 0, gold: 0, gray: 0, none: 0 };
     let widest = 0;
     let dark = 0;
+    const edge = { left: image.width, top: image.height };
     for (let y = 0, i = 0; y < image.height; y++) {
       let row = 0;
       for (let x = 0; x < image.width; x++, i += 4) {
@@ -139,6 +140,8 @@ const colors = async () => {
           continue;
         }
         row++;
+        edge.left = Math.min(edge.left, x);
+        edge.top = Math.min(edge.top, y);
         const high = Math.max(r, g, b);
         if (high < 80) dark++;
         if (high - Math.min(r, g, b) < 40) count.gray++;
@@ -152,7 +155,7 @@ const colors = async () => {
     const solid = image.width * image.height - count.none;
     const main = Object.entries(count).filter(([k]) => k !== "none").sort((a, b) => b[1] - a[1])[0][0];
     const of = Object.fromEntries(Object.entries(count).map(([k, n]) => [k, n / solid]));
-    return { main, of, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, name: saved.path };
+    return { main, of, share: solid / (image.width * image.height), gray: count.gray / solid, dark: dark / solid, widest: widest / image.width, left: edge.left / image.width, top: edge.top / image.height, name: saved.path };
   });
 };
 /** The changed skins the window asked for. */
@@ -4998,6 +5001,69 @@ try {
   });
   await page.context().close();
 
+  // ---- a model that moves --------------------------------------------------------------
+  page = await openApp(browser, "?moving", problems);
+  /** Waits for the animation with this name; "": the pose the model was made in. */
+  const inMove = (name) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.move ?? "") === want, name, { timeout: 15_000 });
+  const moveChoice = () => page.locator('.preview-side label:has-text("Pose or movement") select');
+  /** How far the left edge of the figure goes within a moment. */
+  const goes = async () => {
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      seen.push((await colors()).left);
+      await page.waitForTimeout(120);
+    }
+    return Math.max(...seen) - Math.min(...seen);
+  };
+  await check("3D preview: a model stands as in the hero selection, runs when asked to, and holds still for a picture", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    const groups = await moveChoice().locator("optgroup").evaluateAll((all) => all.map((g) => `${g.label}: ${[...g.children].map((o) => o.textContent).join(", ")}`).join(" | "));
+    expect(groups === "Poses: Hero selection | Moving: Running, weapon up | Abilities: Sleep dagger | Everything else: Turn left, Weapon run, forward right", groups);
+    // The camera leaves room for the head, which is up in the air there.
+    const posed = await colors();
+    expect(posed.top > 0.01 && posed.share > 0.02, `all of it in view: ${JSON.stringify(posed)}`);
+    await moveChoice().selectOption({ label: "Running, weapon up" });
+    await inMove("weapon_run_n");
+    const running = await goes();
+    expect(running > 0.02, `it runs: ${running}`);
+    await page.click('.preview-tools button[aria-label="Hold it still"]');
+    expect((await goes()) === 0, "it holds still");
+    await page.click('.preview-tools button[aria-label="Let it move"]');
+    expect((await goes()) > 0.02, "and goes on");
+    // Colors are picked on a model that stands still.
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
+    expect((await goes()) === 0 && (await page.locator('.preview-tools button[aria-label="Hold it still"]').count()) === 0, "it stands while its colors are changed");
+    await page.click('.preview-side [role="radio"]:has-text("View")');
+    await moveChoice().selectOption({ label: "As it was made" });
+    await inMove("");
+    await page.locator("text=The model stands in the pose it was made in").waitFor();
+    expect((await page.locator('.preview-tools button[aria-label="Hold it still"]').count()) === 0, "nothing moves");
+    expect((await colors()).gray > 0.01, "and it is drawn");
+    // The last choice holds for the next model.
+    await moveChoice().selectOption({ label: "Sleep dagger" });
+    await inMove("ability_sleep_dagger");
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ability_sleep_dagger");
+    await page.locator('.preview-tools button[aria-label="Let it move"]').waitFor();
+    expect((await goes()) === 0, "with less movement it starts still");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?moving&movesfail", problems);
+  await check("3D preview: without its animations a model is shown as it was made", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    expect((await colors()).main === "red" && (await moveChoice().count()) === 0, "it is there, with nothing to choose");
+  });
+  await page.context().close();
+
   // ---- other colors for a skin ---------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("colors: what the window shows is what the saved textures get", async () => {
@@ -5050,9 +5116,14 @@ try {
     expect(lit.main === "blue" && lit.dark > blue.dark + 0.02, `the gun is dark: ${blue.dark} -> ${lit.dark}`);
     await page.getByLabel("Light up what the open color touches").uncheck();
     await page.fill('.color-save input[type="text"], .color-save .input', "Blue detective");
+    // The message is there only for a moment, so the page itself notes it.
+    await page.evaluate(() => {
+      window.__over = [];
+      new MutationObserver(() => window.__over.push(document.querySelector(".preview-over")?.textContent ?? "")).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     await save.click();
-    await page.locator(".preview-over:has-text('Painting')").waitFor();
     await page.locator('.toast:has-text("Blue detective\\" was made and is switched on")').waitFor();
+    expect((await page.evaluate(() => window.__over)).some((t) => t.startsWith("Painting texture")), "it said that it paints");
     expect((await page.locator(".preview3d").count()) === 0, "the preview is closed");
     const [asked] = await paints();
     expect(asked.from.type === "mod" && asked.from.unit === 0 && asked.model.endsWith("/haze.vmdl") && asked.instead === true && asked.replace === null && asked.pictures === false && asked.name === "Blue detective", JSON.stringify({ ...asked, cover: null }));

@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Skins in motion** (since 0.91.0): the 3D preview shows a hero in the
+  game's own animations. It opens in the pose of the hero selection; under
+  "Pose or movement" there is everything the hero can do, from running and
+  sliding to melee and each ability. Hold it still for a picture, or change
+  its colors in that pose. The picture of a skin you make shows it, too.
 - **Patterns on skins** (since 0.90.0): under "Change look", a color can become
   a pattern instead of another color: a fade from the feet to the head,
   stripes, tiger, camouflage, leopard, dots, marble, liquid, galaxy, cracks,
@@ -759,7 +764,7 @@ DCMM was written from scratch after looking at what
 [Deadlock Mod Manager](https://deadlockmods.app) offers. These parts of that
 application are **not** in DCMM:
 
-- From DMM's "Mod Foundry": animations, cloth and effects in the 3D preview.
+- From DMM's "Mod Foundry": swinging cloth and effects in the 3D preview.
 - A live match view and the region/server picker.
 - What needs DMM's own servers or an account there: cloud backup of profiles,
   a community crosshair library, squads, reports of broken mods, and a hosted
@@ -1116,9 +1121,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 465 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 472 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 75 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 225 interface checks in a real browser
+npm run test:ui             # 227 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1137,7 +1142,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.90.0. The test suites above pass, and the real application was run in
+Version 0.91.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

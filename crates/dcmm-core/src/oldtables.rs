@@ -67,7 +67,7 @@ fn write(value: &Node, out: &mut String) {
     use std::fmt::Write;
     match value {
         Node::Null => out.push('n'),
-        Node::Blob => out.push('#'),
+        Node::Blob(_) => out.push('#'),
         Node::Bool(b) => out.push(if *b { 't' } else { 'f' }),
         Node::Text(text) => {
             out.push('"');

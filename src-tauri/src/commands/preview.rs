@@ -9,6 +9,7 @@ use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use dcmm_core::heropics::{self, PicturesRequest};
 use dcmm_core::model::InstalledMod;
+use dcmm_core::moves::{self, Move};
 use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
@@ -56,6 +57,30 @@ pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: St
             Err(CmdError::new("preview", e))
         }
     }
+}
+
+/// The animations a model can be shown in.
+#[tauri::command]
+pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Vec<Move>> {
+    let (sources, _) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
+    let about = path.clone();
+    let moves = tauri::async_runtime::spawn_blocking(move || moves::list(&sources, &path)).await.map_err(CmdError::internal)?;
+    moves.map_err(|e| {
+        log::warn!("preview: the animations of {about} could not be listed: {e}");
+        CmdError::new("preview", e)
+    })
+}
+
+/// One of them, as the matrices the window moves the model with.
+#[tauri::command]
+pub async fn preview_move(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>, clip: String) -> CmdResult<Response> {
+    let (sources, _) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
+    let about = clip.clone();
+    let poses = tauri::async_runtime::spawn_blocking(move || moves::poses(&sources, &path, &clip)).await.map_err(CmdError::internal)?;
+    poses.map(Response::new).map_err(|e| {
+        log::warn!("preview: {about} could not be shown: {e}");
+        CmdError::new("preview", e)
+    })
 }
 
 /// A mod that was made here, or changed again.

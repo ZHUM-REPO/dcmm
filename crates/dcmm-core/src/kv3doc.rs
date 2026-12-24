@@ -616,7 +616,7 @@ mod tests {
         encode(&T::Obj(vec![
             ("name", T::S("MP3")),
             ("numbers", T::List(vec![T::I(-3), T::F(0.5), T::S("")])),
-            ("sound", T::Obj(vec![("rate", T::I(44100)), ("long", T::F(0.25)), ("header", T::Blob(0)), ("format", T::S("MP3"))])),
+            ("sound", T::Obj(vec![("rate", T::I(44100)), ("long", T::F(0.25)), ("header", T::Blob(&[])), ("format", T::S("MP3"))])),
         ]))
     }
 

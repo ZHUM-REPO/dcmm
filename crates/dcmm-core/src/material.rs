@@ -141,7 +141,7 @@ mod tests {
                     entry("g_tSelfIllumMask", "m_pValue", Node::Text("a/glow.vtex".into())),
                 ]),
             ),
-            ("m_dynamicParams".into(), Node::List(vec![entry("g_flSelfIllumScale1", "m_value", Node::Blob)])),
+            ("m_dynamicParams".into(), Node::List(vec![entry("g_flSelfIllumScale1", "m_value", Node::Blob(0))])),
         ]);
         let m = from_data(&data);
         assert_eq!((m.color.as_str(), m.tint_mask.as_str(), m.glow.as_str(), m.normal.as_str()), ("models/heroes/haze_color.vtex", "a/mask.vtex", "a/glow.vtex", ""));

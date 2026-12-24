@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.90.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.91.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 465 tests pass (464 without RAR support) |
+| `cargo test -p dcmm-core` | 472 tests pass (471 without RAR support) |
 | `cargo test -p dcmm` | 74 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 225 interface checks pass |
+| `npm run test:ui` | 227 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,47 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.91.0: the 3D preview moves.** DMM's skin workshop shows a model in some of
+the game's animations. DCMM shows all of them that belong to the hero, in the
+normal 3D preview, too.
+
+*The files.* Deadlock keeps an animation in a clip (`.vnmclip_c`; 13,019 of
+them) for a skeleton (`.vnmskel_c`; 107). A model names its skeleton
+(`m_vecNmSkeletonRefs`). A clip has a track for each bone of the skeleton:
+what does not change is said once, the rest stands in every frame, a turn in
+three numbers of 15 bits (the largest of the four is left out and follows from
+the others), a place in three of 16 bits within a range, a scale in one. The
+frames are a binary part of the KV3 block, which `kv3::read_whole` reads now,
+packed with LZ4 in pieces that refer to each other, with Zstandard, or not at
+all.
+
+*From a clip to the screen.* `anim::poses` puts the bones of a frame together,
+gives the model's bones of the same name their place, and lets the others (120
+bones in Haze's model, 98 in her skeleton) keep theirs on the bone above them.
+For each frame and bone the window gets one matrix that takes a vertex from
+where it was made to where it is then, and the graphics card does the rest: up
+to four bones move a vertex (`mesh::hang`; with eight the four heaviest
+count). Between two frames the matrices are mixed.
+
+*What is offered.* `moves::list` looks through the hero's folder for clips
+that are for the model's skeleton, leaves out those that are only added to
+others (aiming up and down), and takes a mod's own version first. The names
+are the same for nearly every hero, so `src/lib/moves.ts` has labels for the
+common ones and sorts what only this hero can do under "Abilities". The first
+one is the hero selection's pose. The last choice holds for the next model.
+With "Reduced" movement nothing moves by itself, and while colors are picked
+or parts chosen the model stands still.
+
+Cloth and hair that the game lets swing hang as they were made, and there are
+no effects.
+
+Tested: every clip at hand (1,872 of them, 537 with their skeleton) can be
+read in all of its frames; the pose a mesh was made in, as the skeleton gives
+it, is the one the game's file has (661 bones, at most 0.0004 units off); Haze
+in the real program in several animations. Unit tests for turns, bones that
+hang on each other, packed binary parts and the list; interface checks with a
+made-up model that runs, holds still and remembers its pose.
 
 **0.90.0: patterns on skins.** DMM has "patterns" for its recolored skins (a
 list of effects that are painted onto the texture as a flat picture, without

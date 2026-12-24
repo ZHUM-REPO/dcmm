@@ -38,6 +38,23 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// Reads one file.
+    pub(crate) fn one(&self, name: &str) -> Option<Vec<u8>> {
+        self.get(&BTreeSet::from([name.to_string()])).remove(name).map(|f| f.1)
+    }
+
+    /// The paths of all files in folders that `folder` accepts (folder, kind).
+    pub(crate) fn names(&self, folder: impl Fn(&str, &str) -> bool) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for archive in &self.archives {
+            match vpk::list_in(&archive.dir, &folder) {
+                Ok(entries) => out.extend(entries.into_iter().map(|e| e.path)),
+                Err(e) => log::warn!("preview: {} could not be read: {e}", archive.dir.display()),
+            }
+        }
+        out
+    }
+
     /// Reads files by path, each with the number of the archive it was in.
     pub(crate) fn get(&self, names: &BTreeSet<String>) -> HashMap<String, (usize, Vec<u8>)> {
         let mut found: HashMap<String, (usize, Vec<u8>)> = HashMap::new();
@@ -345,6 +362,8 @@ struct SceneMesh {
     /// For each vertex the place whose pattern it shows, if others share
     /// their spot of the texture (see `ground.rs`).
     grounds_at: Option<usize>,
+    /// The bones each vertex moves with (`mesh::BONE_BYTES`).
+    bones_at: Option<usize>,
     indices: usize,
     indices_at: usize,
     parts: Vec<ScenePart>,
@@ -430,6 +449,8 @@ struct Scene {
     span: (f32, f32),
     /// A pattern is the same on both sides.
     mirrored: bool,
+    /// How many bones the model has.
+    bones: usize,
     meshes: Vec<SceneMesh>,
     choices: Vec<SceneChoice>,
     /// Sets of materials that look different, by number.
@@ -621,6 +642,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
             vertices: m.vertices.len() / mesh::VERTEX_BYTES,
             vertices_at: place(&m.vertices),
             grounds_at: lent.map(|places| place(&places.iter().flatten().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())),
+            bones_at: (!m.bones.is_empty()).then(|| place(&m.bones)),
             indices: m.indices.len(),
             indices_at: place(&m.indices.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>()),
             parts: m
@@ -642,6 +664,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         triangles: model.triangles(),
         span: model.span(),
         mirrored: laid.mirrored,
+        bones: model.bones.len(),
         meshes,
         choices: model
             .choices

@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.91.0",
+    "date": "2026-12-24",
+    "added": [
+      "Skins in motion: the 3D preview shows a hero in the game's own animations. It opens in the pose of the hero selection, and \"Pose or movement\" has everything else the hero can do: running, sliding, melee, reloading, each ability."
+    ],
+    "changed": [
+      "Skins you make get a picture of the hero in that pose."
+    ],
+    "fixed": [
+      "Saving a picture while the 3D preview turns no longer makes the model jump."
+    ]
+  },
+  {
     "version": "0.90.0",
     "date": "2026-12-24",
     "added": [

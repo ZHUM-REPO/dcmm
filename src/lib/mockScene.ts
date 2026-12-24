@@ -20,9 +20,11 @@ interface MockLook {
   recolor?: Recolor;
   /** Parts that are not in it any more. */
   hidden?: string[];
+  /** It has bones: one for the body, one for the head and one for the gun. */
+  bones?: boolean;
 }
 
-export function mockScene({ name, body, own, look, choices, missing, shared = false, onePiece = false, recolor, hidden = [] }: MockLook): ArrayBuffer {
+export function mockScene({ name, body, own, look, choices, missing, shared = false, onePiece = false, recolor, hidden = [], bones = false }: MockLook): ArrayBuffer {
   const parts: number[][] = [];
   let length = 0;
   const place = (bytes: Uint8Array) => {
@@ -77,6 +79,13 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
   /** Its parts are named by the material they wear, each with some of the boxes. */
   const mesh = (label: string, options: number[] | null, material: number, pieces: [string, ReturnType<typeof box>[]][]) => {
     const boxes = pieces.flatMap((p) => p[1]);
+    const hung = new DataView(new ArrayBuffer(boxes.length * 24 * 12));
+    pieces.flatMap(([wears, own]) => own.map(() => (wears === "mock_body" ? 0 : wears === "mock_head" ? 1 : 2))).forEach((bone, i) => {
+      for (let v = i * 24; v < (i + 1) * 24; v++) {
+        hung.setUint16(v * 12, bone, true);
+        hung.setUint8(v * 12 + 8, 255);
+      }
+    });
     let first = 0;
     const vertices = new Uint8Array(boxes.length * 24 * 28);
     const indices = new Uint32Array(boxes.length * 36);
@@ -90,6 +99,7 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
       vertices: boxes.length * 24,
       verticesAt: place(vertices),
       groundsAt: null,
+      bonesAt: bones ? place(new Uint8Array(hung.buffer)) : null,
       indices: indices.length,
       indicesAt: place(new Uint8Array(indices.buffer)),
       parts: pieces
@@ -139,6 +149,7 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
     triangles: meshes.reduce((n, m) => n + m.indices / 3, 0),
     span: [0, 92],
     mirrored: false,
+    bones: bones ? 3 : 0,
     meshes,
     choices: choices
       ? [
@@ -179,4 +190,28 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
     at += part.length;
   }
   return out.buffer;
+}
+
+/** What the figure can do: for each frame how far each bone is moved sideways and up. */
+const MOVES: Record<string, { seconds: number; frames: [number, number][][] }> = {
+  // Standing still, with the head up in the air.
+  ui_hero_select: { seconds: 0.3, frames: [[[0, 0], [0, 18], [0, 0]]] },
+  // From one side to the other, the gun ahead.
+  weapon_run_n: { seconds: 1, frames: [[[-30, 0], [-30, 0], [-20, 0]], [[30, 0], [30, 0], [40, 0]]] },
+  weapon_run_ne: { seconds: 1, frames: [[[0, 0], [0, 0], [0, 0]]] },
+  ability_sleep_dagger: { seconds: 0.5, frames: [[[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 30]]] },
+  turn_left: { seconds: 0.5, frames: [[[0, 0], [0, 0], [0, 0]]] },
+};
+
+export const mockMoves = () => Object.keys(MOVES).sort().map((name) => ({ path: `models/mock/clips/${name}.vnmclip_c`, name }));
+
+export function mockMotion(path: string): ArrayBuffer {
+  const { seconds, frames } = MOVES[path.split("/").at(-1)!.replace(".vnmclip_c", "")]!;
+  const out = new DataView(new ArrayBuffer(16 + frames.length * 3 * 48));
+  [..."DCMA"].forEach((c, i) => out.setUint8(i, c.charCodeAt(0)));
+  out.setUint32(4, frames.length, true);
+  out.setUint32(8, 3, true);
+  out.setFloat32(12, seconds, true);
+  frames.flat().forEach(([side, up], i) => [1, 0, 0, 0, 0, 1, 0, side, 0, 0, 1, up].forEach((v, k) => out.setFloat32(16 + i * 48 + k * 4, v, true)));
+  return out.buffer as ArrayBuffer;
 }

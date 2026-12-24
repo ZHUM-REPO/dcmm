@@ -12,6 +12,8 @@ export interface SceneMesh {
   verticesAt: number;
   /** For each vertex the place whose pattern it shows; `null`: its own. */
   groundsAt: number | null;
+  /** For each vertex the bones it moves with; `null`: none. */
+  bonesAt: number | null;
   indices: number;
   indicesAt: number;
   /** `wears` is the material the model itself names for the part; a look can
@@ -54,6 +56,8 @@ export interface SceneInfo {
   span: [number, number];
   /** A pattern is the same on both sides. */
   mirrored: boolean;
+  /** How many bones the model has. */
+  bones: number;
   meshes: SceneMesh[];
   choices: SceneChoice[];
   looks: [number, string][];
@@ -80,7 +84,27 @@ export function readScene(bytes: ArrayBuffer): Scene {
   return { info, bytes, data: 8 + length };
 }
 
+/** An animation: for each frame and bone a matrix of three rows, which takes
+ *  a vertex from where it was made to where it is then. */
+export interface Motion {
+  frames: number;
+  bones: number;
+  seconds: number;
+  matrices: Float32Array;
+}
+
+const MATRIX = 12;
+
+export function readMotion(bytes: ArrayBuffer): Motion {
+  const head = new DataView(bytes);
+  if (bytes.byteLength < 16 || String.fromCharCode(...new Uint8Array(bytes, 0, 4)) !== "DCMA") throw new Error("This is not an animation.");
+  const [frames, bones] = [head.getUint32(4, true), head.getUint32(8, true)];
+  if (frames < 1 || bytes.byteLength !== 16 + frames * bones * MATRIX * 4) throw new Error("The animation is cut short.");
+  return { frames, bones, seconds: head.getFloat32(12, true), matrices: new Float32Array(bytes, 16) };
+}
+
 const VERTEX_BYTES = 28;
+const BONE_BYTES = 12;
 
 export type Light = "studio" | "day" | "dark";
 
@@ -97,7 +121,12 @@ layout(location=1) in vec3 aFacing;
 layout(location=2) in vec2 aTexture;
 layout(location=3) in vec4 aPaint;
 layout(location=4) in vec3 aGround;
+layout(location=5) in uvec4 aBones;
+layout(location=6) in vec4 aShares;
 uniform mat4 uView;
+// The matrices of the bones as they are now, a row in each pixel.
+uniform highp sampler2D uBones;
+uniform bool uMoved;
 out vec3 vPlace;
 out vec3 vGround;
 out vec3 vFacing;
@@ -105,11 +134,23 @@ out vec2 vTexture;
 out vec4 vPaint;
 void main() {
   vPlace = aPlace;
-  vGround = aGround;
   vFacing = aFacing;
+  if (uMoved) {
+    vec4 x = vec4(0.0), y = vec4(0.0), z = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      int bone = int(aBones[i]);
+      x += texelFetch(uBones, ivec2(0, bone), 0) * aShares[i];
+      y += texelFetch(uBones, ivec2(1, bone), 0) * aShares[i];
+      z += texelFetch(uBones, ivec2(2, bone), 0) * aShares[i];
+    }
+    vec4 place = vec4(aPlace, 1.0);
+    vPlace = vec3(dot(x, place), dot(y, place), dot(z, place));
+    vFacing = vec3(dot(x.xyz, aFacing), dot(y.xyz, aFacing), dot(z.xyz, aFacing));
+  }
+  vGround = aGround;
   vTexture = aTexture;
   vPaint = aPaint;
-  gl_Position = uView * vec4(aPlace, 1.0);
+  gl_Position = uView * vec4(vPlace, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -247,6 +288,8 @@ interface Loaded {
   buffers: WebGLBuffer[];
 }
 
+/** Behind the five pictures of a material. */
+const BONES_UNIT = 5;
 const FIELD = (32 * Math.PI) / 180;
 const DRAW = { model: 0, colors: 1, materials: 2, lit: 3, parts: 4 };
 /** Pixels in each direction that are looked at to pick a color. */
@@ -292,6 +335,14 @@ export class ModelView {
   /** The theme's accent, as red, green and blue from 0 to 1. */
   private markColor: Vec = [1, 0.62, 0.2];
   private picking: WebGLFramebuffer | null = null;
+  /** The animation the model is shown in, whether it goes on, and where it is, in seconds. */
+  private motion: Motion | null = null;
+  private playing = false;
+  private at = 0;
+  private bones!: WebGLTexture;
+  private pose = new Float32Array(0);
+  /** The player has moved the camera since all of the model was put in view. */
+  private touched = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -401,6 +452,86 @@ export class ModelView {
     this.white = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.white);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    this.bones = gl.createTexture()!;
+    this.pose = new Float32Array(0);
+    // What a mesh without bones has instead; the numbers are of another kind than the others.
+    gl.vertexAttribI4ui(5, 0, 0, 0, 0);
+    this.stand();
+  }
+
+  /** Whether the animation fits the model that is loaded. */
+  private moves() {
+    return this.motion !== null && this.motion.bones === this.loaded?.scene.info.bones;
+  }
+
+  /** Works out how the bones stand at the moment, between two frames. */
+  private stand() {
+    const { gl, motion } = this;
+    if (!motion) return;
+    const place = motion.seconds > 0 ? (this.at / motion.seconds) * (motion.frames - 1) : 0;
+    const from = Math.min(motion.frames - 1, Math.floor(place));
+    const to = Math.min(motion.frames - 1, from + 1);
+    const share = place - from;
+    const size = motion.bones * MATRIX;
+    const fresh = this.pose.length !== size;
+    if (fresh) this.pose = new Float32Array(size);
+    const { pose } = this;
+    const { matrices } = motion;
+    for (let i = 0, a = from * size, b = to * size; i < size; i++) pose[i] = matrices[a + i]! * (1 - share) + matrices[b + i]! * share;
+    gl.activeTexture(gl.TEXTURE0 + BONES_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.bones);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    if (fresh) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, motion.bones, 0, gl.RGBA, gl.FLOAT, pose);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, motion.bones, gl.RGBA, gl.FLOAT, pose);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** From where to where a mesh reaches as it stands now, near enough. */
+  private reach({ info, low, high }: Loaded["meshes"][number]): { low: Vec; high: Vec } {
+    if (!this.moves() || info.bonesAt === null) return { low, high };
+    const { bytes, data } = this.loaded!.scene;
+    const places = new DataView(bytes, data + info.verticesAt, info.vertices * VERTEX_BYTES);
+    const hung = new DataView(bytes, data + info.bonesAt, info.vertices * BONE_BYTES);
+    const out: { low: Vec; high: Vec } = { low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity] };
+    const step = Math.max(1, Math.floor(info.vertices / 5000));
+    for (let i = 0; i < info.vertices; i += step) {
+      const [x, y, z] = [0, 4, 8].map((o) => places.getFloat32(i * VERTEX_BYTES + o, true)) as Vec;
+      const place: Vec = [0, 0, 0];
+      for (let k = 0; k < 4; k++) {
+        const share = hung.getUint8(i * BONE_BYTES + 8 + k) / 255;
+        if (share === 0) continue;
+        const at = hung.getUint16(i * BONE_BYTES + k * 2, true) * MATRIX;
+        for (let a = 0; a < 3; a++) place[a] = place[a]! + share * (this.pose[at + a * 4]! * x + this.pose[at + a * 4 + 1]! * y + this.pose[at + a * 4 + 2]! * z + this.pose[at + a * 4 + 3]!);
+      }
+      for (let a = 0; a < 3; a++) {
+        out.low[a] = Math.min(out.low[a]!, place[a]!);
+        out.high[a] = Math.max(out.high[a]!, place[a]!);
+      }
+    }
+    return out;
+  }
+
+  /** Shows the model in an animation from its start, or with `null` as it was made. */
+  setMotion(motion: Motion | null) {
+    if (motion === this.motion) return;
+    this.motion = motion;
+    this.at = 0;
+    this.last = 0;
+    this.stand();
+    // Until the player has moved the camera, all of the model stays in view.
+    if (this.touched) this.draw();
+    else this.frameIt();
+  }
+
+  /** Lets the animation go on, or stops it where it is. */
+  play(on: boolean) {
+    if (on === this.playing) return;
+    this.playing = on;
+    this.last = 0;
+    this.draw();
   }
 
   /** Shows a scene. The camera stays where it is unless `fit`. */
@@ -430,6 +561,12 @@ export class ModelView {
       field(3, 4, gl.UNSIGNED_BYTE, true, 24);
       if (mesh.groundsAt !== null) buffer(gl.ARRAY_BUFFER, mesh.groundsAt, mesh.vertices * 12);
       field(4, 3, gl.FLOAT, false, 0, mesh.groundsAt === null ? VERTEX_BYTES : 12);
+      if (mesh.bonesAt !== null) {
+        buffer(gl.ARRAY_BUFFER, mesh.bonesAt, mesh.vertices * BONE_BYTES);
+        gl.enableVertexAttribArray(5);
+        gl.vertexAttribIPointer(5, 4, gl.UNSIGNED_SHORT, BONE_BYTES, 0);
+        field(6, 4, gl.UNSIGNED_BYTE, true, 8, BONE_BYTES);
+      }
       const view = new DataView(bytes, data + mesh.verticesAt, mesh.vertices * VERTEX_BYTES);
       const low: Vec = [Infinity, Infinity, Infinity];
       const high: Vec = [-Infinity, -Infinity, -Infinity];
@@ -496,6 +633,14 @@ export class ModelView {
 
   /** Puts the whole model in view, seen from the front. */
   fit() {
+    this.turn = 0.35;
+    this.lift = 0.12;
+    this.touched = false;
+    this.frameIt();
+  }
+
+  /** Puts the whole model in view from where the camera is. */
+  private frameIt() {
     const low: Vec = [Infinity, Infinity, Infinity];
     const high: Vec = [-Infinity, -Infinity, -Infinity];
     const materials = this.loaded?.scene.info.materials ?? [];
@@ -503,17 +648,16 @@ export class ModelView {
     // A glow around a model does not count for its size, nor does what is hidden.
     const solid = all.filter((m) => m.info.parts.some((p) => materials[p.material]?.blend === "solid" && !this.hidden.has(p.wears)));
     for (const mesh of solid.length > 0 ? solid : all) {
+      const now = this.reach(mesh);
       for (let a = 0; a < 3; a++) {
-        low[a] = Math.min(low[a]!, mesh.low[a]!);
-        high[a] = Math.max(high[a]!, mesh.high[a]!);
+        low[a] = Math.min(low[a]!, now.low[a]!);
+        high[a] = Math.max(high[a]!, now.high[a]!);
       }
     }
     if (!Number.isFinite(low[0])) return this.draw();
     const [deep, broad, tall] = [(high[0] - low[0]) / 2, (high[1] - low[1]) / 2, (high[2] - low[2]) / 2];
     this.radius = Math.max(0.01, Math.hypot(deep, broad, tall));
     this.target = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
-    this.turn = 0.35;
-    this.lift = 0.12;
     // Far enough for its height and its width, however it is turned.
     const around = Math.hypot(deep, broad);
     const wide = (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1);
@@ -523,17 +667,20 @@ export class ModelView {
   }
 
   rotate(around: number, up: number) {
+    this.touched = true;
     this.turn += around;
     this.lift = Math.max(-1.5, Math.min(1.5, this.lift + up));
     this.draw();
   }
 
   zoom(by: number) {
+    this.touched = true;
     this.away = Math.max(this.radius * 0.15, Math.min(this.radius * 14, this.away * by));
     this.draw();
   }
 
   private pan(dx: number, dy: number) {
+    this.touched = true;
     const { right, up } = this.camera();
     const size = (2 * this.away * Math.tan(FIELD / 2)) / (this.canvas.clientHeight || 1);
     for (let a = 0; a < 3; a++) this.target[a] = this.target[a]! - right[a]! * dx * size + up[a]! * dy * size;
@@ -543,7 +690,7 @@ export class ModelView {
   spin(on: boolean) {
     if (on === this.spinning) return;
     this.spinning = on;
-    this.last = 0;
+    if (!this.playing) this.last = 0;
     this.onChange({ spinning: on });
     this.draw();
   }
@@ -569,9 +716,18 @@ export class ModelView {
     this.frame = 0;
     const { gl, canvas } = this;
     if (this.lost || gl.isContextLost()) return;
-    if (this.spinning) {
-      if (this.last) this.turn += Math.min(100, time - this.last) * 0.0006;
-      this.last = time;
+    const goes = this.playing && this.motion !== null && this.motion.frames > 1 && this.motion.seconds > 0;
+    if (this.spinning || goes) {
+      // A picture that is saved in between has no time of its own.
+      if (time > 0) {
+        const since = this.last ? Math.min(100, time - this.last) : 0;
+        this.last = time;
+        if (this.spinning) this.turn += since * 0.0006;
+        if (goes) {
+          this.at = (this.at + since / 1000) % this.motion!.seconds;
+          this.stand();
+        }
+      }
       this.draw();
     }
     const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -628,7 +784,10 @@ export class ModelView {
     gl.uniform3fv(this.place("uSky"), light.sky);
     gl.uniform3fv(this.place("uGround"), light.ground);
     gl.uniform3fv(this.place("uRim"), light.rim);
-    ["uColor", "uNormal", "uOcclusion", "uGlow", "uTintMask"].forEach((name, i) => gl.uniform1i(this.place(name), i));
+    ["uColor", "uNormal", "uOcclusion", "uGlow", "uTintMask", "uBones"].forEach((name, i) => gl.uniform1i(this.place(name), i));
+    gl.activeTexture(gl.TEXTURE0 + BONES_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.bones);
+    const moved = this.moves();
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     const picking = what === DRAW.colors || what === DRAW.materials || what === DRAW.parts;
@@ -640,7 +799,10 @@ export class ModelView {
         for (const part of mesh.info.parts) {
           const m = materials[part.material];
           if (!m || !wanted(part, m)) continue;
-          if (!bound) gl.bindVertexArray(mesh.array);
+          if (!bound) {
+            gl.bindVertexArray(mesh.array);
+            gl.uniform1i(this.place("uMoved"), moved && mesh.info.bonesAt !== null ? 1 : 0);
+          }
           bound = true;
           this.wear(m);
           gl.uniform1i(this.place("uNumber"), (what === DRAW.parts ? this.names.indexOf(part.wears) : part.material) + 1);
@@ -853,12 +1015,12 @@ export class ModelView {
   /** The whole model from the front, as the cover of a mod (a data URL). */
   async cover(): Promise<string> {
     const { canvas } = this;
-    const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, shown: this.shown, marked: this.marked };
+    const before = { turn: this.turn, lift: this.lift, away: this.away, target: this.target, radius: this.radius, touched: this.touched, shown: this.shown, marked: this.marked };
     const [w, h] = [640, 360];
     this.shown = this.marked = null;
     this.fit();
     // Nearer than what leaves room to turn it, but all of its width on the cover.
-    this.away *= 0.87 * Math.max(1, (canvas.clientWidth || 1) / (canvas.clientHeight || 1) / (w / h));
+    this.away *= 0.94 * Math.max(1, (canvas.clientWidth || 1) / (canvas.clientHeight || 1) / (w / h));
     const blob = await this.picture();
     Object.assign(this, before);
     this.draw();

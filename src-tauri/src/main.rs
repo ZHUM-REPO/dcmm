@@ -532,6 +532,8 @@ fn main() {
             commands::library::mod_maps,
             commands::preview::preview_models,
             commands::preview::preview_scene,
+            commands::preview::preview_moves,
+            commands::preview::preview_move,
             commands::preview::preview_hero,
             commands::preview::paint_skin,
             commands::preview::hero_pictures,

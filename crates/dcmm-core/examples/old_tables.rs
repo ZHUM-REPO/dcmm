@@ -196,7 +196,7 @@ impl Text<'_> {
             }
             b'#' => {
                 self.until(b"]");
-                Ok(Node::Blob)
+                Ok(Node::Blob(0))
             }
             b'"' => Ok(Node::Text(self.quoted())),
             _ => {

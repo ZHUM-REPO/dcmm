@@ -1,17 +1,21 @@
-// A mod's model in 3D: turn it around, compare it with the game's own, and
-// see which of a mod's variants is which before playing with it. Its colors
+// A mod's model in 3D: turn it around, watch it move, compare it with the
+// game's own, and see which of a mod's variants is which before playing with
+// it. Its colors
 // can be changed here (`ColorPanel.tsx`) and parts of it hidden
 // (`PartsPanel.tsx`), which makes a skin of its own (`SaveSkin.tsx`).
 
-import { Box, Maximize, Paintbrush, Pause, RotateCw, Save, SquareUser } from "lucide-react";
+import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, SquareUser } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
+import { isCalm } from "../lib/motion";
+import { firstMove, groupMoves, type Move } from "../lib/moves";
+import { readPref, writePref } from "../lib/prefs";
 import { UNCHANGED } from "../lib/recolor";
 import type { InstalledMod, PaintFrom, PreviewModel, PreviewWith } from "../lib/types";
-import { ModelView, readScene, type Light, type Scene, type ScenePart } from "../lib/viewer3d";
+import { ModelView, readMotion, readScene, type Light, type Motion, type Scene, type ScenePart } from "../lib/viewer3d";
 import { useApp } from "../store/app";
 import { cleaned, ColorPanel, draftOf, takeUp } from "./ColorPanel";
 import { partName, PartsPanel } from "./PartsPanel";
@@ -48,6 +52,74 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 const NONE: string[] = [];
+const STILL: Move[] = [];
+/** The animation that was looked at last; "": none, the pose a model was made in. */
+const MOVE_PREF = "preview-move";
+/** Animations kept for switching back and forth; most are below a megabyte. */
+const KEPT_MOVES = 12;
+
+interface Wanted {
+  from: PaintFrom;
+  path: string;
+  shownWith: PreviewWith;
+  plain: boolean;
+  /** The name of the animation; `null`: the usual one. */
+  name: string | null;
+}
+
+/** What the model can be shown in, and the animation it is shown in. Without
+ *  any the model can be looked at all the same, so problems are only logged. */
+function useMotion({ from, path, shownWith, plain, name }: Wanted) {
+  const origin = JSON.stringify([from, path, shownWith, plain]);
+  const [found, setFound] = useState<{ origin: string; path: string; moves: Move[] }>({ origin: "", path: "", moves: STILL });
+  const [shown, setShown] = useState<{ path: string; move: Move; motion: Motion } | null>(null);
+  const kept = useRef(new Map<string, Motion>());
+
+  useEffect(() => {
+    let current = true;
+    api
+      .previewMoves(from, path, shownWith, plain)
+      .catch((e: Error) => {
+        logger.warn(`preview: the animations of ${path} could not be listed`, e);
+        return STILL;
+      })
+      .then((moves) => current && setFound({ origin, path, moves }));
+    return () => {
+      current = false;
+    };
+    // `origin` stands for all of them.
+  }, [origin]);
+
+  // A comparison with the same model keeps the list until the new one is there.
+  const moves = found.path === path ? found.moves : STILL;
+  const chosen = name === "" ? null : (moves.find((m) => m.name === name) ?? firstMove(moves));
+  const clip = chosen?.path ?? null;
+  useEffect(() => {
+    if (!chosen) return setShown(null);
+    const key = `${found.origin} ${chosen.path}`;
+    const show = (motion: Motion) => {
+      kept.current.delete(key);
+      kept.current.set(key, motion);
+      while (kept.current.size > KEPT_MOVES) kept.current.delete(kept.current.keys().next().value as string);
+      setShown({ path, move: chosen, motion });
+    };
+    const ready = kept.current.get(key);
+    if (ready) return show(ready);
+    let current = true;
+    api
+      .previewMove(from, path, shownWith, plain, chosen.path)
+      .then((bytes) => current && show(readMotion(bytes)))
+      .catch((e: Error) => {
+        logger.warn(`preview: ${chosen.path} could not be shown`, e);
+        if (current) setShown(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [found, clip]);
+
+  return { moves, chosen, shown: shown?.path === path && chosen ? shown : null };
+}
 
 export function ModelPreview() {
   const target = useApp((s) => s.previewing);
@@ -137,6 +209,8 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [look, setLook] = useState(0);
   const [light, setLight] = useState<Light>("studio");
   const [spinning, setSpinning] = useState(false);
+  const [moveName, setMoveName] = useState(() => readPref(MOVE_PREF));
+  const [playing, setPlaying] = useState(() => !isCalm());
 
   const [tab, setTab] = useState<Tab>(colors ? "colors" : "view");
   const saved = made?.recolor ?? UNCHANGED;
@@ -242,6 +316,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const plain = changing && made !== null;
   const key = [path, shownWith === "mod" ? unit : "", shownWith, look, ...(plain ? ["plain"] : [])].join("|");
   const modId = mod?.id;
+  const { moves, chosen, shown } = useMotion({ from: modId ? { type: "mod", id: modId, unit } : { type: "hero", hero }, path, shownWith, plain, name: moveName });
+  const motion = shown?.motion ?? null;
+  useEffect(() => view.current?.setMotion(motion), [motion]);
+  // Colors and parts are easier to hit on a model that stands still.
+  useEffect(() => view.current?.play(playing && tab === "view"), [playing, tab]);
   useEffect(() => {
     let current = true;
     const show = (next: Scene) => {
@@ -360,6 +439,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             role="img"
             aria-label={`${words(model.name)} in 3D. Turn it with the arrow keys, plus and minus zoom, Home shows all of it.`}
             data-shown={!loading && !problem && drawn === key ? key : undefined}
+            data-move={shown?.move.name}
           />
           {painting && !loading && !problem && (
             <div className="preview-over">
@@ -376,6 +456,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             <button type="button" className="mini" title={spinning ? "Stop turning" : "Turn slowly"} aria-label={spinning ? "Stop turning" : "Turn slowly"} onClick={() => view.current?.spin(!spinning)}>
               {spinning ? <Pause size={15} aria-hidden /> : <RotateCw size={15} aria-hidden />}
             </button>
+            {tab === "view" && motion && motion.frames > 1 && (
+              <button type="button" className="mini" title={playing ? "Hold it still" : "Let it move"} aria-label={playing ? "Hold it still" : "Let it move"} onClick={() => setPlaying(!playing)}>
+                {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+              </button>
+            )}
             <button type="button" className="mini" title="Save as a picture" aria-label="Save as a picture" disabled={saving || loading || !!problem} onClick={() => void save()}>
               <Save size={15} aria-hidden />
             </button>
@@ -390,7 +475,8 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           Drag to turn it, right-drag to move it, the wheel zooms, a double click shows all of it again.
           {tab === "colors" && " Click a color to change it."}
           {tab === "parts" && parts.length > 1 && ` Click a part to hide it.${marked ? ` This is ${partName(marked)}.` : ""}`}
-          {info && ` ${info.triangles.toLocaleString("en-US")} triangles, ${plural(info.materials.length, "material")}.`} The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown.
+          {info && ` ${info.triangles.toLocaleString("en-US")} triangles, ${plural(info.materials.length, "material")}.`}{" "}
+          {motion ? "The light is not the game's, and cloth does not swing; effects are not shown." : "The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown."}
         </p>
         {missing > 0 && (
           <p className="faint small" title={info!.missing.join("\n")}>
@@ -491,6 +577,33 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             </select>
           </label>
         ))}
+        {tab === "view" && moves.length > 0 && (
+          <label className="field">
+            <span className="field-label">Pose or movement</span>
+            <select
+              className="input"
+              value={chosen?.path ?? ""}
+              onChange={(e) => {
+                const name = moves.find((m) => m.path === e.target.value)?.name ?? "";
+                logger.debug(`preview: shown in ${name || "the pose it was made in"}`);
+                setMoveName(name);
+                writePref(MOVE_PREF, name);
+                setPlaying(!isCalm());
+              }}
+            >
+              <option value="">As it was made</option>
+              {groupMoves(moves).map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.moves.map(({ move, label }) => (
+                    <option key={move.path} value={move.path}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
         {tab === "view" && (
           <>
             <div className="field">

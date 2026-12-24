@@ -402,7 +402,7 @@ pub(crate) mod testing {
     /// Squares of four vertices, each at a spot of the texture and at two
     /// opposite corners on the model, standing upright along y.
     pub fn mesh(squares: &[([[f32; 2]; 2], [Place; 2])]) -> Mesh {
-        let mut mesh = Mesh { name: "m".into(), mask: 1, vertices: Vec::new(), indices: Vec::new(), parts: Vec::new() };
+        let mut mesh = Mesh { name: "m".into(), mask: 1, vertices: Vec::new(), bones: Vec::new(), indices: Vec::new(), parts: Vec::new() };
         for ([[u0, v0], [u1, v1]], [a, b]) in squares {
             let first = (mesh.vertices.len() / VERTEX_BYTES) as u32;
             for (flat, place) in [([u0, v0], [a[0], a[1], a[2]]), ([u1, v0], [b[0], b[1], a[2]]), ([u1, v1], [b[0], b[1], b[2]]), ([u0, v1], [a[0], a[1], b[2]])] {
