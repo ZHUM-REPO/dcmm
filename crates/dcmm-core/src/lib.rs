@@ -15,6 +15,7 @@
 //! * [`selfupdate`]        - the rules for DCMM updating itself (signed version file, pending installer)
 
 pub mod a2s;
+mod acts;
 pub mod anim;
 pub mod archive;
 pub mod autoexec;
@@ -41,6 +42,7 @@ pub mod health;
 pub mod heromodels;
 pub mod heroes;
 pub mod herofx;
+pub mod heroplay;
 pub mod heropics;
 pub mod herosounds;
 pub mod hide;

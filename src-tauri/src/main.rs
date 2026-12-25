@@ -570,6 +570,7 @@ fn main() {
             commands::preview::preview_moves,
             commands::preview::preview_move,
             commands::preview::preview_effects,
+            commands::preview::preview_choices,
             commands::preview::preview_hero,
             commands::preview::paint_skin,
             commands::preview::hero_pictures,

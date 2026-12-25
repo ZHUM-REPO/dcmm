@@ -3,7 +3,7 @@
 // screen shows, and only then put over the model. What is behind the model is
 // found from how far away each of its pixels is.
 
-import { Cards, CORNER, MOST_LAYERS, type Camera, type Look } from "./cards";
+import { CORNER, MOST_LAYERS, type Album, type Camera, type Cards, type Look } from "./cards";
 import type { Effects } from "./player";
 import type { Vec } from "./values";
 
@@ -258,7 +258,7 @@ export class Painter {
   private order: WebGLBuffer;
   private ordered = 0;
   private room = 0;
-  private pictures: WebGLTexture[] = [];
+  private albums = new Map<Album, WebGLTexture[]>();
   private ramps = new Map<string, WebGLTexture>();
   private repeat: WebGLSampler;
   private stop: WebGLSampler;
@@ -320,24 +320,26 @@ export class Painter {
     return this.places.get(key)!;
   }
 
-  /** Takes the pictures of other effects. */
-  load({ info, bytes, data }: Effects) {
+  /** Takes the pictures of effects along; `drop` lets go of them. */
+  take({ info, bytes, data }: Effects) {
     const { gl } = this;
-    this.forget();
+    if (this.albums.has(info)) return;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    this.pictures = info.pictures.map((p) => {
+    const pictures = info.pictures.map((p) => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, p.width, p.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(bytes, data + p.at, p.width * p.height * 4));
       gl.generateMipmap(gl.TEXTURE_2D);
       return t;
     });
+    this.albums.set(info, pictures);
   }
 
-  private forget() {
-    const { gl } = this;
-    for (const t of [...this.pictures, ...this.ramps.values()]) gl.deleteTexture(t);
-    this.pictures = [];
+  drop(album: Album) {
+    for (const t of this.albums.get(album) ?? []) this.gl.deleteTexture(t);
+    this.albums.delete(album);
+    if (this.albums.size > 0) return;
+    for (const t of this.ramps.values()) this.gl.deleteTexture(t);
     this.ramps.clear();
   }
 
@@ -466,6 +468,7 @@ export class Painter {
   private wear(look: Look, light: number) {
     const { gl } = this;
     const at = (name: string) => this.place(this.cards, name);
+    const pictures = this.albums.get(look.album) ?? [];
     gl.uniform1i(at("uLayers"), look.layers.length);
     gl.uniform1iv(at("uKind[0]"), look.layers.map((l) => l.kind));
     gl.uniform1iv(at("uChannels[0]"), look.layers.map((l) => l.channels));
@@ -474,7 +477,7 @@ export class Painter {
     look.layers.forEach((layer, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindSampler(i, null);
-      const picture = layer.stops ? this.ramp(layer.stops) : this.pictures[layer.picture!]!;
+      const picture = layer.stops ? this.ramp(layer.stops) : pictures[layer.picture!]!;
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, picture);
       gl.bindSampler(i, layer.clamped || layer.stops ? this.stop : this.repeat);
@@ -499,7 +502,7 @@ export class Painter {
 
   dispose() {
     const { gl } = this;
-    this.forget();
+    for (const album of [...this.albums.keys()]) this.drop(album);
     for (const t of [this.light, this.depth, this.model]) if (t) gl.deleteTexture(t);
     for (const f of [this.into, this.body]) if (f) gl.deleteFramebuffer(f);
     gl.deleteBuffer(this.corners);

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.113.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.114.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 556 tests pass (555 without RAR support) |
+| `cargo test -p dcmm-core` | 561 tests pass (560 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 271 interface checks pass |
+| `npm run test:ui` | 274 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,64 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.114.0: effects of abilities in the 3D preview.** A hero that dashed in the
+preview left no fire behind it, and a mod with nothing but effects could not be
+looked at. Now a movement brings its effects along, and any effect of the hero
+can be chosen by itself.
+
+*Which effects go with a movement* (`heroplay.rs`). Some an animation starts
+itself, and says when: an event in the clip, at a share of its length. The
+others the game's code starts, so no file says "this clip, that effect". What
+the files do say: an ability (`scripts/abilities.vdata_c`) names what the hero
+does while it is used (`flame_dash_casting`), after how many seconds it acts,
+and its effects under settings that tell what they are for
+(`m_CastDelayParticle`). Effects that are seen somewhere else than on the hero,
+where a shot hits, on an enemy, or that only show the player something, are told
+by words in those names and left out here; they are in the list.
+
+*Which movement belongs to an ability* (`acts.rs`). The hero's animation graphs
+(`.vnmgraph_c`) say what is played while a hero does something. A graph is a tree;
+where one of several parts is played, a condition stands at each: "the hero's
+action is `flame_dash_casting`". All ways through the tree to a clip are gone,
+with what must be going on along each, and a clip belongs to an ability only when
+every way to it does: `idle` can be reached during an ability, too. An answer
+that is not known counts as "something else is going on". Conditions that say
+what is *not* going on are passed over. For clips that no graph asks for, the
+words in their names decide, but not for those that every hero has (idle, run,
+jump) and not for the weapon. The list of movements uses the same: those of an
+ability stand under its name.
+
+*When* an effect starts follows from that: what belongs to the time before an
+ability acts plays from the beginning of the clip, what it does then after that
+time, what goes on meanwhile until the clip is over. When an ability has clips of
+its own for these parts, each gets its part. With a clip that ends, the effects
+start again with it; those of the last time are left to finish (`player.ts`).
+
+*The list to choose from* is the one behind "Hero effects", without effects that
+others start. A mod seldom changes the effect itself, more often a texture or a
+smaller effect in it, so what each is made of is followed through the files and
+compared with the mod's: these stand first and say so. A mod that has effects and
+no model shows the heroes whose abilities use them, with the first of them.
+A chosen effect that would go on forever begins again every eight seconds.
+
+*On the body* (`particles.rs`). Effects that cover a hero need to know its
+shape. The game takes the boxes that shots are counted with; the window gets them
+as bars, each with its bone and thickness, when an effect asks for them.
+`links.ts` and `world.ts` have the steps that those effects use beside the ones
+from 0.113.0: places on the body and along bones, particles that follow others,
+points that a step puts somewhere.
+
+*Left out*: as in 0.113.0. Effects that play between two places (a beam to an
+enemy, the two ends of a door) have both ends at the hero here.
+
+Tested: five unit tests (a made-up hero with two abilities and graphs that lead
+to its clips, a mod that changes a texture deep in an effect, a graph that is
+lost, the body's bars) and three interface checks; the assignment looked through
+for forty of the game's heroes; and all 730 effects that the abilities of the
+game's heroes start, played for five seconds each with clips that begin again:
+no crash, no number that is none, 415 with something to see here (most of the
+others lacked files on the machine they were tried on).
 
 **0.113.0: effects that move in the 3D preview.** DMM's preview plays effects.
 DCMM's said that they are not shown. Now those play that a model always has;

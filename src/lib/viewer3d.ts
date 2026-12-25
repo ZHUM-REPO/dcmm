@@ -5,8 +5,8 @@
 
 import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, setPainter, toLight, toScreen, type Recolor } from "./recolor";
 import { Swing, type SceneCloth } from "./cloth";
-import { Painter } from "./effects/paint";
-import { Player, type Effects } from "./effects/player";
+import type { Effects } from "./effects/player";
+import { Show, type How, type Outcome, type Which } from "./effects/show";
 
 interface SceneMesh {
   name: string;
@@ -368,10 +368,8 @@ export class ModelView {
   private swing: Swing | null = null;
   private loose = true;
   private swaying = false;
-  /** The effects of the model that is shown, what plays and what draws them, and whether they are to be seen. */
-  private effects: Effects | null = null;
-  private player: Player | null = null;
-  private painter: Painter | null = null;
+  /** The effects on the model, and whether they are to be seen. */
+  private sparks: Show;
   private glows = true;
   private bones!: WebGLTexture;
   private pose = new Float32Array(0);
@@ -389,6 +387,7 @@ export class ModelView {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true });
     if (!gl) throw new Error("WebGL 2 is not available, so models cannot be drawn here.");
     this.gl = gl;
+    this.sparks = new Show(gl, (e) => this.onChange({ broken: e }));
     this.prepare();
     const on = <K extends keyof HTMLElementEventMap>(name: K, run: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(name, run, options);
@@ -452,13 +451,11 @@ export class ModelView {
       this.lost = false;
       this.places.clear();
       this.picking = null;
-      this.painter = null;
       this.prepare();
       const scene = this.loaded?.scene;
-      const { effects } = this;
       this.loaded = null;
       if (scene) this.show(scene, false);
-      this.setEffects(effects);
+      this.sparks.renew();
       this.onChange({ lost: false });
     };
     canvas.addEventListener("webglcontextlost", lost);
@@ -568,7 +565,7 @@ export class ModelView {
     this.swaying = this.swing !== null;
     if (!motion) delete this.canvas.dataset.cloth;
     this.stand();
-    this.burn((player) => player.settle(this.stands()));
+    this.sparks.begin(this.stands());
     // Until the player has moved the camera, all of the model stays in view.
     if (this.touched) this.draw();
     else this.frameIt();
@@ -590,40 +587,13 @@ export class ModelView {
     return this.moves() ? this.pose : NONE;
   }
 
-  /** Takes the effects the model shows by itself, or with `null` none. Gives
-   *  back whether there is anything to see of them, and which of their steps
-   *  are not known here. */
-  setEffects(effects: Effects | null): { any: boolean; strange: string[] } {
-    this.effects = null;
-    this.player = null;
-    let strange: string[] = [];
+  /** Puts effects on the model, or with `null` takes them off it. */
+  setEffects(which: Which, effects: Effects | null, how: How = {}): Outcome {
     delete this.canvas.dataset.effects;
-    if (effects && effects.info.roots.length > 0) {
-      const player = new Player(effects.info);
-      if (player.any) {
-        this.painter ??= new Painter(this.gl);
-        this.painter.load(effects);
-        player.settle(this.stands());
-        this.player = player;
-        this.effects = effects;
-      }
-      strange = [...player.stage.strange].sort();
-    }
+    const outcome = this.sparks.put(which, effects, this.stands(), this.at, how);
     this.last = 0;
     this.draw();
-    return { any: this.player !== null, strange };
-  }
-
-  /** Does something with the effects. When one of them cannot go on, the model is shown without. */
-  private burn(run: (player: Player) => void) {
-    if (!this.player) return;
-    try {
-      run(this.player);
-    } catch (e) {
-      this.player = this.effects = null;
-      delete this.canvas.dataset.effects;
-      this.onChange({ broken: e });
-    }
+    return outcome;
   }
 
   /** Whether the effects are to be seen. */
@@ -831,7 +801,7 @@ export class ModelView {
     const goes = this.playing && this.motion !== null && this.motion.frames > 1 && this.motion.seconds > 0;
     // Cloth goes on falling while the animation is held, until it hangs still.
     const sways = this.swing !== null && this.loose && this.moves() && this.swaying;
-    const burns = this.player !== null && this.glows && this.playing;
+    const burns = this.sparks.any && this.glows && this.playing;
     if (this.spinning || goes || sways || burns) {
       // A picture that is saved in between has no time of its own.
       if (time > 0) {
@@ -845,12 +815,7 @@ export class ModelView {
           this.at = next % this.motion!.seconds;
         }
         if (goes || sways) this.stand(since / 1000, cut);
-        if (burns) {
-          this.burn((player) => {
-            player.follow(this.stands(), cut);
-            player.advance(since / 1000);
-          });
-        }
+        if (burns) this.sparks.pass(this.stands(), since / 1000, cut, goes);
       }
       this.draw();
     }
@@ -863,21 +828,20 @@ export class ModelView {
     gl.viewport(0, 0, w, h);
     const what = this.recolor && this.shown !== null ? DRAW.lit : DRAW.model;
     const matrix = this.render(w / h, what);
-    if (what === DRAW.model && this.loaded) this.burn((player) => this.sparkle(player, matrix, w, h, time === 0));
+    if (what === DRAW.model && this.loaded && this.sparks.any) this.sparkle(matrix, w, h, time === 0);
   }
 
   /** Draws the effects over the model; `alone`: for a picture without a background. */
-  private sparkle(player: Player, matrix: View, w: number, h: number, alone: boolean) {
+  private sparkle(matrix: View, w: number, h: number, alone: boolean) {
     const { eye, from, right, up } = this.camera();
-    const cards = this.glows ? player.build({ eye, from, right, up }) : null;
-    const seen = !cards ? "off" : cards.count > 0 ? "seen" : "none";
-    if (this.canvas.dataset.effects !== seen) this.canvas.dataset.effects = seen;
-    if (!cards) return;
     const { color, sky, ground, page } = LIGHTS[this.light];
     const middle = (list: number[]) => (list[0]! + list[1]! + list[2]!) / 3;
     const part = (hex: string) => rgbOf(hex).map((v) => v / 255) as Vec;
     const light = (middle(sky) + middle(ground)) * 0.31 + middle(color) * 0.155;
-    this.painter!.draw(cards, { matrix: matrix.view, far: matrix.far, camera: { eye, from, right, up }, light, page: [part(page[0]), part(page[1]), page[2], part(page[3])], alone }, w, h, () => this.render(w / h, DRAW.depth));
+    const view = { matrix: matrix.view, far: matrix.far, light, page: [part(page[0]), part(page[1]), page[2], part(page[3])] as [Vec, Vec, number, Vec], alone };
+    const any = this.glows && this.sparks.draw({ eye, from, right, up }, view, w, h, () => this.render(w / h, DRAW.depth));
+    const seen = !this.glows ? "off" : any ? "seen" : "none";
+    if (this.canvas.dataset.effects !== seen) this.canvas.dataset.effects = seen;
   }
 
   /** Draws the model into what is bound, `wide` times as wide as high. */
@@ -1154,7 +1118,7 @@ export class ModelView {
     this.paint(0);
     const picture = new Promise<Blob | null>((done) => this.canvas.toBlob(done, "image/png"));
     // On the page the effects lie over the backdrop again.
-    if (this.player) this.draw();
+    if (this.sparks.any) this.draw();
     return picture;
   }
 
@@ -1190,7 +1154,7 @@ export class ModelView {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = -1;
     this.stop.forEach((s) => s());
-    this.painter?.dispose();
+    this.sparks.dispose();
     this.clear();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

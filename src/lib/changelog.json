@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.114.0",
+    "date": "2026-12-25",
+    "added": [
+      "3D preview: a hero's movement now comes with the effects of its ability: the flames of Infernus' dash, the smoke and the shield of Abrams' leap, the cards around Wraith.",
+      "\"Effect\" in the preview's View tab lists all effects of a hero's abilities, weapon and melee, to look at one by itself. Those that a mod changes stand first and say so.",
+      "A mod that has nothing but effects can be looked at in 3D too, on the game's hero."
+    ],
+    "changed": [
+      "3D preview: movements that belong to an ability stand under its name."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.113.0",
     "date": "2026-12-25",
     "added": [

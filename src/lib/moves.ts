@@ -7,6 +7,8 @@ export interface Move {
   path: string;
   /** Its name: `weapon_run_n`. */
   name: string;
+  /** The ability it belongs to. */
+  ability?: string;
 }
 
 /** What a model can be shown in. */
@@ -145,8 +147,12 @@ export function groupMoves(moves: Move[]): MoveGroup[] {
   });
   const groups = [known("Poses", POSES), known("Moving", MOVING), known("Fighting", FIGHTING)];
   const rest = moves.filter((m) => left.has(m.name)).map((move) => ({ move, label: moveLabel(move.name) }));
-  const ability = ({ move }: { move: Move }) => !COMMON.test(move.name);
-  groups.push({ label: "Abilities", moves: rest.filter(ability) }, { label: "Everything else", moves: rest.filter((m) => !ability(m)) });
+  // One group for each ability by its name, then those whose ability is not known.
+  const abilities = [...new Set(rest.flatMap(({ move }) => move.ability ?? []))].sort((a, b) => a.localeCompare(b));
+  groups.push(...abilities.map((label) => ({ label, moves: rest.filter(({ move }) => move.ability === label) })));
+  const others = rest.filter(({ move }) => !move.ability);
+  const own = ({ move }: { move: Move }) => !COMMON.test(move.name);
+  groups.push({ label: abilities.length > 0 ? "Other abilities" : "Abilities", moves: others.filter(own) }, { label: "Everything else", moves: others.filter((m) => !own(m)) });
   return groups.filter((g) => g.moves.length > 0);
 }
 

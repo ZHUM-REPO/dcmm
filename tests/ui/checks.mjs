@@ -5675,7 +5675,7 @@ try {
     await shown(0, "mod", 0);
     await inMove("ui_hero_select");
     expect((await hangs()) === "" && (await page.locator('.preview-tools button[aria-label="Hold the cloth still"], .preview-tools button[aria-label="Let the cloth swing"]').count()) === 0, "nothing to switch");
-    await page.locator("text=The light is not the game's; effects of abilities are not shown.").waitFor();
+    await page.locator("text=The light is not the game's.").waitFor();
     expect((await page.locator('.preview-tools button[aria-label="Hide the effects"]').count()) === 0, "nor for effects, which it does not have");
   });
   await page.context().close();
@@ -5719,6 +5719,72 @@ try {
     await switchOf("Show the effects").click();
     await effectsAre("seen");
     expect((await colors()).of.green > 0.001, "there again");
+  });
+  await check("3D preview: what a movement starts is shown with it, and named", async () => {
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    const groups = await moveChoice().locator("optgroup").evaluateAll((all) => all.map((g) => g.label));
+    expect(groups.includes("Sleep Dagger") && !groups.includes("Abilities"), `its movements are under the name of the ability: ${groups.join(", ")}`);
+    // It is still shown as it was made, from before.
+    await page.locator("text=Choose a movement or an effect.").waitFor();
+    await moveChoice().selectOption({ label: "Hero selection" });
+    await page.locator("text=No effect goes with this movement.").waitFor();
+    expect((await colors()).of.blue < 0.001, "nothing yet");
+    await moveChoice().selectOption({ label: "Sleep dagger" });
+    await inMove("ability_sleep_dagger");
+    await page.locator("text=This movement comes with: Cast.").waitFor();
+    // The ones can be in front of the others for a moment.
+    const most = { blue: 0, green: 0 };
+    for (let i = 0; i < 20 && !(most.blue > 0.001 && most.green > 0.001); i++) {
+      await page.waitForTimeout(250);
+      const { of } = await colors();
+      most.blue = Math.max(most.blue, of.blue);
+      most.green = Math.max(most.green, of.green);
+    }
+    expect(most.blue > 0.001 && most.green > 0.001, `blue dots, and the figure's own green ones: ${JSON.stringify(most)}`);
+    const asked = await page.evaluate(() => window.__dcmmPreview.effectsAsked);
+    expect(asked.at(-1) === "models/mock/clips/ability_sleep_dagger.vnmclip_c", `asked for by the animation: ${asked}`);
+  });
+  await check("3D preview: an effect can be chosen, and those a mod changes say so", async () => {
+    const effect = page.locator('.preview-side label:has-text("Effect") select');
+    await effect.locator("option").nth(3).waitFor({ state: "attached" });
+    const offered = await effect.locator("option").allInnerTexts();
+    expect(offered.join("|") === "With the movement|Shield (changed by a mod)|Cast|Muzzle flash", `what there is: ${offered.join("|")}`);
+    await effect.selectOption({ label: "Shield (changed by a mod)" });
+    await page.locator("text=Plays again and again on the hero").waitFor();
+    await page.waitForTimeout(500);
+    const seen = await colors();
+    expect(seen.of.gold > 0.001 && seen.of.blue < 0.001, `gold dots in the place of the blue ones: ${JSON.stringify(seen)}`);
+    // Hidden effects come back with the choice of another one.
+    await switchOf("Hide the effects").click();
+    await page.locator("text=Effects are hidden.").waitFor();
+    expect((await colors()).of.gold < 0.001, "all of them are hidden");
+    await effect.selectOption({ label: "With the movement" });
+    await page.locator("text=This movement comes with: Cast.").waitFor();
+    await effectsAre("seen");
+    // Without the mod nothing is changed by it.
+    await page.click('.preview-with button:has-text("No mods")');
+    await page.waitForFunction(() => [...document.querySelectorAll(".preview-side option")].some((o) => o.textContent === "Shield"));
+  });
+  await page.context().close();
+  page = await openApp(browser, "?moving&effects&onlyeffects", problems);
+  await check("3D preview: a mod that only changes effects opens with the first of them on the game's hero", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await page.locator("text=The game's model with this mod's effects.").waitFor();
+    await page.locator("text=Plays again and again on the hero").waitFor();
+    expect((await page.locator('.preview-side label:has-text("Effect") select').inputValue()) === "particles/mock/shield.vpcf_c", "the one it changes is chosen");
+    expect((await page.locator('.preview-side [role="radio"]:has-text("Colors")').count()) === 0, "there are no colors of a model to change");
+    await page.waitForTimeout(500);
+    expect((await colors()).of.gold > 0.001, "it plays");
+    // To compare: the same effect as the game has it.
+    await page.click('.preview-with button:has-text("No mods")');
+    await page.waitForFunction(() => window.__dcmmPreview.effectsAsked.filter((a) => a === "particles/mock/shield.vpcf_c").length === 2);
+    await page.waitForFunction(() => [...document.querySelectorAll(".preview-side option")].some((o) => o.textContent === "Shield"));
+    expect((await page.locator('.preview-side label:has-text("Effect") select').inputValue()) === "particles/mock/shield.vpcf_c", "it stays chosen");
   });
   await page.context().close();
   page = await openApp(browser, "?effectsfail", problems);

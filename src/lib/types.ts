@@ -1312,6 +1312,21 @@ export interface PreviewModel {
   inGame: boolean;
   hero: boolean;
   size: number;
+  /** A hero's model as the game has it: the mod only changes effects of the hero. */
+  effectsOnly: boolean;
+}
+
+/** Effects of a hero to choose from: those of one ability, or of the weapon. */
+export interface EffectChoices {
+  name: string;
+  /** `own`: a mod changes it, or something it is made of. */
+  effects: { path: string; name: string; own?: boolean }[];
+}
+
+/** Which effects of a model: those that go with an animation, or a chosen one. Without either, those it shows by itself. */
+export interface EffectsOf {
+  clip?: string;
+  effect?: string;
 }
 
 /** What a model is shown with: this mod, every mod that is on, or none. */

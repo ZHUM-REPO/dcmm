@@ -17,6 +17,9 @@ pub struct Move {
     pub path: String,
     /// `weapon_run_n`
     pub name: String,
+    /// The ability it belongs to, by its name for the player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ability: Option<String>,
 }
 
 /// What a model can be shown in.
@@ -85,7 +88,7 @@ pub fn list(sources: &Sources, model: &str, only: &[String]) -> Result<Moves, St
                 None
             }
         })
-        .map(|path| Move { name: name_of(&path), path })
+        .map(|path| Move { name: name_of(&path), path, ability: None })
         .collect();
     moves.sort_by(|a, b| (&a.name, &a.path).cmp(&(&b.name, &b.path)));
     log::info!("preview: {model} can be shown in {} of {looked} animation(s){}, found in {} ms", moves.len(), if lent { " of the game's own model" } else { "" }, begun.elapsed().as_millis());

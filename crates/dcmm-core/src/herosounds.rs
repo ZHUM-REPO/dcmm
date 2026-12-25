@@ -59,8 +59,17 @@ impl Words {
     /// `folder`: the game's `citadel/resource/localization`. What is not
     /// there is not known; the sounds are found without it.
     pub fn read(folder: &Path) -> Words {
+        Words::of(folder, &["citadel_heroes", "citadel_generated_vo"])
+    }
+
+    /// Only the names of abilities; the voice lines take a while to read.
+    pub fn names(folder: &Path) -> Words {
+        Words::of(folder, &["citadel_heroes"])
+    }
+
+    fn of(folder: &Path, groups: &[&str]) -> Words {
         let mut words = HashMap::new();
-        for group in ["citadel_heroes", "citadel_generated_vo"] {
+        for group in groups {
             let path = folder.join(group).join(format!("{group}_english.txt"));
             let read = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| langfile::parse(&bytes));
             match read {

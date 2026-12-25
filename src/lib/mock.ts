@@ -11,6 +11,7 @@ import { LAUNCH_SWITCHES } from "./launchOptions";
 import { gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
+  EffectChoices,
   DiscordPhase,
   DiscordSettings,
   DiscordShown,
@@ -532,6 +533,9 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   exports,
   imports,
   /** Pictures the interface asked to save. */
+  get effectsAsked() {
+    return effectsAsked;
+  },
   get previews() {
     return previews;
   },
@@ -1858,6 +1862,8 @@ function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
 /** What the interface asked to save as a picture. */
 /** What the 3D preview asked for, for the checks. */
 const previews: { from: PaintFrom; path: string; look: number; with: PreviewWith; plain: boolean }[] = [];
+/** The effects the window asked for: "own", or what they go with. */
+const effectsAsked: string[] = [];
 /** The pictures of heroes it asked to save, and those of the mods made of them. */
 const heroRequests: PicturesRequest[] = [];
 const heroPixels = new Map<string, Uint8Array>();
@@ -2634,21 +2640,22 @@ const commands: Record<string, (args: Args) => unknown> = {
   // ?mapunnamed: no map file is found in the preview's map mod; ?maptwo: it has two.
   // ?nomodel: nothing to see in 3D; ?manymodels: a second, repainted model;
   // ?previewfail: a model that cannot be read; ?previewmissing: a file is missing;
-  // ?onepiece: a model without parts that can be hidden.
+  // ?onepiece: a model without parts that can be hidden; ?onlyeffects: the mod changes nothing but effects.
   preview_models: async (a: { id: string }): Promise<PreviewModel[]> => {
     await delay(80);
     const mod = need(a.id);
     // The VPKs of a skin changed with DCMM belong together and count as one.
     const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
     if (units.length === 0 || params.has("nomodel") || mod.name === "Empty Props") return [];
-    const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own, inGame, hero: true, size: 4_000_000 });
+    const effectsOnly = params.has("onlyeffects");
+    const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own: own && !effectsOnly, inGame, hero: true, size: 4_000_000, effectsOnly });
     const main = model((mod.hero ?? "statue").toLowerCase(), true, mod.hero !== null, units);
     return params.has("manymodels") ? [main, model("lamp", false, true, [units[0]!])] : [main];
   },
   preview_hero: async (a: { hero: string }): Promise<PreviewModel[]> => {
     await delay(80);
     const name = heroKey(a.hero);
-    return [{ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: [], own: false, inGame: true, hero: true, size: 0 }];
+    return [{ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: [], own: false, inGame: true, hero: true, size: 0, effectsOnly: false }];
   },
   // ?sharedtexture: the gun wears a texture whose colors cannot be changed.
   preview_scene: async (a: { from: PaintFrom; path: string; look: number; with: PreviewWith; plain: boolean }): Promise<ArrayBuffer> => {
@@ -2672,17 +2679,29 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(60);
     if (params.has("movesfail")) throw { code: "preview", message: "the skeleton is not there" };
     // ?stiffskins: those of the game, which such a skin only gets by a fix.
-    const list = params.has("moving") ? (await import("./mockScene")).mockMoves() : [];
+    const list = params.has("moving") ? (await import("./mockScene")).mockMoves(params.has("effects")) : [];
     return { list, lent: list.length > 0 && params.has("stiffskins") };
   },
   preview_move: async (a: { clip: string }) => {
     await delay(60);
     return (await import("./mockScene")).mockMotion(a.clip, params.has("cloth"));
   },
-  preview_effects: async () => {
+  preview_effects: async (a: { clip?: string; effect?: string }) => {
+    effectsAsked.push(a.effect ?? a.clip ?? "own");
     await delay(60);
     if (params.has("effectsfail")) throw { code: "preview", message: "the model has no DATA block" };
-    return (await import("./mockScene")).mockEffects(params.has("effects"));
+    const { mockEffects } = await import("./mockScene");
+    return mockEffects(!params.has("effects") ? "none" : a.effect ? "chosen" : !a.clip ? "own" : a.clip.includes("ability_") ? "along" : "none");
+  },
+  preview_choices: async (a: { with: PreviewWith }): Promise<EffectChoices[]> => {
+    await delay(60);
+    if (params.has("effectsfail")) throw { code: "preview", message: "the game's list of heroes was not found" };
+    if (!params.has("effects")) return [];
+    const own = a.with === "mod" || undefined;
+    return [
+      { name: "Sleep Dagger", effects: [{ path: "particles/mock/shield.vpcf_c", name: "Shield", own }, { path: "particles/mock/dagger_cast.vpcf_c", name: "Cast" }] },
+      { name: "Weapon", effects: [{ path: "particles/mock/muzzle.vpcf_c", name: "Muzzle flash" }] },
+    ];
   },
   hero_pictures: async (a: { hero: string; id: string | null }): Promise<ArrayBuffer> => {
     await delay(80);

@@ -8,10 +8,11 @@ use crate::services::hold;
 use crate::state::{apply_if_auto, lock, snapshot, AppState, SharedManager};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use dcmm_core::covers::{self, Cover};
+use dcmm_core::heroplay::{self, Choices};
 use dcmm_core::heropics::{self, PicturesRequest};
 use dcmm_core::model::InstalledMod;
 use dcmm_core::moves::{self, Moves};
-use dcmm_core::particles;
+use dcmm_core::particles::{self, Named};
 use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
@@ -27,8 +28,13 @@ pub const EVENT_PAINT: &str = "preview://painting";
 #[tauri::command]
 pub async fn preview_models(state: State<'_, AppState>, id: String) -> CmdResult<Vec<Shown>> {
     let about = id.clone();
-    let (units, game) = state.run(move |m| Ok((m.preview_units(&id)?, m.preview_game()))).await?;
-    let models = tauri::async_runtime::spawn_blocking(move || preview::models(&units, &game)).await.map_err(CmdError::internal)?;
+    let (units, game, heroes) = state.run(move |m| Ok((m.preview_units(&id)?, m.preview_game(), m.heroes().clone()))).await?;
+    let look = move || {
+        let mut models = preview::models(&units, &game);
+        heroplay::add_heroes(&mut models, &units, &game, &heroes);
+        models
+    };
+    let models = tauri::async_runtime::spawn_blocking(look).await.map_err(CmdError::internal)?;
     log::debug!("preview: mod {about} changes {} model(s)", models.len());
     Ok(models)
 }
@@ -97,9 +103,17 @@ pub async fn preview_scene(state: State<'_, AppState>, from: PaintFrom, path: St
 /// The animations a model can be shown in, or of these names which it has.
 #[tauri::command]
 pub async fn preview_moves(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>, only: Option<Vec<String>>) -> CmdResult<Moves> {
-    let (sources, _) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
+    let shelf = state.run(move |m| m.preview_shelf(&from, with, plain.unwrap_or(false))).await?;
     let about = path.clone();
-    let moves = tauri::async_runtime::spawn_blocking(move || moves::list(&sources, &path, &only.unwrap_or_default())).await.map_err(CmdError::internal)?;
+    let look = move || {
+        let only = only.unwrap_or_default();
+        let mut moves = moves::list(&shelf.sources, &path, &only)?;
+        if only.is_empty() && !moves.list.is_empty() {
+            heroplay::name_moves(&shelf, &path, &mut moves.list);
+        }
+        Ok::<Moves, String>(moves)
+    };
+    let moves = tauri::async_runtime::spawn_blocking(look).await.map_err(CmdError::internal)?;
     moves.map_err(|e| {
         log::warn!("preview: the animations of {about} could not be listed: {e}");
         CmdError::new("preview", e)
@@ -118,14 +132,35 @@ pub async fn preview_move(state: State<'_, AppState>, from: PaintFrom, path: Str
     })
 }
 
-/// The effects a model shows by itself, as the bytes the window plays them from.
+/// Effects on a model, as the bytes the window plays them from: those it
+/// shows by itself, those that go with an animation (`clip`), or a chosen one.
 #[tauri::command]
-pub async fn preview_effects(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Response> {
-    let (sources, own) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
-    let about = path.clone();
-    let effects = tauri::async_runtime::spawn_blocking(move || particles::play(&sources, own, &path)).await.map_err(CmdError::internal)?;
+pub async fn preview_effects(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>, clip: Option<String>, effect: Option<String>) -> CmdResult<Response> {
+    let shelf = state.run(move |m| m.preview_shelf(&from, with, plain.unwrap_or(false))).await?;
+    let about = effect.as_ref().or(clip.as_ref()).unwrap_or(&path).clone();
+    let read = move || {
+        let named = match (effect, clip) {
+            (Some(effect), _) => Some(vec![Named::set_up(&effect, "")]),
+            (None, Some(clip)) => Some(heroplay::with_move(&shelf, &path, &clip)?),
+            (None, None) => None,
+        };
+        particles::these(&shelf.sources, shelf.own, &path, named.as_deref())
+    };
+    let effects = tauri::async_runtime::spawn_blocking(read).await.map_err(CmdError::internal)?;
     effects.map(Response::new).map_err(|e| {
         log::warn!("preview: the effects of {about} could not be read: {e}");
+        CmdError::new("preview", e)
+    })
+}
+
+/// The effects a hero can be shown with, ability by ability.
+#[tauri::command]
+pub async fn preview_choices(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Vec<Choices>> {
+    let shelf = state.run(move |m| m.preview_shelf(&from, with, plain.unwrap_or(false))).await?;
+    let about = path.clone();
+    let choices = tauri::async_runtime::spawn_blocking(move || heroplay::choices(&shelf, &path)).await.map_err(CmdError::internal)?;
+    choices.map_err(|e| {
+        log::warn!("preview: the effects of the hero with {about} could not be listed: {e}");
         CmdError::new("preview", e)
     })
 }

@@ -1,16 +1,29 @@
-// Plays all effects a model shows by itself. The description comes from the
-// backend (`crates/dcmm-core/src/particles.rs`) as one block of bytes: "DCME",
-// the length of a JSON description, the description, and then pictures.
+// Plays effects on a model: those it shows by itself, those that go with a
+// movement, or one that was chosen. The description comes from the backend
+// (`crates/dcmm-core/src/particles.rs`) as one block of bytes: "DCME", the
+// length of a JSON description, the description, and then pictures.
 
-import { Cards, Look, type Camera, type FrameRun } from "./cards";
+import { Look, type Camera, type Cards, type FrameRun } from "./cards";
 import { Point, Run, type Cloud, type EffectInfo, type Stage } from "./run";
+import type { Limb } from "./world";
+
+/** An effect that plays, and the points of it that go along with the model. */
+export interface Root {
+  effect: number;
+  points: { number: number; bone: number; place: number[]; stays?: boolean }[];
+  /** It begins so many seconds after the movement it goes with. */
+  start?: number;
+  /** It begins anew with each round of that movement. */
+  again?: boolean;
+}
 
 export interface EffectsInfo {
-  /** The effects that play, and the points of each that go along with the model. */
-  roots: { effect: number; points: { number: number; bone: number; place: number[] }[] }[];
+  roots: Root[];
   effects: EffectInfo[];
   pictures: { name: string; own: boolean; width: number; height: number; at: number; runs?: FrameRun[] }[];
   kept: Cloud[];
+  /** The shapes of the model's body, when an effect needs them. */
+  body?: Record<string, Limb[]>;
   missing: string[];
 }
 
@@ -28,100 +41,151 @@ export function readEffects(bytes: ArrayBuffer): Effects {
   return { info: JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 8, length))) as EffectsInfo, bytes, data: 8 + length };
 }
 
-/** So long effects have played already when they are first seen, in seconds. */
-const AHEAD = 3;
 const STEP = 1 / 30;
-/** After so long with nothing to be seen they start over. */
+/** After so long with nothing to be seen they start over, in seconds. */
 const PAUSE = 1;
-
-/** No more effects at once than these, with those in them. */
+/** What was told to end is gone after this, even if some of it would stay forever. */
+const LAST = 4;
+/** No more effects at once than these for one that plays, with those in it. */
 const MOST_RUNS = 200;
+/** Of one effect no more than these still end while the next one plays. */
+const MOST_ENDING = 2;
 
-const MATRIX = 12;
+/** One time an effect plays. */
+interface Take {
+  run: Run;
+  looks: Look[];
+  points: { point: Point; bone: number; place: number[]; stays: boolean }[];
+  /** Seconds since it was told to end; -1: it was not. */
+  ending: number;
+}
+
+/** An effect that plays again and again. */
+interface Play {
+  root: Root;
+  now: Take;
+  before: Take[];
+  /** How long nothing of it has been seen. */
+  empty: number;
+}
+
+const countOf = (take: Take) => {
+  let count = 0;
+  for (const run of take.run.all()) count += run.flock.count;
+  return count;
+};
 
 export class Player {
   readonly stage: Stage;
-  readonly cards = new Cards();
-  private runs: Run[] = [];
-  private looks: Look[] = [];
-  private points: { point: Point; bone: number; place: number[] }[] = [];
-  private empty = 0;
+  private plays: Play[] = [];
 
-  constructor(readonly info: EffectsInfo) {
+  /** `rounds`: what would go on forever is told to end after so many seconds and starts over. */
+  constructor(readonly info: EffectsInfo, private rounds = Infinity) {
     let seeds = 1;
-    this.stage = { effects: info.effects, clouds: info.kept, pose: new Float32Array(0), seed: () => seeds++, strange: new Set(), left: 0 };
-    this.begin();
+    this.stage = { effects: info.effects, clouds: info.kept, body: info.body ?? {}, pose: new Float32Array(0), seed: () => seeds++, strange: new Set(), left: 0 };
+    this.plays = info.roots.map((root) => ({ root, now: this.take(root), before: [], empty: 0 }));
   }
 
   /** Whether there is anything that could be seen. */
   get any(): boolean {
-    return this.looks.length > 0;
+    return this.plays.some((play) => play.now.looks.length > 0);
   }
 
   /** How many particles there are now. */
   get count(): number {
     let count = 0;
-    for (const root of this.runs) for (const run of root.all()) count += run.flock.count;
+    for (const take of this.takes()) count += countOf(take);
     return count;
   }
 
-  private begin() {
-    this.points = [];
-    this.stage.left = MOST_RUNS;
-    this.runs = this.info.roots.map((root) => {
-      const run = new Run(this.stage, this.info.effects[root.effect]!);
-      for (const { number, bone, place } of root.points) {
-        const point = run.own(number);
-        point.given = true;
-        this.points.push({ point, bone, place });
-      }
-      return run;
-    });
-    const frames = (picture: number) => this.info.pictures[picture]?.runs;
-    this.looks = this.runs.flatMap((root) => [...root.all()].flatMap((run) => run.draws.map((step) => new Look(run, step, frames)))).filter((look) => look.layers.length > 0);
-    this.empty = 0;
+  private *takes(): Generator<Take> {
+    for (const { now, before } of this.plays) {
+      yield* before;
+      yield now;
+    }
   }
 
-  /** Starts everything over and lets it play until it looks as it does later on. */
-  settle(pose: Float32Array) {
-    this.begin();
-    this.follow(pose, true);
-    for (let time = 0; time < AHEAD; time += STEP) for (const run of this.runs) run.advance(STEP);
+  private looks(runs: Iterable<Run>): Look[] {
+    return [...runs].flatMap((run) => run.draws.map((step) => new Look(run, step, this.info))).filter((look) => look.layers.length > 0);
+  }
+
+  private take(root: Root): Take {
+    this.stage.left = MOST_RUNS;
+    const run = new Run(this.stage, this.info.effects[root.effect]!, null, root.start ?? 0);
+    const points = root.points.map(({ number, bone, place, stays }) => {
+      const point = run.own(number);
+      point.given = true;
+      return { point, bone, place, stays: stays === true };
+    });
+    return { run, looks: this.looks(run.all()), points, ending: -1 };
+  }
+
+  private end(take: Take) {
+    if (take.ending >= 0) return;
+    take.ending = 0;
+    this.stage.left = MOST_RUNS;
+    take.looks.push(...this.looks(take.run.end()));
+  }
+
+  /** The next time an effect plays. What there is of the last one may end. */
+  private next(play: Play) {
+    this.end(play.now);
+    play.before = [...play.before, play.now].filter((take) => countOf(take) > 0).slice(-MOST_ENDING);
+    play.now = this.take(play.root);
+    play.empty = 0;
+    this.place(play.now, true);
+  }
+
+  /** Starts everything over and lets it play for so many seconds at once. */
+  begin(pose: Float32Array, ahead: number) {
+    this.stage.pose = pose;
+    for (const play of this.plays) {
+      play.now = this.take(play.root);
+      play.before = [];
+      play.empty = 0;
+      this.place(play.now, true);
+    }
+    for (let time = 0; time < ahead; time += STEP) for (const take of this.takes()) take.run.advance(Math.min(STEP, ahead - time));
+  }
+
+  /** The movement starts over. */
+  again() {
+    for (const play of this.plays) if (play.root.again) this.next(play);
   }
 
   /** Puts the points of the effects where the bones are. After a `cut` they were always there. */
   follow(pose: Float32Array, cut = false) {
     this.stage.pose = pose;
-    for (const { point, bone, place } of this.points) {
+    for (const take of this.takes()) this.place(take, cut);
+  }
+
+  private place(take: Take, cut: boolean) {
+    const { pose } = this.stage;
+    for (const { point, bone, place, stays } of take.points) {
       point.was = point.at;
-      const at = bone * MATRIX;
-      const known = bone >= 0 && at + MATRIX <= pose.length;
-      const to = (row: number, column: number) =>
-        known ? pose[at + row * 4]! * place[column]! + pose[at + row * 4 + 1]! * place[column + 4]! + pose[at + row * 4 + 2]! * place[column + 8]! + (column === 3 ? pose[at + row * 4 + 3]! : 0) : place[row * 4 + column]!;
-      point.at = [to(0, 3), to(1, 3), to(2, 3)];
-      for (let column = 0; column < 3; column++) {
-        const way = [to(0, column), to(1, column), to(2, column)];
-        const length = Math.hypot(...way) || 1;
-        for (let k = 0; k < 3; k++) point.turn[column * 3 + k] = way[k]! / length;
-      }
+      if (stays && take.run.age > 0) continue;
+      point.hang(pose, bone, place);
       if (cut) point.was = point.at;
     }
   }
 
-  advance(seconds: number) {
-    for (const run of this.runs) run.advance(seconds);
-    this.empty = this.count > 0 ? 0 : this.empty + seconds;
-    if (this.empty > PAUSE && this.runs.length > 0) {
-      const { pose } = this.stage;
-      this.begin();
-      this.follow(pose, true);
+  /** Lets time pass. `goes`: a movement goes round, and tells with `again` when it starts over. */
+  advance(seconds: number, goes = false) {
+    for (const play of this.plays) {
+      for (const take of [...play.before, play.now]) {
+        take.run.advance(seconds);
+        if (take.ending >= 0) take.ending += seconds;
+      }
+      play.before = play.before.filter((take) => take.ending < LAST && !take.run.over);
+      if (goes && play.root.again) continue;
+      if (play.now.run.age > this.rounds) this.end(play.now);
+      play.empty = play.now.run.over || play.now.ending > LAST ? play.empty + seconds : 0;
+      if (play.empty > PAUSE) this.next(play);
     }
   }
 
-  /** The triangles there are to be drawn now. */
-  build(camera: Camera): Cards {
-    this.cards.clear();
-    for (const look of this.looks) look.build(this.cards, camera);
-    return this.cards;
+  /** Adds the triangles there are to be drawn now. */
+  build(cards: Cards, camera: Camera) {
+    for (const take of this.takes()) for (const look of take.looks) look.build(cards, camera);
   }
 }

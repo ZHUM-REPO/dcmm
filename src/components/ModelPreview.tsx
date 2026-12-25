@@ -7,24 +7,29 @@
 import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, Sparkles, SquareUser, Wind } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
-import { readEffects, type Effects } from "../lib/effects/player";
+import type { Effects } from "../lib/effects/player";
+import { AHEAD, type How, type Which } from "../lib/effects/show";
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
 import { isCalm } from "../lib/motion";
-import { firstMove, groupMoves, type Move, type Moves } from "../lib/moves";
+import { groupMoves } from "../lib/moves";
 import { readPref, writePref } from "../lib/prefs";
 import { UNCHANGED } from "../lib/recolor";
 import type { InstalledMod, PaintFrom, PreviewModel, PreviewWith } from "../lib/types";
-import { ModelView, readMotion, readScene, type Light, type Motion, type Scene, type ScenePart } from "../lib/viewer3d";
+import { ModelView, readScene, type Light, type Scene, type ScenePart } from "../lib/viewer3d";
 import { useApp } from "../store/app";
 import { cleaned, ColorPanel, draftOf, takeUp } from "./ColorPanel";
 import { partName, PartsPanel } from "./PartsPanel";
 import { SaveSkin, type SaveHow } from "./SaveSkin";
 import { Button, Empty, Modal, Notice, Segmented, Spinner } from "./ui";
+import { useChoices, useEffects, useMotion } from "./usePreview";
 
-/** Whether a VPK or a mod may hold something to look at. */
-export const hasModels = (mod: InstalledMod) => mod.units.some((u) => (u.folders["models"] ?? 0) > 0);
+const holds = (mod: InstalledMod, folder: string, unit?: number) => mod.units.some((u, i) => (unit === undefined || unit === i) && (u.folders[folder] ?? 0) > 0);
+/** Whether a mod, or one VPK of it, may have models with another look. */
+export const hasLooks = (mod: InstalledMod, unit?: number) => holds(mod, "models", unit);
+/** Whether there may be something of it to look at: models, or effects of a hero. */
+export const hasModels = (mod: InstalledMod, unit?: number) => hasLooks(mod, unit) || holds(mod, "particles", unit);
 
 const WITH: { value: PreviewWith; label: string }[] = [
   { value: "mod", label: "This mod" },
@@ -53,113 +58,26 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 const NONE: string[] = [];
-const STILL: Moves = { list: [], lent: false };
 /** The animation that was looked at last; "": none, the pose a model was made in. */
 const MOVE_PREF = "preview-move";
 /** "off": what hangs on a model only goes along with its animations. */
 const CLOTH_PREF = "preview-cloth";
 /** "off": the effects of a model are not shown. */
 const EFFECTS_PREF = "preview-effects";
-/** Animations kept for switching back and forth; most are below a megabyte. */
-const KEPT_MOVES = 12;
-
-interface Wanted {
-  from: PaintFrom;
-  path: string;
-  shownWith: PreviewWith;
-  plain: boolean;
-  /** The name of the animation; `null`: the usual one. */
-  name: string | null;
-}
-
-/** What the model can be shown in, and the animation it is shown in. Without
- *  any the model can be looked at all the same, so problems are only logged. */
-function useMotion({ from, path, shownWith, plain, name }: Wanted) {
-  const origin = JSON.stringify([from, path, shownWith, plain]);
-  const [found, setFound] = useState<{ origin: string; path: string; moves: Moves }>({ origin: "", path: "", moves: STILL });
-  const [shown, setShown] = useState<{ path: string; move: Move; motion: Motion } | null>(null);
-  const kept = useRef(new Map<string, Motion>());
-
-  useEffect(() => {
-    let current = true;
-    api
-      .previewMoves(from, path, shownWith, plain)
-      .catch((e: Error) => {
-        logger.warn(`preview: the animations of ${path} could not be listed`, e);
-        return STILL;
-      })
-      .then((moves) => current && setFound({ origin, path, moves }));
-    return () => {
-      current = false;
-    };
-    // `origin` stands for all of them.
-  }, [origin]);
-
-  // A comparison with the same model keeps the list until the new one is there.
-  const { list: moves, lent } = found.path === path ? found.moves : STILL;
-  const chosen = name === "" ? null : (moves.find((m) => m.name === name) ?? firstMove(moves));
-  const clip = chosen?.path ?? null;
-  useEffect(() => {
-    if (!chosen) return setShown(null);
-    const key = `${found.origin} ${chosen.path}`;
-    const show = (motion: Motion) => {
-      kept.current.delete(key);
-      kept.current.set(key, motion);
-      while (kept.current.size > KEPT_MOVES) kept.current.delete(kept.current.keys().next().value as string);
-      setShown({ path, move: chosen, motion });
-    };
-    const ready = kept.current.get(key);
-    if (ready) return show(ready);
-    let current = true;
-    api
-      .previewMove(from, path, shownWith, plain, chosen.path)
-      .then((bytes) => current && show(readMotion(bytes)))
-      .catch((e: Error) => {
-        logger.warn(`preview: ${chosen.path} could not be shown`, e);
-        if (current) setShown(null);
-      });
-    return () => {
-      current = false;
-    };
-  }, [found, clip]);
-
-  return { moves, lent, chosen, shown: shown?.path === path && chosen ? shown : null };
-}
-
-/** The effects the model shows by itself. It can be looked at without them, so problems are only logged. */
-function useEffects({ from, path, shownWith, plain }: Omit<Wanted, "name">): Effects | null {
-  const origin = JSON.stringify([from, path, shownWith, plain]);
-  const [found, setFound] = useState<{ origin: string; effects: Effects | null }>({ origin: "", effects: null });
-  const kept = useRef(new Map<string, Effects>());
-  useEffect(() => {
-    const show = (effects: Effects) => {
-      kept.current.delete(origin);
-      kept.current.set(origin, effects);
-      while (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value as string);
-      setFound({ origin, effects });
-    };
-    const ready = kept.current.get(origin);
-    if (ready) return show(ready);
-    let current = true;
-    api
-      .previewEffects(from, path, shownWith, plain)
-      .then((bytes) => current && show(readEffects(bytes)))
-      .catch((e: Error) => logger.warn(`preview: the effects of ${path} could not be loaded`, e));
-    return () => {
-      current = false;
-    };
-    // `origin` stands for all of them.
-  }, [origin]);
-  return found.origin === origin ? found.effects : null;
-}
 
 /** What about the picture is not as in the game. */
 function honest(moves: boolean, cloth: boolean, effects: boolean) {
   const near = [...(moves && cloth ? ["cloth"] : []), ...(effects ? ["effects"] : [])];
   const but = near.length > 0 ? `, and ${near.join(" and ")} ${effects ? "move" : "swings"} near enough, not as in the game` : "";
-  if (moves) return `The light is not the game's${but}; effects of abilities are not shown.`;
-  return `The model stands in the pose it was made in. The light is not the game's${but}; moving parts and effects of abilities are not shown.`;
+  const light = `The light is not the game's${but}.`;
+  const lacks = effects ? " Lights, models and marks on the ground that belong to effects are left out." : "";
+  return moves ? light + lacks : `The model stands in the pose it was made in. ${light}${lacks}`;
 }
+
+/** What would go on forever begins again after so many seconds when an effect was chosen. */
+const ROUND = 8;
+/** "wraith_ult_cast.vpcf_c" as "wraith ult cast". */
+const fileWords = (path: string) => words(path.split("/").at(-1)!.replace(/\.vpcf(_c)?$/, ""));
 
 export function ModelPreview() {
   const target = useApp((s) => s.previewing);
@@ -211,7 +129,7 @@ function PreviewWindow({ mod, hero, unit: asked, colors }: Subject & { unit: num
         </div>
       ) : models.length === 0 ? (
         <Empty icon={<Box size={34} aria-hidden />} title="Nothing to look at in 3D">
-          This mod has no model, and no model of the game wears its files. Effects, sounds and icons have no 3D preview.
+          This mod has no model, no model of the game wears its files, and no hero has its effects. Sounds and icons have no 3D preview.
         </Empty>
       ) : (
         <Preview mod={mod} hero={hero} models={models} asked={asked} colors={colors} onUnsaved={(is) => (unsaved.current = is)} />
@@ -253,8 +171,11 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [playing, setPlaying] = useState(() => !isCalm());
   const [swings, setSwings] = useState(() => readPref(CLOTH_PREF) !== "off");
   const [glows, setGlows] = useState(() => readPref(EFFECTS_PREF) !== "off");
-  /** The model has effects that can be shown here. */
-  const [burns, setBurns] = useState(false);
+  /** Which effects there are to see here: those of the model itself, and those that go with what it does. */
+  const [burning, setBurning] = useState<Record<Which, boolean>>({ own: false, more: false });
+  const burns = burning.own || burning.more;
+  /** The effect that was chosen for a model; "": those that go with the movement. */
+  const [picked, setPicked] = useState<{ path: string; effect: string } | null>(null);
 
   const [tab, setTab] = useState<Tab>(colors ? "colors" : "view");
   const saved = made?.recolor ?? UNCHANGED;
@@ -340,8 +261,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           if (state.spinning !== undefined) setSpinning(state.spinning);
           if (state.lost) logger.warn("preview: the graphics card dropped the picture; it is drawn again when it is back");
           if (state.broken !== undefined) {
-            logger.error("preview: an effect could not go on, so the model is shown without its effects", state.broken);
-            setBurns(false);
+            logger.error("preview: an effect could not go on, so the model is shown without it", state.broken);
           }
         },
         (x, y) => onClick.current(x, y),
@@ -366,7 +286,16 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const modId = mod?.id;
   const wanted = { from: modId ? { type: "mod" as const, id: modId, unit } : { type: "hero" as const, hero }, path, shownWith, plain };
   const { moves, lent, chosen, shown } = useMotion({ ...wanted, name: moveName });
-  const effects = useEffects(wanted);
+  const effects = useEffects(wanted, {});
+  const choices = useChoices(wanted, model.hero);
+  // A mod that only changes effects opens with the first of them.
+  const first3d = model.effectsOnly && shownWith !== "game" ? choices?.flatMap((g) => g.effects).find((e) => e.own)?.path : undefined;
+  const effect = picked?.path === path ? picked.effect : (first3d ?? "");
+  // It stays chosen when the model is compared with the game's.
+  useEffect(() => {
+    if (first3d && picked?.path !== path) setPicked({ path, effect: first3d });
+  }, [first3d, path]);
+  const more = useEffects(wanted, !glows || tab !== "view" || choices === null ? null : effect ? { effect } : shown ? { clip: shown.move.path } : null);
   /** The hero whose former model this is; the game has another one now. */
   const former = useApp((s) => {
     const found = shownWith === "game" ? undefined : s.library.health.find((h) => h.modId === modId)?.outdatedModels.find((m) => m.path === `${path}_c`);
@@ -375,16 +304,19 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
   useEffect(() => view.current?.setCloth(swings), [swings]);
-  useEffect(() => {
+  const putEffects = (which: Which, effects: Effects | null, how: How) => {
+    let seen = false;
     try {
-      const { any, strange } = view.current?.setEffects(effects) ?? { any: false, strange: [] };
-      setBurns(any);
-      if (strange.length > 0) logger.info(`preview: the effects of ${path} are not all as in the game; not known here: ${strange.join(", ")}`);
+      const { any, strange } = view.current?.setEffects(which, effects, how) ?? { any: false, strange: [] };
+      seen = any;
+      if (strange.length > 0) logger.info(`preview: effects on ${path} are not all as in the game; not known here: ${strange.join(", ")}`);
     } catch (e) {
       logger.error("preview: effects cannot be drawn here", e);
-      setBurns(false);
     }
-  }, [effects]);
+    setBurning((old) => ({ ...old, [which]: seen }));
+  };
+  useEffect(() => putEffects("own", effects, { ahead: AHEAD }), [effects]);
+  useEffect(() => putEffects("more", more, effect ? { rounds: ROUND } : { along: true }), [more]);
   // They would lie over what is to be picked.
   useEffect(() => view.current?.setGlow(glows && tab === "view"), [glows, tab]);
   // Colors and parts are easier to hit on a model that stands still.
@@ -451,6 +383,15 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
     const file = mod && fileOfUnit(mod, index);
     const label = mod?.units[index]?.label ?? `VPK ${index + 1}`;
     return `${file ? `${fileTitle(file)}: ` : ""}${label}${mod?.units[index]?.enabled ? " (in use)" : ""}`;
+  };
+
+  /** What there is to say about the effects that go with what the hero does. */
+  const effectHint = () => {
+    if (!glows) return "Effects are hidden.";
+    if (!more) return effect || shown ? "Looking for it…" : "Choose a movement or an effect.";
+    if (effect) return burning.more ? "Plays again and again on the hero. In the game it can be somewhere else, like where a shot hits." : "Nothing of this effect can be shown here.";
+    const names = [...new Set(more.info.roots.map((root) => more.info.effects[root.effect]!.path))].map((of) => choices?.flatMap((g) => g.effects).find((e) => e.path === of)?.name ?? fileWords(of));
+    return names.length > 0 ? `This movement comes with: ${names.join(", ")}.` : "No effect goes with this movement.";
   };
 
   const save = async () => {
@@ -544,7 +485,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                 <Wind size={15} aria-hidden />
               </button>
             )}
-            {tab === "view" && burns && (
+            {tab === "view" && (burns || !!choices?.length) && (
               <button
                 type="button"
                 className={glows ? "mini accent" : "mini"}
@@ -583,17 +524,19 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
         )}
       </div>
       <div className="preview-side">
-        <Segmented
-          label="What to do"
-          value={tab}
-          options={TABS}
-          onChange={(next) => {
-            setTab(next);
-            setNote(null);
-            setMarked(null);
-            if (next !== "view") setWish(base);
-          }}
-        />
+        {!model.effectsOnly && (
+          <Segmented
+            label="What to do"
+            value={tab}
+            options={TABS}
+            onChange={(next) => {
+              setTab(next);
+              setNote(null);
+              setMarked(null);
+              if (next !== "view") setWish(base);
+            }}
+          />
+        )}
         {models.length > 1 && (
           <label className="field">
             <span className="field-label">Model</span>
@@ -602,6 +545,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
               value={model.path}
               onChange={(e) => {
                 setPath(e.target.value);
+                if (models.find((m) => m.path === e.target.value)?.effectsOnly) setTab("view");
                 setLook(0);
                 setParts([]);
                 setMarked(null);
@@ -610,7 +554,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
               {models.map((m) => (
                 <option key={m.path} value={m.path}>
                   {modelName(m)}
-                  {m.own ? "" : " (repainted)"}
+                  {m.own ? "" : m.effectsOnly ? " (effects)" : " (repainted)"}
                 </option>
               ))}
             </select>
@@ -635,7 +579,9 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                     : "The game's own model, without any mod."
                   : model.own
                     ? "This mod alone, on top of the game."
-                    : "The game's model with this mod's materials and textures."}
+                    : model.effectsOnly
+                      ? "The game's model with this mod's effects."
+                      : "The game's model with this mod's materials and textures."}
             </span>
           </div>
         )}
@@ -707,6 +653,33 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             )}
           </label>
         )}
+        {tab === "view" && !!choices?.length && (
+          <label className="field">
+            <span className="field-label">Effect</span>
+            <select
+              className="input"
+              value={effect}
+              onChange={(e) => {
+                logger.debug(`preview: ${e.target.value ? `the effect ${e.target.value}` : "the effects of the movement"} on ${path}`);
+                setPicked({ path, effect: e.target.value });
+                if (!glows) setGlows(true);
+                setPlaying(!isCalm());
+              }}
+            >
+              <option value="">With the movement</option>
+              {choices.map((group) => (
+                <optgroup key={group.name} label={group.name}>
+                  {group.effects.map((e) => (
+                    <option key={e.path} value={e.path}>
+                      {e.own && shownWith !== "game" ? `${e.name} (changed by a mod)` : e.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <span className="field-hint">{effectHint()}</span>
+          </label>
+        )}
         {tab === "view" && (
           <>
             <div className="field">
@@ -755,17 +728,18 @@ export const CHANGE_LOOK = "Make a skin of your own out of it: other colors, par
 /** Opens the preview, for a mod or for one VPK of it. */
 export function PreviewButton({ mod, unit, name, small = false }: { mod: InstalledMod; unit?: number; name?: string; small?: boolean }) {
   const open = useApp((s) => s.showPreview);
-  const has = unit === undefined ? hasModels(mod) : (mod.units[unit]?.folders["models"] ?? 0) > 0;
-  if (!has) return null;
+  if (!hasModels(mod, unit)) return null;
   if (small) return <PreviewIcon label={`Look at ${name ?? mod.name} in 3D`} onOpen={() => open({ modId: mod.id, unit })} />;
   return (
     <>
       <Button size="sm" icon={<Box size={14} aria-hidden />} onClick={() => open({ modId: mod.id, unit })}>
         3D preview
       </Button>
-      <Button size="sm" icon={<Paintbrush size={14} aria-hidden />} title={CHANGE_LOOK} onClick={() => open({ modId: mod.id, unit, colors: true })}>
-        Change look
-      </Button>
+      {hasLooks(mod, unit) && (
+        <Button size="sm" icon={<Paintbrush size={14} aria-hidden />} title={CHANGE_LOOK} onClick={() => open({ modId: mod.id, unit, colors: true })}>
+          Change look
+        </Button>
+      )}
     </>
   );
 }

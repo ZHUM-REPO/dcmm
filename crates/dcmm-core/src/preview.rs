@@ -94,7 +94,7 @@ pub enum With {
 pub struct Unit {
     pub number: usize,
     pub archive: Archive,
-    /// Its files below `models/` and `materials/`.
+    /// Its files below `models/`, `materials/` and `particles/`.
     pub files: Vec<String>,
 }
 
@@ -114,6 +114,8 @@ pub struct Shown {
     pub in_game: bool,
     pub hero: bool,
     pub size: u64,
+    /// A hero's model that stays as the game has it: the mod changes effects of the hero.
+    pub effects_only: bool,
 }
 
 /// More are not listed; a pack of props can hold hundreds.
@@ -157,7 +159,7 @@ fn note(out: &mut Vec<Shown>, path: &str, unit: usize, own: bool) {
     }
     let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vmdl").to_string();
     let hero = crate::modelfix::is_hero_model(&format!("{path}_c"));
-    out.push(Shown { path, name, units: vec![unit], own, in_game: false, hero, size: 0 });
+    out.push(Shown { path, name, units: vec![unit], own, in_game: false, hero, size: 0, effects_only: false });
 }
 
 /// The models a mod changes: those it brings, and for the folders it has only
@@ -244,7 +246,7 @@ pub fn hero_model(game: &Sources, code: &str) -> Result<Shown, String> {
     let list = hero_list(game)?;
     let path = heromodels::model_of(&list, code).ok_or_else(|| format!("the game's list of heroes has no model for {code}"))?;
     let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".vmdl").to_string();
-    Ok(Shown { path, name, units: Vec::new(), own: false, in_game: true, hero: true, size: 0 })
+    Ok(Shown { path, name, units: Vec::new(), own: false, in_game: true, hero: true, size: 0, effects_only: false })
 }
 
 /// The color textures a model wears in any of its looks.

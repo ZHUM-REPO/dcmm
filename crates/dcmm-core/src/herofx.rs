@@ -317,7 +317,106 @@ struct Found {
     abilities: HashMap<&'static str, String>,
 }
 
+impl Found {
+    /// The name of a group for the player.
+    fn title(&self, id: &str) -> String {
+        match id {
+            "weapon" => "Weapon".to_string(),
+            "melee" => "Melee".into(),
+            "other" => "Other".into(),
+            _ => self.abilities.get(id).cloned().unwrap_or_else(|| id.replace("ability", "Ability ")),
+        }
+    }
+}
+
+/// The effects a hero's abilities name, ability by ability. `known`: all abilities.
+fn named(known: &Node, hero: &Node) -> Vec<(&'static str, Vec<String>)> {
+    let mut out = Vec::new();
+    for (slot, ability) in abilities(hero) {
+        let Some(group) = group_of_slot(slot) else { continue };
+        let mut found = Vec::new();
+        texts(known.at(ability), &mut found);
+        let mut found: Vec<String> = found.into_iter().filter(|t| t.ends_with(".vpcf")).map(compiled).collect();
+        found.sort();
+        found.dedup();
+        out.push((group, found));
+    }
+    out.sort_by_key(|g| ORDER.iter().position(|o| *o == g.0));
+    out
+}
+
+/// What the abilities of each hero name in the folders of effects. Heroes
+/// that cannot be played do not count, but for `also`.
+fn users<'a>(list: &'a Node, known: &Node, heroes: &HeroTable, also: &str) -> HashMap<String, BTreeMap<&'a str, BTreeSet<String>>> {
+    let mut out: HashMap<String, BTreeMap<&str, BTreeSet<String>>> = HashMap::new();
+    for (name, hero) in members(list) {
+        let Some(code) = name.strip_prefix("hero_").filter(|c| *c == also || heroes.name(c).is_some()) else { continue };
+        for path in named(known, hero).into_iter().flat_map(|g| g.1) {
+            if let Some(folder) = folder_of(&path) {
+                out.entry(folder.to_string()).or_default().entry(code).or_default().insert(path);
+            }
+        }
+    }
+    out
+}
+
+/// The heroes these effects belong to, by the names the game has for them:
+/// the one whose abilities name the effect, or else most in its folder.
+pub(crate) fn heroes_with(list: &Node, known: &Node, heroes: &HeroTable, effects: &BTreeSet<String>) -> BTreeSet<String> {
+    let users = users(list, known, heroes, "");
+    let mut out = BTreeSet::new();
+    for path in effects {
+        let Some(by) = folder_of(path).and_then(|folder| users.get(folder)) else { continue };
+        let mut naming = by.iter().filter(|(_, paths)| paths.contains(path)).map(|(code, _)| *code).peekable();
+        if naming.peek().is_some() {
+            out.extend(naming.map(str::to_string));
+            continue;
+        }
+        let most = by.values().map(BTreeSet::len).max().unwrap_or(0);
+        let mut first = by.iter().filter(|(_, paths)| paths.len() == most);
+        if let (Some((code, _)), None) = (first.next(), first.next()) {
+            out.insert(code.to_string());
+        }
+    }
+    out
+}
+
+/// An effect of a hero that no other one of the hero starts.
+pub(crate) struct Top {
+    pub path: String,
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Those of one ability, or of the weapon.
+pub(crate) struct Tops {
+    pub name: String,
+    pub effects: Vec<Top>,
+}
+
 impl Place {
+    /// The effects of the hero that are started by something else than an
+    /// effect, ability by ability.
+    pub(crate) fn tops(&self) -> Result<Vec<Tops>, String> {
+        let mut found = self.find()?;
+        let inner: BTreeSet<String> = found.groups.iter().flat_map(|g| &g.1).flat_map(|m| references(&m.bytes)).filter(|r| r.ends_with(".vpcf")).map(|r| compiled(&r)).collect();
+        let mut out = Vec::new();
+        for (id, files) in std::mem::take(&mut found.groups) {
+            let mut bytes: HashMap<String, Vec<u8>> = HashMap::new();
+            let mut effects: Vec<Effect> = Vec::new();
+            for file in files.into_iter().filter(|f| f.kind == Kind::Effect && !inner.contains(&f.path)) {
+                effects.push(Effect { path: file.path.clone(), name: String::new(), kind: file.kind, colors: Vec::new() });
+                bytes.insert(file.path, file.bytes);
+            }
+            name(&mut effects, &found.names);
+            let effects: Vec<Top> = effects.into_iter().map(|e| Top { bytes: bytes.remove(&e.path).unwrap_or_default(), path: e.path, name: e.name }).collect();
+            if !effects.is_empty() {
+                out.push(Tops { name: found.title(&id), effects });
+            }
+        }
+        Ok(out)
+    }
+
     fn get(&self, names: impl IntoIterator<Item = String>) -> HashMap<String, Vec<u8>> {
         self.game.get(&names.into_iter().collect()).into_iter().map(|(path, (_, bytes))| (path, bytes)).collect()
     }
@@ -330,31 +429,8 @@ impl Place {
         if matches!(hero, Node::Null) {
             return Err(format!("the game's list of heroes has no {}", self.code));
         }
-        // The effects each hero's abilities name.
-        let named = |hero: &Node| -> Vec<(&'static str, Vec<String>)> {
-            let mut out = Vec::new();
-            for (slot, ability) in abilities(hero) {
-                let Some(group) = group_of_slot(slot) else { continue };
-                let mut found = Vec::new();
-                texts(known.at(ability), &mut found);
-                let mut found: Vec<String> = found.into_iter().filter(|t| t.ends_with(".vpcf")).map(compiled).collect();
-                found.sort();
-                found.dedup();
-                out.push((group, found));
-            }
-            out.sort_by_key(|g| ORDER.iter().position(|o| *o == g.0));
-            out
-        };
         // A folder belongs to the hero that can be played whose abilities name most in it.
-        let mut users: HashMap<String, BTreeMap<&str, BTreeSet<String>>> = HashMap::new();
-        for (name, hero) in members(&list) {
-            let Some(code) = name.strip_prefix("hero_").filter(|c| *c == self.code || self.heroes.name(c).is_some()) else { continue };
-            for path in named(hero).into_iter().flat_map(|g| g.1) {
-                if let Some(folder) = folder_of(&path) {
-                    users.entry(folder.to_string()).or_default().entry(code).or_default().insert(path);
-                }
-            }
-        }
+        let users = users(&list, &known, &self.heroes, &self.code);
         let mut mine: BTreeSet<&str> = BTreeSet::new();
         let mut home: BTreeSet<&str> = BTreeSet::new();
         for (folder, by) in &users {
@@ -372,7 +448,7 @@ impl Place {
         // What they start, ability by ability; the first one that uses an effect keeps it.
         let mut groups: Vec<(String, Vec<Member>)> = Vec::new();
         let mut taken: BTreeSet<String> = BTreeSet::new();
-        for (group, roots) in named(hero) {
+        for (group, roots) in named(&known, hero) {
             let mut files: Vec<Member> = Vec::new();
             let mut next: BTreeSet<String> = roots.into_iter().filter(|p| own(p)).collect();
             while !next.is_empty() {
@@ -443,7 +519,7 @@ impl Place {
             files.extend(materials.into_iter().chain(pictures));
         }
         groups.retain(|g| !g.1.is_empty());
-        let words = Words::read(&self.words);
+        let words = Words::names(&self.words);
         let abilities = abilities(hero).into_iter().filter_map(|(slot, ability)| Some((group_of_slot(slot)?, words.get(ability)?))).collect();
         Ok(Found { groups, names, abilities })
     }
@@ -483,13 +559,7 @@ impl Place {
             }
             name(&mut effects, &found.names);
             if !effects.is_empty() {
-                let name = match id.as_str() {
-                    "weapon" => "Weapon".to_string(),
-                    "melee" => "Melee".into(),
-                    "other" => "Other".into(),
-                    _ => found.abilities.get(id.as_str()).cloned().unwrap_or_else(|| id.replace("ability", "Ability ")),
-                };
-                out.push(Group { id: id.clone(), name, effects });
+                out.push(Group { id: id.clone(), name: found.title(id), effects });
             }
         }
         log::info!("effects: {} of {} in {} group(s), in {} ms", out.iter().map(|g| g.effects.len()).sum::<usize>(), self.code, out.len(), begun.elapsed().as_millis());
@@ -606,13 +676,13 @@ pub(crate) mod tests {
 
     /// Haze with a dagger and a weapon, and Shiv with one of her effects.
     pub fn game() -> Vec<(String, Vec<u8>)> {
-        let hero = |abilities: Vec<(&'static str, &'static str)>| T::Obj(vec![("m_mapBoundAbilities", T::Obj(abilities.into_iter().map(|(slot, name)| (slot, T::S(name))).collect()))]);
+        let hero = |model: &'static str, abilities: Vec<(&'static str, &'static str)>| T::Obj(vec![("m_strModelName", T::S(model)), ("m_mapBoundAbilities", T::Obj(abilities.into_iter().map(|(slot, name)| (slot, T::S(name))).collect()))]);
         let heroes = T::Obj(vec![
-            ("hero_haze", hero(vec![("ESlot_Weapon_Primary", "gun"), ("ESlot_Signature_1", "ability_sleep_dagger"), ("ESlot_Ability_Jump", "jump")])),
-            ("hero_shiv", hero(vec![("ESlot_Signature_1", "shiv_dagger")])),
+            ("hero_haze", hero("models/heroes_staging/haze/haze.vmdl", vec![("ESlot_Weapon_Primary", "gun"), ("ESlot_Signature_1", "ability_sleep_dagger"), ("ESlot_Ability_Jump", "jump")])),
+            ("hero_shiv", hero("models/heroes_staging/shiv/shiv.vmdl", vec![("ESlot_Signature_1", "shiv_dagger")])),
             // Nobody can play this one, so it owns nothing.
-            ("hero_nobody", hero(vec![("ESlot_Signature_1", "copy")])),
-            ("hero_lash", hero(vec![("ESlot_Signature_1", "slam")])),
+            ("hero_nobody", hero("models/nobody.vmdl", vec![("ESlot_Signature_1", "copy")])),
+            ("hero_lash", hero("models/heroes_wip/lash/lash.vmdl", vec![("ESlot_Signature_1", "slam")])),
         ]);
         let names = |list: &[&'static str]| T::Obj(vec![("m_Particles", T::List(list.iter().map(|p| T::S(p)).collect()))]);
         let abilities = T::Obj(vec![
@@ -663,7 +733,7 @@ pub(crate) mod tests {
             (
                 "materials/particle/abilities/haze/haze_tracer.vmat_c".into(),
                 values(
-                    &[],
+                    &["materials/particle/abilities/haze/haze_tracer_vmat_g_tcolor_1.vtex"],
                     T::Obj(vec![
                         ("m_textureParams", T::List(vec![T::Obj(vec![("m_name", T::S("g_tColor")), ("m_pValue", T::S("materials/particle/abilities/haze/haze_tracer_vmat_g_tcolor_1.vtex"))])])),
                         (

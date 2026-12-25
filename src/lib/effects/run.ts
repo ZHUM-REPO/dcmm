@@ -5,6 +5,7 @@
 
 import { Flock } from "./flock";
 import { HOLDS, LOOKS, MAKES, PUSHES, SETS, STARTS, WORKS } from "./steps";
+import type { Limb } from "./world";
 import { biased, chance, DEGREE, FIELD, isAngle, mapped, mix, noise, shade, type Moving, type Num, type Settings, type Tri, type Vec } from "./values";
 
 /** An effect as the core describes it. */
@@ -26,6 +27,7 @@ export interface Cloud {
   [list: string]: number[] | number | undefined;
 }
 
+const MATRIX = 12;
 /** No step is longer than this, in seconds, unless the effect says so. */
 const LONGEST = 0.1;
 /** What counts as the step before the first. */
@@ -49,6 +51,29 @@ export class Point {
     return out;
   }
 
+  /** Goes to a place of the model as it was made, where its bone is now. */
+  hang(pose: Float32Array, bone: number, place: ArrayLike<number>) {
+    const at = bone * MATRIX;
+    const known = bone >= 0 && at + MATRIX <= pose.length;
+    const to = (row: number, column: number) =>
+      known ? pose[at + row * 4]! * place[column]! + pose[at + row * 4 + 1]! * place[column + 4]! + pose[at + row * 4 + 2]! * place[column + 8]! + (column === 3 ? pose[at + row * 4 + 3]! : 0) : place[row * 4 + column]!;
+    this.at = [to(0, 3), to(1, 3), to(2, 3)];
+    for (let column = 0; column < 3; column++) {
+      const way = [to(0, column), to(1, column), to(2, column)];
+      const length = Math.hypot(...way) || 1;
+      for (let k = 0; k < 3; k++) this.turn[column * 3 + k] = way[k]! / length;
+    }
+  }
+
+  /** Turns its forward this way; its left stays level. */
+  face(way: ArrayLike<number>) {
+    const length = Math.hypot(way[0]!, way[1]!, way[2]!) || 1;
+    const [x, y, z] = [way[0]! / length, way[1]! / length, way[2]! / length];
+    const flat = Math.hypot(x, y);
+    const [lx, ly] = flat > 1e-6 ? [-y / flat, x / flat] : [0, 1];
+    this.turn = [x, y, z, lx, ly, 0, -z * ly, z * lx, x * ly - y * lx];
+  }
+
   copy(other: Point) {
     this.at = [...other.at];
     this.was = [...other.was];
@@ -60,6 +85,8 @@ export class Point {
 export interface Stage {
   effects: EffectInfo[];
   clouds: Cloud[];
+  /** The shapes that stand for the model's body, by the names of their sets. */
+  body: Record<string, Limb[]>;
   /** For each bone a matrix of three rows: where the animation has it. Empty: as the model was made. */
   pose: Float32Array;
   /** Another number for chance each time, always the same row of them. */
@@ -138,6 +165,8 @@ export class Run {
   step = 0;
   before = FIRST;
   from = 0;
+  /** It was told to end: nothing new comes, what is there lives on. */
+  ended = false;
   /** How many particles went away in the last step. */
   lost = 0;
   /** While particles come: the place of the first new one, and how many came before it in all. */
@@ -189,7 +218,6 @@ export class Run {
       return known;
     });
     for (const child of info.children) {
-      // What only plays at the end never does: these effects have none.
       if (!child.ending && stage.left-- > 0) this.children.push(new Run(stage, stage.effects[child.effect]!, this, child.delay, child.group));
     }
   }
@@ -197,7 +225,17 @@ export class Run {
   /** How much a step does at the moment, from 0 to 1. */
   private strength(s: Asked): () => number {
     const most = s.num("m_flOpStrength", 1);
-    if (s.text("m_nOpEndCapState") === "PARTICLE_ENDCAP_ENDCAP_ON") return () => 0;
+    const when = s.text("m_nOpEndCapState");
+    if (when.endsWith("ENDCAP_ON")) return () => (this.ended ? most(-1) : 0);
+    if (when.endsWith("ENDCAP_OFF")) {
+      const before = this.fading(s, most);
+      return () => (this.ended ? 0 : before());
+    }
+    return this.fading(s, most);
+  }
+
+  /** The same without the end: it can come and go with time. */
+  private fading(s: Asked, most: Num): () => number {
     const [inFrom, inTo, outFrom, outTo] = ["StartFadeIn", "EndFadeIn", "StartFadeOut", "EndFadeOut"].map((n) => s.fixed(`m_flOp${n}Time`, 0)) as [number, number, number, number];
     const again = s.fixed("m_flOpFadeOscillatePeriod", 0);
     if (inFrom === 0 && inTo === 0 && outFrom === 0 && outTo === 0) return () => most(-1);
@@ -403,7 +441,7 @@ export class Run {
   advance(seconds: number) {
     if (seconds <= 0) return;
     if (this.age < 0) {
-      this.age = Math.min(0, this.age + seconds);
+      if (!this.ended) this.age = Math.min(0, this.age + seconds);
       return;
     }
     if (!this.begun) this.begin();
@@ -436,7 +474,7 @@ export class Run {
       const much = strength();
       if (much > 0) run(step, much);
     }
-    for (const { run, strength } of this.makes) if (strength() > 0) run((births) => this.come(births));
+    if (!this.ended) for (const { run, strength } of this.makes) if (strength() > 0) run((births) => this.come(births));
     this.lost = 0;
     if (this.flock.count === 0) return;
     for (const { run, strength } of this.works) {
@@ -471,6 +509,27 @@ export class Run {
     flock.remember(from);
     this.coming = -1;
     this.made += to - from;
+  }
+
+  /** Lets it end, and everything in it. Gives back the effects that only play then. */
+  end(): Run[] {
+    if (this.ended) return [];
+    this.ended = true;
+    const last = this.children.flatMap((child) => child.end());
+    if (!this.begun) return last;
+    const { stage } = this;
+    for (const child of this.info.children) {
+      if (!child.ending || stage.left-- <= 0) continue;
+      const run = new Run(stage, stage.effects[child.effect]!, this, child.delay, child.group);
+      this.children.push(run);
+      last.push(...run.all());
+    }
+    return last;
+  }
+
+  /** Whether there is nothing left of it, and nothing still to come. */
+  get over(): boolean {
+    return this.flock.count === 0 && (this.age >= 0 || this.ended) && this.children.every((child) => child.over);
   }
 
   /** Everything that is drawn, this effect's own first. */

@@ -26,7 +26,7 @@ export const lacksCover = (mod: InstalledMod, covers: Covers) => !mod.thumbnail 
 /** Draws a mod's model, out of sight. Nothing when there is none to see. */
 export async function drawCover(mod: InstalledMod): Promise<string | null> {
   const begun = performance.now();
-  const models = await api.previewModels(mod.id);
+  const models = (await api.previewModels(mod.id)).filter((m) => !m.effectsOnly);
   // The hero, else the largest model the mod brings itself.
   const model = models.find((m) => m.hero && m.own) ?? models.find((m) => m.hero) ?? models.find((m) => m.own);
   if (!model) return null;

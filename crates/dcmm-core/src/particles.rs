@@ -41,6 +41,8 @@ const STEPS: [(&str, &str); 7] = [
     ("m_Constraints", "hold"),
     ("m_Renderers", "draw"),
 ];
+/// The steps that look at the shapes of the body.
+const BODILY: [&str; 6] = ["C_INIT_CreateOnModel", "C_INIT_CreateOnModelAtHeight", "C_INIT_SetHitboxToClosest", "C_OP_LockToBone", "C_OP_MoveToHitbox", "C_OP_DistanceToHitbox"];
 /// What a drawing step without a picture of its own takes.
 const PLAIN: [(&str, &str); 2] = [("C_OP_RenderSprites", "materials/particle/base_sprite.vtex"), ("", "materials/particle/base_trail.vtex")];
 
@@ -50,6 +52,51 @@ const PLAIN: [(&str, &str); 2] = [("C_OP_RenderSprites", "materials/particle/bas
 pub struct Named {
     pub path: String,
     hangs: Vec<Hang>,
+    /// Which of the set-ups in its file says it; empty: the one for looking at it.
+    set_up: String,
+    /// So many seconds after the animation it goes with it begins.
+    start: f32,
+    /// It begins anew each time that animation starts over.
+    again: bool,
+}
+
+impl Named {
+    /// An effect with the points it hangs on, numbered from 0: the name of
+    /// each and how it hangs there (`PATTACH_POINT_FOLLOW`, `point`).
+    pub fn hung(path: &str, on: &[(String, String)]) -> Named {
+        let hangs = on
+            .iter()
+            .enumerate()
+            .filter(|(_, (point, how))| !point.is_empty() || !how.is_empty() && !how.ends_with("INVALID"))
+            .map(|(number, (point, how))| Hang { number, on: point.clone(), stays: !goes_along(how), ..Hang::default() })
+            .collect();
+        Named { path: path.to_string(), hangs, ..Named::default() }
+    }
+
+    /// An effect that hangs where a set-up in its own file says.
+    pub fn set_up(path: &str, set_up: &str) -> Named {
+        Named { path: path.to_string(), set_up: set_up.to_string(), ..Named::default() }
+    }
+
+    /// When it begins, in seconds, and whether it does so with each round of its animation.
+    #[cfg(test)]
+    pub(crate) fn starts_at(&self) -> f32 {
+        self.start
+    }
+    #[cfg(test)]
+    pub(crate) fn again(&self) -> bool {
+        self.again
+    }
+
+    /// It goes with an animation. `again`: with each round of it.
+    pub fn with_round(self, start: f32, again: bool) -> Named {
+        Named { start, again, ..self }
+    }
+}
+
+/// Whether something that hangs this way moves with what it hangs on.
+fn goes_along(how: &str) -> bool {
+    how.is_empty() || how.to_ascii_lowercase().ends_with("follow")
 }
 
 /// A numbered point of an effect that goes along with a part of the model.
@@ -61,6 +108,8 @@ struct Hang {
     offset: [f32; 3],
     /// Pitch, yaw and roll, in degrees.
     angles: [f32; 3],
+    /// It stays where that part was when the effect began.
+    stays: bool,
 }
 
 /// A place on the model as it was made, and the bone it goes along with.
@@ -71,6 +120,8 @@ struct Point {
     /// -1: the model itself.
     bone: i32,
     place: [f32; 12],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    stays: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -99,6 +150,14 @@ struct Effect {
 struct Root {
     effect: usize,
     points: Vec<Point>,
+    #[serde(skip_serializing_if = "at_once")]
+    start: f32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    again: bool,
+}
+
+fn at_once(start: &f32) -> bool {
+    *start <= 0.0
 }
 
 /// Particles that were saved in a file: one list for each thing known about them.
@@ -125,6 +184,16 @@ struct Pictured {
     runs: Vec<Run>,
 }
 
+/// A shape that stands for a part of the body: a bar with round ends on a
+/// bone, where the model was made.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct Limb {
+    bone: i32,
+    from: [f32; 3],
+    to: [f32; 3],
+    radius: f32,
+}
+
 /// Frames of a picture that belong together.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Run {
@@ -143,6 +212,9 @@ struct Scene {
     effects: Vec<Effect>,
     pictures: Vec<Pictured>,
     kept: Vec<Kept>,
+    /// The shapes of the body, by the names of their sets; only when an effect asks for them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    body: BTreeMap<String, Vec<Limb>>,
     missing: Vec<String>,
 }
 
@@ -158,7 +230,7 @@ fn named_in(text: &str) -> Vec<Named> {
         for (token, ..) in tokens {
             if let Tok::Str(path) = token {
                 if path.ends_with(".vpcf") && !out.iter().any(|n| n.path == *path) {
-                    out.push(Named { path: path.to_string(), hangs: Vec::new() });
+                    out.push(Named { path: path.to_string(), ..Named::default() });
                 }
             }
         }
@@ -190,7 +262,7 @@ fn named_for_hero(list: &Node, model: &str) -> Vec<Named> {
             ..Hang::default()
         })
         .collect();
-    vec![Named { path: path.to_string(), hangs }]
+    vec![Named { path: path.to_string(), hangs, ..Named::default() }]
 }
 
 /// The effects a model shows by itself, by what it and its hero say. `heroes`
@@ -246,6 +318,39 @@ fn spots_of(resource: &Resource, sources: &Sources) -> Vec<Spot> {
         }
     }
     out
+}
+
+/// The shapes that stand for the body of a model, by the names of their sets.
+fn body_of(resource: &Resource, bones: &[Bone], stands: &[Stand]) -> BTreeMap<String, Vec<Limb>> {
+    let mut out: BTreeMap<String, Vec<Limb>> = BTreeMap::new();
+    for mesh in resource.blocks.iter().filter(|b| &b.kind == b"MDAT").filter_map(|b| kv3::read(&b.data).ok()) {
+        for set in mesh.at("m_hitboxsets").list().iter().map(|entry| if entry.has("value") { entry.at("value") } else { entry }) {
+            let limbs = set.at("m_HitBoxes").list().iter().filter_map(|one| {
+                let bone = bones.iter().position(|b| b.name.eq_ignore_ascii_case(one.at("m_sBoneName").text()))?;
+                let ends = [three(one.at("m_vMinBounds")), three(one.at("m_vMaxBounds"))];
+                let radius = one.at("m_flShapeRadius").number().unwrap_or(0.0) as f32;
+                // A box has no radius: the bar goes along its longest side.
+                let (ends, radius) = if radius > 0.0 { (ends, radius) } else { within(ends) };
+                let [from, to] = ends.map(|end| stands[bone].with(&Stand { place: end, ..Stand::default() }).place);
+                Some(Limb { bone: bone as i32, from, to, radius: radius * stands[bone].scale })
+            });
+            let limbs: Vec<Limb> = limbs.collect();
+            if !limbs.is_empty() {
+                out.entry(set.at("m_name").text().to_string()).or_insert(limbs);
+            }
+        }
+    }
+    out
+}
+
+/// The bar with round ends that lies in a box.
+fn within([low, high]: [[f32; 3]; 2]) -> ([[f32; 3]; 2], f32) {
+    let size: [f32; 3] = std::array::from_fn(|k| (high[k] - low[k]).abs());
+    let long = (0..3).fold(0, |best, k| if size[k] > size[best] { k } else { best });
+    let radius = (0..3).filter(|k| *k != long).map(|k| size[k] / 2.0).fold(f32::MAX, f32::min);
+    let middle: [f32; 3] = std::array::from_fn(|k| (high[k] + low[k]) / 2.0);
+    let end = |way: f32| std::array::from_fn(|k| if k == long { middle[k] + way * (size[k] / 2.0 - radius) } else { middle[k] });
+    ([end(-1.0), end(1.0)], radius)
 }
 
 /// A number as short as it was before the file made it one of four bytes.
@@ -759,9 +864,9 @@ pub fn these(sources: &Sources, own: usize, model: &str, named: Option<&[Named]>
     let mut roots = Vec::new();
     for effect in &named {
         let Some(number) = all.effect(&effect.path, &mut Vec::new()) else { continue };
-        let hangs = if effect.hangs.is_empty() { hangs_of(sources, &effect.path) } else { effect.hangs.clone() };
+        let hangs = if effect.hangs.is_empty() { hangs_of(sources, &effect.path, &effect.set_up) } else { effect.hangs.clone() };
         let on = hangs.iter().map(|hang| point(hang, &points, &bones, &stands)).collect();
-        roots.push(Root { effect: number, points: on });
+        roots.push(Root { effect: number, points: on, start: effect.start, again: effect.again });
     }
     let files = sources.get(&all.clouds.iter().cloned().collect());
     let kept = all
@@ -779,8 +884,10 @@ pub fn these(sources: &Sources, own: usize, model: &str, named: Option<&[Named]>
             }
         })
         .collect();
+    let bodily = all.effects.iter().flat_map(|e| e.steps.values()).filter_map(Value::as_array).flatten().filter_map(|step| step.get("_class")?.as_str()).any(|class| BODILY.contains(&class));
+    let body = if bodily { body_of(&resource, &bones, &stands) } else { BTreeMap::new() };
     let (pictures, pixels) = pictures(sources, own, &all.textures, &mut all.missing);
-    let scene = Scene { roots, effects: all.effects, pictures, kept, missing: all.missing };
+    let scene = Scene { roots, effects: all.effects, pictures, kept, body, missing: all.missing };
     let mut json = serde_json::to_vec(&scene).map_err(|e| e.to_string())?;
     json.resize(json.len().div_ceil(4) * 4, b' ');
     let mut out = Vec::with_capacity(8 + json.len() + pixels.len());
@@ -804,11 +911,13 @@ pub fn these(sources: &Sources, own: usize, model: &str, named: Option<&[Named]>
     Ok(out)
 }
 
-/// Where an effect hangs by what its own file says for looking at it.
-fn hangs_of(sources: &Sources, path: &str) -> Vec<Hang> {
+/// Where an effect hangs by what its own file says: in the set-up with a
+/// name, or in the one for looking at it.
+fn hangs_of(sources: &Sources, path: &str, set_up: &str) -> Vec<Hang> {
     let data = sources.one(&compiled(path)).and_then(|bytes| Resource::parse(&bytes).ok()).and_then(|r| kv3::read(&r.block("DATA")?.data).ok()).unwrap_or(Node::Null);
     let list = data.at("m_controlPointConfigurations").list();
-    let Some(chosen) = list.iter().find(|c| c.at("m_name").text() == "preview").or_else(|| list.first()) else { return Vec::new() };
+    let called = |name: &str| list.iter().find(|c| c.at("m_name").text() == name);
+    let Some(chosen) = called(set_up).or_else(|| called("preview")).or_else(|| list.first()) else { return Vec::new() };
     chosen
         .at("m_drivers")
         .list()
@@ -818,6 +927,7 @@ fn hangs_of(sources: &Sources, path: &str) -> Vec<Hang> {
             on: if d.at("m_iAttachType").text().contains("POINT") || d.at("m_iAttachType").text().contains("BONE") { d.at("m_attachmentName").text().to_string() } else { String::new() },
             offset: three(d.at("m_vecOffset")),
             angles: three(d.at("m_angOffset")),
+            stays: !goes_along(d.at("m_iAttachType").text()),
         })
         .collect()
 }
@@ -841,7 +951,8 @@ fn point(hang: &Hang, points: &[Spot], bones: &[Bone], stands: &[Stand]) -> Poin
         },
     };
     let stand = stand.with(&Stand { turn: turned(hang.angles), place: hang.offset, scale: 1.0 });
-    Point { number: hang.number, bone: bone.map_or(-1, |i| i as i32), place: stand.matrix() }
+    // The model itself never goes anywhere.
+    Point { number: hang.number, bone: bone.map_or(-1, |i| i as i32), place: stand.matrix(), stays: hang.stays && bone.is_some() }
 }
 
 #[cfg(test)]
@@ -888,7 +999,11 @@ mod tests {
                 ("m_vInfluenceOffsets", T::List(vec![numbers_of(&[1.0, 0.0, 0.0])])),
             ]),
         )]);
-        let mesh = T::Obj(vec![("m_attachments", T::List(vec![palm]))]);
+        let hit = |bone: &'static str, low: [f32; 3], high: [f32; 3], radius: f32| T::Obj(vec![("m_sBoneName", T::S(bone)), ("m_vMinBounds", numbers_of(&low)), ("m_vMaxBounds", numbers_of(&high)), ("m_flShapeRadius", T::F(radius))]);
+        // A bar, a box, and one on a bone that is not there.
+        let boxes = vec![hit("Hand", [0.0, 0.0, -2.0], [0.0, 0.0, 2.0], 1.5), hit("root", [-1.0, -1.0, 0.0], [1.0, 1.0, 8.0], 0.0), hit("tail", [0.0; 3], [1.0; 3], 1.0)];
+        let sets = vec![T::Obj(vec![("value", T::Obj(vec![("m_name", T::S("default")), ("m_HitBoxes", T::List(boxes))]))]), T::Obj(vec![("m_name", T::S("empty")), ("m_HitBoxes", T::List(vec![]))])];
+        let mesh = T::Obj(vec![("m_attachments", T::List(vec![palm])), ("m_hitboxsets", T::List(sets))]);
         file(&[], vec![ResourceBlock { kind: *b"DATA", data: encode(&model) }, ResourceBlock { kind: *b"MDAT", data: encode(&mesh) }])
     }
 
@@ -1049,6 +1164,42 @@ mod tests {
         // A layer that names none has the usual soft dot.
         assert_eq!(scene["pictures"][2]["name"], "materials/particle/base_sprite.vtex_c");
         assert_eq!(scene["missing"], json!(["particles/imp/not_there.vpcf_c", "materials/imp/lost.vtex_c", "materials/particle/base_sprite.vtex_c"]));
+        assert!(scene["body"].is_null() && scene["roots"][0]["start"].is_null(), "nothing of it needs the shapes of the body, and it begins at once");
         assert!(play(&Sources { archives: Vec::new() }, 0, "models/nobody.vmdl").unwrap_err().contains("is not there"));
+    }
+
+    #[test]
+    fn effects_know_the_body_and_when_they_begin() {
+        let folder = tempfile::tempdir().unwrap();
+        let driver = |number: i32, how: &'static str, on: &'static str, up: f32| T::Obj(vec![("m_iControlPoint", T::I(number)), ("m_iAttachType", T::S(how)), ("m_attachmentName", T::S(on)), ("m_vecOffset", numbers_of(&[0.0, 0.0, up]))]);
+        let set_up = |name: &'static str, drivers: Vec<T<'static>>| T::Obj(vec![("m_name", T::S(name)), ("m_drivers", T::List(drivers))]);
+        let skin = data(T::Obj(vec![
+            ("m_Initializers", T::List(vec![step("C_INIT_CreateOnModel", vec![])])),
+            ("m_controlPointConfigurations", T::List(vec![set_up("preview", vec![driver(0, "PATTACH_WORLDORIGIN", "", 3.0)]), set_up("anim", vec![driver(0, "PATTACH_POINT", "palm", 1.0), driver(2, "PATTACH_BONE_FOLLOW", "root", 0.0)])])),
+        ]));
+        let dir = folder.path().join("game_dir.vpk");
+        std::fs::write(&dir, build_vpk(&[(MODEL, &imp()), ("particles/imp/skin.vpcf_c", &skin)])).unwrap();
+        let sources = Sources { archives: vec![Archive { dir, chunks: Vec::new() }] };
+        let effect = "particles/imp/skin.vpcf";
+        let nowhere = (String::new(), "PATTACH_INVALID".to_string());
+        let named = [
+            Named::set_up(effect, ""),
+            Named::set_up(effect, "anim").with_round(0.5, true),
+            Named::hung(effect, &[(String::new(), "point".into()), ("palm".into(), "point_follow".into()), nowhere.clone()]),
+            Named::hung(effect, &[nowhere]),
+        ];
+        let bytes = these(&sources, 0, MODEL, Some(&named)).unwrap();
+        let (scene, _) = open(&bytes);
+        assert_eq!(scene["body"], json!({ "default": [{ "bone": 1, "from": [5.0, 0.0, 8.0], "to": [5.0, 0.0, 12.0], "radius": 1.5 }, { "bone": 0, "from": [0.0, 0.0, 11.0], "to": [0.0, 0.0, 17.0], "radius": 1.0 }] }));
+        // Number, bone, how high, and whether it stays where it was put.
+        let points = |root: usize| -> Vec<(i64, i64, f64, bool)> { scene["roots"][root]["points"].as_array().unwrap().iter().map(|p| (p["number"].as_i64().unwrap(), p["bone"].as_i64().unwrap(), p["place"][11].as_f64().unwrap(), p["stays"] == json!(true))).collect() };
+        assert_eq!(points(0), [(0, -1, 3.0, false)], "without a name it is the one for looking at it");
+        assert_eq!(points(1), [(0, 1, 11.0, true), (2, 0, 10.0, false)]);
+        assert_eq!(points(2), [(0, -1, 0.0, false), (1, 1, 10.0, false)]);
+        assert_eq!(points(3), points(0), "nothing was said about where it hangs");
+        let times: Vec<(Value, Value)> = (0..4).map(|i| (scene["roots"][i]["start"].clone(), scene["roots"][i]["again"].clone())).collect();
+        assert_eq!(times[1], (json!(0.5), json!(true)));
+        assert!(times[0].0.is_null() && times[0].1.is_null());
+        assert_eq!(scene["effects"].as_array().unwrap().len(), 1, "it is the same one each time");
     }
 }

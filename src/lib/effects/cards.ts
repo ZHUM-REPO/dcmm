@@ -13,6 +13,11 @@ export interface FrameRun {
   frames: number[][];
 }
 
+/** Pictures that effects share. Who draws them keeps them under this. */
+export interface Album {
+  pictures: { width: number; height: number; at: number; runs?: FrameRun[] }[];
+}
+
 /** What a layer does with its picture. */
 export const KIND = { plain: 0, zoom: 1, ramp: 2, warp: 3, warpZoom: 4 } as const;
 const KINDS: Record<string, number> = { ZOOM: KIND.zoom, "1D_COLOR_LOOKUP": KIND.ramp, UVDISTORTION: KIND.warp, UVDISTORTION_ZOOM: KIND.warpZoom };
@@ -135,7 +140,7 @@ export class Look {
   /** Seen this much from the front it begins to fade, and is gone. */
   private front: [number, number] | null;
 
-  constructor(private run: Run, private step: Settings, private frames: (picture: number) => FrameRun[] | undefined) {
+  constructor(private run: Run, private step: Settings, readonly album: Album) {
     const num = (key: string, other: number) => run.number(step[key], other);
     const flag = (key: string, other: boolean) => (typeof step[key] === "boolean" ? (step[key] as boolean) : typeof step[key] === "number" ? step[key] !== 0 : other);
     this.kind = name(step._class, "C_OP_Render");
@@ -259,7 +264,7 @@ export class Look {
     const { flock } = this.run;
     // The settings of a layer are the same for all particles; what `by` names makes them different.
     const scale = [layer.scale[0](-1), layer.scale[1](-1)].map((v) => (Math.abs(v) < 1e-6 ? 1e-6 : v)) as [number, number];
-    const runs = layer.picture === null ? undefined : this.frames(layer.picture);
+    const runs = layer.picture === null ? undefined : this.album.pictures[layer.picture]?.runs;
     const key = n * 10;
     const anywhere = (more: number) => (!layer.anywhere ? 0 : ribbon ? part(Math.sin(key + more) * 43758.5453) : this.each(10, i, key + more));
     if (layer.kind === KIND.ramp) {

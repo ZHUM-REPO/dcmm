@@ -79,7 +79,7 @@ impl Manager {
         let archives = self.preview_archives(id)?;
         let changes = self.get_mod(id)?.changes_unit();
         let index = self.index(id)?;
-        let visual = |path: &str| path.starts_with("models/") || path.starts_with("materials/");
+        let visual = |path: &str| ["models/", "materials/", "particles/"].iter().any(|folder| path.starts_with(folder));
         let mut units: Vec<crate::preview::Unit> = archives
             .into_iter()
             .zip(&index.units)
@@ -167,6 +167,13 @@ impl Manager {
         let own = archives.len();
         archives.extend(self.preview_game().archives);
         Ok((crate::preview::Sources { archives }, own))
+    }
+
+    /// The same, with where the names of abilities and heroes are found.
+    pub fn preview_shelf(&mut self, from: &PaintFrom, with: crate::preview::With, plain: bool) -> Result<crate::heroplay::Shelf> {
+        let (sources, own) = self.preview_sources(from, with, plain)?;
+        let words = self.game().map(|g| g.citadel().join("resource").join("localization")).unwrap_or_default();
+        Ok(crate::heroplay::Shelf { sources, own, game: self.preview_game(), words, heroes: self.heroes.clone() })
     }
 
     /// Every map that can be played here: the game's own ones, and those of

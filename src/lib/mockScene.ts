@@ -241,7 +241,8 @@ const MOVES: Record<string, { seconds: number; frames: [number, number][][] }> =
   turn_left: { seconds: 0.5, frames: [[[0, 0], [0, 0], [0, 0]]] },
 };
 
-export const mockMoves = () => Object.keys(MOVES).sort().map((name) => ({ path: `models/mock/clips/${name}.vnmclip_c`, name }));
+/** `named`: with the ability they belong to. */
+export const mockMoves = (named = false) => Object.keys(MOVES).sort().map((name) => ({ path: `models/mock/clips/${name}.vnmclip_c`, name, ...(named && name.startsWith("ability_") ? { ability: "Sleep Dagger" } : {}) }));
 
 /** `cloth`: for the figure with a piece of cloth, whose bone no animation moves. */
 export function mockMotion(path: string, cloth = false): ArrayBuffer {
@@ -258,16 +259,22 @@ export function mockMotion(path: string, cloth = false): ArrayBuffer {
   return out.buffer as ArrayBuffer;
 }
 
-/** An effect of the figure: green dots that come out above its head and rise. `some`: without it the figure has none. */
-export function mockEffects(some: boolean): ArrayBuffer {
+/** What of effects the figure shows: those it has by itself, those that go with a movement, a chosen one, or none. */
+type MockEffects = "none" | "own" | "along" | "chosen";
+
+/** Dots that rise from the figure's hand: green ones, blue ones a moment after a movement began, or gold ones. */
+export function mockEffects(what: MockEffects): ArrayBuffer {
   const side = 4;
+  const some = what !== "none";
+  const color = { none: [], own: [40, 230, 60, 255], along: [30, 70, 255, 255], chosen: [250, 200, 20, 255] }[what];
+  const path = { none: "", own: "particles/mock/dots.vpcf_c", along: "particles/mock/dagger_cast.vpcf_c", chosen: "particles/mock/shield.vpcf_c" }[what];
   const info: EffectsInfo = {
-    roots: [{ effect: 0, points: [{ number: 0, bone: 1, place: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 100] }] }],
+    roots: [{ effect: 0, points: [{ number: 0, bone: 1, place: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 100] }], ...(what === "along" ? { start: 0.1, again: true } : {}) }],
     effects: [
       {
-        path: "particles/mock/dots.vpcf_c",
+        path,
         own: true,
-        settings: { m_nMaxParticles: 16, m_ConstantColor: [40, 230, 60, 255], m_flConstantRadius: 6, m_flConstantLifespan: 1 },
+        settings: { m_nMaxParticles: 16, m_ConstantColor: color, m_flConstantRadius: 6, m_flConstantLifespan: 1 },
         steps: {
           make: [{ _class: "C_OP_ContinuousEmitter", m_flEmitRate: 4 }],
           start: [{ _class: "C_INIT_CreateWithinSphereTransform", m_LocalCoordinateSystemSpeedMin: [0, 0, 20], m_LocalCoordinateSystemSpeedMax: [0, 0, 20] }],
