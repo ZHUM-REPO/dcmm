@@ -177,6 +177,17 @@ interface ModalProps {
   sticky?: boolean;
 }
 
+// A button that is at work is disabled, and has lost the focus by the time the
+// dialog it opens is there.
+let lastFocused: Element | null = null;
+document.addEventListener(
+  "focusin",
+  (e) => {
+    if (e.target instanceof Element) lastFocused = e.target;
+  },
+  true,
+);
+
 export function Modal({ title, onClose, children, footer, size = "md", sticky = false }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -192,7 +203,7 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
   // What had the focus before the dialog appeared. Read on the first render,
   // because a field with autoFocus takes the focus before effects run.
   const openerRef = useRef<Element | null | undefined>(undefined);
-  if (openerRef.current === undefined) openerRef.current = document.activeElement;
+  if (openerRef.current === undefined) openerRef.current = document.activeElement === document.body ? lastFocused : document.activeElement;
   // Where the focus was inside the dialog when the effect was last torn down
   // (React mounts effects twice in development); it is given back.
   const resumeRef = useRef<HTMLElement | null>(null);

@@ -142,7 +142,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   joined GameBanana, their subscribers and submissions, a link to their
   GameBanana profile and their donation links, and below it everything they
   published for Deadlock. Tabs, search, order, filters and favorites work
-  there as in the whole store; **Back to the whole store** leaves it.
+  there as in the whole store. **Back to the store** brings back the list you
+  came from, with its search and filters, where you left it.
 - **Notices.** A card is flagged **Obsolete** when its author
   marked it so, and **Outdated** when it was not updated since the game's
   last big update (the day in **Settings > Mods Store**). The mod's page
@@ -677,9 +678,9 @@ the game is closed.
   editor and the theme builder live there, too. The search above the list also
   finds a part by what is in it ("nsfw" finds Privacy & Content).
 - **Themes**: Nocturne, night blue with a faint pattern behind the pages
-  (Settings > Application switches it off), is the first of eight. **Settings >
+  (Settings > Application switches it off), is the first of ten. **Settings >
   Themes** also builds one of your own from four colors, and imports and exports
-  them.
+  them. Quiet text is made strong enough to be read on the colors you choose.
 - **Background picture**: **Settings > Themes** puts a picture of your own
   behind the pages, from a file or from a link, with any theme. How strongly it
   shows and how much it is blurred can be set, and the sidebar and the bars can
@@ -687,7 +688,8 @@ the game is closed.
 - **Keyboard shortcuts and zoom**: keys for every page, launching the game, the
   game's folders, zooming and maximizing, for example Ctrl+3 for the Mods
   Library and Ctrl+= to zoom in. **Settings > Shortcuts** changes, removes and
-  resets them and sets the size everything is drawn at (70 to 160 %).
+  resets them and sets the size everything is drawn at (70 to 160 %). Where that
+  leaves little room, the menu on the left folds to its icons.
 - **Preview volume and movement**: sound previews start at a volume of your
   choice (**Settings > Mods Store**), and **Settings > Application > Movement**
   reduces animations and stops the dashboard's banner from moving on by itself,

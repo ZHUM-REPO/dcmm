@@ -12,7 +12,7 @@
 }
 
 .relay-sum svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .relay-preset {

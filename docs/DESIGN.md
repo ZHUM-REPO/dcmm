@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.123.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.124.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -82,7 +82,7 @@ backtrace.
 | `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 300 interface checks pass |
+| `npm run test:ui` | 303 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

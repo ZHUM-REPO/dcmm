@@ -86,7 +86,7 @@
   height: 100%;
   border-radius: 8px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .discord-shot .thumb {

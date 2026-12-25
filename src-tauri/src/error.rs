@@ -20,7 +20,9 @@ impl CmdError {
             code: code.to_string(),
             message: message.into(),
         };
-        log::warn!("command error [{}]: {}", error.code, error.message);
+        // What somebody stopped themselves is no fault.
+        let level = if code == "cancelled" { log::Level::Info } else { log::Level::Warn };
+        log::log!(level, "command error [{}]: {}", error.code, error.message);
         error
     }
 

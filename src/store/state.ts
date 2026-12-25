@@ -320,6 +320,8 @@ export interface AppStore {
   settingsSection: SettingsSection;
   /** Section, search, category, order and page of the Mods Store. */
   storeFilters: StoreFilters;
+  /** What the store showed when an author's page was opened, for the way back. */
+  storeBeforeAuthor: StoreFilters | null;
   /** The launch in progress or just finished, for the launch dialog. */
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
@@ -517,6 +519,8 @@ export interface AppStore {
   browseStore: (patch: Partial<StoreFilters>) => void;
   /** Opens the Mods Store on one author's submissions. */
   showAuthor: (author: { id: number; name: string }) => void;
+  /** Back from there to what the store showed before. */
+  leaveAuthor: () => void;
   storeView: StoreView;
   setStoreView: (view: StoreView) => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;

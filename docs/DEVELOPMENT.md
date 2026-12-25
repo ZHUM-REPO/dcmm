@@ -178,7 +178,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 605 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 80 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 300 interface checks in a real browser
+npm run test:ui             # 303 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -195,7 +195,14 @@ The UI checks drive the built interface with
 the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 `DCMM_BROWSER_PATH` to the browser's executable if it is not found.
 
-Version 0.123.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Two more look at the interface as a whole, before a release:
+
+```bash
+node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, things that stick out, controls without a name
+node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
+```
+
+Version 0.124.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

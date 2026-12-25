@@ -8,6 +8,7 @@ import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
+import { usePlace } from "../lib/place";
 import { logger } from "../lib/log";
 import { SORTS } from "../lib/storeSorts";
 import { DATE_PERIODS, NO_NARROWING, dateActive, dateRange, dayStart, effectiveNarrowing, includedCategory, keeps, narrowingCount, type DateFilter, type DatePeriod, type Narrowing } from "../lib/storeFilter";
@@ -24,10 +25,6 @@ const SCAN_PER_PAGE = 50;
 const SCAN_PAGES_PER_STEP = 6;
 
 /** A page of results, with how far DCMM looked when it filtered the list itself. */
-/** Where the store's list was scrolled to, and for which list, so that
- *  coming back to the store puts it there again. */
-let leftAt = { key: "", top: 0 };
-
 type StorePage = GbPage & { scan?: { looked: number; done: boolean }; more?: boolean };
 
 /** Continuous scrolling: the list from its start through page `upTo`, as one
@@ -170,6 +167,7 @@ export function Browse() {
   const filters = useApp((s) => s.storeFilters);
   const setFilters = useApp((s) => s.setStoreFilters);
   const resetFilters = useApp((s) => s.resetStoreFilters);
+  const leaveAuthor = useApp((s) => s.leaveAuthor);
   const defaultNsfw = useApp((s) => s.settings.nsfwMode);
   const favorites = useApp((s) => s.favorites);
   const refreshFavorites = useApp((s) => s.refreshFavorites);
@@ -268,32 +266,10 @@ export function Browse() {
   // nothing (filters that match rarely) is not repeated by itself.
   const askedAt = useRef(-1);
 
-  // Coming back to the store (from a mod's author, the library, Settings ...)
-  // puts the list where it was left, as long as it is still the same list.
-  const listKey = [model, sort, categoryId ?? "", searchText, scrolling ? "" : page, author?.id ?? "", filters.featured, maps, onlyFavorites, narrowKey, filters.collections, useApp.getState().collectionsView.open ?? ""].join("|");
-  const putBack = useRef(leftAt.key === listKey ? leftAt.top : 0);
-  useEffect(() => {
-    const scroller = document.querySelector<HTMLElement>("main.page");
-    if (!scroller) return;
-    const remember = () => {
-      // Only once the list is in place: an empty page reports 0.
-      if (putBack.current === 0) leftAt = { key: listKey, top: scroller.scrollTop };
-    };
-    scroller.addEventListener("scroll", remember, { passive: true });
-    return () => scroller.removeEventListener("scroll", remember);
-  }, [listKey]);
-  useEffect(() => {
-    if (putBack.current === 0 || !results.data) return;
-    const top = putBack.current;
-    const scroller = document.querySelector<HTMLElement>("main.page");
-    // After the cards are laid out, so that the page is tall enough.
-    const frame = requestAnimationFrame(() => {
-      if (scroller) scroller.scrollTop = top;
-      putBack.current = 0;
-      leftAt = { key: listKey, top };
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [results.data]);
+  // A search that DCMM filters itself grows with "Load more", as continuous
+  // scrolling does; otherwise every page is a list of its own.
+  const listKey = [model, sort, categoryId ?? "", search, scrolling || scan ? "" : page, author?.id ?? "", filters.featured, maps, onlyFavorites, narrowKey].join("|");
+  usePlace(listKey, filters.collections ? null : results.data, author ? 1 : 0);
   const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
   const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
   // In the Maps tab only saved maps count; elsewhere everything of the section.
@@ -396,7 +372,7 @@ export function Browse() {
           author={author}
           found={results.data && !scan && !onlyFavorites ? total : null}
           noun={noun}
-          onBack={() => setFilters({ author: null, page: 1 })}
+          onBack={leaveAuthor}
         />
       )}
 

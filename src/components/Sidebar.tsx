@@ -1,5 +1,6 @@
 import { ChartColumn, Crosshair, Download, Gauge, Globe, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
+import { useMedia } from "../lib/hooks";
 import { useApp } from "../store/app";
 import { activeDownloads } from "../store/selectors";
 import type { PageId } from "../store/state";
@@ -55,7 +56,10 @@ export function Sidebar() {
   const modCount = useApp((s) => s.library.mods.length);
   const downloads = useApp((s) => s.downloads);
   const version = useApp((s) => s.boot?.version);
-  const collapsed = useApp((s) => s.sidebarCollapsed);
+  const chosen = useApp((s) => s.sidebarCollapsed);
+  // Everything drawn larger in a small window leaves no room for the names.
+  const narrow = useMedia("(max-width: 780px)");
+  const collapsed = chosen || narrow;
   const setCollapsed = useApp((s) => s.setSidebarCollapsed);
 
   const current = PARENT[page] ?? page;
@@ -108,21 +112,23 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="sidebar-foot">
-        <button
-          type="button"
-          className="nav-item"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-          title={collapsed ? "Expand menu" : undefined}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          <span className="nav-icon" aria-hidden>
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </span>
-          <span className="nav-label">Collapse menu</span>
-        </button>
-      </div>
+      {!narrow && (
+        <div className="sidebar-foot">
+          <button
+            type="button"
+            className="nav-item"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            title={collapsed ? "Expand menu" : undefined}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <span className="nav-icon" aria-hidden>
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </span>
+            <span className="nav-label">Collapse menu</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

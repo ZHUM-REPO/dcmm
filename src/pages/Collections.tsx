@@ -6,6 +6,7 @@ import { Badge, Button, Empty, Notice, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatCount, formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
+import { useFromTop, usePlace } from "../lib/place";
 import { logger } from "../lib/log";
 import { dayStart, updatedAt } from "../lib/storeFilter";
 import type { GbCollection, GbCollectionPage, GbSort, GbSummary, NsfwMode } from "../lib/types";
@@ -92,6 +93,7 @@ function CollectionList({ nsfwMode }: { nsfwMode: NsfwMode }) {
   const scan = results.data?.scan ?? null;
   const total = results.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PER_PAGE));
+  usePlace(["collections", sort, search, minItems, scan ? "" : page].join("|"), results.data);
 
   return (
     <>
@@ -204,6 +206,7 @@ function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
   const outdatedBefore = dayStart(useApp((s) => s.settings.outdatedBefore));
 
   const details = useAsync<GbCollection>(() => api.gbCollection(id), [id], "collection");
+  useFromTop(id);
   const [items, setItems] = useState<GbSummary[]>([]);
   const [other, setOther] = useState(0);
   const [reading, setReading] = useState(true);

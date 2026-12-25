@@ -841,6 +841,35 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.124.0: clean-up for 1.0, part 3: small windows, large text, the keyboard.**
+Every page and most dialogs were looked at in the smallest window (1024×640), at
+120 % and at 160 %, the largest size there is, which leaves 640×400; and the
+contrast of every text was measured in all ten themes. `tests/ui/looks.mjs` does
+both again, and looks for controls without a name.
+- *Settings* scrolled as one page. The end of its list could only be seen at the
+  end of what was open next to it, another part opened wherever the one before
+  had been scrolled to, and above 110 % in the smallest window the list stood
+  on top with the contents below the window's edge. The list and the contents
+  now scroll by themselves, side by side at every size; a part opens at its
+  beginning with its entry in view.
+- *Places in lists* (`lib/place.ts`). "Next" in the store showed the end of the
+  next page, because the page kept its scroll position. A list that turns into
+  another begins at its beginning; one that is opened again, or gone back to,
+  stands where it was left. Going back from an author's page also brings back
+  the search, the filters and the page (`storeBeforeAuthor`).
+- *Colors.* The quietest text had a contrast of 2.3 to 3.8 to 1. A theme's text
+  and signal colors are now pulled towards its strong color only as far as it
+  takes to reach 4.5 to 1 on each surface they stand on (`legible` in
+  `lib/themes.ts`), so this holds for a theme somebody builds as well. Labels in
+  a solid color choose black or white letters.
+- *Little room.* Below 780 px the menu folds to its icons by itself, the store's
+  buttons wrap, a mod's page keeps picture and files side by side, and a
+  setting's choice goes below its text.
+- *Keyboard.* A dialog that a busy button opened gave the focus to nothing when
+  it closed, because a disabled button cannot have it.
+- The log no longer warns of "no server" before the first one was tried, nor of
+  what somebody cancelled.
+
 **0.123.0: clean-up for 1.0, part 2: slow disks, failing requests, random hands.**
 The preview can now be slow and unreliable on request: `?latency=400` answers in
 up to so many milliseconds and in another order than asked, `?flaky=15` lets so

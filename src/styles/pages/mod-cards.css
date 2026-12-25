@@ -117,12 +117,12 @@ ul.mod-grid {
 
 .flag-accent {
   border-color: var(--accent-line);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .flag-danger {
   border-color: transparent;
-  background: var(--danger);
+  background: var(--danger-solid);
   color: #fff;
   letter-spacing: 0.04em;
 }
@@ -130,14 +130,14 @@ ul.mod-grid {
 .flag-warning {
   border-color: transparent;
   background: var(--warning);
-  color: #14100b;
+  color: var(--on-warning);
 }
 
 /* A mod made for an older game version that DCMM fixes in the game. */
 .flag-success {
   border-color: transparent;
   background: var(--success);
-  color: #06140c;
+  color: var(--on-success);
 }
 
 .mod-card-veil {
@@ -264,8 +264,8 @@ button.mod-name:hover {
 }
 
 .card-action.danger:hover:not(:disabled) {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--danger-solid);
+  border-color: var(--danger-solid);
   color: #fff;
 }
 

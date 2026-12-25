@@ -317,8 +317,15 @@ try {
     await page.waitForSelector(".modal");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
-    const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
-    expect(focused === "Add server", `the focus went to "${focused}"`);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim());
+    expect((await focused()) === "Add server", `the focus went to "${await focused()}"`);
+    // Also to one that was at work, and so disabled, when its dialog came.
+    await nav(page, "Mods Library");
+    await page.click('button:has-text("Inspect a VPK")');
+    await page.waitForSelector('.modal:has-text("VPK inspector")');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await focused()) === "Inspect a VPK", `the focus went to "${await focused()}"`);
   });
 
   await check("profiles: create one by typing a name", async () => {
@@ -1017,6 +1024,34 @@ try {
     expect((await page.locator(".theme-card.active").count()) === 1, "one theme must stay active after deleting the current one");
   });
 
+  await check("themes: quiet text and signals can be read in every theme that comes with DCMM", async () => {
+    const cards = await page.locator(".theme-card:not(:has(button.mini.danger))").all();
+    expect(cards.length >= 10, `${cards.length} built-in themes`);
+    const poor = [];
+    for (const card of cards) {
+      const name = (await card.locator(".theme-name").innerText()).split("\n")[0].trim();
+      await card.locator(".theme-pick").click();
+      await card.locator('.theme-pick[aria-pressed="true"]').waitFor();
+      const ratios = await page.evaluate(() => {
+        const value = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+        const light = (hex) => {
+          const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+        const out = [];
+        for (const ink of ["--text", "--text-muted", "--text-faint", "--accent-text", "--danger", "--warning", "--success", "--info"])
+          for (const under of ["--bg", "--surface", "--surface-2"]) out.push([`${ink} on ${under}`, ratio(value(ink), value(under))]);
+        for (const [ink, under] of [["--on-accent", "--accent"], ["--on-warning", "--warning"], ["--on-success", "--success"]]) out.push([`${ink} on ${under}`, ratio(value(ink), value(under))]);
+        out.push(["white on --danger-solid", ratio("#ffffff", value("--danger-solid"))]);
+        return out;
+      });
+      poor.push(...ratios.filter(([, r]) => !(r >= 4.45)).map(([what, r]) => `${name}: ${what} ${r.toFixed(2)}`));
+    }
+    expect(poor.length === 0, `too little contrast: ${poor.join("; ")}`);
+    await page.locator(".theme-card").first().locator(".theme-pick").click();
+  });
+
   await check("themes: broken JSON is explained and the dialog stays open", async () => {
     await page.click('button:has-text("Import JSON")');
     await page.waitForSelector(".modal textarea");
@@ -1294,6 +1329,37 @@ try {
 
   // ---- the settings search ---------------------------------------------------------------
   page = await openApp(browser, "", problems);
+  await check("settings: every part is within reach in a low window, and opens at its beginning", async () => {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1024, height: 640 });
+    try {
+      await settingsSection(page, "Mods Store");
+      const seen = (part) => page.locator(`.settings-nav-item:text-is("${part}")`).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight && el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      });
+      // The list scrolls by itself; what is open next to it stays where it is.
+      const body = () => page.evaluate(() => document.querySelector(".settings-body").scrollTop);
+      await page.evaluate(() => { document.querySelector(".settings-body").scrollTop = 240; });
+      const left = await body();
+      expect(left > 100, `the part is longer than the window (${left})`);
+      await page.evaluate(() => { document.querySelector(".settings-nav").scrollTop = 9999; });
+      expect(await seen("About"), "the last part can be brought into view");
+      expect((await body()) === left, "without moving what is open");
+      await page.click('.settings-nav-item:text-is("Privacy & Content")');
+      await page.waitForSelector('.settings-body h2:text-is("Privacy & Content")');
+      expect((await body()) === 0, `another part begins at its beginning (${await body()})`);
+      // Opened again at a part far down the list, its entry is in view.
+      await page.click('.settings-nav-item:text-is("About")');
+      await nav(page, "Dashboard");
+      await nav(page, "Settings");
+      await page.waitForSelector('.settings-nav-item.active:text-is("About")');
+      expect(await seen("About"), "the open part's entry is in view");
+    } finally {
+      await page.setViewportSize(size);
+    }
+  });
+
   await check("settings: the search finds every setting by its name", async () => {
     await nav(page, "Settings");
     const search = page.locator('input[aria-label="Search settings"]');
@@ -2173,6 +2239,47 @@ try {
     await storeShows("the usual first page", (cards) => cards.length === 24);
   });
 
+  await check("store: the next page starts at its top, and the way back from an author or a collection leads to the same place", async () => {
+    const at = () => page.evaluate(() => Math.round(document.querySelector("main.page").scrollTop));
+    const down = (top) => page.evaluate((y) => { document.querySelector("main.page").scrollTop = y; }, top);
+    await storeShows("the first page", (cards) => cards.length === 24);
+    await down(99999);
+    await page.click('.pager button:has-text("Next")');
+    await page.waitForSelector('.pager:has-text("Page 2 of")');
+    await soon(async () => (await at()) === 0, "the second page is shown from its beginning");
+    // An author's mods begin at the top; going back finds the second page where it was.
+    await page.locator(".mod-grid .mod-card").nth(16).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    const left = await at();
+    expect(left > 300, `the second page was scrolled down (${left})`);
+    // Clicked in the page itself: the tool's own click may scroll first.
+    await page.locator(".mod-grid .mod-card").nth(16).locator(".author-link").evaluate((link) => link.click());
+    await page.waitForSelector(".author-header");
+    await soon(async () => (await at()) === 0, "the author's mods are shown from their beginning");
+    await down(500);
+    await page.locator('.author-header button:has-text("Back to the store")').evaluate((button) => button.click());
+    await page.waitForSelector('.pager:has-text("Page 2 of")');
+    await soon(async () => Math.abs((await at()) - left) <= 4, `the second page is back at ${left}`);
+    // The same with a collection.
+    await down(0);
+    await page.click('.tabs [role="tab"]:has-text("Collections")');
+    await page.waitForSelector(".collection-grid:not(.loading) .collection-card");
+    await page.locator(".collection-card").last().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    const list = await at();
+    expect(list > 100, `the collections were scrolled down (${list})`);
+    await page.locator(".collection-card").last().evaluate((card) => card.click());
+    await page.waitForSelector(".collection-header");
+    await soon(async () => (await at()) === 0, "a collection is shown from its beginning");
+    await page.click('.collection-header button:has-text("Back to Collections")');
+    await page.waitForSelector(".collection-grid:not(.loading) .collection-card");
+    await soon(async () => Math.abs((await at()) - list) <= 4, `the collections are back at ${list}`);
+    await down(0);
+    await page.click('.tabs [role="tab"]:text-is("Mods")');
+    await page.waitForSelector('.pager:has-text("Page 1 of")');
+    await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
   await check("mod page: a video plays in the gallery only after a click, in a sandbox; comments link to GameBanana or say they are off", async () => {
     let found = false;
     for (let i = 0; i < 12 && !found; i++) {
@@ -2318,7 +2425,7 @@ try {
     await page.click('.toolbar button:has-text("Reset")');
     await storeShows("the author's mods again after Reset", (cards) => cards.length === 24 && cards.every((c) => c.by === `By ${who}`));
     expect((await page.locator(".author-header").count()) === 1, "Reset stays on the author's page");
-    await page.click('.author-header button:has-text("Back to the whole store")');
+    await page.click('.author-header button:has-text("Back to the store")');
     await storeShows("everyone's mods again", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
     expect((await page.locator(".author-header").count()) === 0, "the author's header is gone");
 
@@ -2330,7 +2437,7 @@ try {
     await page.waitForSelector(".author-header");
     const other = (await page.locator(".author-header .author-name").innerText()).trim();
     await storeShows(`only mods by ${other}`, (cards) => cards.length > 0 && cards.every((c) => c.by === `By ${other}`));
-    await page.click('.author-header button:has-text("Back to the whole store")');
+    await page.click('.author-header button:has-text("Back to the store")');
     await storeShows("the whole store", (cards) => cards.length === 24 && new Set(cards.map((c) => c.by)).size > 1);
   });
 

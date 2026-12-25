@@ -61,6 +61,7 @@
 .toolbar .toolbar-end {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -70,16 +71,6 @@
   justify-content: center;
   border: 0;
   background: none;
-}
-
-@media (max-width: 900px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-nav {
-    position: static;
-  }
 }
 
 .shelf-track::-webkit-scrollbar {

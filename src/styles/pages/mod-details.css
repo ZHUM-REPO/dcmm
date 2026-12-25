@@ -15,6 +15,23 @@
   gap: 8px;
 }
 
+/* One column only where two are too narrow; the picture then leaves room for
+   what is said below it. */
+@media (max-width: 860px) {
+  .gb-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gb-media {
+    position: static;
+  }
+
+  .gb-main-image .thumb {
+    height: 44vh;
+    aspect-ratio: auto;
+  }
+}
+
 .gb-main-image {
   position: relative;
 }
@@ -117,7 +134,7 @@
 }
 
 .rich a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rich h1,

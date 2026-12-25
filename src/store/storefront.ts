@@ -151,11 +151,19 @@ export const storefrontActions = (set: SetApp, get: GetApp) =>
     },
     setCollectionsView: (patch) => set((s) => ({ collectionsView: { ...s.collectionsView, ...patch } })),
     // An author's page is the store narrowed to one member, with that member's
-    // details on top. It starts without search and category.
+    // details on top. It starts without search and category; the way back brings
+    // the store as it was, also when one author led to another.
     showAuthor: (author) => {
       logger.debug(`author page: ${author.name} (#${author.id})`);
+      if (!get().storeFilters.author) set({ storeBeforeAuthor: get().storeFilters });
       get().setStoreFilters({ author, page: 1, searchText: "", rootId: null, subId: null, favorites: false, maps: false, collections: false });
       set({ openMod: null, page: "browse" });
+    },
+    leaveAuthor: () => {
+      const before = get().storeBeforeAuthor;
+      logger.debug("author page: back to the store");
+      set({ storeBeforeAuthor: null });
+      get().setStoreFilters(before ? { ...before, nsfw: get().storeFilters.nsfw } : { author: null, page: 1 });
     },
     setStoreView: (storeView) => {
       writePref("store-view", storeView);

@@ -70,7 +70,7 @@
   font-size: 12.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -103,7 +103,7 @@
 }
 
 .row-open:hover .row-name {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .row-meta {

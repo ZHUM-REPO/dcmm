@@ -31,7 +31,7 @@ export function AuthorHeader({ author, found, noun, onBack }: { author: { id: nu
         </div>
         <div className="row wrap author-actions">
           <Button size="sm" icon={<ArrowLeft size={14} aria-hidden />} onClick={onBack}>
-            Back to the whole store
+            Back to the store
           </Button>
           <Button size="sm" variant="ghost" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal(data?.profileUrl ?? `https://gamebanana.com/members/${author.id}`)}>
             View on GameBanana

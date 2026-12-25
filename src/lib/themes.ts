@@ -80,6 +80,28 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `color`, pulled towards `strong` only as far as it takes to read it on every
+ *  one of `on`. WCAG asks for 4.5 to 1 for text of a normal size. */
+function legible(color: string, strong: string, on: string[], least = 4.5): string {
+  for (let step = 0; step < 25; step++) {
+    const tried = mix(color, strong, step / 25);
+    if (on.every((under) => contrast(tried, under) >= least)) return tried;
+  }
+  return strong;
+}
+
+/** Black or white letters for a surface of this color. */
+function inkOn(color: string): string {
+  return contrast(color, "#14100b") >= contrast(color, "#ffffff") ? "#14100b" : "#ffffff";
+}
+
+/** `color`, as dark as it has to be for white letters. */
+function solid(color: string): string {
+  let dark = color;
+  for (let step = 1; contrast(dark, "#ffffff") < 4.5 && step < 20; step++) dark = mix(color, "#000000", step / 20);
+  return dark;
+}
+
 function rgba(hex: string, alpha: number): string {
   const [r, g, b] = parse(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
@@ -89,34 +111,49 @@ function rgba(hex: string, alpha: number): string {
 export function themeVariables(theme: Theme): Record<string, string> {
   const dark = theme.mode === "dark";
   const { bg, surface, text, accent } = theme;
-  const onAccent = contrast(accent, "#14100b") >= contrast(accent, "#ffffff") ? "#14100b" : "#ffffff";
+  const onAccent = inkOn(accent);
   const radius = Math.min(24, Math.max(0, theme.radius));
   const highlight = theme.highlight && isHexColor(theme.highlight) ? theme.highlight : accent;
   const onHighlight = contrast(highlight, "#14100b") >= contrast(highlight, "#ffffff") ? "#10131f" : "#ffffff";
+  const surface2 = mix(surface, text, dark ? 0.06 : 0.05);
+  // What text stands on. The quiet kinds of text still have to be readable
+  // there, whatever four colors somebody builds a theme from.
+  const under = [bg, surface, surface2];
+  // A color that says something is also written on a thin wash of itself.
+  const wash = dark ? 0.14 : 0.12;
+  const signal = (color: string) => legible(color, dark ? "#ffffff" : "#000000", [...under, mix(surface, color, wash), mix(surface2, color, wash)]);
+  const danger = signal(dark ? "#f0705f" : "#bf3b28");
+  const success = signal(dark ? "#6ccb7b" : "#2c8a45");
+  const warning = signal(dark ? "#e6b84a" : "#9c6a00");
   return {
     "--bg": bg,
     "--surface": surface,
-    "--surface-2": mix(surface, text, dark ? 0.06 : 0.05),
+    "--surface-2": surface2,
     "--surface-3": mix(surface, text, dark ? 0.11 : 0.09),
     "--border": mix(surface, text, dark ? 0.13 : 0.16),
     "--border-strong": mix(surface, text, dark ? 0.26 : 0.3),
     "--text": text,
-    "--text-muted": mix(text, bg, 0.36),
-    "--text-faint": mix(text, bg, 0.58),
+    "--text-muted": legible(mix(text, bg, 0.36), text, under, 6),
+    "--text-faint": legible(mix(text, bg, 0.58), text, under),
     "--accent": accent,
+    "--accent-text": legible(accent, text, [...under, mix(surface, accent, wash), mix(surface2, accent, wash)]),
     "--accent-hover": mix(accent, dark ? "#ffffff" : "#000000", 0.14),
-    "--accent-soft": rgba(accent, dark ? 0.14 : 0.12),
+    "--accent-soft": rgba(accent, wash),
     "--accent-line": rgba(accent, 0.45),
     "--on-accent": onAccent,
     "--nav-active": highlight,
     "--on-nav-active": onHighlight,
-    "--danger": dark ? "#f0705f" : "#bf3b28",
+    "--danger": danger,
+    // Behind white letters.
+    "--danger-solid": solid(danger),
     "--danger-soft": dark ? "rgba(240, 112, 95, 0.14)" : "rgba(191, 59, 40, 0.1)",
-    "--success": dark ? "#6ccb7b" : "#2c8a45",
+    "--success": success,
+    "--on-success": inkOn(success),
     "--success-soft": dark ? "rgba(108, 203, 123, 0.14)" : "rgba(44, 138, 69, 0.1)",
-    "--warning": dark ? "#e6b84a" : "#9c6a00",
+    "--warning": warning,
+    "--on-warning": inkOn(warning),
     "--warning-soft": dark ? "rgba(230, 184, 74, 0.14)" : "rgba(156, 106, 0, 0.1)",
-    "--info": dark ? "#63b0ec" : "#1f6fb5",
+    "--info": signal(dark ? "#63b0ec" : "#1f6fb5"),
     "--shadow": dark ? "0 12px 34px rgba(0, 0, 0, 0.5)" : "0 12px 30px rgba(40, 28, 12, 0.16)",
     "--overlay": dark ? "rgba(4, 3, 2, 0.66)" : "rgba(40, 32, 20, 0.38)",
     "--radius": `${radius}px`,

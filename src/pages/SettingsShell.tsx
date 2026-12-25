@@ -1,5 +1,5 @@
 import { AppWindow, ChartColumn, DatabaseBackup, EyeOff, Gamepad2, HardDrive, Info, Keyboard, MessageSquare, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { logger } from "../lib/log";
 import { useApp } from "../store/app";
 import type { PageId, SettingsSection } from "../store/state";
@@ -80,6 +80,15 @@ export function SettingsShell() {
       .filter((e) => e.found.length > 0 || hasAll(`${e.label} ${e.keywords}`)),
   })).filter((g) => g.entries.length > 0);
 
+  // Another part starts at its beginning, wherever the one before was left, and
+  // its entry in the list is in view, also when a link elsewhere opened it.
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = frame.current?.querySelector(".settings-body");
+    if (body) body.scrollTop = 0;
+    frame.current?.querySelector(".settings-nav-item.active")?.scrollIntoView({ block: "nearest" });
+  }, [page, section]);
+
   // A setting picked in the search is brought into view and marked briefly.
   const wanted = useRef<string | null>(null);
   const [asked, setAsked] = useState(0);
@@ -110,7 +119,7 @@ export function SettingsShell() {
           <h1>Settings</h1>
         </div>
       </div>
-      <div className="settings-layout">
+      <div className="settings-layout" ref={frame}>
         <nav className="settings-nav" aria-label="Settings sections">
           <div className="search-box">
             <Search size={14} aria-hidden />
@@ -159,7 +168,9 @@ export function SettingsShell() {
             </div>
           ))}
         </nav>
-        <div className="settings-body">{page === "autoexec" ? <Autoexec /> : page === "themes" ? <Themes /> : <SettingsPage />}</div>
+        <div className="settings-body">
+          {page === "autoexec" ? <Autoexec /> : page === "themes" ? <Themes /> : <SettingsPage />}
+        </div>
       </div>
     </div>
   );

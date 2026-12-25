@@ -5,7 +5,7 @@
 //
 //   node tests/ui/monkey.mjs [seeds] [steps]     3 seeds, 250 steps each
 //   MONKEY_SEED=7 node tests/ui/monkey.mjs       only this one, to see it again
-//   MONKEY_SIZE=940x600                          in the smallest window
+//   MONKEY_SIZE=1024x640                         in the smallest window
 //
 // Like checks.mjs it wants a built app (npm run build).
 import { mkdirSync } from "node:fs";

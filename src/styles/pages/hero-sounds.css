@@ -102,7 +102,7 @@
 }
 
 .snd-row:hover strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .snd-row .grow {
@@ -186,7 +186,7 @@
 
 .snd-take.active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .snd-wave {
@@ -197,7 +197,7 @@
 }
 
 .snd-wave.own {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .snd-none {

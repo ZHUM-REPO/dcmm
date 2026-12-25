@@ -168,7 +168,7 @@ svg {
 }
 
 .game-update-bar.done > svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .game-update-bar p {
@@ -205,8 +205,7 @@ svg {
 
 .launch-count {
   margin-left: 6px;
-  font-weight: 500;
-  opacity: 0.7;
+  font-weight: 400;
 }
 
 .window-controls {
@@ -532,7 +531,7 @@ button.status-item:hover:not(:disabled) {
 }
 
 .drop-overlay svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---- utilities ---------------------------------------------------------- */
@@ -620,7 +619,7 @@ button.status-item:hover:not(:disabled) {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

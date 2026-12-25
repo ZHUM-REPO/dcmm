@@ -53,6 +53,7 @@ export const useApp = create<AppStore>((set, get) => ({
   collectionsView: { open: null, search: "", sort: "default", minItems: 0, page: 1 },
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
+  storeBeforeAuthor: null,
   launching: null,
   gameRunning: false,
   gameUpdate: { state: "none", percent: null, updated: false },

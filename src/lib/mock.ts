@@ -289,7 +289,9 @@ let settings: Settings = {
 // "Deadlock is running": with ?gamerunning in the address the preview behaves
 // as if the game were open. The interface checks flip it through this hook.
 /** When the last launch reached Steam. */
-let launchedAt = 0;
+/** What Steam does with ?steamsteps, and for how long at least. */
+const STEAM_STEPS: [SteamStep, number][] = [["checking", 900], ["updating", 1200], ["installing", 3200], ["starting", 0]];
+let steam = { at: 0, since: 0, asked: 0 };
 let gameRunning = params.has("gamerunning");
 // ?steamupdate=running|paused|waiting|updated: Steam at work on the game, or
 // done with it (then the mods are switched off, as after many updates).
@@ -2485,16 +2487,22 @@ const commands: Record<string, (args: Args) => unknown> = {
     launchedMaps.push(a.map);
     openedMap = a.map ? { name: a.map, readyAt: Date.now() + 4000 } : null;
     // The pretend game needs a moment to open, or never does with ?launchslow.
-    launchedAt = Date.now();
-    if (!params.has("launchslow")) window.setTimeout(() => (gameRunning = true), params.has("steamsteps") ? 5600 : 2500);
+    steam = { at: 0, since: Date.now(), asked: 0 };
+    if (!params.has("launchslow") && !params.has("steamsteps")) window.setTimeout(() => (gameRunning = true), 2500);
     return { game, library: library() };
   },
   game_running: () => gameRunning,
   // With ?steamsteps Steam updates the game first and installs something then.
+  // A step ends only after it was asked for a few times, so that a slow window
+  // has shown each of them.
   launch_step: (): SteamStep | null => {
     if (!params.has("steamsteps")) return null;
-    const ms = Date.now() - launchedAt;
-    return ms < 700 ? "checking" : ms < 1700 ? "updating" : ms < 4900 ? "installing" : "starting";
+    const [, ms] = STEAM_STEPS[steam.at];
+    if (++steam.asked > 5 && Date.now() - steam.since >= ms && steam.at < STEAM_STEPS.length - 1) {
+      steam = { at: steam.at + 1, since: Date.now(), asked: 0 };
+      if (steam.at === STEAM_STEPS.length - 1) window.setTimeout(() => (gameRunning = true), 700);
+    }
+    return STEAM_STEPS[steam.at][0];
   },
   apply_after_update: () => {
     pendingChanges = 0;

@@ -87,7 +87,7 @@
 }
 
 .skin-options svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .skin-options svg.faint {

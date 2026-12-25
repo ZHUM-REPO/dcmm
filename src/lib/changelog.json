@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.124.0",
+    "date": "2026-12-25",
+    "added": [],
+    "changed": [
+      "Third part of the clean-up for 1.0: DCMM was gone through in small windows, at every size of text, in every theme and with the keyboard.",
+      "Quiet text and colored notes are easier to read in every theme, also in one you build yourself.",
+      "Going back from an author's page brings back the store as you left it: your search, your filters, the page and the place in the list. The same goes for a collection.",
+      "In a small window, or at a large size, the menu folds to its icons, and a mod's page keeps the picture and the files side by side."
+    ],
+    "fixed": [
+      "\"Next\" in the Mods Store showed the end of the next page instead of its beginning.",
+      "Settings: the last parts of the list were out of reach in a low window, and a part could open in its middle.",
+      "Settings at a large size: the contents were below the list, out of sight."
+    ]
+  },
+  {
     "version": "0.123.0",
     "date": "2026-12-25",
     "added": [],

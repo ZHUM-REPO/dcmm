@@ -29,7 +29,7 @@
 }
 
 .fav-button.on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* The "hide again" button of a revealed NSFW picture moves aside for it. */

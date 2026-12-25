@@ -124,7 +124,7 @@
 
 .pics-tools .mini.active {
   background: var(--accent-soft, var(--surface-3));
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pics-save {
