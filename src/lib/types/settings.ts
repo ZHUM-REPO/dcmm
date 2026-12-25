@@ -74,6 +74,8 @@ export interface Settings {
   discord: DiscordSettings;
   /** The game's top bar writes what it shows into the log. */
   liveView: boolean;
+  /** Messages while another window is in front are shown by the system as well. */
+  notifications: boolean;
   /** Choices of places for the Server Picker. */
   serverPresets: ServerPreset[];
   autoApply: boolean;

@@ -1,7 +1,7 @@
 //! Start-up data, settings, small JSON stores and "open this for me" helpers.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::links;
+use crate::services::{links, system_notice};
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
@@ -84,7 +84,8 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
-    let (zoom_before, channel_before, discord_before) = state.run(|m| Ok((m.settings().zoom, m.settings().update_channel, m.settings().discord.clone()))).await?;
+    let (zoom_before, channel_before, discord_before, notices_before) =
+        state.run(|m| Ok((m.settings().zoom, m.settings().update_channel, m.settings().discord.clone(), m.settings().notifications))).await?;
     let saved = state
         .run(move |m| {
             let before = m.settings();
@@ -110,6 +111,9 @@ pub async fn save_settings(
     if saved.settings.discord != discord_before {
         state.discord.wake();
     }
+    if notices_before && !saved.settings.notifications {
+        system_notice::forget(&app);
+    }
     // "Switch held mods on" may just have been turned on.
     crate::services::hold::watch_for_release(&app);
     if saved.settings.update_channel != channel_before {
@@ -118,6 +122,14 @@ pub async fn save_settings(
         tauri::async_runtime::spawn(async move { app.state::<AppState>().updater.check(&app, download).await });
     }
     Ok(saved)
+}
+
+/// Shows a notification of the system. An error says why it stays unseen.
+#[tauri::command]
+pub async fn notify(app: AppHandle, state: State<'_, AppState>, title: String, body: String) -> CmdResult<()> {
+    let paths = state.run(|m| Ok(m.paths().clone())).await?;
+    let shown = tauri::async_runtime::spawn_blocking(move || system_notice::show(&app, &paths, &title, &body)).await.map_err(CmdError::internal)?;
+    shown.map_err(|e| CmdError::new("notifications", e))
 }
 
 /// Called once the UI has subscribed to events. Returns install links that

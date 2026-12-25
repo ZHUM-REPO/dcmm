@@ -614,6 +614,9 @@ pub struct Settings {
     /// The game's top bar writes what it shows into the console log, for the
     /// live view of a match.
     pub live_view: bool,
+    /// Messages of DCMM while another window is in front are shown by the
+    /// system as well.
+    pub notifications: bool,
     /// Choices of places for the Server Picker, saved under a name.
     pub server_presets: Vec<ServerPreset>,
     /// The one line of text versions before 0.52.0 kept instead; taken over
@@ -713,6 +716,7 @@ impl Default for Settings {
             launch: crate::launch::LaunchOptions::default(),
             discord: Default::default(),
             live_view: false,
+            notifications: false,
             server_presets: Vec::new(),
             launch_options: String::new(),
             auto_apply: true,

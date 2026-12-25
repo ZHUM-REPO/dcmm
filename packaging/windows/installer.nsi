@@ -261,6 +261,8 @@ Section "Uninstall"
   ${If} $0 == '"$INSTDIR\${EXE_NAME}" "%1"'
     DeleteRegKey HKCU "Software\Classes\dcmm"
   ${EndIf}
+  ; How Windows calls ${SHORT_NAME} above its notifications.
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${IDENTIFIER}"
 
   ${IfNot} ${Silent}
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your ${SHORT_NAME} data?$\r$\n$\r$\nThat is your installed mods, profiles, settings, backups and logs in:$\r$\n  $APPDATA\${IDENTIFIER}$\r$\n  $LOCALAPPDATA\${IDENTIFIER}$\r$\n$\r$\nChoose No to keep them for a later reinstall." IDNO keep_data

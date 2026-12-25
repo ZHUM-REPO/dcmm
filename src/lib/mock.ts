@@ -151,6 +151,7 @@ export function mockListen(event: string, handler: Handler): Promise<() => void>
   return Promise.resolve(() => handlers.get(event)?.delete(handler));
 }
 
+const notified: { title: string; body: string }[] = [];
 function emit(event: string, payload: unknown) {
   for (const handler of handlers.get(event) ?? []) handler(structuredClone(payload));
 }
@@ -261,6 +262,7 @@ let settings: Settings = {
   heroConflictWarning: true,
   // ?discord: switched on, with texts of the player's own for matches.
   liveView: params.has("live"),
+  notifications: params.has("notices"),
   serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, texts: params.has("discord") ? { match: { top: "Losing as {hero}", bottom: "" } } : {} },
   skinsTogether: true,
@@ -507,6 +509,13 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
     gameRunning = false;
     lookAgain();
   },
+  /** Deadlock opens or closes, as the program tells the window. */
+  tellRunning: (on: boolean) => {
+    gameRunning = on;
+    emit("game://running", on);
+  },
+  /** Notifications that the system would have shown. */
+  notified,
   follows: () => followView(),
   /** Something new is written to what a mod is made in; `problem`: it is broken, `gone`: it is deleted. */
   build: (modId: string, how: { problem?: string; gone?: boolean } = {}) => {
@@ -3497,6 +3506,10 @@ const commands: Record<string, (args: Args) => unknown> = {
     return null;
   },
   discord_status: () => discordStatus(),
+  notify: async ({ title, body }: { title: string; body: string }) => {
+    if (params.get("notices") === "off") throw { code: "notifications", message: "Windows has notifications of DCMM switched off (Windows Settings > System > Notifications)" };
+    notified.push({ title, body });
+  },
   live_view: async (): Promise<LiveView> => {
     await delay(20);
     return liveView();

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.117.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.118.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -77,10 +77,10 @@ backtrace.
 | Check | Result |
 |---|---|
 | `cargo test -p dcmm-core` | 585 tests pass (584 without RAR support) |
-| `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
+| `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 280 interface checks pass |
+| `npm run test:ui` | 283 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,30 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.118.0: notifications of the system.** DMM has them in the version it works
+on now: optional, and waiting while the game runs. In DCMM the switch is in
+Settings > Application, off at first, and shows a notification right when it is
+switched on, so that nobody finds out later that Windows keeps them back.
+
+*What is told.* Every message that the window shows while another one is in
+front (`toast`), and the question after a crash. There is no list of events that
+are worth it: what comes up while nobody looks is by its nature something that
+ended by itself. Such a message now also stays in the window until somebody comes
+back to it; before, it was gone after a few seconds, seen or not.
+
+*During a game* nothing pops up over it. The messages are kept and told in one
+eight seconds after Deadlock was closed, when what waited for that is done too:
+how many, and the first three, problems before the rest (`src/lib/telling.ts`).
+Who looks at DCMM by then gets none. That the game closed is now an event of the
+program (`game://running`), because a minimized window does not ask.
+
+*Windows* knows a program by an id and shows notifications only with one.
+`services/system_notice.rs` writes DCMM's name and picture under
+`HKCU\Software\Classes\AppUserModelId`, which also works for a copy without a
+setup; switching notifications off and the uninstaller take it away. When Windows
+has them switched off, the page says so and where. On Linux they go to the desktop
+over D-Bus.
 
 **0.117.0: tried with the real thing; the clean-up for 1.0, part 2.** Things that
 only checks had seen until now were tried on a Windows PC with Deadlock: the

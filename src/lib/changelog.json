@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.118.0",
+    "date": "2026-12-25",
+    "added": [
+      "Notifications: when another window is in front, Windows shows you what DCMM has to say, such as a finished download, an update or a problem. During a game they wait and come in one when you close Deadlock. Switch them on in Settings > Application."
+    ],
+    "changed": [
+      "A message that comes up while DCMM is in the background stays until you come back to it."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.117.0",
     "date": "2026-12-25",
     "added": [],

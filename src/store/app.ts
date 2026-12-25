@@ -9,6 +9,7 @@ import { gameWatch } from "../lib/launchTiming";
 import { logger } from "../lib/log";
 import { applyNsfwBlur } from "../lib/mature";
 import { readPref, writePref } from "../lib/prefs";
+import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
 import type { AppUpdateStatus, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, ToastMessage } from "../lib/types";
@@ -16,6 +17,7 @@ import { batchDone, batches, downloadingActions } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
+import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { searchingActions } from "./searching";
 import { type AppStore, type Choice, DEFAULT_SETTINGS, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
 import { storefrontActions } from "./storefront";
@@ -188,6 +190,7 @@ export const useApp = create<AppStore>((set, get) => ({
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
         on<null>(EVENTS.crash, () => void get().loadCrash()),
+        on<boolean>(EVENTS.gameRunning, (running) => get().setGameRunning(running)),
         on<Follow[]>(EVENTS.follows, (follows) => get().setFollows(follows)),
       ]);
 
@@ -387,9 +390,17 @@ export const useApp = create<AppStore>((set, get) => ({
     // At most three at a time, so a burst of messages cannot cover the page.
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id, level, message, action }] }));
     const lifetime = action ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
-    window.setTimeout(() => get().dismissToast(id), lifetime);
+    // Behind another window nobody has seen it yet.
+    whenLookedAt(() => window.setTimeout(() => get().dismissToast(id), lifetime));
+    get().tell(level, message);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  tell: (level, text) => {
+    if (!get().settings.notifications || document.hasFocus()) return;
+    if (get().gameRunning) keepForLater({ level, text });
+    else notify(single(text));
+  },
 
   ask: async (options) => (await get().choose(options)) === "confirm",
   choose: (options) =>

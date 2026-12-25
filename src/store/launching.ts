@@ -6,6 +6,7 @@ import { effectsOf } from "../lib/health";
 import { launchTiming } from "../lib/launchTiming";
 import { logger } from "../lib/log";
 import type { SteamStep } from "../lib/types";
+import { tellWhatWaited } from "./notifying";
 import { activeProfile } from "./selectors";
 import type { AppStore, GetApp, LaunchStep, LaunchStepId, Launching, SetApp } from "./state";
 
@@ -149,14 +150,17 @@ export const launchingActions = (set: SetApp, get: GetApp) =>
   ({
     refreshGameRunning: async () => {
       try {
-        const running = await api.gameRunning();
-        if (running !== get().gameRunning) {
-          logger.info(`Deadlock is ${running ? "running" : "closed"}`);
-          set({ gameRunning: running });
-        }
+        get().setGameRunning(await api.gameRunning());
       } catch (error) {
         logger.debug("could not ask whether Deadlock is running", error);
       }
+    },
+    setGameRunning: (running) => {
+      if (running === get().gameRunning) return;
+      logger.info(`Deadlock is ${running ? "running" : "closed"}`);
+      set({ gameRunning: running });
+      // What waited for the end of the game is done a moment later, and told with the rest.
+      if (!running) window.setTimeout(tellWhatWaited, 8000);
     },
     refreshGameUpdate: async () => {
       try {
@@ -195,7 +199,10 @@ export const launchingActions = (set: SetApp, get: GetApp) =>
           await get().answerSearch(true);
           return;
         }
-        if (crash) logger.info(`crash check: shown (${crash.changes.length} change(s), ${crash.suspects.length} mod(s) named)`);
+        if (crash) {
+          logger.info(`crash check: shown (${crash.changes.length} change(s), ${crash.suspects.length} mod(s) named)`);
+          get().tell("warning", "Deadlock closed unexpectedly. DCMM shows what is different from the last time it ran well.");
+        }
         set({ crash });
       } catch (error) {
         logger.warn("the crash check's report could not be read", error);

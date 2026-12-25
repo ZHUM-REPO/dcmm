@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.117.0"
+version = "0.118.0"
 dependencies = [
  "base64 0.22.1",
  "dcmm-core",
@@ -840,13 +840,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
+ "windows",
  "windows-sys 0.61.2",
  "winreg",
+ "zbus",
 ]
 
 [[package]]
 name = "dcmm-core"
-version = "0.117.0"
+version = "0.118.0"
 dependencies = [
  "base64 0.22.1",
  "bcdec_rs",

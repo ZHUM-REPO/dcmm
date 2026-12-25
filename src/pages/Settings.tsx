@@ -9,7 +9,7 @@ import { DiscordPart } from "../components/Discord";
 import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
-import { api, copyText, pickFolder } from "../lib/api";
+import { api, copyText, describeError, pickFolder } from "../lib/api";
 import { upToDateLine } from "../lib/appUpdate";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -130,6 +130,46 @@ function AppUpdates() {
 }
 
 /** The drawn pattern behind the pages can be switched off. */
+/** Notifications of the system, tried right when they are switched on. */
+function NotificationsToggle() {
+  const on = useApp((s) => s.settings.notifications);
+  const saveSettings = useApp((s) => s.saveSettings);
+  const [problem, setProblem] = useState<string | null>(null);
+  const show = (title: string) =>
+    api
+      .notify(title, "DCMM tells you here when something is done or needs you while you look at another window.")
+      .then(() => setProblem(null))
+      .catch((error) => setProblem(describeError(error)));
+  return (
+    <>
+      <div className="field field-inline">
+        <span className="field-text">
+          <span className="field-label">Notifications</span>
+          <span className="field-hint">What DCMM has to say while another window is in front: a finished download, an update, a problem. During a game it waits and comes in one when you close Deadlock.</span>
+        </span>
+        <span className="field-control row">
+          {on && (
+            <Button size="sm" variant="ghost" onClick={() => void show("This is a notification")}>
+              Show one
+            </Button>
+          )}
+          <Toggle
+            checked={on}
+            label="Notifications"
+            onChange={(notifications) => {
+              setProblem(null);
+              void saveSettings({ notifications }).then((saved) => {
+                if (saved && notifications) void show("Notifications are on");
+              });
+            }}
+          />
+        </span>
+      </div>
+      {on && problem && <Notice tone="warning">{problem}</Notice>}
+    </>
+  );
+}
+
 /** "Did you know": now and then one thing that is easy to miss. */
 function HintsToggle() {
   const { on, done, ignored } = useHintProgress();
@@ -735,6 +775,7 @@ export function SettingsPage() {
         <AppUpdates />
         <PatternToggle />
         <MotionChoice />
+        <NotificationsToggle />
         <HintsToggle />
         <div className="row wrap">
           <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>

@@ -6,7 +6,10 @@ use crate::services::game_process::{self, Running};
 use crate::services::{sessions, updater};
 use crate::state::{lock, AppState};
 use std::time::Duration;
-use tauri::{AppHandle, Manager as _};
+use tauri::{AppHandle, Emitter as _, Manager as _};
+
+/// Deadlock was opened (`true`) or closed.
+pub const EVENT_RUNNING: &str = "game://running";
 
 /// Soon enough for what hangs on it. Looking means reading the list of
 /// running programs, and while the game runs only whether it is still there.
@@ -35,6 +38,12 @@ fn look(app: &AppHandle) -> Option<Running> {
     game_process::running(root.as_deref())
 }
 
+fn say(app: &AppHandle, running: bool) {
+    if let Err(e) = app.emit(EVENT_RUNNING, running) {
+        log::warn!("the window could not be told that Deadlock was {}: {e}", if running { "opened" } else { "closed" });
+    }
+}
+
 /// Watches for as long as DCMM runs. A game that is running already is not
 /// news: DCMM was just opened itself.
 pub fn spawn(app: AppHandle) {
@@ -53,10 +62,12 @@ pub fn spawn(app: AppHandle) {
                         log::info!("Deadlock was opened: {game}");
                         sessions::saw(&app, game);
                     }
+                    say(&app, true);
                     updater::look(&app, "Deadlock was opened");
                 }
                 Some(Event::Closed) => {
                     log::info!("Deadlock was closed");
+                    say(&app, false);
                     updater::look(&app, "Deadlock was closed");
                 }
                 None => {}

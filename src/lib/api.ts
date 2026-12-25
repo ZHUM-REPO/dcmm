@@ -217,6 +217,7 @@ export const EVENTS = {
   linkProgress: "link://progress",
   launch: "launch://progress",
   crash: "game://crashed",
+  gameRunning: "game://running",
   discord: "discord://status",
   storage: "storage://progress",
   painting: "preview://painting",
@@ -230,6 +231,8 @@ export const api = {
   bootstrap: () => call<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => call<SettingsSaved>("save_settings", { settings }),
   uiReady: () => call<OneClick[]>("ui_ready"),
+  /** A notification of the system. An error says why it stays unseen. */
+  notify: (title: string, body: string) => call<void>("notify", { title, body }),
   openFolder: (kind: string) => call<void>("open_folder", { kind }),
   openExternal: (url: string) => call<void>("open_external", { url }),
 

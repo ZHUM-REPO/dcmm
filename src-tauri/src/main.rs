@@ -474,6 +474,7 @@ fn main() {
             commands::app::bootstrap,
             commands::app::save_settings,
             commands::app::ui_ready,
+            commands::app::notify,
             commands::app::open_folder,
             commands::app::reveal_unmanaged,
             commands::app::reveal_deployed,

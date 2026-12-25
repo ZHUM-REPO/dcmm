@@ -5392,6 +5392,64 @@ try {
   });
   await page.context().close();
 
+  // ---- notifications of the system -----------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const notified = () => page.evaluate(() => window.__dcmmPreview.notified);
+  /** Another window is in front of DCMM, or DCMM is again. */
+  const lookAway = (away) =>
+    page.evaluate((away) => {
+      document.hasFocus = () => !away;
+      if (!away) window.dispatchEvent(new Event("focus"));
+    }, away);
+  await check("notifications: switched on they are tried at once, and only told while another window is in front", async () => {
+    await settingsSection(page, "Application");
+    await page.click('.toggle[aria-label="Notifications"]');
+    await soon(async () => (await notified()).length === 1, "the first one to show how it looks");
+    expect((await notified())[0].title === "Notifications are on", JSON.stringify(await notified()));
+    // DCMM is in front: its own message is enough.
+    await nav(page, "Mods Library");
+    await page.click('.page-head button:has-text("Check for updates")');
+    await page.locator('.toast:has-text("available")').first().waitFor();
+    expect((await notified()).length === 1, "nothing for somebody who looks at DCMM");
+    await lookAway(true);
+    await page.locator(".toast-close").first().click();
+    await page.click('.page-head button:has-text("Check for updates")');
+    await soon(async () => (await notified()).length === 2, "one for somebody who looks at another window");
+    expect(/^\d+ mod updates? available$/.test((await notified())[1].title), JSON.stringify(await notified()));
+    // Nobody has seen the message in the window yet: it stays until they come back.
+    await page.waitForTimeout(5000);
+    expect((await page.locator('.toast:has-text("available")').count()) === 1, "it waits to be seen");
+    await lookAway(false);
+    await page.locator('.toast:has-text("available")').waitFor({ state: "detached" });
+  });
+  await check("notifications: during a game they wait, and come in one when it is over", async () => {
+    await page.evaluate(() => window.__dcmmPreview.tellRunning(true));
+    await page.locator('button:has-text("Stop game")').waitFor();
+    await lookAway(true);
+    for (let i = 0; i < 2; i++) {
+      await page.click('.page-head button:has-text("Check for updates")');
+      await page.locator('.toast:has-text("available")').nth(i).waitFor();
+    }
+    expect((await notified()).length === 2, "nothing during the game");
+    await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
+    await page.locator('button:has-text("Launch modded")').waitFor();
+    await soon(async () => (await notified()).length === 3, "the summary after the game");
+    const last = (await notified())[2];
+    expect(/^While you played: \d+ messages/.test(last.title) && last.body.split("\n").length >= 2, JSON.stringify(last));
+    await lookAway(false);
+  });
+  await page.context().close();
+  page = await openApp(browser, "?notices=off", problems);
+  await check("notifications: when Windows has them switched off, that is said", async () => {
+    await settingsSection(page, "Application");
+    await page.click('button:has-text("Show one")');
+    await page.locator('.notice:has-text("Windows has notifications of DCMM switched off")').waitFor();
+    await page.click('.toggle[aria-label="Notifications"]');
+    await page.locator('.notice:has-text("Windows has notifications")').waitFor({ state: "detached" });
+    problems.splice(0, problems.length, ...problems.filter((p) => !p.includes("a notification could not be shown")));
+  });
+  await page.context().close();
+
   // ---- "Did you know" -------------------------------------------------------------------
   page = await openApp(browser, "?hints", problems);
   const hint = page.locator(".hint");

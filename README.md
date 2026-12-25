@@ -247,6 +247,10 @@ compared with side by side on Windows:
   while its scoreboard is open, so they are from your last look at it. Off
   until you switch it on; it knows nothing that you do not see yourself, and
   nothing leaves your PC.
+- **Notifications** (since 0.118.0): Settings > Application > Notifications.
+  What DCMM has to say while another window is in front (a finished download, an
+  update, a problem) also comes as a notification of Windows; a click on it
+  opens DCMM. During a game it waits, and comes in one when you close Deadlock.
 - **Did you know?** (since 0.108.0): now and then a small hint at something that
   is easy to miss, right beside it, at most one in twelve hours. What you have
   used is not pointed at. Settings > Application switches the hints off.
@@ -1277,8 +1281,8 @@ The interface never touches files or the network itself. It calls commands in
 
 ```bash
 cargo test -p dcmm-core     # 585 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 280 interface checks in a real browser
+cargo test -p dcmm          # 80 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 283 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1297,7 +1301,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.117.0. The test suites above pass, and the real application was run in
+Version 0.118.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

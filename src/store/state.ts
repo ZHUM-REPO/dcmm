@@ -271,6 +271,7 @@ export const DEFAULT_SETTINGS: Settings = {
   heroConflictWarning: true,
   discord: { enabled: false, manager: true, hero: true, mods: true, texts: {} },
   liveView: false,
+  notifications: false,
   serverPresets: [],
   skinsTogether: true,
   mapModWarning: true,
@@ -428,6 +429,9 @@ export interface AppStore {
   installAppUpdate: () => Promise<void>;
   toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"]) => void;
   dismissToast: (id: number) => void;
+  /** Tells somebody who looks at another window, when they want that. During a
+   *  game it is kept until the game is over. */
+  tell: (level: ToastMessage["level"], message: string) => void;
   ask: (options: ConfirmOptions) => Promise<boolean>;
   /** Like `ask`, for a question with two ways to go on (`altLabel`). */
   choose: (options: ConfirmOptions) => Promise<Choice>;
@@ -458,6 +462,7 @@ export interface AppStore {
   /** Asks, then closes the running game. */
   stopGame: () => Promise<void>;
   refreshGameRunning: () => Promise<void>;
+  setGameRunning: (running: boolean) => void;
   refreshGameUpdate: () => Promise<void>;
   /** The player knows that the game was updated: the bar goes away. */
   dismissGameUpdate: () => Promise<void>;
