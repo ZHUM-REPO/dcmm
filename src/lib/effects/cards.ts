@@ -251,23 +251,27 @@ export class Look {
     }
   }
 
-  /** Where a layer's picture is for a particle: what makes its place from a place on the card. */
-  private laid(n: number, i: number): Laid {
+  /** Where a layer's picture is for a particle: what makes its place from a
+   *  place on the card. Along a `ribbon` it lies the same everywhere, but for
+   *  what each particle has for itself. */
+  private laid(n: number, i: number, ribbon = false): Laid {
     const layer = this.layers[n]!;
     const { flock } = this.run;
-    const scale = [layer.scale[0](i), layer.scale[1](i)].map((v) => (Math.abs(v) < 1e-6 ? 1e-6 : v)) as [number, number];
+    // The settings of a layer are the same for all particles; what `by` names makes them different.
+    const scale = [layer.scale[0](-1), layer.scale[1](-1)].map((v) => (Math.abs(v) < 1e-6 ? 1e-6 : v)) as [number, number];
     const runs = layer.picture === null ? undefined : this.frames(layer.picture);
     const key = n * 10;
+    const anywhere = (more: number) => (!layer.anywhere ? 0 : ribbon ? part(Math.sin(key + more) * 43758.5453) : this.each(10, i, key + more));
     if (layer.kind === KIND.ramp) {
-      const more = layer.anywhere ? this.each(10, i, key + 7) : 0;
+      const more = anywhere(7);
       const by = this.each(layer.by.scale, i, key);
-      return { ramp: [layer.offset[0](i) * this.each(layer.by.u, i, key + 1) + more, (layer.offset[1](i) * this.each(layer.by.v, i, key + 2)) / (scale[1] * by), 1 / (scale[0] * by), this.each(layer.by.share, i, key + 6)] };
+      return { ramp: [layer.offset[0](-1) * this.each(layer.by.u, i, key + 1) + more, (layer.offset[1](-1) * this.each(layer.by.v, i, key + 2)) / (scale[1] * by), 1 / (scale[0] * by), this.each(layer.by.share, i, key + 6)] };
     }
     if (runs?.length) {
       const wanted = Math.round(flock.list(n === 0 ? FIELD.run : FIELD.secondRun)[i]!);
       const run = runs.find((r) => r.number === wanted) ?? runs[0]!;
       const whole = run.frames.reduce((sum, f) => sum + f[0]!, 0) || 1;
-      const speed = (layer.turn(i) || 1) * (this.ages === "MANUAL_FRAMES" ? 1 : this.rate);
+      const speed = (layer.turn(-1) || 1) * (this.ages === "MANUAL_FRAMES" ? 1 : this.rate);
       const age = this.ages === "MANUAL_FRAMES" ? flock.list(FIELD.frame)[i]! : this.run.age - flock.list(FIELD.born)[i]!;
       const lived = this.ages === "FIT_LIFETIME" ? age / Math.max(1e-6, flock.list(FIELD.life)[i]!) : age;
       let t = (lived * speed) / (this.perSecond ? whole : 1);
@@ -283,17 +287,18 @@ export class Look {
         between: this.blends && a[0]! > 0 ? clamp(t / a[0]!, 0, 1) : 0,
         window: [Math.min(c[0]!, d[0]!), Math.min(c[1]!, d[1]!), Math.max(c[2]!, d[2]!), Math.max(c[3]!, d[3]!)],
         scale,
-        offset: [layer.offset[0](i), layer.offset[1](i)],
+        offset: [layer.offset[0](-1), layer.offset[1](-1)],
       };
     }
     const by = this.each(layer.by.scale, i, key) || 1;
-    const angle = (layer.turn(i) * this.each(layer.by.turn, i, key + 3) * Math.PI) / 180;
+    const angle = (layer.turn(-1) * this.each(layer.by.turn, i, key + 3) * Math.PI) / 180;
     return {
       turn: [Math.cos(angle), Math.sin(angle)],
       scale: [scale[0] * by, scale[1] * by],
       offset: [
-        part(layer.offset[0](i) * this.each(layer.by.u, i, key + 1) + 0.5) + (layer.anywhere ? this.each(10, i, key + 7) : 0),
-        part(layer.offset[1](i) * this.each(layer.by.v, i, key + 2) + 0.5) + (layer.anywhere ? this.each(10, i, key + 8) : 0),
+        // Going around at whole numbers would tear a ribbon where one particle is past it and the next is not.
+        (ribbon ? layer.offset[0](-1) * this.each(layer.by.u, i, key + 1) + 0.5 : part(layer.offset[0](-1) * this.each(layer.by.u, i, key + 1) + 0.5)) + anywhere(7),
+        (ribbon ? layer.offset[1](-1) * this.each(layer.by.v, i, key + 2) + 0.5 : part(layer.offset[1](-1) * this.each(layer.by.v, i, key + 2) + 0.5)) + anywhere(8),
       ],
     };
   }
@@ -515,6 +520,8 @@ export class Look {
     });
     let passed = scroll * run.age;
     let last: Vec | null = null;
+    const varies = this.cut !== null || this.layers.some((l) => Object.values(l.by).some((by) => by > 0));
+    const other = new Float32Array(CORNER);
     for (let n = 0; n < (loop ? count : count - 1); n++) {
       const [a, b, c, d] = [index(n - 1), index(n), index(n + 1), index(n + 2)];
       const length = Math.hypot(place[c * 3]! - place[b * 3]!, place[c * 3 + 1]! - place[b * 3 + 1]!, place[c * 3 + 2]! - place[b * 3 + 2]!);
@@ -524,8 +531,9 @@ export class Look {
         last = null;
         continue;
       }
-      const laid = this.layers.map((_, l) => this.laid(l, b));
+      const laid = this.layers.map((_, l) => this.laid(l, b, true));
       const cut = this.cutAt(b);
+      const next = varies ? { laid: this.layers.map((_, l) => this.laid(l, c, true)), cut: this.cutAt(c) } : null;
       const ends = [0, 1].map(() => ({ at: [0, 0, 0] as Vec, wide: [0, 0, 0] as Vec, r: 0, t: 0, left: 1 }));
       const point = (t: number, out: (typeof ends)[number]) => {
         const way: Vec = [0, 0, 0];
@@ -551,8 +559,16 @@ export class Look {
           for (let k = 0; k < 3; k++) cards.corners[at + k] = end.at[k]! + end.wide[k]! * (1 - cu * 2) * end.r;
           for (let k = 0; k < 4; k++) cards.corners[at + 3 + k] = mix(tints[b]![k]!, tints[c]![k]!, end.t) * end.left;
           const v = (mix(v0, v1, end.t) + offset) / world;
-          this.write(cards.corners, at, laid, cu, end.t, cu, clampV ? clamp(v, 0, 1) : v, Math.max(1e-3, end.r));
+          const along = clampV ? clamp(v, 0, 1) : v;
+          this.write(cards.corners, at, laid, cu, end.t, cu, along, Math.max(1e-3, end.r));
           cards.corners.set(cut, at + 30);
+          if (next) {
+            // From how it lies at one particle to how it lies at the next; which frame is shown does not blend.
+            this.write(other, 0, next.laid, cu, end.t, cu, along, Math.max(1e-3, end.r));
+            other.set(next.cut, 30);
+            for (let l = 0; l < laid.length; l++) if (!laid[l]!.tiles) for (let k = 9 + l * 4; k < 13 + l * 4; k++) cards.corners[at + k] = mix(cards.corners[at + k]!, other[k]!, end.t);
+            for (let k = 30; k < CORNER; k++) cards.corners[at + k] = mix(cards.corners[at + k]!, other[k]!, end.t);
+          }
           at += CORNER;
         }
       }

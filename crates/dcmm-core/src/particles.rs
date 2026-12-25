@@ -675,10 +675,11 @@ impl Gathered<'_> {
             }
             for layer in list {
                 let Some(layer) = layer.as_object_mut() else { continue };
-                if let Some(Value::String(path)) = layer.remove("m_hTexture") {
-                    if !path.is_empty() && layer.get("m_bReplaceTextureWithGradient") != Some(&json!(true)) {
-                        layer.insert("picture".into(), json!(Self::number(&mut self.textures, &compiled(&path))));
-                    }
+                // A layer that names no texture has the usual one: a soft dot, which gives a card its round shape.
+                let named = layer.remove("m_hTexture");
+                let path = named.as_ref().map_or(Some(plain), Value::as_str).unwrap_or_default();
+                if !path.is_empty() && layer.get("m_bReplaceTextureWithGradient") != Some(&json!(true)) {
+                    layer.insert("picture".into(), json!(Self::number(&mut self.textures, &compiled(path))));
                 }
             }
         }
@@ -897,7 +898,7 @@ mod tests {
 
     fn glow(child: &'static str) -> Vec<u8> {
         let layer = |path, more: Vec<(&'static str, T<'static>)>| T::Obj(std::iter::once(("m_hTexture", T::S(path))).chain(more).collect());
-        let sprites = step("C_OP_RenderSprites", vec![("m_vecTexturesInput", T::List(vec![layer("materials/imp/glow.vtex", vec![]), layer("materials/imp/lost.vtex", vec![])]))]);
+        let sprites = step("C_OP_RenderSprites", vec![("m_vecTexturesInput", T::List(vec![layer("materials/imp/glow.vtex", vec![]), layer("materials/imp/lost.vtex", vec![]), T::Obj(vec![("m_flTextureBlend", T::F(0.5))])]))]);
         let driver = T::Obj(vec![("m_iControlPoint", T::I(1)), ("m_iAttachType", T::S("PATTACH_POINT_FOLLOW")), ("m_attachmentName", T::S("palm")), ("m_vecOffset", numbers_of(&[2.0, 0.0, 0.0])), ("m_angOffset", numbers_of(&[0.0, 0.0, 0.0]))]);
         let children = T::List(vec![T::Obj(vec![("m_ChildRef", T::S(child)), ("m_flDelay", T::F(0.5))]), T::Obj(vec![("m_ChildRef", T::S("particles/imp/not_there.vpcf"))])]);
         data(T::Obj(vec![
@@ -1040,12 +1041,14 @@ mod tests {
         assert_eq!(scene["effects"][0]["children"], json!([{ "effect": 1, "delay": 0.5, "ending": false, "group": 0 }]));
         assert_eq!(scene["effects"][1]["children"], json!([]));
         assert_eq!(scene["effects"][0]["steps"]["make"], json!([{ "_class": "C_OP_ContinuousEmitter", "m_flEmitRate": 4 }]));
-        assert_eq!(scene["effects"][0]["steps"]["draw"][0]["m_vecTexturesInput"], json!([{ "picture": 0 }, { "picture": 1 }]));
+        assert_eq!(scene["effects"][0]["steps"]["draw"][0]["m_vecTexturesInput"], json!([{ "picture": 0 }, { "picture": 1 }, { "m_flTextureBlend": 0.5, "picture": 2 }]));
         assert_eq!(scene["effects"][0]["settings"]["m_nMaxParticles"], 32);
         // The mod's picture is the one that is shown; the one nobody has shows nothing.
         assert_eq!((scene["pictures"][0]["own"].clone(), &pixels[..4]), (json!(true), &[200, 0, 0, 255][..]));
         assert_eq!((scene["pictures"][1]["width"].clone(), &pixels[pixels.len() - 4..]), (json!(1), &[0, 0, 0, 0][..]));
-        assert_eq!(scene["missing"], json!(["particles/imp/not_there.vpcf_c", "materials/imp/lost.vtex_c"]));
+        // A layer that names none has the usual soft dot.
+        assert_eq!(scene["pictures"][2]["name"], "materials/particle/base_sprite.vtex_c");
+        assert_eq!(scene["missing"], json!(["particles/imp/not_there.vpcf_c", "materials/imp/lost.vtex_c", "materials/particle/base_sprite.vtex_c"]));
         assert!(play(&Sources { archives: Vec::new() }, 0, "models/nobody.vmdl").unwrap_err().contains("is not there"));
     }
 }
