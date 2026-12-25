@@ -1,12 +1,12 @@
 {
-  "version": "0.120.0",
-  "notes": "Your Discord status can be your own: pictures, buttons, a text for each hero or part of the game, and presets you can share with a code.",
+  "version": "0.121.0",
+  "notes": "Share match data: DCMM passes on the keys Steam keeps when you open a match or replay, so your matches get complete details. Off until you switch it on.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.120.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.120.0-setup.exe",
-    "size": 6164512,
-    "sha256": "e5a039a1eab5353c2669708a4f3b4b197c539cc7877c8c5ad44a3fbb7fd5c8f0"
+    "name": "DCMM-0.121.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.121.0-setup.exe",
+    "size": 6191583,
+    "sha256": "87deaf504b9722406465e1325788b906137dbbfe537ca1cec10769df9b970343"
   },
-  "signature": "tnLGI+mqR+UdxGovQxYirZjhnNH0EOwqoc5Y+l8jaPLSZdqZQZjHxHHbbq04DX+JsNbPjFaKnX6YFQy2ZFibDw=="
+  "signature": "JPt5LQc7nZmXQkEWfWJc1x1FzkyvpSckRhsS5v/uobGmLPvkrtJIAz1s9/OLCX9S9gqxOSJE+gjcdeIrQCTODw=="
 }
