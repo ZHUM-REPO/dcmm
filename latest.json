@@ -1,12 +1,12 @@
 {
-  "version": "0.122.0",
-  "notes": "Sign in to your Steam account with a QR code, and DCMM gets the keys to your own matches, so they get complete details without opening each one.",
+  "version": "0.123.0",
+  "notes": "Clean-up for 1.0, part 2: saved servers, favorites, crosshairs and themes are safe when something goes wrong, and settings no longer undo each other.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.122.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.122.0-setup.exe",
-    "size": 6262281,
-    "sha256": "0e482161a76a54a2face2cf0b691fbf0ea08234bcbb435a972fc7489efc878f6"
+    "name": "DCMM-0.123.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.123.0-setup.exe",
+    "size": 6263319,
+    "sha256": "32367f083e2329f6346f085dc1185be22d522d4759e26e86aa03c7f0694bae4c"
   },
-  "signature": "Zzg3pB5cPTaONDxOBz0R5A7VH5s9MRhQGrclu8vjCpQfzdQmoQyfyPZmY0gYEFawiCyokDIGzk6LzYNd86ySBw=="
+  "signature": "e+Qoyium0TQUgXTBRuykXhW0Zy5o8ulliuox8ZibwSfel6JkKhXkGjg7CN/usFeaQpEZBko4/ic1viRwgiOfCg=="
 }
