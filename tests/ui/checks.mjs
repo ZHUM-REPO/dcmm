@@ -186,6 +186,14 @@ const hangs = () => page.evaluate(() => document.querySelector(".preview-stage c
 const hangsAs = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "") === w, want, { timeout: 15_000 });
 /** "seen", "none" (nothing to be seen just now), "off", or "" for a model without. */
 const effectsAre = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.effects ?? "") === w, want, { timeout: 15_000 });
+/** Waits until something holds, for ten seconds at most. */
+const soon = async (holds, what) => {
+  const end = Date.now() + 10_000;
+  while (!(await holds())) {
+    if (Date.now() > end) throw new Error(`still waiting for ${what}`);
+    await page.waitForTimeout(100);
+  }
+};
 /** Looks until the picture shows this: a slow machine draws few of them in a second. */
 const until = async (shows, what) => {
   let seen = await colors();
@@ -1016,27 +1024,45 @@ try {
   });
 
   // ---- crosshair and autoexec --------------------------------------------------------
-  await check("crosshair: paste a code", async () => {
-    await nav(page, "Crosshairs");
+  const crosshairCode = () => page.inputValue('textarea[aria-label="Crosshair code"]');
+  const loadCode = async (code) => {
     await page.click('button:has-text("Paste a code")');
-    await page.waitForSelector(".modal textarea");
-    await page.keyboard.type(
-      "citadel_crosshair_pip_gap 7; citadel_crosshair_pip_width 5; citadel_crosshair_color_r 10; citadel_crosshair_color_g 200; citadel_crosshair_color_b 30",
-      { delay: 2 },
-    );
-    await page.click('.modal button:has-text("Import")');
+    await page.fill(".modal textarea", code);
+    await page.click('.modal button:has-text("Load it")');
     await page.waitForSelector(".modal", { state: "detached" });
+  };
+
+  await check("crosshair: the editor starts with the game's own; codes of both kinds are loaded, and the code to share is the game's kind", async () => {
+    await nav(page, "Crosshairs");
+    await soon(async () => (await page.inputValue('input[aria-label="Color code"]')) === "#ffb4ff", "the game's crosshair in the editor");
+    await loadCode("citadel_crosshair_pip_gap 7; citadel_crosshair_pip_width 5; citadel_crosshair_color_r 10; citadel_crosshair_color_g 200; citadel_crosshair_color_b 30");
     expect((await page.inputValue('input[aria-label="Gap value"]')) === "7", "the gap was not loaded");
     expect((await page.inputValue('input[aria-label="Width value"]')) === "5", "the width was not loaded");
-    // The code text comes from the backend, a moment after the sliders change.
-    await page
-      .waitForFunction(() => document.querySelector('textarea[aria-label="Crosshair code"]')?.value.includes("citadel_crosshair_color_g 200"))
-      .catch(() => {});
-    const code = await page.inputValue('textarea[aria-label="Crosshair code"]');
-    expect(code.includes("citadel_crosshair_color_g 200"), "the code box does not show the pasted colour");
+    expect((await page.inputValue('input[aria-label="Color code"]')) === "#0ac81e", "the color was not loaded");
+    // The code comes from the app, a moment after the sliders change.
+    const before = await crosshairCode();
+    expect(before.startsWith("DL."), "the code to share is one of the game's");
+    await page.fill('input[aria-label="Dot size value"]', "33");
+    await page.fill('input[aria-label="Border color code"]', "#ff8800");
+    await soon(async () => (await crosshairCode()) !== before, "a new code");
+    await soon(async () => (await crosshairCode()) === (await crosshairCode()) && (await page.inputValue('input[type="color"][aria-label="Border color"]')) === "#ff8800", "the border's color");
+    const code = await crosshairCode();
+    await page.click('.preset:has-text("Dot only") button');
+    await soon(async () => (await crosshairCode()) !== code, "the preset's code");
+    await loadCode(`mine is ${code}`);
+    expect((await page.inputValue('input[aria-label="Dot size value"]')) === "33" && (await page.inputValue('input[aria-label="Border color code"]')) === "#ff8800", "the code of the game was not loaded");
+
+    await page.click('button:has-text("Paste a code")');
+    await page.fill(".modal textarea", "hello");
+    await page.click('.modal button:has-text("Load it")');
+    await page.waitForSelector('.toast:has-text("no crosshair code")');
+    await page.click('.modal button:has-text("Cancel")');
+    const logged = problems.findIndex((p) => p.includes('action "parse" failed'));
+    expect(logged >= 0, "what went wrong is in the log");
+    problems.splice(logged, 1);
   });
 
-  await check("crosshair: save a preset, reload it, apply it to the game", async () => {
+  await check("crosshair: save a preset, load it again, put it into the game and take it out", async () => {
     const gap = page.locator('input[aria-label="Gap value"]');
     await gap.fill("9");
     await gap.press("Tab");
@@ -1047,17 +1073,43 @@ try {
     await page.waitForFunction(() => document.querySelector('input[aria-label="Gap value"]').value !== "9");
     await page.click('.preset:has-text("Wide nine") button');
     await page.waitForFunction(() => document.querySelector('input[aria-label="Gap value"]').value === "9");
-    await page.click('button:has-text("Apply to game")');
-    await page.waitForFunction(() => /written to autoexec\.cfg/.test(document.querySelector(".toasts")?.textContent ?? ""));
-    await nav(page, "Autoexec Config");
-    await page.waitForSelector(".managed-block");
-    expect(
-      (await page.locator(".managed-block").innerText()).includes("citadel_crosshair_pip_gap 9"),
-      "the managed block does not hold the new gap",
-    );
+    await page.click('button:has-text("Use in game")');
+    await page.waitForSelector('.notice:has-text("Your crosshair is in the game.")');
+    await gap.fill("20");
+    await nav(page, "Dashboard");
+    await nav(page, "Crosshairs");
+    await soon(async () => (await gap.inputValue()) === "9", "the crosshair in the game, loaded again");
+    await page.click('.notice button:has-text("Take it out")');
+    await page.waitForSelector('.notice:has-text("Your crosshair is in the game.")', { state: "detached" });
+    await page.click('button:has-text("Load the game")');
+    expect((await gap.inputValue()) === "4", "the former crosshair is back in the game");
+  });
+
+  await check("crosshair: only what matters can be set, and the preview follows", async () => {
+    await page.click('.preset:has-text("Game default") button');
+    const same = page.locator('.toggle[aria-label="Same gap for every hero"]');
+    expect(await same.isDisabled(), "the gap of the weapons counts as long as the lines move");
+    await page.click('.segmented[aria-label="Weapon"] button:has-text("Abrams")');
+    const lit = () => page.locator(".xhair-stage canvas").nth(1).evaluate((canvas) => {
+      const { data, width } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      let first = width;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3]) first = Math.min(first, (i / 4) % width);
+      return width / 2 - first;
+    });
+    const wide = await lit();
+    await page.click('.toggle[aria-label="Lines move"]');
+    await same.click();
+    await page.waitForSelector('.segmented[aria-label="Weapon"]', { state: "detached" });
+    // 4 + 4 + 8 for the line, 1 for its border; with Abrams' weapon 22 more.
+    const near = await lit();
+    const zooms = await page.locator(".xhair-zoom").allInnerTexts();
+    expect(zooms.join() === "1×,4×", `the zoom is ${zooms}`);
+    const ratio = await page.evaluate(() => window.devicePixelRatio);
+    expect(Math.abs(near - 17 * 4 * ratio) <= 2 && [2, 3, 4].some((zoom) => Math.abs(wide - 39 * zoom * ratio) <= 2), `the lines end at ${near} and ${wide}`);
   });
 
   await check("autoexec: edit, save with Ctrl+S, text is still there later", async () => {
+    await nav(page, "Autoexec Config");
     await page.locator("textarea.editor").click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\ncl_showfps 1", { delay: 5 });
@@ -1217,6 +1269,23 @@ try {
   });
 
   await page.context().close();
+
+  // ---- the crosshair before the first start, and from an older DCMM ------------------
+  page = await openApp(browser, "?reticle=first", problems);
+  await check("crosshair: before the game has run once, the crosshair waits for its settings", async () => {
+    await nav(page, "Crosshairs");
+    await page.click('button:has-text("Use in game")');
+    await page.waitForSelector('.notice:has-text("has not written its settings yet")');
+  });
+
+  page = await openApp(browser, "?reticle=old&gamerunning", problems);
+  await check("crosshair: one from an older DCMM is offered again, and while the game runs it waits", async () => {
+    await nav(page, "Crosshairs");
+    await page.waitForSelector('.notice:has-text("An older DCMM put a crosshair into autoexec.cfg")');
+    await soon(async () => (await page.inputValue('input[aria-label="Gap value"]')) === "9", "that crosshair in the editor");
+    await page.click('button:has-text("Use in game")');
+    await page.waitForSelector('.notice:has-text("Deadlock is running. Your crosshair goes into the game when it is closed. Abrams and Haze have reticle settings of their own in the game")');
+  });
 
   // ---- the settings search ---------------------------------------------------------------
   page = await openApp(browser, "", problems);

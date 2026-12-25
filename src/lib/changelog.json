@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.116.0",
+    "date": "2026-12-25",
+    "added": [
+      "Crosshairs work in the present Deadlock again. The game no longer follows autoexec.cfg for them, so DCMM writes yours into the game's own reticle settings. \"Take it out\" gives your former one back.",
+      "The game's own crosshair codes (they begin with DL.): copy one in Deadlock's settings and paste it in DCMM, or the other way round.",
+      "Everything the game's menu has: dot size, borders with their width, gap and color, lines that stand still, and whether heroes with a reticle of their own keep it."
+    ],
+    "changed": [
+      "The crosshair preview draws lines, gaps and borders the way the game does, also with the gap a hero's weapon adds.",
+      "The Crosshairs page starts with the crosshair that is in the game."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.115.0",
     "date": "2026-12-25",
     "added": [

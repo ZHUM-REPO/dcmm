@@ -308,28 +308,7 @@ pub fn set_block(
 }
 
 fn backup(previous: &str, backup_dir: &Path) {
-    let run = || -> Result<()> {
-        fs::create_dir_all(backup_dir).ctx("create folder", backup_dir)?;
-        let target = backup_dir.join(format!(
-            "autoexec_{}.cfg",
-            util::timestamp_for_filename(util::now_unix())
-        ));
-        if !target.exists() {
-            fs::write(&target, previous).ctx("write", &target)?;
-        }
-        let mut existing: Vec<_> = fs::read_dir(backup_dir)
-            .ctx("list", backup_dir)?
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "cfg"))
-            .collect();
-        existing.sort();
-        while existing.len() > MAX_BACKUPS {
-            let _ = fs::remove_file(existing.remove(0));
-        }
-        Ok(())
-    };
-    if let Err(e) = run() {
+    if let Err(e) = util::keep_copy(backup_dir, "autoexec", "cfg", previous, MAX_BACKUPS) {
         log::warn!("could not back up autoexec.cfg: {e}");
     }
 }

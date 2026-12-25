@@ -64,6 +64,36 @@ pub fn from_local_stamp(stamp: &str) -> Option<i64> {
     chrono::Local.from_local_datetime(&naive).earliest().map(|t| t.timestamp())
 }
 
+/// Keeps a copy of a text file in a folder of copies, as
+/// `<name>_<time>.<ext>`; the newest `most` stay. Nothing is written when
+/// the newest one holds the same already.
+pub fn keep_copy(dir: &Path, name: &str, ext: &str, text: &str, most: usize) -> Result<PathBuf> {
+    fs::create_dir_all(dir).ctx("create folder", dir)?;
+    let is_one = |p: &PathBuf| p.extension().is_some_and(|e| e == ext) && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(name));
+    let mut copies: Vec<PathBuf> = fs::read_dir(dir).ctx("list", dir)?.flatten().map(|e| e.path()).filter(is_one).collect();
+    copies.sort();
+    let same = copies.last().filter(|p| fs::read(p).is_ok_and(|b| b == text.as_bytes())).cloned();
+    let copy = match same {
+        Some(latest) => latest,
+        None => {
+            let stamp = timestamp_for_filename(now_unix());
+            let mut target = dir.join(format!("{name}_{stamp}.{ext}"));
+            let mut n = 1;
+            while target.exists() {
+                n += 1;
+                target = dir.join(format!("{name}_{stamp}_{n}.{ext}"));
+            }
+            atomic_write(&target, text.as_bytes())?;
+            copies.push(target.clone());
+            target
+        }
+    };
+    for old in copies.iter().rev().skip(most) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(copy)
+}
+
 pub fn timestamp_for_filename(unix: i64) -> String {
     filename_stamp(unix + local_offset_seconds(unix))
 }

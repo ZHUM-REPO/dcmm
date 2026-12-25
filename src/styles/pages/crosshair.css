@@ -9,7 +9,7 @@
 
 .slider-row {
   display: grid;
-  grid-template-columns: 120px 1fr 72px;
+  grid-template-columns: 120px 1fr 80px;
   align-items: center;
   gap: 12px;
   padding: 5px 0;
@@ -23,22 +23,33 @@
   padding: 7px 0;
 }
 
-.colour-row {
+.switch-row .small,
+.slider-row .small {
+  display: block;
+}
+
+.slider-value,
+.color-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.rgb {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-muted);
+.slider-value .input {
+  width: 58px;
 }
 
-.rgb .input.num {
-  width: 60px;
+.color-row {
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.color-row > span {
+  width: 120px;
+}
+
+.color-row .input {
+  width: 96px;
 }
 
 .xhair-previews {

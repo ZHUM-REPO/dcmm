@@ -145,7 +145,7 @@ async fn sync(app: &AppHandle, state: &AppState) -> CmdResult<View> {
     let running = hold::game_process_async(&state.manager).await.is_some();
     if running {
         log::info!("performance config: Deadlock is running, gameinfo.gi is written when it closes");
-        hold::config_waits(app);
+        hold::settings_wait(app);
     }
     state
         .run(move |m| {

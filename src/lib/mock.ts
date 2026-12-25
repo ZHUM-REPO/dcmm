@@ -4,6 +4,7 @@
 // touches the network or the disk, and all "mods" are made up.
 
 import sampleFont from "@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url";
+import { GAME_DEFAULT } from "./crosshair";
 import { heroKey } from "./format";
 import { canReplace } from "./health";
 import { hintTiming } from "./hints";
@@ -28,6 +29,7 @@ import type {
   ConsoleKnown,
   CrashReport,
   Crosshair,
+  CrosshairView,
   Damage,
   DownloadItem,
   DownloadRequest,
@@ -2106,53 +2108,67 @@ const stores = new Map<string, unknown>([
   ]],
 ]);
 
-function crosshairCode(c: Crosshair): string {
-  const f = (v: number) => String(Math.round(v * 100) / 100);
-  return [
-    `citadel_crosshair_color_r ${c.red}`,
-    `citadel_crosshair_color_g ${c.green}`,
-    `citadel_crosshair_color_b ${c.blue}`,
-    `citadel_crosshair_pip_border ${c.pipBorder}`,
-    `citadel_crosshair_pip_outline_border ${c.pipBorder ? 1 : 0}`,
-    `citadel_crosshair_pip_gap_static ${c.pipGapStatic}`,
-    `citadel_crosshair_pip_opacity ${f(c.pipOpacity)}`,
-    `citadel_crosshair_pip_width ${f(c.width)}`,
-    `citadel_crosshair_pip_height ${f(c.height)}`,
-    `citadel_crosshair_pip_gap ${f(c.gap)}`,
-    `citadel_crosshair_dot_opacity ${f(c.dotOpacity)}`,
-    `citadel_crosshair_dot_outline_opacity ${f(c.dotOutlineOpacity)}`,
-  ].join("; ");
-}
+/** The real codes are made by the app; here only their beginning is alike. */
+const crosshairCode = (c: Crosshair) => `DL.${btoa(JSON.stringify(c)).replace(/\+/g, ".").replace(/\//g, "_")}`;
 
 function parseCrosshair(code: string): Crosshair {
-  const c: Crosshair = { gap: 0, width: 2, height: 12, pipOpacity: 1, pipBorder: true, pipGapStatic: false, dotOpacity: 1, dotOutlineOpacity: 1, red: 255, green: 255, blue: 255 };
-  let hits = 0;
-  for (const part of code.split(/[;\n]/)) {
-    const [name, raw] = part.trim().split(/\s+/);
-    if (!name || raw === undefined) continue;
-    const n = Number(raw);
-    const b = raw === "true" || raw === "1";
-    const map: Record<string, () => void> = {
-      citadel_crosshair_color_r: () => (c.red = n),
-      citadel_crosshair_color_g: () => (c.green = n),
-      citadel_crosshair_color_b: () => (c.blue = n),
-      citadel_crosshair_pip_border: () => (c.pipBorder = b),
-      citadel_crosshair_pip_outline_border: () => (c.pipBorder = b),
-      citadel_crosshair_pip_gap_static: () => (c.pipGapStatic = b),
-      citadel_crosshair_pip_opacity: () => (c.pipOpacity = n),
-      citadel_crosshair_pip_width: () => (c.width = n),
-      citadel_crosshair_pip_height: () => (c.height = n),
-      citadel_crosshair_pip_gap: () => (c.gap = n),
-      citadel_crosshair_dot_opacity: () => (c.dotOpacity = n),
-      citadel_crosshair_dot_outline_opacity: () => (c.dotOutlineOpacity = n),
-    };
-    if (map[name.toLowerCase()]) {
-      map[name.toLowerCase()]();
-      hits += 1;
+  const own = /DL\.([\w.=]+)/.exec(code);
+  if (own) {
+    try {
+      return JSON.parse(atob(own[1].replace(/\./g, "+").replace(/_/g, "/"))) as Crosshair;
+    } catch {
+      throw { code: "invalid", message: "That code of the game is not whole. Copy it again, from DL. to its end." };
     }
   }
-  if (hits === 0) throw { code: "invalid", message: "no citadel_crosshair_* commands were found in that text" };
+  const names: Record<string, keyof Crosshair> = {
+    color_r: "red", color_g: "green", color_b: "blue", pip_gap: "gap", pip_width: "width", pip_height: "height", pip_opacity: "pipOpacity",
+    pip_outline_border: "pipOutline", dot_size: "dotSize", dot_opacity: "dotOpacity", dot_outline_opacity: "dotOutlineOpacity",
+  };
+  const c: Crosshair = { ...GAME_DEFAULT, themed: false };
+  let known = 0;
+  for (const part of code.split(/[;\n]/)) {
+    const [name, raw] = part.trim().split(/\s+/);
+    const key = names[(name ?? "").toLowerCase().replace("citadel_crosshair_", "")];
+    if (!key || raw === undefined) continue;
+    Object.assign(c, { [key]: Number(raw) });
+    known += 1;
+  }
+  if (known === 0) throw { code: "invalid", message: "That is no crosshair code. The game's own begin with DL., older ones are citadel_crosshair_ commands." };
   return c;
+}
+
+/** The game's reticle settings. ?reticle=first: Deadlock has not run yet,
+ *  old: an older DCMM's crosshair is in autoexec.cfg. */
+const crosshairGame = {
+  before: { ...GAME_DEFAULT, green: 180 } as Crosshair,
+  now: { ...GAME_DEFAULT, green: 180 } as Crosshair,
+  wanted: null as Crosshair | null,
+  waiting: false,
+  old: params.get("reticle") === "old",
+};
+function crosshairView(): CrosshairView {
+  const g = crosshairGame;
+  const file = params.get("reticle") !== "first";
+  if (g.waiting && !gameRunning && file) {
+    g.now = g.wanted ?? g.before;
+    g.waiting = false;
+  }
+  return {
+    file,
+    wanted: g.wanted,
+    waiting: g.waiting || (!file && !!g.wanted),
+    changed: !!g.wanted && !g.waiting && file && JSON.stringify(g.now) !== JSON.stringify(g.wanted),
+    game: file ? g.now : null,
+    heroes: params.has("reticle") ? ["Abrams", "Haze"] : [],
+    old: g.old ? { ...GAME_DEFAULT, gap: 9, themed: false } : null,
+    problem: null,
+  };
+}
+function chooseCrosshair(wanted: Crosshair | null): CrosshairView {
+  crosshairGame.wanted = wanted;
+  crosshairGame.waiting = true;
+  crosshairGame.old = false;
+  return crosshairView();
 }
 
 const SAMPLE_FILES: [string, number][] = [
@@ -3124,7 +3140,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (a.options.crosshairs) {
       result.crosshairs = [{ name: "Small dot" }, { name: "Classic green" }];
       const saved = Array.isArray(stores.get("crosshairs")) ? (stores.get("crosshairs") as unknown[]) : [];
-      stores.set("crosshairs", [...saved, ...result.crosshairs.map((c, i) => ({ id: `crosshair-imported-${i}`, name: c.name, crosshair: { gap: 2, width: 1.5, height: 6, pipOpacity: 1, pipBorder: true, pipGapStatic: false, dotOpacity: 1, dotOutlineOpacity: 0.4, red: 80, green: 255, blue: 120 } }))]);
+      stores.set("crosshairs", [...saved, ...result.crosshairs.map((c, i) => ({ id: `crosshair-imported-${i}`, name: c.name, crosshair: { ...GAME_DEFAULT, gap: 2, height: 6, red: 80, blue: 120, themed: false } }))]);
     }
     if (result.imported.length > 0 && !unmanaged.includes("pak21_dir.vpk")) {
       unmanaged.push("pak21_dir.vpk");
@@ -3677,14 +3693,9 @@ const commands: Record<string, (args: Args) => unknown> = {
     autoexec = { ...autoexec, exists: true, userContent: a.content.trim() };
     return autoexec;
   },
-  apply_crosshair: (a: { crosshair: Crosshair }) => {
-    autoexec = { ...autoexec, blocks: [{ id: "crosshair", lines: crosshairCode(a.crosshair).split("; ") }] };
-    return autoexec;
-  },
-  remove_crosshair: () => {
-    autoexec = { ...autoexec, blocks: [] };
-    return autoexec;
-  },
+  crosshair_view: () => crosshairView(),
+  apply_crosshair: (a: { crosshair: Crosshair }) => chooseCrosshair(a.crosshair),
+  remove_crosshair: () => chooseCrosshair(null),
   crosshair_code: (a: { crosshair: Crosshair }) => crosshairCode(a.crosshair),
   parse_crosshair: (a: { code: string }) => parseCrosshair(a.code),
 

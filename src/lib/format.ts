@@ -62,6 +62,13 @@ export function percent(fraction: number, digits = 1): string {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 
+/** "Haze", "Abrams and Haze", "Abrams, Haze, Ivy and 3 more". */
+export function listed(names: string[], most = 3): string {
+  if (names.length <= 1) return names.join("");
+  const shown = names.length > most ? [...names.slice(0, most), `${names.length - most} more`] : names;
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
 export function plural(count: number, noun: string, pluralForm = `${noun}s`): string {
   return `${count} ${count === 1 ? noun : pluralForm}`;
 }

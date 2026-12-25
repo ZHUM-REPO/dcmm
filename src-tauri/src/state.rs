@@ -180,6 +180,24 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
     }
 }
 
+/// Brings what the game reads at its start in line with the choices in DCMM:
+/// the performance config, which a game update takes out with the file, and
+/// the crosshair. Says what was written. Not while Deadlock runs.
+pub fn write_game_settings(m: &mut Manager) -> Vec<&'static str> {
+    let mut written = Vec::new();
+    match m.perf_sync() {
+        Ok(true) => written.push("your change of the performance config is in gameinfo.gi"),
+        Ok(false) => {}
+        Err(e) => log::warn!("the performance config could not be put into gameinfo.gi: {e}"),
+    }
+    match m.crosshair_sync() {
+        Ok(true) => written.push("your change of the crosshair is in the game"),
+        Ok(false) => {}
+        Err(e) => log::warn!("the crosshair could not be put into the game's settings: {e}"),
+    }
+    written
+}
+
 /// Deploys to the addons folder if the user enabled auto-apply. A missing
 /// game is not an error here (there is simply nothing to apply to); any other
 /// failure is reported so the UI can show "changes pending".

@@ -4,7 +4,7 @@ use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
 use crate::services::{hold, sessions};
-use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, lock, snapshot, write_game_settings, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use dcmm_core::manager::GameStatus;
@@ -443,11 +443,8 @@ pub async fn launch_game(
             } else {
                 m.disable_mods()?;
             }
-            // A game update takes the performance config out with the file.
-            // A config that no longer fits is no reason not to play.
-            if let Err(e) = m.perf_sync() {
-                log::warn!("the performance config could not be put into gameinfo.gi: {e}");
-            }
+            // What cannot be written is no reason not to play.
+            write_game_settings(m);
             Ok(())
         })
         .await

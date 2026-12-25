@@ -121,9 +121,9 @@ The screenshots show the interface with sample data (see [Tests](#tests)).
   options. A dialog shows each step and waits until the game is open; a launch
   is refused while Deadlock is already running (see
   [Launching the game](#launching-the-game)).
-- Crosshair editor with live preview, presets and shareable codes; applied
-  through a managed block in `autoexec.cfg`.
-- `autoexec.cfg` editor that keeps your own lines and DCMM's blocks apart.
+- Crosshair editor with a preview, presets and the game's own share codes; it
+  writes into Deadlock's reticle settings and gives your former ones back.
+- `autoexec.cfg` editor with a library of commands.
 - Snapshots of the `addons` folder that can be restored.
 
 **Extras**
@@ -203,6 +203,15 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Crosshairs in the game's own settings** (since 0.116.0): Deadlock no
+  longer follows crosshair commands in `autoexec.cfg`; it keeps the crosshair
+  in its reticle settings. DCMM writes it there now (while the game runs, once
+  it is closed) and puts your former one back when you take it out. The editor
+  has everything the game's menu has: line and dot size, borders with gap and
+  color, whether the lines move, and whether heroes keep reticles of their own
+  shape. The preview draws it as the game does. Codes are the game's own
+  (`DL.…`): copy one from Deadlock's settings into DCMM or the other way round.
+  Older codes made of console commands can still be loaded.
 - **Safer when something goes wrong** (since 0.115.0): when DCMM is ended or
   the PC goes off in the middle of applying or updating mods, the next start
   puts it right, and the game never sees half a VPK. The lists of your mods and
@@ -1104,8 +1113,8 @@ DCMM can take back all it did to the game folder:
 
 1. Mods Library > **Remove all mods** (the `addons` folder is emptied, the manifest
    included).
-2. Crosshair > **Remove from game** if you applied one (an `autoexec.cfg` that
-   DCMM created and that is empty afterwards is deleted).
+2. Crosshairs > **Take it out** if you use one (the game gets the crosshair back
+   that it had before).
 3. Settings > **Load mods (gameinfo.gi)** off (the file is restored, and the
    now empty `addons` folder is removed).
 
@@ -1235,7 +1244,9 @@ crates/dcmm-core/     Rust library with all game and library logic (no UI, no ne
   src/linking.rs        comparing a local mod with GameBanana downloads
   src/game.rs           paths in the game folder, recognising the game's process
   src/selfupdate.rs     DCMM's own signed updates
-  src/crosshair.rs, autoexec.rs
+  src/crosshair.rs, reticle.rs   crosshairs, and theirs in the game's settings
+  src/hero_settings.rs, gamecode.rs   the game's settings file and share codes
+  src/autoexec.rs
   src/console.rs        which console commands the installed game knows
   src/health/           which mods an update of the game broke, and their repairs
   src/perf/             performance configs
@@ -1265,9 +1276,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 567 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 578 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 276 interface checks in a real browser
+npm run test:ui             # 279 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1286,7 +1297,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.115.0. The test suites above pass, and the real application was run in
+Version 0.116.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
@@ -1305,7 +1316,7 @@ with a test build (see below):
 | Reading the game's own `pak01_dir.vpk` in the VPK inspector | 159,099 entries listed |
 | GameBanana: browse, search, mod details (live) | works |
 | Deadlock API: heroes, hero statistics, patch notes (live) | works |
-| Crosshair and `autoexec.cfg` in the real `cfg` folder | written, edited and removed again without leftovers |
+| Crosshair in the game's reticle settings, `autoexec.cfg` in the real `cfg` folder | written, edited and removed again without leftovers |
 | Restart with saved data, portable mode, themes, log view | works |
 
 Running it there also turned up problems that the Linux tests could not show.

@@ -466,13 +466,7 @@ impl Keeper {
     /// Keeps the file as it is before DCMM's first setting goes in.
     fn copy(&self, path: &Path, text: &str) -> Result<Saved> {
         let at = util::now_unix();
-        let copy = self.copies.join(format!("video_{}.txt", util::timestamp_for_filename(at)));
-        util::atomic_write(&copy, text.as_bytes())?;
-        let mut all: Vec<PathBuf> = fs::read_dir(&self.copies).ctx("list", &self.copies)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
-        all.sort();
-        for old in all.iter().rev().skip(COPIES) {
-            let _ = fs::remove_file(old);
-        }
+        let copy = util::keep_copy(&self.copies, "video", "txt", text, COPIES)?;
         Ok(Saved { path: path.to_path_buf(), copy, at })
     }
 

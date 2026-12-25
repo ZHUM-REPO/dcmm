@@ -95,18 +95,53 @@ export interface LaunchProgress {
   detail: string | null;
 }
 
+/** What the game's reticle settings can change. Sizes are in pixels of a game
+ *  that is 1080 high, opacities from 0 to 1. */
 export interface Crosshair {
   gap: number;
   width: number;
   height: number;
   pipOpacity: number;
-  pipBorder: boolean;
+  pipOutline: number;
+  pipOutlineGap: number;
+  pipOutlineOpacity: number;
+  /** The lines stand still, whatever the aim does. */
   pipGapStatic: boolean;
+  /** Without the gap a hero's weapon adds; only when they stand still. */
+  pipGapCollapse: boolean;
+  dotSize: number;
   dotOpacity: number;
+  dotOutline: number;
+  dotOutlineGap: number;
   dotOutlineOpacity: number;
   red: number;
   green: number;
   blue: number;
+  outlineRed: number;
+  outlineGreen: number;
+  outlineBlue: number;
+  /** Heroes that have a reticle of their own shape keep it. */
+  themed: boolean;
+}
+
+/** How the crosshair in the game's settings stands. */
+export interface CrosshairView {
+  /** The game has written its settings, so a crosshair can go in. */
+  file: boolean;
+  /** DCMM's crosshair that is to be in the game. */
+  wanted: Crosshair | null;
+  /** Something still has to be written. */
+  waiting: boolean;
+  /** It was changed in the game since. */
+  changed: boolean;
+  /** The one in the game's settings now. */
+  game: Crosshair | null;
+  /** Heroes with a crosshair of their own there, which goes before it. */
+  heroes: string[];
+  /** One that an older DCMM put into autoexec.cfg. */
+  old: Crosshair | null;
+  /** Why the game's settings could not be read. */
+  problem: string | null;
 }
 
 export interface AutoexecBlock {

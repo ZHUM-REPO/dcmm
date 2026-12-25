@@ -1,13 +1,13 @@
 //! Crosshair and autoexec.cfg.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::hold;
 use crate::state::AppState;
 use dcmm_core::autoexec::{self, Autoexec};
 use dcmm_core::console::{self, Known};
 use dcmm_core::crosshair::Crosshair;
-use tauri::State;
-
-const CROSSHAIR_BLOCK: &str = "crosshair";
+use dcmm_core::reticle;
+use tauri::{AppHandle, State};
 
 fn backup_dir(m: &dcmm_core::Manager) -> std::path::PathBuf {
     m.paths().backups_dir().join("autoexec")
@@ -67,31 +67,45 @@ pub async fn autoexec_maps_off(state: State<'_, AppState>) -> CmdResult<Autoexec
         .await
 }
 
-/// Writes the crosshair commands into DCMM's block of autoexec.cfg so the
-/// game applies them on every launch.
+/// How the crosshair in the game's settings stands.
 #[tauri::command]
-pub async fn apply_crosshair(state: State<'_, AppState>, crosshair: Crosshair) -> CmdResult<Autoexec> {
-    state
+pub async fn crosshair_view(state: State<'_, AppState>) -> CmdResult<reticle::View> {
+    state.run(|m| m.crosshair_view()).await
+}
+
+/// Puts a crosshair into the game's settings.
+#[tauri::command]
+pub async fn apply_crosshair(app: AppHandle, state: State<'_, AppState>, crosshair: Crosshair) -> CmdResult<reticle::View> {
+    choose_crosshair(&app, &state, Some(crosshair)).await
+}
+
+/// Gives back the crosshair the game had before DCMM's.
+#[tauri::command]
+pub async fn remove_crosshair(app: AppHandle, state: State<'_, AppState>) -> CmdResult<reticle::View> {
+    choose_crosshair(&app, &state, None).await
+}
+
+/// The game writes its settings itself while it runs, so a change waits
+/// until it is closed.
+async fn choose_crosshair(app: &AppHandle, state: &AppState, crosshair: Option<Crosshair>) -> CmdResult<reticle::View> {
+    let running = hold::game_process_async(&state.manager).await.is_some();
+    let view = state
         .run(move |m| {
-            let game = m.game()?;
-            let commands = crosshair.commands();
-            log::info!("applying crosshair: {}", crosshair.to_code());
-            autoexec::set_block(&game, &backup_dir(m), CROSSHAIR_BLOCK, Some(&commands))
+            m.crosshair_choose(crosshair)?;
+            if !running {
+                m.crosshair_sync()?;
+            }
+            m.crosshair_view()
         })
-        .await
+        .await?;
+    if running && view.waiting {
+        log::info!("crosshair: Deadlock is running, its settings are written when it closes");
+        hold::settings_wait(app);
+    }
+    Ok(view)
 }
 
-#[tauri::command]
-pub async fn remove_crosshair(state: State<'_, AppState>) -> CmdResult<Autoexec> {
-    state
-        .run(|m| {
-            let game = m.game()?;
-            autoexec::set_block(&game, &backup_dir(m), CROSSHAIR_BLOCK, None)
-        })
-        .await
-}
-
-/// The one-line console form of a crosshair, for sharing.
+/// The code of a crosshair, for sharing: the game's settings menu takes it too.
 #[tauri::command]
 pub fn crosshair_code(crosshair: Crosshair) -> String {
     crosshair.to_code()

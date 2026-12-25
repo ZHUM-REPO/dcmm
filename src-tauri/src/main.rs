@@ -353,14 +353,18 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // A game update since the last run took the performance config out of
-    // gameinfo.gi with the file.
-    let perf_handle = handle.clone();
+    // A game update since the last run took the performance config out with
+    // the file, or something waited for the game when DCMM was closed.
+    let settings_handle = handle.clone();
     tauri::async_runtime::spawn(async move {
-        let state = perf_handle.state::<AppState>();
+        let state = settings_handle.state::<AppState>();
         if services::hold::game_process_async(&state.manager).await.is_none() {
-            if let Err(e) = state.run(|m| m.perf_sync()).await {
-                log::warn!("the performance config could not be put into gameinfo.gi: {}", e.message);
+            let written = state.run(|m| {
+                state::write_game_settings(m);
+                Ok(())
+            });
+            if let Err(e) = written.await {
+                log::warn!("the game's settings could not be looked at: {}", e.message);
             }
         }
     });
@@ -651,6 +655,7 @@ fn main() {
             commands::habits::player_heroes,
             commands::habits::player_items,
             commands::habits::player_people,
+            commands::tweaks::crosshair_view,
             commands::tweaks::apply_crosshair,
             commands::tweaks::remove_crosshair,
             commands::tweaks::crosshair_code,

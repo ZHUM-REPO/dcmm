@@ -90,7 +90,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
-| Community crosshair library; publish your own (**S**, account) | editor, presets, share codes (a community library needs a server) |
+| Community crosshair library; publish your own (**S**, account) | editor, presets, and since 0.116.0 the game's own settings and share codes (a community library needs a server) |
 | Autoexec command library to pick commands from | since 0.69.0: 80 commands in ten groups with what each does, checked against the installed game |
 | Background image behind the app (URL or file, opacity, blur) | since 0.70.0: from a file or a link, with strength and blur; themes and the theme builder were there before |
 | 18 interface languages | English |
@@ -192,7 +192,8 @@ skeleton, the last of DMM's repairs for old models that was left, and has the
 first part of the clean-up for 1.0. 0.111.0 puts right what the tests of 0.109.0
 and 0.110.0 in the running game showed, 0.112.0 lets cloth swing in the 3D
 preview, 0.113.0 shows the effects there that a model always has, and 0.114.0
-those of abilities. 0.115.0 is the first part of the clean-up for 1.0. Next:
+those of abilities. 0.115.0 is the first part of the clean-up for 1.0, and
+0.116.0 puts crosshairs into the game's own settings. Next:
 
 1. Plugins and other sources of mods.
 

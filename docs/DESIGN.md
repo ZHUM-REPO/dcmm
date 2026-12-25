@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.115.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.116.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -47,7 +47,7 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | From archives, extract only `.vpk` members under names DCMM chooses | A crafted archive cannot write outside the mod's folder (path traversal). |
 | Download addresses are rebuilt from the file id; only GameBanana hosts are allowed | An install link or API response cannot point the downloader elsewhere. |
 | A `dcmm:` link only opens the mod's page | Nothing is installed without the user pressing Install. |
-| Crosshair through a managed block in `autoexec.cfg` | The game runs that file at every start; the user's own lines stay untouched. |
+| Crosshair in `citadel_hero_settings.lst`, both copies of it | The game takes its reticle from there and no longer follows console commands (0.116.0); all other settings stay letter for letter. |
 | Server page = saved addresses + `A2S_INFO` queries | No hosted directory is needed; it works with any Source dedicated server. |
 | The window gets only event, dialog and log permissions | Opening links and folders goes through DCMM's own commands, which validate their input. |
 | Library snapshots carry a revision number | Answers from the backend can overtake each other; the interface ignores an older one. |
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 567 tests pass (566 without RAR support) |
+| `cargo test -p dcmm-core` | 578 tests pass (577 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 276 interface checks pass |
+| `npm run test:ui` | 279 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,58 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.116.0: crosshairs in the game's own settings, and its codes.** DCMM wrote a
+crosshair as `citadel_crosshair_*` commands into `autoexec.cfg`. Tried in the
+game (build 6961) these do nothing any more, neither at the start nor typed into
+the console: the reticle is part of the settings the game keeps for all heroes
+and for single ones, in `citadel_hero_settings.lst`. There are two copies, one
+that Steam Cloud carries (`userdata/<account>/1422450/remote/cfg`) and one in the
+game's `cfg` folder. With a red crosshair in the first and a green one in the
+second the game showed the red one, and then wrote it over the other. It writes
+both when a setting is changed in its menu and when it ends.
+
+*Writing* (`hero_settings.rs`, `reticle.rs`). Both copies are changed, only while
+the game does not run, and only the values of the crosshair; everything else
+stays letter for letter, and nothing is written that does not read back as meant.
+What a value was before is remembered for each copy, so taking the crosshair out
+gives the former one back. A value the player changed in the game since is
+theirs: it stays when DCMM looks again, and goes only when the crosshair is put
+in once more. A change made while the game runs waits, like that of a
+performance config, and is written when it closes, when DCMM starts or before
+the next launch. A block of an older DCMM leaves `autoexec.cfg`.
+
+*Whose crosshair.* `crosshair_themed` reads as if it switched the reticles on
+that some heroes have in a shape of their own. It is the other way round: the
+menu's switch "Themed hero reticles" is on while the value is `false`. Victor
+showed DCMM's crosshair only with `true`, which is what DCMM writes unless the
+new switch "Heroes keep their own reticle" is on. Values under `heroes` in the
+file go before those for all; DCMM names the heroes that have some.
+
+*Codes* (`gamecode.rs`). The menu passes a reticle on as `DL.` and base64 with
+`.` and `_` as the last two letters: two bytes for the kind, the CRC-32 of the
+content, and the content packed with zstd. Unpacked it is a row of records with
+a number, a length and bytes: the game's version, the settings for all heroes,
+and those of single ones; a setting is a 32-bit number for its name and its
+value as text. The numbers were matched to the names by a code with 21 different
+values, made here and pasted into the game, which showed each in its place. DCMM
+reads and writes these codes; the ones it writes are packed without being made
+shorter, which every zstd reader takes. Codes of console commands are still read.
+
+*Preview.* Measured in the preview of the game's menu at 2560x1440 with single
+values changed: a line is as long as its height and its *middle* is 4 + gap
+pixels from the center, so a longer line also grows inwards; a hero's weapon adds
+to that (10.5 with Haze, 22 with Abrams) unless the lines stand still and
+"Collapse static reticle" is on; a border's gap is that of both sides together;
+the dot lies below the lines, and each line is drawn with its border, clockwise
+from the top. DCMM draws the same, at the game's size for 1080p and up to four
+times as large. The limits of the sliders are those of the game's menu.
+
+Checked: the values in the file, back and forth with both line ends; plans for
+values that are new, the same, changed by the player or gone; the whole way with
+a game and an account in a temporary folder; codes from the game and broken ones;
+presets saved by older versions. In the game: a crosshair written while Steam
+runs shows after the next start.
 
 **0.115.0: your files when something goes wrong; the clean-up for 1.0, part 1.**
 Before 1.0 the code that touches files was read once more with one question:

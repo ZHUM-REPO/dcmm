@@ -10,7 +10,7 @@
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::game_process::running_game;
 use crate::services::links::toast;
-use crate::state::{apply_if_auto, lock, snapshot, waiting_for_game, AppState, SharedManager};
+use crate::state::{apply_if_auto, lock, snapshot, waiting_for_game, write_game_settings, AppState, SharedManager};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -67,14 +67,14 @@ pub fn held_note(release: bool) -> &'static str {
     }
 }
 
-/// A performance config was chosen, changed or switched off while Deadlock
-/// runs: gameinfo.gi is written when it closes.
-static CONFIG_WAITS: AtomicBool = AtomicBool::new(false);
+/// Something the game reads at its start was chosen, changed or switched off
+/// while it runs: the performance config or the crosshair.
+static SETTINGS_WAIT: AtomicBool = AtomicBool::new(false);
 
 /// Notes that, and starts the watch. Never call it while holding the
 /// manager's lock.
-pub fn config_waits(app: &AppHandle) {
-    CONFIG_WAITS.store(true, Ordering::SeqCst);
+pub fn settings_wait(app: &AppHandle) {
+    SETTINGS_WAIT.store(true, Ordering::SeqCst);
     watch_for_release(app);
 }
 
@@ -82,7 +82,7 @@ pub fn config_waits(app: &AppHandle) {
 /// setting is on), and saved changes to apply.
 fn waiting_work(manager: &SharedManager) -> (bool, bool) {
     let m = lock(manager);
-    (m.settings().release_held_mods && m.has_held(), waiting_for_game() || CONFIG_WAITS.load(Ordering::SeqCst))
+    (m.settings().release_held_mods && m.has_held(), waiting_for_game() || SETTINGS_WAIT.load(Ordering::SeqCst))
 }
 
 /// Starts the watch that switches held mods on and applies saved changes
@@ -138,11 +138,9 @@ async fn release(app: &AppHandle, manager: &SharedManager) {
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut m = lock(&manager);
         let names = if m.settings().release_held_mods { m.release_held()? } else { Vec::new() };
-        let config = CONFIG_WAITS.swap(false, Ordering::SeqCst);
-        match m.perf_sync() {
-            Ok(true) if config => toast(&said, "success", "Deadlock is closed: your change of the performance config is in gameinfo.gi now."),
-            Ok(_) => {}
-            Err(e) => log::warn!("the performance config could not be put into gameinfo.gi: {e}"),
+        let asked = SETTINGS_WAIT.swap(false, Ordering::SeqCst);
+        for written in write_game_settings(&mut m).iter().filter(|_| asked) {
+            toast(&said, "success", format!("Deadlock is closed: {written} now."));
         }
         let changes = waiting_for_game();
         let apply_error = if names.is_empty() && !changes { None } else { apply_if_auto(&mut m) };

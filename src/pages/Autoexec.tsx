@@ -7,7 +7,7 @@ import { useAsync } from "../lib/hooks";
 import { useApp } from "../store/app";
 
 const BLOCK_NAMES: Record<string, string> = {
-  crosshair: "Crosshair (edit it on the Crosshair page)",
+  crosshair: "A crosshair from an older DCMM, which the game no longer follows (the Crosshairs page takes it out)",
 };
 
 export function Autoexec() {
@@ -104,22 +104,20 @@ export function Autoexec() {
 
           <CommandLibrary text={text} onChange={setText} />
 
-          <section>
-            <h2>Managed by DCMM</h2>
-            {(file.data?.blocks.length ?? 0) === 0 ? (
-              <p className="muted">Nothing yet. Applying a crosshair adds a block here.</p>
-            ) : (
-              file.data?.blocks.map((block) => (
+          {file.data && file.data.blocks.length > 0 && (
+            <section>
+              <h2>Managed by DCMM</h2>
+              {file.data.blocks.map((block) => (
                 <div key={block.id} className="managed-block">
                   <div className="managed-head">{BLOCK_NAMES[block.id] ?? block.id}</div>
                   <pre>{block.lines.join("\n")}</pre>
                 </div>
-              ))
-            )}
-            <p className="faint small">
-              These blocks are written at the end of the file between marker comments and are never mixed with your own lines.
-            </p>
-          </section>
+              ))}
+              <p className="faint small">
+                These blocks are at the end of the file between marker comments and are never mixed with your own lines.
+              </p>
+            </section>
+          )}
         </>
       )}
     </div>
