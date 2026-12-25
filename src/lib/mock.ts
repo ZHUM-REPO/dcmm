@@ -2661,7 +2661,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     // A skin that was changed, as its painted textures and its model are.
     const changed = a.with === "mod" && !a.plain ? mod?.recolored : undefined;
     const body = colors[a.with === "mod" && mod?.recolored && mod.recolored.from === null ? "game" : a.with];
-    return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), onePiece: params.has("onepiece"), recolor: changed?.recolor, hidden: changed?.hidden, bones: params.has("moving") });
+    return mockScene({ name: a.path, body, own: a.with !== "game", look: a.look, choices: !a.path.includes("lamp"), missing: params.has("previewmissing") ? ["materials/lost.vmat_c"] : [], shared: params.has("sharedtexture"), onePiece: params.has("onepiece"), recolor: changed?.recolor, hidden: changed?.hidden, bones: params.has("moving"), cloth: params.has("cloth") });
   },
   covers: () => [...covers].flatMap(([modId, made]) => [...made].map(([mark, picture]) => ({ modId, mark, picture }))),
   cover_save: (a: { modId: string; mark: string; picture: string }) => {
@@ -2677,7 +2677,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   preview_move: async (a: { clip: string }) => {
     await delay(60);
-    return (await import("./mockScene")).mockMotion(a.clip);
+    return (await import("./mockScene")).mockMotion(a.clip, params.has("cloth"));
   },
   hero_pictures: async (a: { hero: string; id: string | null }): Promise<ArrayBuffer> => {
     await delay(80);

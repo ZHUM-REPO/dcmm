@@ -7,6 +7,7 @@
 //! JSON description, the description, and then the vertices, triangles and
 //! pictures it points into.
 
+use crate::cloth::{self, Cloth};
 use crate::ground::{self, Ground, Lay};
 use crate::heromodels::{self, Former};
 use crate::kv3::Node;
@@ -465,6 +466,8 @@ struct Scene {
     mirrored: bool,
     /// How many bones the model has.
     bones: usize,
+    /// What of it hangs and swings (see `cloth.rs`).
+    cloth: Option<Cloth>,
     meshes: Vec<SceneMesh>,
     choices: Vec<SceneChoice>,
     /// Sets of materials that look different, by number.
@@ -510,6 +513,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         let name = compiled(name);
         sources.get(&BTreeSet::from([name.clone()])).remove(&name).map(|f| f.1)
     })?;
+    let cloth = cloth::read(&bytes, &model.bones);
     drop(bytes);
     let whole = with_colors(sources, model);
     let laid = whole.lay_out();
@@ -679,6 +683,7 @@ pub fn scene(sources: &Sources, own: usize, path: &str, look: usize) -> Result<V
         span: model.span(),
         mirrored: laid.mirrored,
         bones: model.bones.len(),
+        cloth,
         meshes,
         choices: model
             .choices
@@ -941,6 +946,25 @@ mod tests {
         let (info, data) = open(&bytes);
         let at = info["meshes"][0]["verticesAt"].as_u64().unwrap() as usize;
         assert_eq!((info["own"].as_bool(), f32::from_le_bytes(data[at + 8..at + 12].try_into().unwrap())), (Some(false), 1.0));
+    }
+
+    #[test]
+    fn a_scene_says_what_hangs_on_the_model() {
+        // The game's model has nothing of the kind.
+        let w = world();
+        let (info, _) = open(&scene(&w.sources(&[0]), 0, HAZE, 0).unwrap());
+        assert_eq!(info["cloth"], serde_json::Value::Null);
+        // One with a strap: the model's file says so in a block of its own.
+        let mut blocks = Resource::parse(&haze(1.0)).unwrap().blocks;
+        blocks.retain(|b| &b.kind != b"RERL");
+        blocks.extend(Resource::parse(&crate::cloth::testing::strap(Vec::new())).unwrap().blocks);
+        let with = World::new(&[&[(HAZE, file(&[SKIN, GUN, "m/gold.vmat"], blocks))]]);
+        let (info, _) = open(&scene(&with.sources(&[0]), 0, HAZE, 0).unwrap());
+        let cloth = &info["cloth"];
+        assert_eq!((cloth["nodes"].as_u64(), cloth["fixed"].as_u64(), cloth["rods"].as_array().map(Vec::len)), (Some(4), Some(2), Some(3)));
+        // The test model has no bones of these names: the nodes are points only.
+        assert_eq!(cloth["bone"], serde_json::json!([-1, -1, -1, -1]));
+        assert_eq!(cloth["rest"][3], serde_json::json!([2.0, 0.0, 30.0]));
     }
 
     #[test]

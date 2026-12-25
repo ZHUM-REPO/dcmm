@@ -5615,6 +5615,64 @@ try {
   });
   await page.context().close();
 
+  // ---- cloth that swings ---------------------------------------------------------------
+  page = await openApp(browser, "?moving&cloth", problems);
+  /** How far the cloth hangs from where the animation alone has it; "still": it only goes along; "": there is none. */
+  const hangs = () => page.evaluate(() => document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "");
+  const hangsAs = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "") === w, want, { timeout: 15_000 });
+  await check("3D preview: what hangs on a model hangs down and swings, or only goes along when that is switched off", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    // The piece at the hip was made sticking out sideways, a rod of 12 long: it hangs straight down.
+    await hangsAs("12");
+    await page.locator("text=cloth swings near enough, not as in the game").waitFor();
+    await page.locator(".preview-side label:has-text('Gun') select").selectOption({ label: "on hip" });
+    const before = await colors();
+    await page.click('.preview-tools button[aria-label="Hold the cloth still"]');
+    await hangsAs("still");
+    expect((await page.locator('.preview-tools button[aria-label="Let the cloth swing"]').getAttribute("aria-pressed")) === "false", "the switch says so");
+    const held = await colors();
+    expect(JSON.stringify(held) !== JSON.stringify(before), `the piece is somewhere else then: ${JSON.stringify(before)}`);
+    // Running: it goes along with the body, a rod's length from where the animation alone has it at most.
+    await moveChoice().selectOption({ label: "Running, weapon up" });
+    await inMove("weapon_run_n");
+    await hangsAs("still");
+    await page.click('.preview-tools button[aria-label="Let the cloth swing"]');
+    await page.waitForFunction(() => Number(document.querySelector(".preview-stage canvas")?.dataset.cloth) >= 8, null, { timeout: 15_000 });
+    const far = Number(await hangs());
+    expect(far <= 24, `the rod holds it: ${far}`);
+    // As it was made, nothing hangs or swings, and there is no switch.
+    await moveChoice().selectOption({ label: "As it was made" });
+    await inMove("");
+    expect((await hangs()) === "" && (await page.locator('.preview-tools button[aria-label="Hold the cloth still"]').count()) === 0, "no cloth in the pose it was made in");
+    // The switch is remembered for the next model.
+    await moveChoice().selectOption({ label: "Hero selection" });
+    await inMove("ui_hero_select");
+    await hangsAs("12");
+    await page.click('.preview-tools button[aria-label="Hold the cloth still"]');
+    await hangsAs("still");
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    await hangsAs("still");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?moving", problems);
+  await check("3D preview: a model without cloth has no switch for it", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    expect((await hangs()) === "" && (await page.locator('.preview-tools button[aria-label="Hold the cloth still"], .preview-tools button[aria-label="Let the cloth swing"]').count()) === 0, "nothing to switch");
+    await page.locator("text=The light is not the game's; effects are not shown.").waitFor();
+  });
+  await page.context().close();
+
   // ---- other colors for a skin ---------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("colors: what the window shows is what the saved textures get", async () => {

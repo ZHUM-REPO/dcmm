@@ -4,6 +4,7 @@
 // triangles and pictures. Nothing is drawn while nothing changes.
 
 import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, setPainter, toLight, toScreen, type Recolor } from "./recolor";
+import { Swing, type SceneCloth } from "./cloth";
 
 interface SceneMesh {
   name: string;
@@ -58,6 +59,8 @@ export interface SceneInfo {
   mirrored: boolean;
   /** How many bones the model has. */
   bones: number;
+  /** What of it hangs and swings. */
+  cloth?: SceneCloth | null;
   meshes: SceneMesh[];
   choices: SceneChoice[];
   looks: [number, string][];
@@ -339,6 +342,10 @@ export class ModelView {
   private motion: Motion | null = null;
   private playing = false;
   private at = 0;
+  /** The cloth of the model that is shown, whether it may swing, and whether it still moves by itself. */
+  private swing: Swing | null = null;
+  private loose = true;
+  private swaying = false;
   private bones!: WebGLTexture;
   private pose = new Float32Array(0);
   /** The player has moved the camera since all of the model was put in view. */
@@ -464,8 +471,8 @@ export class ModelView {
     return this.motion !== null && this.motion.bones === this.loaded?.scene.info.bones;
   }
 
-  /** Works out how the bones stand at the moment, between two frames. */
-  private stand() {
+  /** Works out how the bones stand at the moment, between two frames. The cloth has `seconds` to fall; after a `cut` it starts where the body is now. */
+  private stand(seconds = 0, cut = false) {
     const { gl, motion } = this;
     if (!motion) return;
     const place = motion.seconds > 0 ? (this.at / motion.seconds) * (motion.frames - 1) : 0;
@@ -478,6 +485,13 @@ export class ModelView {
     const { pose } = this;
     const { matrices } = motion;
     for (let i = 0, a = from * size, b = to * size; i < size; i++) pose[i] = matrices[a + i]! * (1 - share) + matrices[b + i]! * share;
+    if (this.swing && this.moves()) {
+      if (cut && motion.frames > 1) this.swing.carry(matrices.subarray((motion.frames - 1) * size, motion.frames * size), matrices.subarray(0, size));
+      this.swaying = this.swing.step(pose, seconds, this.loose);
+      // For the checks: how far the cloth hangs from where the animation alone has it.
+      const hangs = this.loose ? this.swing.off.toFixed(0) : "still";
+      if (this.canvas.dataset.cloth !== hangs) this.canvas.dataset.cloth = hangs;
+    }
     gl.activeTexture(gl.TEXTURE0 + BONES_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, this.bones);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -520,10 +534,24 @@ export class ModelView {
     this.motion = motion;
     this.at = 0;
     this.last = 0;
+    this.swing?.reset();
+    this.swaying = this.swing !== null;
+    if (!motion) delete this.canvas.dataset.cloth;
     this.stand();
     // Until the player has moved the camera, all of the model stays in view.
     if (this.touched) this.draw();
     else this.frameIt();
+  }
+
+  /** Lets what hangs on the model swing, or only go with the animation. */
+  setCloth(on: boolean) {
+    if (on === this.loose) return;
+    this.loose = on;
+    this.swing?.reset();
+    this.swaying = on && this.swing !== null;
+    this.last = 0;
+    this.stand();
+    this.draw();
   }
 
   /** Lets the animation go on, or stops it where it is. */
@@ -597,6 +625,10 @@ export class ModelView {
       return t;
     });
     this.loaded = { scene, meshes, pictures, buffers };
+    const swing = info.cloth ? new Swing(info.cloth) : null;
+    this.swing = swing?.suits(info.bones) ? swing : null;
+    this.swaying = this.swing !== null;
+    delete this.canvas.dataset.cloth;
     this.names = [...new Set(info.meshes.flatMap((m) => m.parts.map((p) => p.wears)))];
     if (!keep) this.chosen = new Set(info.choices.flatMap((c) => c.options.filter((o) => o.on).map((o) => o.number)));
     if (fit) this.fit();
@@ -717,16 +749,21 @@ export class ModelView {
     const { gl, canvas } = this;
     if (this.lost || gl.isContextLost()) return;
     const goes = this.playing && this.motion !== null && this.motion.frames > 1 && this.motion.seconds > 0;
-    if (this.spinning || goes) {
+    // Cloth goes on falling while the animation is held, until it hangs still.
+    const sways = this.swing !== null && this.loose && this.moves() && this.swaying;
+    if (this.spinning || goes || sways) {
       // A picture that is saved in between has no time of its own.
       if (time > 0) {
         const since = this.last ? Math.min(100, time - this.last) : 0;
         this.last = time;
         if (this.spinning) this.turn += since * 0.0006;
+        let cut = false;
         if (goes) {
-          this.at = (this.at + since / 1000) % this.motion!.seconds;
-          this.stand();
+          const next = this.at + since / 1000;
+          cut = next >= this.motion!.seconds;
+          this.at = next % this.motion!.seconds;
         }
+        if (goes || sways) this.stand(since / 1000, cut);
       }
       this.draw();
     }

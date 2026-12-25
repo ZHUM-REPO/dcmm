@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.111.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.112.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 545 tests pass (544 without RAR support) |
+| `cargo test -p dcmm-core` | 549 tests pass (548 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 267 interface checks pass |
+| `npm run test:ui` | 269 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,70 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.112.0: cloth that swings.** DMM's 3D preview lets cloth swing. DCMM's
+showed a hero in the game's animations since 0.91.0, but what hangs on the
+hero (a coat, hair, a strap, a chain) did not go along: the bones of a piece of
+cloth hang on no other bone and no animation moves them, so a coat stayed where
+the model was made while the body ran off inside it.
+
+*What the model says* (`cloth.rs`). The model's `PHYS` block has the game's
+setup for it (`m_pFeModel`): points ("nodes"), most of them bones of the model,
+some only places between bones. The first ones go where the animation has
+them; the others are thrown about. For a node that no animation moves, the
+setup names the bones it goes with while nothing swings: one, and others by
+parts, each of which takes its part of the way from where the ones before left
+the node (the parts rise from one entry to the next in all 304 cases looked
+at, as they do when the heaviest bone comes first). Rods say how near and how
+far two nodes may be; shapes on bones (bars with round ends, balls, boxes) are
+what the cloth stays out of; some nodes stay near where the animation has them,
+some above the ground. Four node positions give a cloth bone its turn; a bone
+of a chain points at the next one; a bone can lie as a handful of nodes lie
+together. All of it was held against the skeletons of 21 hero models: where
+the setup starts a bone and where the skeleton has it differ by less than
+0.005 units, and each bone's offset from the bones it goes with leads to the
+same place.
+
+*How it swings* (`cloth.ts`). The preview does not do what the game does to
+the number: the game's solver is not known. It does what such setups are made
+for. With every frame each thrown node keeps its speed, falls, and is drawn to
+where the animation would have it as hard as the setup says, with its speed
+towards that place calmed so that it does not bob. Then, six times over: nodes
+stay near where they have to, out of the shapes and above the ground, and the
+rods are put right, those nearest to what holds the cloth first; then the rods
+four times more by themselves, because cloth that dips into the body a little
+looks better than cloth pulled long. Speed is what is left of a node's way
+after all that; into a shape it is taken away, and what the rods add to it is
+held back (a stiff braid in the body's way would whip otherwise). Three things
+came from looking at real models:
+- A rod that only keeps two others in a line (a chain's or a braid's
+  stiffness) holds softly. Abrams' chain hangs slack between his wrist and his
+  book; taken as hard as the rest, its rods cannot all hold, and it never
+  comes to rest.
+- Where the animation itself has a node inside a shape, the node may be in it
+  that far. Vindicta's braid lies across her back as the animation has it, 7
+  units inside the shape of her body.
+- When an animation starts over, what the body does from its last frame to its
+  first is no movement: the cloth is carried along as it hangs. Before it is
+  first shown it gets time to fall into place.
+A step is as long as the frame, so the cloth is in time with the body at any
+frame rate; a long frame is taken in several steps, the body moved bit by bit.
+When the animation is held, the cloth goes on falling until it hangs still,
+then nothing is drawn any more. The switch in the preview holds it still: it
+then goes with its bones only (which is how it looks without any of this:
+like a sock on the leg).
+
+*Left out.* Wind, which the setups name, and the air a running hero would
+feel (the animations run on the spot); what twists a chain; friction.
+
+Tested: three unit tests for reading the setup, one for the scene; the cloth
+of seven of the game's heroes (Abrams, Lady Geist, Wraith, McGinnis, Infernus,
+Vindicta, Dynamo) through their own animations, by numbers (no number is ever
+lost; with the body still each comes to rest within 3.5 seconds; a step takes
+0.5 ms for Abrams' 252 nodes and 1.6 ms for Lady Geist's 615) and by looking
+at pictures of the real models in the real viewer; two interface checks with a
+piece of cloth on the stand-in model. Seen on the bench only, with part of the
+game's files: **not yet in DCMM on the test PC**.
+
 **0.111.0: what the tests in the running game showed.** 0.109.0's exe was run against the real game before
 it was published: DCMM made its VPK of the game's top bar, the game ran the
 script, and the page showed both teams, the clock, the note about the
@@ -1261,6 +1325,15 @@ teams write their lines one after the other, and a point of the chart was taken
 after the first, so the lead jumped for a moment when both changed at once. A
 point is now taken once the clock has gone on (`LiveMatch::moment`), and how a
 match ended is its last point.
+
+0.110.0's exe was run there as well, with a mod made for the test: Abrams'
+skeleton without two of its 305 bones, and three idle clips written for that
+copy which hold the pose of a knockdown. After "Fix", Abrams lies in that pose,
+in one piece, whenever he stands still, and runs with the game's own
+animations; the game's log names no clip it could not load. Steam had an update
+for the game at that launch: the launch window waited the 18 seconds Steam
+took, the game opened with the mods, and DCMM made its VPK again from the
+game's new files when the game closed.
 
 **0.110.0: a mod's own animations go along.** 0.94.0 puts the game's own
 skeleton in the place of a mod's old copy, and stopped where the mod has
@@ -1615,6 +1688,9 @@ locally, without a match:
 | Skins for former models (0.93.0) | Abrams, Dynamo, Infernus, McGinnis, Sinclair |
 | An old copy of a skeleton (0.94.0) | Abrams stands, walks and holds his gun |
 | A followed mod and "Restart Deadlock with it" (0.96.0) | the new build is in the game |
+| The live match (0.109.0), on 25 December | both teams, the clock, kills and deaths after a look at the scoreboard, the hideout, the game closed |
+| A mod's own animations for an old skeleton (0.110.0), on 25 December | Abrams in the pose of the mod's idle clips, in one piece; he runs with the game's own |
+| An update of the game in the middle of a launch, on 25 December | the launch waits, the game opens with the mods, the fixes are made again afterwards |
 
 Found there and put right in 0.104.0: the launch window gave up while Steam
 still installed something; three skins without a hero; a painted skin with

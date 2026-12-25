@@ -20,6 +20,7 @@ pub mod archive;
 pub mod autoexec;
 pub mod backup;
 pub mod bc7;
+pub mod cloth;
 pub mod conflicts;
 pub mod console;
 pub mod covers;

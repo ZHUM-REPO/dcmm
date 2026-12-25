@@ -44,7 +44,7 @@ fn unit(q: [f32; 4]) -> [f32; 4] {
 
 impl Stand {
     /// Where a place seen from here is.
-    fn at(&self, p: [f32; 3]) -> [f32; 3] {
+    pub fn at(&self, p: [f32; 3]) -> [f32; 3] {
         let p = p.map(|v| v * self.scale);
         let [x, y, z, w] = self.turn;
         let t = cross([x, y, z], p).map(|v| v * 2.0);
@@ -83,7 +83,7 @@ impl Stand {
     }
 
     /// Position, scale and turn as they stand in the game's files.
-    fn read(node: &Node) -> Option<Stand> {
+    pub(crate) fn read(node: &Node) -> Option<Stand> {
         let n: Vec<f32> = node.list().iter().filter_map(|v| v.number().map(|v| v as f32)).collect();
         let &[x, y, z, scale, a, b, c, d] = &n[..] else { return None };
         Some(Stand { turn: unit([a, b, c, d]), place: [x, y, z], scale })

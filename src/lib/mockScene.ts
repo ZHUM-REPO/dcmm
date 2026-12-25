@@ -3,6 +3,7 @@
 // comes from, so a check can tell the mod's from the game's.
 
 import { paintColor, type Recolor } from "./recolor";
+import type { SceneCloth } from "./cloth";
 import type { SceneInfo } from "./viewer3d";
 
 interface MockLook {
@@ -22,9 +23,11 @@ interface MockLook {
   hidden?: string[];
   /** It has bones: one for the body, one for the head and one for the gun. */
   bones?: boolean;
+  /** The piece at the hip is cloth, with a bone of its own: made sticking out sideways, it hangs down when it may swing. */
+  cloth?: boolean;
 }
 
-export function mockScene({ name, body, own, look, choices, missing, shared = false, onePiece = false, recolor, hidden = [], bones = false }: MockLook): ArrayBuffer {
+export function mockScene({ name, body, own, look, choices, missing, shared = false, onePiece = false, recolor, hidden = [], bones = false, cloth = false }: MockLook): ArrayBuffer {
   const parts: number[][] = [];
   let length = 0;
   const place = (bytes: Uint8Array) => {
@@ -80,7 +83,7 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
   const mesh = (label: string, options: number[] | null, material: number, pieces: [string, ReturnType<typeof box>[]][]) => {
     const boxes = pieces.flatMap((p) => p[1]);
     const hung = new DataView(new ArrayBuffer(boxes.length * 24 * 12));
-    pieces.flatMap(([wears, own]) => own.map(() => (wears === "mock_body" ? 0 : wears === "mock_head" ? 1 : 2))).forEach((bone, i) => {
+    pieces.flatMap(([wears, own]) => own.map(() => (wears === "mock_body" ? 0 : wears === "mock_head" ? 1 : wears === "mock_holster" && cloth ? 3 : 2))).forEach((bone, i) => {
       for (let v = i * 24; v < (i + 1) * 24; v++) {
         hung.setUint16(v * 12, bone, true);
         hung.setUint8(v * 12 + 8, 255);
@@ -149,7 +152,8 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
     triangles: meshes.reduce((n, m) => n + m.indices / 3, 0),
     span: [0, 92],
     mirrored: false,
-    bones: bones ? 3 : 0,
+    bones: bones ? (cloth ? 4 : 3) : 0,
+    cloth: bones && cloth ? STRAP : null,
     meshes,
     choices: choices
       ? [
@@ -192,6 +196,39 @@ export function mockScene({ name, body, own, look, choices, missing, shared = fa
   return out.buffer;
 }
 
+/** The cloth of the figure: a point on the body, and the piece at the hip a rod's length away from it. */
+const STRAP: SceneCloth = {
+  nodes: 2,
+  fixed: 1,
+  steady: 1,
+  led: 2,
+  bone: [0, 3],
+  rest: [
+    [0, 18, 50],
+    [0, 30, 50],
+  ],
+  follows: [[1, 0, 1]],
+  spring: [0, 0],
+  tie: [0, 0],
+  fall: [360, 360],
+  damp: [0, 0],
+  radius: [0, 1],
+  mask: [0xffff, 0xffff],
+  rods: [[0, 1, 12, 12, 0]],
+  ropes: [],
+  strays: [],
+  bases: [],
+  aims: [],
+  locks: [],
+  held: [],
+  fits: [],
+  capsules: [],
+  balls: [],
+  blocks: [],
+  ground: [],
+  groundRadius: 0,
+};
+
 /** What the figure can do: for each frame how far each bone is moved sideways and up. */
 const MOVES: Record<string, { seconds: number; frames: [number, number][][] }> = {
   // Standing still, with the head up in the air.
@@ -205,13 +242,17 @@ const MOVES: Record<string, { seconds: number; frames: [number, number][][] }> =
 
 export const mockMoves = () => Object.keys(MOVES).sort().map((name) => ({ path: `models/mock/clips/${name}.vnmclip_c`, name }));
 
-export function mockMotion(path: string): ArrayBuffer {
+/** `cloth`: for the figure with a piece of cloth, whose bone no animation moves. */
+export function mockMotion(path: string, cloth = false): ArrayBuffer {
   const { seconds, frames } = MOVES[path.split("/").at(-1)!.replace(".vnmclip_c", "")]!;
-  const out = new DataView(new ArrayBuffer(16 + frames.length * 3 * 48));
+  const bones = cloth ? 4 : 3;
+  const out = new DataView(new ArrayBuffer(16 + frames.length * bones * 48));
   [..."DCMA"].forEach((c, i) => out.setUint8(i, c.charCodeAt(0)));
   out.setUint32(4, frames.length, true);
-  out.setUint32(8, 3, true);
+  out.setUint32(8, bones, true);
   out.setFloat32(12, seconds, true);
-  frames.flat().forEach(([side, up], i) => [1, 0, 0, 0, 0, 1, 0, side, 0, 0, 1, up].forEach((v, k) => out.setFloat32(16 + i * 48 + k * 4, v, true)));
+  frames
+    .flatMap((frame) => (cloth ? [...frame, [0, 0] as [number, number]] : frame))
+    .forEach(([side, up], i) => [1, 0, 0, 0, 0, 1, 0, side, 0, 0, 1, up].forEach((v, k) => out.setFloat32(16 + i * 48 + k * 4, v, true)));
   return out.buffer as ArrayBuffer;
 }

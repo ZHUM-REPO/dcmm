@@ -203,6 +203,11 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Cloth that swings** (since 0.112.0): in the 3D preview, coats, hair,
+  straps and chains hang and swing while a hero moves, as the model's own
+  setup ties them: they fall, stay out of the body and keep their length. A
+  switch holds them still. It is near enough to look at a skin in motion, not
+  the game's own cloth to the number.
 - **A mod's own animations go along** (since 0.110.0): a skin that brings an
   old copy of a skeleton together with animations of its own needed an update
   from its author until now. DCMM makes those animations fit the game's
@@ -1239,9 +1244,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 545 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 549 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 267 interface checks in a real browser
+npm run test:ui             # 269 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1260,7 +1265,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.111.0. The test suites above pass, and the real application was run in
+Version 0.112.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

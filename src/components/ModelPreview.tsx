@@ -4,7 +4,7 @@
 // can be changed here (`ColorPanel.tsx`) and parts of it hidden
 // (`PartsPanel.tsx`), which makes a skin of its own (`SaveSkin.tsx`).
 
-import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, SquareUser } from "lucide-react";
+import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, SquareUser, Wind } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
 import { plural } from "../lib/format";
@@ -55,6 +55,8 @@ const NONE: string[] = [];
 const STILL: Moves = { list: [], lent: false };
 /** The animation that was looked at last; "": none, the pose a model was made in. */
 const MOVE_PREF = "preview-move";
+/** "off": what hangs on a model only goes along with its animations. */
+const CLOTH_PREF = "preview-cloth";
 /** Animations kept for switching back and forth; most are below a megabyte. */
 const KEPT_MOVES = 12;
 
@@ -211,6 +213,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [spinning, setSpinning] = useState(false);
   const [moveName, setMoveName] = useState(() => readPref(MOVE_PREF));
   const [playing, setPlaying] = useState(() => !isCalm());
+  const [swings, setSwings] = useState(() => readPref(CLOTH_PREF) !== "off");
 
   const [tab, setTab] = useState<Tab>(colors ? "colors" : "view");
   const saved = made?.recolor ?? UNCHANGED;
@@ -324,6 +327,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   });
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
+  useEffect(() => view.current?.setCloth(swings), [swings]);
   // Colors and parts are easier to hit on a model that stands still.
   useEffect(() => view.current?.play(playing && tab === "view"), [playing, tab]);
   useEffect(() => {
@@ -466,6 +470,21 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                 {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
               </button>
             )}
+            {tab === "view" && motion && info?.cloth && (
+              <button
+                type="button"
+                className={swings ? "mini accent" : "mini"}
+                title={swings ? "Hold the cloth still" : "Let the cloth swing"}
+                aria-label={swings ? "Hold the cloth still" : "Let the cloth swing"}
+                aria-pressed={swings}
+                onClick={() => {
+                  writePref(CLOTH_PREF, swings ? "off" : "on");
+                  setSwings(!swings);
+                }}
+              >
+                <Wind size={15} aria-hidden />
+              </button>
+            )}
             <button type="button" className="mini" title="Save as a picture" aria-label="Save as a picture" disabled={saving || loading || !!problem} onClick={() => void save()}>
               <Save size={15} aria-hidden />
             </button>
@@ -481,7 +500,9 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           {tab === "colors" && " Click a color to change it."}
           {tab === "parts" && parts.length > 1 && ` Click a part to hide it.${marked ? ` This is ${partName(marked)}.` : ""}`}
           {info && ` ${info.triangles.toLocaleString("en-US")} triangles, ${plural(info.materials.length, "material")}.`}{" "}
-          {motion ? "The light is not the game's, and cloth does not swing; effects are not shown." : "The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown."}
+          {motion
+            ? `The light is not the game's${info?.cloth ? ", and cloth swings near enough, not as in the game" : ""}; effects are not shown.`
+            : "The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown."}
         </p>
         {missing > 0 && (
           <p className="faint small" title={info!.missing.join("\n")}>

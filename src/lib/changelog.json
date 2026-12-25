@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.112.0",
+    "date": "2026-12-25",
+    "added": [
+      "3D preview: coats, hair, straps and chains now hang and swing while a hero moves. Until now a coat stayed where the model was made while the body ran off inside it.",
+      "A switch in the preview (the wind) holds the cloth still: it then only goes along with the animation.",
+      "It is near enough to see a skin in motion, not the game's own cloth to the number."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.111.0",
     "date": "2026-12-25",
     "added": [],
