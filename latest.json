@@ -1,12 +1,12 @@
 {
-  "version": "0.111.0",
-  "notes": "Live match: the chart of the lead no longer jumps for a moment when both teams' numbers change at once.",
+  "version": "0.112.0",
+  "notes": "3D preview: coats, hair, straps and chains hang and swing while a hero moves. A switch in the preview holds them still.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.111.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.111.0-setup.exe",
-    "size": 5890929,
-    "sha256": "9333808e56900174429852cd50a0032ca4474f95b61696a4066a84309324764d"
+    "name": "DCMM-0.112.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.112.0-setup.exe",
+    "size": 5911000,
+    "sha256": "6bb10cda1b4a7b361bc1db6fdb89156748f57d120db76f2188b131c12c731d84"
   },
-  "signature": "9pERrUBAWw3XAyTe1HZnYWXgCvTWZg63hQfQhp0ux0s9Zn4Q2lzgn0BTFMCQpd4Q8lwz7WnJCiQJaQsSoyKdBw=="
+  "signature": "nC2VRdJw9eRVGFNAcgy7ruPSUk+VrQDkuHnuxccSYsHRysdz8lzOH5IPItsDaEJkgdvuuEz5Mx8FUyv5mMnaAQ=="
 }
