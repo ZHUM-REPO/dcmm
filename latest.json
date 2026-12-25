@@ -1,12 +1,12 @@
 {
-  "version": "0.113.0",
-  "notes": "The effects a hero always has now move in the 3D preview: the glow on Abrams' book, the sparks at Wraith's hand, the stars in Dynamo's head. Glass is see-through. A switch hides them.",
+  "version": "0.114.0",
+  "notes": "A hero's movements in the 3D preview come with the effects of their abilities, and each effect can be looked at by itself, also those a mod changes.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.113.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.113.0-setup.exe",
-    "size": 5975284,
-    "sha256": "4fd6ad0f0fe3e1aeb3abf2d0762fcce958512ff5db7c6a140ac0e7b9cec3d2a4"
+    "name": "DCMM-0.114.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.114.0-setup.exe",
+    "size": 6042310,
+    "sha256": "46bb702427e2c2fe7e99bc7a1781b95513ac4979f139777caf1a6f66829660d3"
   },
-  "signature": "auN6hvnF+PbWSY3wCw3c68KOnh1zdlN8RYTlC6QLwYBouKbWt7uj/X7ZNBzqHurfI/2RZdtv2AKkylNo6oeRAA=="
+  "signature": "6go3ji9vUg/WLu5IM78mZktRPtDrRfzrbQ6h1aVmXfeG47Orq4JGnq/AGpiwTv2T3bvog6wwRHzMD1sx4dkhAQ=="
 }
