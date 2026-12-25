@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.112.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.113.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 549 tests pass (548 without RAR support) |
+| `cargo test -p dcmm-core` | 556 tests pass (555 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 269 interface checks pass |
+| `npm run test:ui` | 271 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,80 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.113.0: effects that move in the 3D preview.** DMM's preview plays effects.
+DCMM's said that they are not shown. Now those play that a model always has;
+the ones that come with an ability are the next step.
+
+*Which ones* (`particles.rs`). A model's own settings list them
+(`particle_cfg_list`), and the game's list of heroes names one more for some
+(`m_hAmbientParticle`, Infernus' burning hand). Where an effect hangs is in the
+hero list, or in the effect's own file, in the setup that the game's editor
+uses to look at it ("preview"): numbered points, each on an attachment point or
+a bone of the model. The attachment points come from the model's meshes. Those
+of the game's heroes that were looked at: Abrams (his book), Wraith, McGinnis,
+Dynamo, Doorman, Frank, Priest, Unicorn and Infernus.
+
+An effect (`.vpcf_c`) is a list of steps with settings: what makes particles,
+how they start, what moves and changes them, what pushes and holds them, and
+how they are drawn; and other effects that play with it. The window gets all of
+that as it is, the settings written short (the file takes some fifty lines for a
+number that could depend on something; a plain one arrives as a number), with
+the textures, the frames in them, and particles saved in files (`.vsnap_c`: the
+35 places around the cover of Abrams' book, each with the bones it goes along
+with). The mod's files come first, as for models, so a mod that changes such an
+effect shows its own. The textures may come from the game's `core` folder.
+
+*How they play* (`src/lib/effects/`). `steps.ts` has what a step does, one
+small function for each name, about a hundred of them; `run.ts` lets an effect
+and those in it go on, step by step; `flock.ts` keeps the particles, a list for
+each of their numbers; `values.ts` has the numbers that depend on something: by
+chance, on age, on a curve, on a point. `player.ts` puts the points where the
+bones are with every frame, lets three seconds pass before an effect is first
+seen, so that it looks as it does later on, and starts an effect that has ended
+over after a second. A step whose name is not known is left out and logged, the
+rest plays without it.
+
+Two things were checked against the files, because they cannot be seen in them:
+the number of a particle runs from 0 to 1 over the particles there are (the thin
+places in the glow's outline then lie on the corners of the book and where the
+outline jumps), and a size on the screen is a radius for each unit of distance
+(Infernus' embers would be the size of his hand otherwise).
+
+*How they are drawn* (`cards.ts`, `paint.ts`). Cards that face the viewer or
+lie as the effect says, trails behind what moves, and ribbons from one particle
+to the next. Up to five layers of textures are mixed for each, as the settings
+say: which channels count, multiplied or added, one bending the other, a color
+looked up by brightness, a zoom that never ends. Light adds up, so all of it is
+drawn into a picture of its own that counts light, and that is put over the
+model: the model's pixels are taken back to light, the effect is added, and both
+go through the same curve to the screen. The page behind the model takes part
+too; its colors are known (`LIGHTS`). What is behind the model is found from its
+depth, which is drawn a second time into a texture, because the one of the
+canvas cannot be read; the same depth gives smoke soft edges where it touches.
+A saved picture has no page behind it: there, how bright an effect is says how
+much of it covers.
+
+*Glass.* Dynamo's effect is inside his glass head, which the viewer showed as a
+white dome. Materials with `F_GLASS` now let through what is behind them, colored
+by their own color and more so where one looks along them, with a highlight.
+Viscous stays solid: his body is glass as well, with a picture of where, but its
+colors have to be seen to be changed.
+
+A file can ask for anything: there are at most 1500 particles in an effect, 200
+effects at once, 64 different ones, and 48 MB of textures; an effect that is part
+of itself is cut there. When a step fails while it plays, the model goes on
+without its effects, and the log says why.
+
+*Left out.* Lights, models and marks on the ground that an effect makes, blurred
+glass (refraction), and what needs the game's world: walls, wind, other players.
+
+Tested: six unit tests (names, settings, frames, packed and saved particles, and
+a made-up model with an effect in an effect), one for glass, two interface
+checks with a made-up effect; 439 of the game's 7,020 effect files played for
+six seconds each without a crash or a number that is none; and pictures of seven
+of the game's heroes with their real effects in the real viewer (Abrams, Wraith,
+Dynamo, Doorman, Frank, Priest, Infernus).
+
 **0.112.0: cloth that swings.** DMM's 3D preview lets cloth swing. DCMM's
 showed a hero in the game's animations since 0.91.0, but what hangs on the
 hero (a coat, hair, a strap, a chain) did not go along: the bones of a piece of
@@ -1313,8 +1387,10 @@ Vindicta, Dynamo) through their own animations, by numbers (no number is ever
 lost; with the body still each comes to rest within 3.5 seconds; a step takes
 0.5 ms for Abrams' 252 nodes and 1.6 ms for Lady Geist's 615) and by looking
 at pictures of the real models in the real viewer; two interface checks with a
-piece of cloth on the stand-in model. Seen on the bench only, with part of the
-game's files: **not yet in DCMM on the test PC**.
+piece of cloth on the stand-in model. First on the bench only, with part of the
+game's files. Then in DCMM on the test PC, before it was published: Abrams',
+Wraith's and Lady Geist's coats and dress hang, trail and open while they run,
+nothing tears, and the switch makes them go along stiffly.
 
 **0.111.0: what the tests in the running game showed.** 0.109.0's exe was run against the real game before
 it was published: DCMM made its VPK of the game's top bar, the game ran the

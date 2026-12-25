@@ -550,6 +550,8 @@ export const api = {
   coverSave: (modId: string, mark: string, picture: string) => call<void>("cover_save", { modId, mark, picture }),
   /** One of them, as the bytes `readMotion` takes apart. */
   previewMove: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean, clip: string) => bytesOf("preview_move", { from, path, with: shownWith, plain, clip }),
+  /** The effects a model shows by itself, as the bytes `readEffects` takes apart. */
+  previewEffects: (from: PaintFrom, path: string, shownWith: PreviewWith, plain: boolean) => bytesOf("preview_effects", { from, path, with: shownWith, plain }),
   /** Makes a skin with other colors or fewer parts; `EVENTS.painting` says how far it is. */
   paintSkin: (request: PaintRequest) => call<MadeMod>("paint_skin", { request }),
   /** The pictures of a hero as the game has them, or as a mod shows them. */

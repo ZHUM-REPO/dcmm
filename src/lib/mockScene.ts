@@ -4,6 +4,7 @@
 
 import { paintColor, type Recolor } from "./recolor";
 import type { SceneCloth } from "./cloth";
+import type { EffectsInfo } from "./effects/player";
 import type { SceneInfo } from "./viewer3d";
 
 interface MockLook {
@@ -255,4 +256,38 @@ export function mockMotion(path: string, cloth = false): ArrayBuffer {
     .flatMap((frame) => (cloth ? [...frame, [0, 0] as [number, number]] : frame))
     .forEach(([side, up], i) => [1, 0, 0, 0, 0, 1, 0, side, 0, 0, 1, up].forEach((v, k) => out.setFloat32(16 + i * 48 + k * 4, v, true)));
   return out.buffer as ArrayBuffer;
+}
+
+/** An effect of the figure: green dots that come out above its head and rise. `some`: without it the figure has none. */
+export function mockEffects(some: boolean): ArrayBuffer {
+  const side = 4;
+  const info: EffectsInfo = {
+    roots: [{ effect: 0, points: [{ number: 0, bone: 1, place: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 100] }] }],
+    effects: [
+      {
+        path: "particles/mock/dots.vpcf_c",
+        own: true,
+        settings: { m_nMaxParticles: 16, m_ConstantColor: [40, 230, 60, 255], m_flConstantRadius: 6, m_flConstantLifespan: 1 },
+        steps: {
+          make: [{ _class: "C_OP_ContinuousEmitter", m_flEmitRate: 4 }],
+          start: [{ _class: "C_INIT_CreateWithinSphereTransform", m_LocalCoordinateSystemSpeedMin: [0, 0, 20], m_LocalCoordinateSystemSpeedMax: [0, 0, 20] }],
+          // The last one is not in any list: it is logged, and the rest plays all the same.
+          work: [{ _class: "C_OP_Decay" }, { _class: "C_OP_BasicMovement" }, { _class: "C_OP_MadeUp" }],
+          draw: [{ _class: "C_OP_RenderSprites", m_flSelfIllumAmount: 1, m_flDiffuseAmount: 0, m_vecTexturesInput: [{ picture: 0 }] }],
+        },
+        children: [],
+        kept: null,
+      },
+    ],
+    pictures: [{ name: "materials/mock/dot.vtex_c", own: true, width: side, height: side, at: 0 }],
+    kept: [],
+    missing: [],
+  };
+  const text = new TextEncoder().encode(JSON.stringify(some ? info : { roots: [], effects: [], pictures: [], kept: [], missing: [] }));
+  const length = Math.ceil(text.length / 4) * 4;
+  const out = new Uint8Array(8 + length + (some ? side * side * 4 : 0)).fill(32, 8, 8 + length).fill(255, 8 + length);
+  out.set([..."DCME"].map((c) => c.charCodeAt(0)));
+  new DataView(out.buffer).setUint32(4, length, true);
+  out.set(text, 8);
+  return out.buffer;
 }

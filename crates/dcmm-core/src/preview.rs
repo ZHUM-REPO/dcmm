@@ -222,7 +222,7 @@ pub fn models(units: &[Unit], game: &Sources) -> Vec<Shown> {
     out
 }
 
-fn hero_list(game: &Sources) -> Result<Node, String> {
+pub(crate) fn hero_list(game: &Sources) -> Result<Node, String> {
     tables::values(&game.one(heromodels::LIST).ok_or("the game's list of heroes was not found")?)
 }
 
@@ -322,7 +322,7 @@ impl Laid {
 }
 
 /// Does something with each of `jobs`, on all processor cores.
-fn in_parallel<T: Sync, R: Send>(jobs: &[T], one: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
+pub(crate) fn in_parallel<T: Sync, R: Send>(jobs: &[T], one: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done = std::sync::Mutex::new((0..jobs.len()).map(|_| None).collect::<Vec<Option<R>>>());
     std::thread::scope(|scope| {

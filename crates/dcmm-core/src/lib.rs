@@ -60,6 +60,7 @@ pub mod modelfix;
 pub mod oldtables;
 pub mod moves;
 pub mod needs;
+pub mod particles;
 pub mod paths;
 pub mod pattern;
 pub mod perf;

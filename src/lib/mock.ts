@@ -2679,6 +2679,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(60);
     return (await import("./mockScene")).mockMotion(a.clip, params.has("cloth"));
   },
+  preview_effects: async () => {
+    await delay(60);
+    if (params.has("effectsfail")) throw { code: "preview", message: "the model has no DATA block" };
+    return (await import("./mockScene")).mockEffects(params.has("effects"));
+  },
   hero_pictures: async (a: { hero: string; id: string | null }): Promise<ArrayBuffer> => {
     await delay(80);
     const mod = a.id ? need(a.id) : null;

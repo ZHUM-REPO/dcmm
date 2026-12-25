@@ -4,9 +4,10 @@
 // can be changed here (`ColorPanel.tsx`) and parts of it hidden
 // (`PartsPanel.tsx`), which makes a skin of its own (`SaveSkin.tsx`).
 
-import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, SquareUser, Wind } from "lucide-react";
+import { Box, Maximize, Paintbrush, Pause, Play, RotateCw, Save, Sparkles, SquareUser, Wind } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
+import { readEffects, type Effects } from "../lib/effects/player";
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
@@ -57,6 +58,8 @@ const STILL: Moves = { list: [], lent: false };
 const MOVE_PREF = "preview-move";
 /** "off": what hangs on a model only goes along with its animations. */
 const CLOTH_PREF = "preview-cloth";
+/** "off": the effects of a model are not shown. */
+const EFFECTS_PREF = "preview-effects";
 /** Animations kept for switching back and forth; most are below a megabyte. */
 const KEPT_MOVES = 12;
 
@@ -121,6 +124,41 @@ function useMotion({ from, path, shownWith, plain, name }: Wanted) {
   }, [found, clip]);
 
   return { moves, lent, chosen, shown: shown?.path === path && chosen ? shown : null };
+}
+
+/** The effects the model shows by itself. It can be looked at without them, so problems are only logged. */
+function useEffects({ from, path, shownWith, plain }: Omit<Wanted, "name">): Effects | null {
+  const origin = JSON.stringify([from, path, shownWith, plain]);
+  const [found, setFound] = useState<{ origin: string; effects: Effects | null }>({ origin: "", effects: null });
+  const kept = useRef(new Map<string, Effects>());
+  useEffect(() => {
+    const show = (effects: Effects) => {
+      kept.current.delete(origin);
+      kept.current.set(origin, effects);
+      while (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value as string);
+      setFound({ origin, effects });
+    };
+    const ready = kept.current.get(origin);
+    if (ready) return show(ready);
+    let current = true;
+    api
+      .previewEffects(from, path, shownWith, plain)
+      .then((bytes) => current && show(readEffects(bytes)))
+      .catch((e: Error) => logger.warn(`preview: the effects of ${path} could not be loaded`, e));
+    return () => {
+      current = false;
+    };
+    // `origin` stands for all of them.
+  }, [origin]);
+  return found.origin === origin ? found.effects : null;
+}
+
+/** What about the picture is not as in the game. */
+function honest(moves: boolean, cloth: boolean, effects: boolean) {
+  const near = [...(moves && cloth ? ["cloth"] : []), ...(effects ? ["effects"] : [])];
+  const but = near.length > 0 ? `, and ${near.join(" and ")} ${effects ? "move" : "swings"} near enough, not as in the game` : "";
+  if (moves) return `The light is not the game's${but}; effects of abilities are not shown.`;
+  return `The model stands in the pose it was made in. The light is not the game's${but}; moving parts and effects of abilities are not shown.`;
 }
 
 export function ModelPreview() {
@@ -214,6 +252,9 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const [moveName, setMoveName] = useState(() => readPref(MOVE_PREF));
   const [playing, setPlaying] = useState(() => !isCalm());
   const [swings, setSwings] = useState(() => readPref(CLOTH_PREF) !== "off");
+  const [glows, setGlows] = useState(() => readPref(EFFECTS_PREF) !== "off");
+  /** The model has effects that can be shown here. */
+  const [burns, setBurns] = useState(false);
 
   const [tab, setTab] = useState<Tab>(colors ? "colors" : "view");
   const saved = made?.recolor ?? UNCHANGED;
@@ -298,6 +339,10 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
         (state) => {
           if (state.spinning !== undefined) setSpinning(state.spinning);
           if (state.lost) logger.warn("preview: the graphics card dropped the picture; it is drawn again when it is back");
+          if (state.broken !== undefined) {
+            logger.error("preview: an effect could not go on, so the model is shown without its effects", state.broken);
+            setBurns(false);
+          }
         },
         (x, y) => onClick.current(x, y),
         (place) => onPoint.current(place),
@@ -319,7 +364,9 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const plain = changing && made !== null;
   const key = [path, shownWith === "mod" ? unit : "", shownWith, look, ...(plain ? ["plain"] : [])].join("|");
   const modId = mod?.id;
-  const { moves, lent, chosen, shown } = useMotion({ from: modId ? { type: "mod", id: modId, unit } : { type: "hero", hero }, path, shownWith, plain, name: moveName });
+  const wanted = { from: modId ? { type: "mod" as const, id: modId, unit } : { type: "hero" as const, hero }, path, shownWith, plain };
+  const { moves, lent, chosen, shown } = useMotion({ ...wanted, name: moveName });
+  const effects = useEffects(wanted);
   /** The hero whose former model this is; the game has another one now. */
   const former = useApp((s) => {
     const found = shownWith === "game" ? undefined : s.library.health.find((h) => h.modId === modId)?.outdatedModels.find((m) => m.path === `${path}_c`);
@@ -328,6 +375,18 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
   useEffect(() => view.current?.setCloth(swings), [swings]);
+  useEffect(() => {
+    try {
+      const { any, strange } = view.current?.setEffects(effects) ?? { any: false, strange: [] };
+      setBurns(any);
+      if (strange.length > 0) logger.info(`preview: the effects of ${path} are not all as in the game; not known here: ${strange.join(", ")}`);
+    } catch (e) {
+      logger.error("preview: effects cannot be drawn here", e);
+      setBurns(false);
+    }
+  }, [effects]);
+  // They would lie over what is to be picked.
+  useEffect(() => view.current?.setGlow(glows && tab === "view"), [glows, tab]);
   // Colors and parts are easier to hit on a model that stands still.
   useEffect(() => view.current?.play(playing && tab === "view"), [playing, tab]);
   useEffect(() => {
@@ -465,7 +524,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
             <button type="button" className="mini" title={spinning ? "Stop turning" : "Turn slowly"} aria-label={spinning ? "Stop turning" : "Turn slowly"} onClick={() => view.current?.spin(!spinning)}>
               {spinning ? <Pause size={15} aria-hidden /> : <RotateCw size={15} aria-hidden />}
             </button>
-            {tab === "view" && motion && motion.frames > 1 && (
+            {tab === "view" && ((motion && motion.frames > 1) || (burns && glows)) && (
               <button type="button" className="mini" title={playing ? "Hold it still" : "Let it move"} aria-label={playing ? "Hold it still" : "Let it move"} onClick={() => setPlaying(!playing)}>
                 {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
               </button>
@@ -485,6 +544,21 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
                 <Wind size={15} aria-hidden />
               </button>
             )}
+            {tab === "view" && burns && (
+              <button
+                type="button"
+                className={glows ? "mini accent" : "mini"}
+                title={glows ? "Hide the effects" : "Show the effects"}
+                aria-label={glows ? "Hide the effects" : "Show the effects"}
+                aria-pressed={glows}
+                onClick={() => {
+                  writePref(EFFECTS_PREF, glows ? "off" : "on");
+                  setGlows(!glows);
+                }}
+              >
+                <Sparkles size={15} aria-hidden />
+              </button>
+            )}
             <button type="button" className="mini" title="Save as a picture" aria-label="Save as a picture" disabled={saving || loading || !!problem} onClick={() => void save()}>
               <Save size={15} aria-hidden />
             </button>
@@ -500,9 +574,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
           {tab === "colors" && " Click a color to change it."}
           {tab === "parts" && parts.length > 1 && ` Click a part to hide it.${marked ? ` This is ${partName(marked)}.` : ""}`}
           {info && ` ${info.triangles.toLocaleString("en-US")} triangles, ${plural(info.materials.length, "material")}.`}{" "}
-          {motion
-            ? `The light is not the game's${info?.cloth ? ", and cloth swings near enough, not as in the game" : ""}; effects are not shown.`
-            : "The model stands in the pose it was made in, and the light is not the game's; moving parts and effects are not shown."}
+          {honest(motion !== null, !!info?.cloth, burns && glows)}
         </p>
         {missing > 0 && (
           <p className="faint small" title={info!.missing.join("\n")}>

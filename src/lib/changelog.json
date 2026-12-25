@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.113.0",
+    "date": "2026-12-25",
+    "added": [
+      "3D preview: the effects a hero always has now move on the model: the glow on Abrams' book, the sparks at Wraith's hand, the stars in Dynamo's head, the arcs on Frank's bolts, smoke, embers. A skin that brings its own shows those.",
+      "A switch in the preview (the sparkles) hides them, and saved pictures have them too."
+    ],
+    "changed": [
+      "3D preview: glass is see-through, like Dynamo's head."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.112.0",
     "date": "2026-12-25",
     "added": [

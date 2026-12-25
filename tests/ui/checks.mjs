@@ -168,6 +168,27 @@ const clickModel = async (x, y) => {
 /** The colors that were changed, as the panel lists them. */
 const changed = async () => (await page.locator(".color-change-open").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).join("|");
 
+// ---- what the checks of the 3D preview share
+/** Waits for the animation with this name; "": the pose the model was made in. */
+const inMove = (name) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.move ?? "") === want, name, { timeout: 15_000 });
+const moveChoice = () => page.locator('.preview-side label:has-text("Pose or movement") select');
+/** How far the left edge of the figure goes within a moment. */
+const goes = async () => {
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    seen.push((await colors()).left);
+    await page.waitForTimeout(120);
+  }
+  return Math.max(...seen) - Math.min(...seen);
+};
+/** How far the cloth hangs from where the animation alone has it; "still": it only goes along; "": there is none. */
+const hangs = () => page.evaluate(() => document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "");
+const hangsAs = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "") === w, want, { timeout: 15_000 });
+/** "seen", "none" (nothing to be seen just now), "off", or "" for a model without. */
+const effectsAre = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.effects ?? "") === w, want, { timeout: 15_000 });
+/** A button over the 3D preview. */
+const switchOf = (label) => page.locator(`.preview-tools button[aria-label="${label}"]`);
+
 const browser = await launchBrowser();
 try {
   // ---- first run -------------------------------------------------------------
@@ -5531,18 +5552,6 @@ try {
 
   // ---- a model that moves --------------------------------------------------------------
   page = await openApp(browser, "?moving", problems);
-  /** Waits for the animation with this name; "": the pose the model was made in. */
-  const inMove = (name) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.move ?? "") === want, name, { timeout: 15_000 });
-  const moveChoice = () => page.locator('.preview-side label:has-text("Pose or movement") select');
-  /** How far the left edge of the figure goes within a moment. */
-  const goes = async () => {
-    const seen = [];
-    for (let i = 0; i < 4; i++) {
-      seen.push((await colors()).left);
-      await page.waitForTimeout(120);
-    }
-    return Math.max(...seen) - Math.min(...seen);
-  };
   await check("3D preview: a model stands as in the hero selection, runs when asked to, and holds still for a picture", async () => {
     await openMod("Midnight Haze");
     await page.click('.modal button:has-text("3D preview")');
@@ -5617,9 +5626,6 @@ try {
 
   // ---- cloth that swings ---------------------------------------------------------------
   page = await openApp(browser, "?moving&cloth", problems);
-  /** How far the cloth hangs from where the animation alone has it; "still": it only goes along; "": there is none. */
-  const hangs = () => page.evaluate(() => document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "");
-  const hangsAs = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "") === w, want, { timeout: 15_000 });
   await check("3D preview: what hangs on a model hangs down and swings, or only goes along when that is switched off", async () => {
     await openMod("Midnight Haze");
     await page.click('.modal button:has-text("3D preview")');
@@ -5669,7 +5675,58 @@ try {
     await shown(0, "mod", 0);
     await inMove("ui_hero_select");
     expect((await hangs()) === "" && (await page.locator('.preview-tools button[aria-label="Hold the cloth still"], .preview-tools button[aria-label="Let the cloth swing"]').count()) === 0, "nothing to switch");
-    await page.locator("text=The light is not the game's; effects are not shown.").waitFor();
+    await page.locator("text=The light is not the game's; effects of abilities are not shown.").waitFor();
+    expect((await page.locator('.preview-tools button[aria-label="Hide the effects"]').count()) === 0, "nor for effects, which it does not have");
+  });
+  await page.context().close();
+
+  // ---- effects of a model --------------------------------------------------------------
+  page = await openApp(browser, "?moving&effects", problems);
+  await check("3D preview: a model's effects play on it, hold still with it, and can be switched off", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await inMove("ui_hero_select");
+    await effectsAre("seen");
+    await page.locator("text=effects move near enough, not as in the game").waitFor();
+    const posed = await colors();
+    expect(posed.main === "red" && posed.of.green > 0.001, `green dots over a red figure: ${JSON.stringify(posed)}`);
+    // On a model that stands as it was made they move all the same, until they are to hold still.
+    await moveChoice().selectOption({ label: "As it was made" });
+    await inMove("");
+    await switchOf("Hold it still").click();
+    const [one, two] = [JSON.stringify(await colors()), JSON.stringify(await colors())];
+    expect(one === two, `they hold still: ${one} ${two}`);
+    await switchOf("Let it move").click();
+    await page.waitForTimeout(350);
+    expect(JSON.stringify(await colors()) !== one, "and go on");
+    // They would be in the way of what is to be picked.
+    await page.click('.preview-side [role="radio"]:has-text("Colors")');
+    await effectsAre("off");
+    expect((await colors()).of.green === 0 && (await switchOf("Hide the effects").count()) === 0, "not while its colors are changed");
+    await page.click('.preview-side [role="radio"]:has-text("View")');
+    await effectsAre("seen");
+    await switchOf("Hide the effects").click();
+    await effectsAre("off");
+    expect((await colors()).of.green === 0 && (await switchOf("Show the effects").getAttribute("aria-pressed")) === "false" && (await switchOf("Hold it still").count()) === 0, "nothing of them, and nothing moves");
+    expect((await page.locator("text=effects move near enough").count()) === 0, "nor is it said");
+    // The switch is remembered for the next model.
+    await page.keyboard.press("Escape");
+    await page.locator(".preview3d").waitFor({ state: "detached" });
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await effectsAre("off");
+    await switchOf("Show the effects").click();
+    await effectsAre("seen");
+    expect((await colors()).of.green > 0.001, "there again");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?effectsfail", problems);
+  await check("3D preview: a model whose effects cannot be read is shown without them", async () => {
+    await openMod("Midnight Haze");
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    expect((await colors()).main === "red" && (await switchOf("Hide the effects").count()) === 0, "it is there, without a switch");
   });
   await page.context().close();
 

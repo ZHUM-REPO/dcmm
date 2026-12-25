@@ -11,6 +11,7 @@ use dcmm_core::covers::{self, Cover};
 use dcmm_core::heropics::{self, PicturesRequest};
 use dcmm_core::model::InstalledMod;
 use dcmm_core::moves::{self, Moves};
+use dcmm_core::particles;
 use dcmm_core::preview::{self, Shown, With};
 use dcmm_core::recolored::{self, PaintFrom, PaintRequest};
 use dcmm_core::{util, vpk};
@@ -113,6 +114,18 @@ pub async fn preview_move(state: State<'_, AppState>, from: PaintFrom, path: Str
     let poses = tauri::async_runtime::spawn_blocking(move || moves::poses(&sources, &path, &clip)).await.map_err(CmdError::internal)?;
     poses.map(Response::new).map_err(|e| {
         log::warn!("preview: {about} could not be shown: {e}");
+        CmdError::new("preview", e)
+    })
+}
+
+/// The effects a model shows by itself, as the bytes the window plays them from.
+#[tauri::command]
+pub async fn preview_effects(state: State<'_, AppState>, from: PaintFrom, path: String, with: With, plain: Option<bool>) -> CmdResult<Response> {
+    let (sources, own) = state.run(move |m| m.preview_sources(&from, with, plain.unwrap_or(false))).await?;
+    let about = path.clone();
+    let effects = tauri::async_runtime::spawn_blocking(move || particles::play(&sources, own, &path)).await.map_err(CmdError::internal)?;
+    effects.map(Response::new).map_err(|e| {
+        log::warn!("preview: the effects of {about} could not be read: {e}");
         CmdError::new("preview", e)
     })
 }

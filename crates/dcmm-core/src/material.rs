@@ -15,6 +15,8 @@ pub enum Blend {
     Mix,
     /// Added on top, like light.
     Add,
+    /// What is behind it shines through, in its color.
+    Glass,
 }
 
 /// A material's textures are paths (`....vtex`), empty when it has none.
@@ -39,6 +41,7 @@ pub struct Material {
     /// Pixels less opaque than this are not drawn.
     pub cut: Option<f32>,
     pub blend: Blend,
+    /// How much of it is there; of glass, how much shines through.
     pub opacity: f32,
     pub two_sided: bool,
     /// Shown as it is, without light and shadow.
@@ -79,6 +82,14 @@ fn from_data(data: &Node) -> Material {
     }
     let cut = flag("F_ALPHA_TEST").then(|| number(&["g_flAlphaTestReference1", "g_flAlphaTestReference"]).unwrap_or(0.5));
     let glows = flag("F_SELF_ILLUM");
+    let blend = match () {
+        _ if flag("F_ADDITIVE_BLEND") || flag("F_ADDITIVE") => Blend::Add,
+        _ if flag("F_TRANSLUCENT") => Blend::Mix,
+        // Bodies of goo are glass as well, with a picture of where; those stay
+        // solid, so that their colors can be seen and picked.
+        _ if flag("F_GLASS") && texture(&["g_tGlass"]).starts_with("materials/default/") => Blend::Glass,
+        _ => Blend::Solid,
+    };
     Material {
         color: picture,
         normal: texture(&["g_tNormalRoughness", "g_tNormal", "g_tNormalRoughness1"]),
@@ -95,12 +106,13 @@ fn from_data(data: &Node) -> Material {
         },
         glow_color: number(&["g_flSelfIllumAlbedoFactor1", "g_flSelfIllumAlbedoFactor"]).unwrap_or(1.0).clamp(0.0, 1.0),
         cut,
-        blend: match () {
-            _ if flag("F_ADDITIVE_BLEND") || flag("F_ADDITIVE") => Blend::Add,
-            _ if flag("F_TRANSLUCENT") => Blend::Mix,
-            _ => Blend::Solid,
-        },
-        opacity: number(&["g_flOpacityScale1", "g_flOpacityScale"]).unwrap_or(1.0).clamp(0.0, 1.0),
+        blend,
+        opacity: match blend {
+            Blend::Glass => number(&["g_flCloakFactor1", "g_flCloakFactor"]),
+            _ => number(&["g_flOpacityScale1", "g_flOpacityScale"]),
+        }
+        .unwrap_or(1.0)
+        .clamp(0.0, 1.0),
         two_sided: flag("F_RENDER_BACKFACES"),
         unlit: flag("F_UNLIT"),
         paint: if flag("F_VERTEX_COLOR") || flag("F_PAINT_VERTEX_COLORS") { number(&["g_fVertexColorStrength1"]).unwrap_or(1.0).clamp(0.0, 1.0) } else { 0.0 },
@@ -160,5 +172,21 @@ mod tests {
         assert_eq!(with("F_ADDITIVE_BLEND").blend, Blend::Add);
         assert_eq!(with("F_UNLIT").blend, Blend::Mix);
         assert!(with("F_UNLIT").unlit);
+    }
+
+    #[test]
+    fn glass_lets_through_what_is_behind_it() {
+        let with = |mask: &str| {
+            from_data(&Node::Object(vec![
+                ("m_intParams".into(), Node::List(vec![entry("F_GLASS", "m_nValue", Node::Int(1))])),
+                ("m_floatParams".into(), Node::List(vec![entry("g_flCloakFactor1", "m_flValue", Node::Float(0.75)), entry("g_flOpacityScale1", "m_flValue", Node::Float(0.5))])),
+                ("m_textureParams".into(), Node::List(vec![entry("g_tGlass", "m_pValue", Node::Text(mask.into()))])),
+            ]))
+        };
+        let dome = with("materials/default/default_mask_tga_344101f8.vtex");
+        assert_eq!((dome.blend, dome.opacity), (Blend::Glass, 0.75));
+        // A body of goo with a picture of where it is goo is shown solid.
+        let goo = with("models/goo/materials/goo_glass.vtex");
+        assert_eq!((goo.blend, goo.opacity), (Blend::Solid, 0.5));
     }
 }

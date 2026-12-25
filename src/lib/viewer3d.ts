@@ -5,6 +5,8 @@
 
 import { distance, hexOf, mainOf, PAINTER, painterValues, rgbOf, setPainter, toLight, toScreen, type Recolor } from "./recolor";
 import { Swing, type SceneCloth } from "./cloth";
+import { Painter } from "./effects/paint";
+import { Player, type Effects } from "./effects/player";
 
 interface SceneMesh {
   name: string;
@@ -42,7 +44,7 @@ interface SceneMaterial {
   glowScale: number;
   glowColor: number;
   cut: number | null;
-  blend: "solid" | "mix" | "add";
+  blend: "solid" | "mix" | "add" | "glass";
   opacity: number;
   twoSided: boolean;
   unlit: boolean;
@@ -111,11 +113,13 @@ const BONE_BYTES = 12;
 
 export type Light = "studio" | "day" | "dark";
 
-/** Direction, color and strength of the lights; the sky lights from above, the ground from below. */
-const LIGHTS: Record<Light, { key: number[]; color: number[]; sky: number[]; ground: number[]; rim: number[] }> = {
-  studio: { key: [0.6, 0.45, 0.66], color: [2.9, 2.75, 2.6], sky: [1.35, 1.42, 1.55], ground: [0.72, 0.67, 0.65], rim: [0.75, 0.82, 0.95] },
-  day: { key: [0.45, -0.5, 0.74], color: [3.9, 3.7, 3.3], sky: [1.5, 1.7, 2.0], ground: [0.85, 0.8, 0.7], rim: [0.35, 0.4, 0.45] },
-  dark: { key: [-0.35, 0.6, 0.72], color: [1.5, 1.55, 1.9], sky: [0.36, 0.42, 0.62], ground: [0.2, 0.17, 0.19], rim: [1.3, 0.95, 0.7] },
+/** Direction, color and strength of the lights; the sky lights from above, the
+ *  ground from below. `page` is the backdrop as `preview.css` has it: the color
+ *  in the middle, the one further out and where that is, the one in the corners. */
+const LIGHTS: Record<Light, { key: number[]; color: number[]; sky: number[]; ground: number[]; rim: number[]; page: [string, string, number, string] }> = {
+  studio: { key: [0.6, 0.45, 0.66], color: [2.9, 2.75, 2.6], sky: [1.35, 1.42, 1.55], ground: [0.72, 0.67, 0.65], rim: [0.75, 0.82, 0.95], page: ["#5a6076", "#343949", 0.55, "#1d2029"] },
+  day: { key: [0.45, -0.5, 0.74], color: [3.9, 3.7, 3.3], sky: [1.5, 1.7, 2.0], ground: [0.85, 0.8, 0.7], rim: [0.35, 0.4, 0.45], page: ["#a3b0c2", "#6f7c90", 0.6, "#454f60"] },
+  dark: { key: [-0.35, 0.6, 0.72], color: [1.5, 1.55, 1.9], sky: [0.36, 0.42, 0.62], ground: [0.2, 0.17, 0.19], rim: [1.3, 0.95, 0.7], page: ["#2f3242", "#181a23", 0.6, "#0c0d12"] },
 };
 
 const VERTEX = `#version 300 es
@@ -164,13 +168,14 @@ in vec3 vFacing;
 in vec2 vTexture;
 in vec4 vPaint;
 uniform sampler2D uColor, uNormal, uOcclusion, uGlow, uTintMask;
-uniform bool uHasNormal, uUnlit, uSolid;
+uniform bool uHasNormal, uUnlit, uSolid, uGlass;
 uniform vec3 uEye, uTint, uAdjust, uAverage, uGlowTint;
 uniform vec3 uKey, uKeyColor, uSky, uGround, uRim;
 uniform vec4 uPart;
 uniform float uGlowScale, uGlowColor, uCut, uOpacity, uPaint;
 // What is drawn: 0 the model, 1 the plain colors of its textures, 2 a number
-// for each of its parts, 3 the model with one change of color lit up.
+// for each of its parts, 3 the model with one change of color lit up, 5 only
+// how far away it is.
 uniform int uDraw, uNumber;
 // The part pointed at: 1 it is lit up, 2 it is hidden and drawn as a shade,
 // 3 what is in front of it lets it shine through.
@@ -211,6 +216,7 @@ void main() {
   vec4 color = texture(uColor, vTexture);
   float opacity = uSolid ? 1.0 : color.a * uOpacity * uPart.a * mix(1.0, vPaint.a, uPaint);
   if (uCut >= 0.0 && color.a < uCut) discard;
+  if (uDraw == 5) return;
   if (uDraw == 1 || uDraw == 2) {
     if (opacity < 0.5) discard;
     vec3 plain = mix(1.055 * pow(color.rgb, vec3(1.0 / 2.4)) - 0.055, color.rgb * 12.92, vec3(lessThanEqual(color.rgb, vec3(0.0031308))));
@@ -245,6 +251,16 @@ void main() {
   }
   vec3 shine = mix(linear(uGlowTint), linear(uGlowTint) * albedo, uGlowColor);
   light = mix(light, shine, clamp(glow, 0.0, 1.0)) + shine * glow * 0.5;
+  if (uGlass) {
+    // Its color takes from what shines through it, more so where one looks along it.
+    float facing = max(abs(dot(n, toEye)), 0.05);
+    vec3 through = min(pow(clamp(albedo, 0.01, 1.0), vec3(1.0 / facing)), 1.0) * uOpacity;
+    float clear = dot(through, vec3(0.2126, 0.7152, 0.0722));
+    float edge = pow(1.0 - facing, 3.0);
+    float spot = pow(max(dot(n, normalize(uKey + toEye)), 0.0), 160.0);
+    light = light * (1.0 - uOpacity) + (through - clear) * 0.35 + (uSky * 0.02 + uRim * edge * 0.12) + uKeyColor * spot * 0.35;
+    if (uMark == 0) opacity = 1.0 - pow(clear, 1.0 / 2.2);
+  }
   // Bright parts fade towards white instead of being cut off.
   light = light * (1.0 + light / 9.0) / (1.0 + light);
   if (uDraw == 3) light = mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722)) * 0.12 + 0.01), light, mark);
@@ -254,8 +270,8 @@ void main() {
     if (uMark == 2) opacity = 0.3 + 0.5 * edge;
     if (uMark == 3) opacity = 0.22 + 0.45 * edge;
   }
-  // Times its opacity, so that hair and glass have no dark rim where nothing is behind them.
-  result = vec4(pow(light * 1.25, vec3(1.0 / 2.2)) * opacity, opacity);
+  // Times its opacity, so that hair has no dark rim where nothing is behind it. What glass throws back is there in full.
+  result = vec4(pow(max(light, 0.0) * 1.25, vec3(1.0 / 2.2)) * (uGlass && uMark == 0 ? 1.0 : opacity), opacity);
 }`;
 
 type Vec = [number, number, number];
@@ -293,8 +309,14 @@ interface Loaded {
 
 /** Behind the five pictures of a material. */
 const BONES_UNIT = 5;
+const NONE = new Float32Array(0);
+/** Projection times view, column by column, and what makes a distance from how deep something was drawn. */
+interface View {
+  view: Float32Array;
+  far: [number, number];
+}
 const FIELD = (32 * Math.PI) / 180;
-const DRAW = { model: 0, colors: 1, materials: 2, lit: 3, parts: 4 };
+const DRAW = { model: 0, colors: 1, materials: 2, lit: 3, parts: 4, depth: 5 };
 /** Pixels in each direction that are looked at to pick a color. */
 const PICK = 5;
 const MIDDLE = (PICK * PICK) >> 1;
@@ -346,6 +368,11 @@ export class ModelView {
   private swing: Swing | null = null;
   private loose = true;
   private swaying = false;
+  /** The effects of the model that is shown, what plays and what draws them, and whether they are to be seen. */
+  private effects: Effects | null = null;
+  private player: Player | null = null;
+  private painter: Painter | null = null;
+  private glows = true;
   private bones!: WebGLTexture;
   private pose = new Float32Array(0);
   /** The player has moved the camera since all of the model was put in view. */
@@ -353,7 +380,7 @@ export class ModelView {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private onChange: (state: { lost?: boolean; spinning?: boolean }) => void = () => {},
+    private onChange: (state: { lost?: boolean; spinning?: boolean; broken?: unknown }) => void = () => {},
     /** A click that did not turn the model, by its place in the window. */
     private onClick: (x: number, y: number) => void = () => {},
     /** Where the pointer is while it does not turn the model; `null`: gone. */
@@ -425,10 +452,13 @@ export class ModelView {
       this.lost = false;
       this.places.clear();
       this.picking = null;
+      this.painter = null;
       this.prepare();
       const scene = this.loaded?.scene;
+      const { effects } = this;
       this.loaded = null;
       if (scene) this.show(scene, false);
+      this.setEffects(effects);
       this.onChange({ lost: false });
     };
     canvas.addEventListener("webglcontextlost", lost);
@@ -538,6 +568,7 @@ export class ModelView {
     this.swaying = this.swing !== null;
     if (!motion) delete this.canvas.dataset.cloth;
     this.stand();
+    this.burn((player) => player.settle(this.stands()));
     // Until the player has moved the camera, all of the model stays in view.
     if (this.touched) this.draw();
     else this.frameIt();
@@ -551,6 +582,55 @@ export class ModelView {
     this.swaying = on && this.swing !== null;
     this.last = 0;
     this.stand();
+    this.draw();
+  }
+
+  /** The matrices of the bones as they are now; none while the model stands as it was made. */
+  private stands(): Float32Array {
+    return this.moves() ? this.pose : NONE;
+  }
+
+  /** Takes the effects the model shows by itself, or with `null` none. Gives
+   *  back whether there is anything to see of them, and which of their steps
+   *  are not known here. */
+  setEffects(effects: Effects | null): { any: boolean; strange: string[] } {
+    this.effects = null;
+    this.player = null;
+    let strange: string[] = [];
+    delete this.canvas.dataset.effects;
+    if (effects && effects.info.roots.length > 0) {
+      const player = new Player(effects.info);
+      if (player.any) {
+        this.painter ??= new Painter(this.gl);
+        this.painter.load(effects);
+        player.settle(this.stands());
+        this.player = player;
+        this.effects = effects;
+      }
+      strange = [...player.stage.strange].sort();
+    }
+    this.last = 0;
+    this.draw();
+    return { any: this.player !== null, strange };
+  }
+
+  /** Does something with the effects. When one of them cannot go on, the model is shown without. */
+  private burn(run: (player: Player) => void) {
+    if (!this.player) return;
+    try {
+      run(this.player);
+    } catch (e) {
+      this.player = this.effects = null;
+      delete this.canvas.dataset.effects;
+      this.onChange({ broken: e });
+    }
+  }
+
+  /** Whether the effects are to be seen. */
+  setGlow(on: boolean) {
+    if (on === this.glows) return;
+    this.glows = on;
+    this.last = 0;
     this.draw();
   }
 
@@ -751,7 +831,8 @@ export class ModelView {
     const goes = this.playing && this.motion !== null && this.motion.frames > 1 && this.motion.seconds > 0;
     // Cloth goes on falling while the animation is held, until it hangs still.
     const sways = this.swing !== null && this.loose && this.moves() && this.swaying;
-    if (this.spinning || goes || sways) {
+    const burns = this.player !== null && this.glows && this.playing;
+    if (this.spinning || goes || sways || burns) {
       // A picture that is saved in between has no time of its own.
       if (time > 0) {
         const since = this.last ? Math.min(100, time - this.last) : 0;
@@ -764,6 +845,12 @@ export class ModelView {
           this.at = next % this.motion!.seconds;
         }
         if (goes || sways) this.stand(since / 1000, cut);
+        if (burns) {
+          this.burn((player) => {
+            player.follow(this.stands(), cut);
+            player.advance(since / 1000);
+          });
+        }
       }
       this.draw();
     }
@@ -774,16 +861,31 @@ export class ModelView {
       canvas.height = h;
     }
     gl.viewport(0, 0, w, h);
-    this.render(w / h, this.recolor && this.shown !== null ? DRAW.lit : DRAW.model);
+    const what = this.recolor && this.shown !== null ? DRAW.lit : DRAW.model;
+    const matrix = this.render(w / h, what);
+    if (what === DRAW.model && this.loaded) this.burn((player) => this.sparkle(player, matrix, w, h, time === 0));
+  }
+
+  /** Draws the effects over the model; `alone`: for a picture without a background. */
+  private sparkle(player: Player, matrix: View, w: number, h: number, alone: boolean) {
+    const { eye, from, right, up } = this.camera();
+    const cards = this.glows ? player.build({ eye, from, right, up }) : null;
+    const seen = !cards ? "off" : cards.count > 0 ? "seen" : "none";
+    if (this.canvas.dataset.effects !== seen) this.canvas.dataset.effects = seen;
+    if (!cards) return;
+    const { color, sky, ground, page } = LIGHTS[this.light];
+    const middle = (list: number[]) => (list[0]! + list[1]! + list[2]!) / 3;
+    const part = (hex: string) => rgbOf(hex).map((v) => v / 255) as Vec;
+    const light = (middle(sky) + middle(ground)) * 0.31 + middle(color) * 0.155;
+    this.painter!.draw(cards, { matrix: matrix.view, far: matrix.far, camera: { eye, from, right, up }, light, page: [part(page[0]), part(page[1]), page[2], part(page[3])], alone }, w, h, () => this.render(w / h, DRAW.depth));
   }
 
   /** Draws the model into what is bound, `wide` times as wide as high. */
-  private render(wide: number, what: number) {
+  private render(wide: number, what: number): View {
     const { gl } = this;
     gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!this.loaded) return;
 
     const { eye, from, right, up } = this.camera();
     const near = Math.max(this.away * 0.01, this.away - this.radius * 4);
@@ -803,6 +905,8 @@ export class ModelView {
     view[13] = -sy * dot(up, eye);
     view[14] = -a * dot(from, eye) + b;
     view[15] = dot(from, eye);
+    const out: View = { view, far: [a, b] };
+    if (!this.loaded) return out;
 
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.place("uView"), false, view);
@@ -849,14 +953,14 @@ export class ModelView {
         }
       }
     };
-    for (const pass of picking ? (["solid", "mix"] as const) : (["solid", "mix", "add"] as const)) {
+    for (const pass of what === DRAW.depth ? (["solid"] as const) : picking ? (["solid", "mix"] as const) : (["solid", "mix", "add"] as const)) {
       if (pass === "solid" || picking) gl.disable(gl.BLEND);
       else {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, pass === "mix" ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
       }
       gl.depthMask(pass === "solid" || picking);
-      drawParts(1, (part, m) => m.blend === pass && !this.hidden.has(part.wears));
+      drawParts(1, (part, m) => (m.blend === "glass" ? "mix" : m.blend) === pass && !this.hidden.has(part.wears));
     }
     if (marked !== null) {
       gl.enable(gl.BLEND);
@@ -869,6 +973,7 @@ export class ModelView {
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
+    return out;
   }
 
   /** Shows the model with other colors; `shown` lights up what one of the changes touches. */
@@ -1025,7 +1130,8 @@ export class ModelView {
     gl.uniform4fv(this.place("uSheet"), own?.sheet ?? [0, 0, 0, 0]);
     gl.uniform1i(this.place("uHasNormal"), m.normal === null ? 0 : 1);
     gl.uniform1i(this.place("uUnlit"), m.unlit ? 1 : 0);
-    gl.uniform1i(this.place("uSolid"), m.blend === "solid" ? 1 : 0);
+    gl.uniform1i(this.place("uSolid"), m.blend === "solid" || m.blend === "glass" ? 1 : 0);
+    gl.uniform1i(this.place("uGlass"), m.blend === "glass" ? 1 : 0);
     gl.uniform3fv(this.place("uTint"), m.tint);
     gl.uniform3fv(this.place("uAdjust"), m.adjust);
     gl.uniform3fv(this.place("uAverage"), m.average);
@@ -1046,7 +1152,10 @@ export class ModelView {
   picture(): Promise<Blob | null> {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.paint(0);
-    return new Promise((done) => this.canvas.toBlob(done, "image/png"));
+    const picture = new Promise<Blob | null>((done) => this.canvas.toBlob(done, "image/png"));
+    // On the page the effects lie over the backdrop again.
+    if (this.player) this.draw();
+    return picture;
   }
 
   /** The whole model from the front, as the cover of a mod (a data URL). */
@@ -1081,6 +1190,7 @@ export class ModelView {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = -1;
     this.stop.forEach((s) => s());
+    this.painter?.dispose();
     this.clear();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
