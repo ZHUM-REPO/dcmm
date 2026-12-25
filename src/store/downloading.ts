@@ -7,6 +7,18 @@ import { isMature, itemKey, veilOf } from "../lib/mature";
 import type { DownloadItem, GbSummary } from "../lib/types";
 import type { AppStore, CollectionDownload, GetApp, SetApp, Toast } from "./state";
 
+/** Whether a file is still on its way: a paused one is not, and one that waits
+ *  for the end of a game says so itself. */
+export const isUnderWay = (item: DownloadItem): boolean => item.status === "queued" || item.status === "downloading" || item.status === "installing";
+
+/** How far these files are together, from 0 to 1; null: not known yet. */
+export function progressOf(downloads: DownloadItem[], files: number[]): number | null {
+  const mine = files.map((f) => downloads.find((d) => d.fileId === f)).filter((d) => d !== undefined);
+  const total = mine.reduce((sum, d) => sum + d.total, 0);
+  if (total === 0) return null;
+  return mine.reduce((sum, d) => sum + (d.finishedAt ? d.total : d.received), 0) / total;
+}
+
 /** The one message after "Download all". */
 export function batchDone(batch: Batch, show: (modId: string) => void): [Toast["level"], string, Toast["action"]] {
   const { modName, size, arrived, off, modId } = batch;
@@ -68,7 +80,7 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
       const downloads = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
       if (downloads) {
         set({ downloads });
-        get().toast("info", `Downloading "${request.name}"`);
+        get().downloadToast(`Downloading "${request.name}"`, [request.fileId]);
       }
     },
     queueDownloads: async (requests, modName) => {
@@ -80,7 +92,7 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
       if (downloads) {
         set({ downloads });
         logger.info(`queued ${requests.length} file(s) of "${modName}"`);
-        get().toast("info", `Downloading ${requests.length} files of "${modName}"`);
+        get().downloadToast(`Downloading ${requests.length} files of "${modName}"`, requests.map((r) => r.fileId));
       }
     },
     queueAllFiles: async (requests, modName) => {
@@ -99,7 +111,7 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
       if (!downloads) return;
       set({ downloads });
       logger.info(`queued all ${requests.length} missing files of "${modName}"`);
-      get().toast("info", `Downloading ${requests.length} files of "${modName}"`);
+      get().downloadToast(`Downloading ${requests.length} files of "${modName}"`, requests.map((r) => r.fileId));
     },
     donePicking: (modId, fileId) => set((s) => ({ filePicks: s.filePicks.filter((p) => !(p.modId === modId && p.fileId === fileId)) })),
     pauseDownload: async (id) => {

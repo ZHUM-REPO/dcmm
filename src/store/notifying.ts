@@ -13,7 +13,7 @@ export function notify({ title, body }: { title: string; body: string }): void {
 }
 
 export const keepForLater = (notice: Notice): void => {
-  waiting.push(notice);
+  if (!waiting.some((w) => w.text === notice.text)) waiting.push(notice);
 };
 
 /** The game is over: everything in one, unless the player looks at DCMM already. */

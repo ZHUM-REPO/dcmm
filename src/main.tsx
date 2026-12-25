@@ -8,6 +8,7 @@ import { readPref } from "./lib/prefs";
 import { applyTheme, DEFAULT_THEME } from "./lib/themes";
 import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/fraunces/wght.css";
+import { applyPlace, readPlace } from "./lib/messagePlace";
 import { applyMotion, readMotion } from "./lib/motion";
 import "./styles/base.css";
 import "./styles/components.css";
@@ -20,6 +21,7 @@ behaveLikeAnApp();
 applyTheme(DEFAULT_THEME);
 document.documentElement.dataset.pattern = readPref("pattern") === "off" ? "off" : "on";
 applyMotion(readMotion());
+applyPlace(readPlace());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

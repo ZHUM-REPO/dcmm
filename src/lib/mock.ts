@@ -514,6 +514,8 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
     gameRunning = on;
     emit("game://running", on);
   },
+  /** The program has something to say. */
+  say: (level: string, message: string) => emit("app://toast", { level, message }),
   /** Notifications that the system would have shown. */
   notified,
   follows: () => followView(),

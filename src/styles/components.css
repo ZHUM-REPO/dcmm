@@ -791,7 +791,8 @@ input[type="color"] {
 .toasts {
   position: fixed;
   /* Bottom left of the content area, above the status bar: away from the page
-     actions (top right) and dialog buttons (bottom right). */
+     actions (top right) and dialog buttons (bottom right). Another place can
+     be chosen in the settings. */
   left: 256px;
   bottom: 40px;
   z-index: 90;
@@ -800,6 +801,23 @@ input[type="color"] {
   gap: 8px;
   width: min(420px, calc(100vw - 262px));
   pointer-events: none;
+}
+
+[data-messages$="right"] .toasts {
+  left: auto;
+  right: 16px;
+}
+
+[data-messages="top"] .toasts,
+[data-messages="bottom"] .toasts {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+
+[data-messages^="top"] .toasts {
+  top: 56px;
+  bottom: auto;
 }
 
 .toast {
@@ -827,6 +845,25 @@ input[type="color"] {
     transform: translateY(10px);
     opacity: 0;
   }
+}
+
+[data-messages^="top"] .toast {
+  animation-name: toast-in-above;
+}
+
+@keyframes toast-in-above {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+
+.toast-progress {
+  display: grid;
+  grid-template-columns: 1fr 4ch;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .toast-info {

@@ -128,6 +128,7 @@ Marks used below:
 | Server Picker: block relay locations to steer matchmaking | since 0.107.0, together with the user's own Deadlock Server Blocker: Valve's places by region with ping and the matches played there, blocks for single places, regions, a ping limit or own choices, for Deadlock alone; Windows asks for each change. DCMM takes over the Server Blocker's rules. The Server Blocker's connection analyzer (jitter, traceroute, bufferbloat) and its self-test stay there |
 | Hints at features that are easy to miss | since 0.108.0: twelve of DCMM's own, one at a time beside the control, at most one in twelve hours; **Settings > Application** switches them off |
 | Notifications of the system while the app is in the background, waiting during a game (after 2.4) | since 0.118.0: **Settings > Application > Notifications**, off at first; during a game they wait and come in one |
+| Place of messages, and one for each operation with its progress (after 2.4) | since 0.119.0: six places to choose from in **Settings > Application**; a download has one message with its progress |
 | Discord game presence | since 0.106.0: **Settings > Discord** (off until switched on) shows where the player is in Deadlock, the hero with a picture and how many mods are on; own texts with placeholders for each of nine phases. DMM also knows the size of the party, and can leave it out; DCMM does not read it |
 | Squads and friends (**S**, account) | no |
 | Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links |
@@ -196,7 +197,7 @@ preview, 0.113.0 shows the effects there that a model always has, and 0.114.0
 those of abilities. 0.115.0 is the first part of the clean-up for 1.0, and
 0.116.0 puts crosshairs into the game's own settings. 0.117.0 puts right what
 real downloads and a day of tests in the game found. 0.118.0 has notifications
-of the system. Next:
+of the system, and 0.119.0 lets the place of messages be chosen. Next:
 
 1. Plugins and other sources of mods.
 

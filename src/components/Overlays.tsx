@@ -1,12 +1,13 @@
 // Toasts, the confirm dialog, the first-run welcome and the crash screen.
 
-import { CircleAlert, CircleCheck, FolderOpen, Info, Search, TriangleAlert, Wand2, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, FolderOpen, Info, Search, TriangleAlert, Wand2, X } from "lucide-react";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { api, pickFolder } from "../lib/api";
 import { logger } from "../lib/log";
+import { progressOf } from "../store/downloading";
 import { useApp } from "../store/app";
 import { Logo } from "./Logo";
-import { Button, CloseWindowButton, Modal, Notice } from "./ui";
+import { Button, CloseWindowButton, Modal, Notice, Progress } from "./ui";
 
 const TOAST_ICONS = {
   info: <Info size={16} aria-hidden />,
@@ -15,15 +16,33 @@ const TOAST_ICONS = {
   error: <CircleAlert size={16} aria-hidden />,
 };
 
+/** How far the files of a message are. */
+function ToastProgress({ files }: { files: number[] }) {
+  const done = useApp((s) => progressOf(s.downloads, files));
+  return (
+    // Read out at every step it would be all that is heard.
+    <span className="toast-progress" aria-hidden>
+      <Progress value={done} />
+      <span className="faint small">{done === null ? "" : `${Math.floor(done * 100)}%`}</span>
+    </span>
+  );
+}
+
 export function Toasts() {
-  const toasts = useApp((s) => s.toasts);
+  const all = useApp((s) => s.toasts);
+  // The Downloads page shows how far they are itself.
+  const onDownloads = useApp((s) => s.page === "downloads");
+  const toasts = onDownloads ? all.filter((t) => !t.files) : all;
   const dismiss = useApp((s) => s.dismissToast);
   return (
     <div className="toasts" aria-live="polite" data-over-windows>
       {toasts.map((toast) => (
         <div key={toast.id} className={`toast toast-${toast.level}`} role={toast.level === "error" ? "alert" : "status"}>
-          {TOAST_ICONS[toast.level]}
-          <span className="grow">{toast.message}</span>
+          {toast.files ? <Download size={16} aria-hidden /> : TOAST_ICONS[toast.level]}
+          <span className="grow">
+            {toast.message}
+            {toast.files && <ToastProgress files={toast.files} />}
+          </span>
           {toast.action && (
             <button
               type="button"

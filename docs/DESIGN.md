@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.118.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.119.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -80,7 +80,7 @@ backtrace.
 | `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 283 interface checks pass |
+| `npm run test:ui` | 285 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,18 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.119.0: messages in the window.** DMM's next version has a place for its
+messages to choose, and one for each operation instead of two. In DCMM:
+- *The place* is one of six, in a small picture of the window under Settings >
+  Application; choosing one shows a message there. It is kept like the choice of
+  movement, beside the settings, and applied before the first page is drawn.
+- *A download* had a message when it began and another when it was done. Now the
+  first stays with the progress of its files (those of "Download all" together)
+  until the last of them arrived, and then makes room for what is said about
+  that. Pausing takes it away, and so does its X; the Downloads page shows the
+  progress itself, so it is not shown there.
+- The same message is not in the window twice.
 
 **0.118.0: notifications of the system.** DMM has them in the version it works
 on now: optional, and waiting while the game runs. In DCMM the switch is in

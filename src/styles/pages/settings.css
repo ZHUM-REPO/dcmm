@@ -46,3 +46,32 @@
     display: none;
   }
 }
+
+/* The window in small, with the six places a message can have. */
+.message-places {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  gap: 14px 6px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.message-places button {
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.message-places button:hover {
+  border-color: var(--accent);
+}
+
+.message-places button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+}

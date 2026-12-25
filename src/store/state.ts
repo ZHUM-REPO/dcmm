@@ -428,6 +428,9 @@ export interface AppStore {
   putOffAppUpdate: () => void;
   installAppUpdate: () => Promise<void>;
   toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"]) => void;
+  /** Says that these files are on their way, and how far, in one message. What
+   *  is said when the last of them is done takes its place. */
+  downloadToast: (message: string, files: number[]) => void;
   dismissToast: (id: number) => void;
   /** Tells somebody who looks at another window, when they want that. During a
    *  game it is kept until the game is over. */

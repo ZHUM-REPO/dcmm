@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.119.0",
+    "date": "2026-12-25",
+    "added": [
+      "Choose where DCMM's messages appear: any corner of the window, or the middle at the top or bottom (Settings > Application)."
+    ],
+    "changed": [
+      "The message about a download shows how far it is, and turns into what became of it when it is done.",
+      "The same message is not shown twice at a time."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.118.0",
     "date": "2026-12-25",
     "added": [

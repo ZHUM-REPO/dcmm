@@ -5392,6 +5392,50 @@ try {
   });
   await page.context().close();
 
+  // ---- messages in the window ----------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("messages: one of a download says how far it is, and makes room for what became of it", async () => {
+    await nav(page, "Mods Store");
+    const card = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") });
+    await card.first().waitFor();
+    const seen = [];
+    const under = page.locator(".toast:has(.toast-progress)");
+    for (let i = 0; i < 6 && seen.length === 0; i++) {
+      const name = (await card.first().locator(".mod-name").innerText()).trim();
+      await card.first().locator(".card-action").click();
+      const how = await page.waitForFunction(() => (document.querySelector(".gb-details") ? "page" : document.querySelector(".toast-progress") ? "download" : null));
+      if ((await how.jsonValue()) === "download") {
+        expect((await under.innerText()).startsWith(`Downloading "${name}"`), await under.innerText());
+        while ((await under.count()) > 0) {
+          const percent = await under.locator(".small").innerText({ timeout: 300 }).catch(() => "");
+          if (percent) seen.push(Number.parseInt(percent, 10));
+          await page.waitForTimeout(40);
+        }
+        await page.locator(`.toast:has-text('Installed "${name}"')`).waitFor();
+      } else {
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".gb-details", { state: "detached" });
+      }
+    }
+    expect(seen.length > 1 && seen.every((p, i) => i === 0 || p >= seen[i - 1]), `it went ${seen}`);
+  });
+  await check("messages: where they appear is chosen in the settings, and holds", async () => {
+    await settingsSection(page, "Application");
+    const place = page.locator('[role="radiogroup"][aria-label="Place of messages"]');
+    expect((await place.locator('[aria-checked="true"]').getAttribute("aria-label")) === "Bottom left", "where they were so far");
+    for (const [name, right, below] of [["Top left", false, false], ["Top right", true, false], ["Bottom right", true, true]]) {
+      await place.locator(`[aria-label="${name}"]`).click();
+      const box = await page.locator('.toast:has-text("Messages appear here now.")').last().boundingBox();
+      const { width, height } = page.viewportSize();
+      expect(box.x + box.width / 2 > width / 2 === right && box.y > height / 2 === below, `${name}: ${JSON.stringify(box)}`);
+      expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, `${name} is inside the window: ${JSON.stringify(box)}`);
+    }
+    await page.reload();
+    await page.waitForSelector(".nav-item");
+    expect((await page.evaluate(() => document.documentElement.dataset.messages)) === "bottom-right", "kept for the next start");
+  });
+  await page.context().close();
+
   // ---- notifications of the system -----------------------------------------------------
   page = await openApp(browser, "", problems);
   const notified = () => page.evaluate(() => window.__dcmmPreview.notified);
@@ -5426,16 +5470,18 @@ try {
     await page.evaluate(() => window.__dcmmPreview.tellRunning(true));
     await page.locator('button:has-text("Stop game")').waitFor();
     await lookAway(true);
-    for (let i = 0; i < 2; i++) {
-      await page.click('.page-head button:has-text("Check for updates")');
-      await page.locator('.toast:has-text("available")').nth(i).waitFor();
-    }
+    const say = (level, message) => page.evaluate(([level, message]) => window.__dcmmPreview.say(level, message), [level, message]);
+    await say("success", "Something is done");
+    await say("success", "Something is done");
+    expect((await page.locator('.toast:has-text("Something is done")').count()) === 1, "the same message is not there twice");
+    await say("error", "Something went wrong: the reason");
+    await page.locator('.toast:has-text("Something went wrong")').waitFor();
     expect((await notified()).length === 2, "nothing during the game");
     await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
     await page.locator('button:has-text("Launch modded")').waitFor();
     await soon(async () => (await notified()).length === 3, "the summary after the game");
     const last = (await notified())[2];
-    expect(/^While you played: \d+ messages/.test(last.title) && last.body.split("\n").length >= 2, JSON.stringify(last));
+    expect(last.title === "While you played: 2 messages, 1 of them about a problem" && last.body === "Something went wrong: the reason\nSomething is done", JSON.stringify(last));
     await lookAway(false);
   });
   await page.context().close();

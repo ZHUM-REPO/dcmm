@@ -189,6 +189,9 @@ export interface ToastMessage {
   message: string;
   /** A button in the notice. */
   action?: { label: string; run: () => void };
+  /** Downloads it is about, by their GameBanana numbers: it shows how far they
+   *  are and stays until they are done. */
+  files?: number[];
 }
 
 /** Stable: finished versions that were tried in the running game. Experimental: every version. */

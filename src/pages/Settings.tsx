@@ -15,6 +15,7 @@ import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../l
 import { useAsync } from "../lib/hooks";
 import { changeProgress, useHintProgress } from "../lib/hints";
 import { applyNsfwBlur } from "../lib/mature";
+import { PLACES, readPlace, savePlace } from "../lib/messagePlace";
 import { SORTS } from "../lib/storeSorts";
 import type { DeployMethod, GbSort, LogLevel, NsfwMode, UpdateChannel } from "../lib/types";
 import { PREVIEW_VOLUME, readMotion, readPreviewVolume, saveMotion, savePreviewVolume } from "../lib/motion";
@@ -130,6 +131,40 @@ function AppUpdates() {
 }
 
 /** The drawn pattern behind the pages can be switched off. */
+/** Where messages appear, chosen in a small picture of the window. */
+function MessagePlace() {
+  const [place, setPlace] = useState(readPlace());
+  const toast = useApp((s) => s.toast);
+  const name = PLACES.find((p) => p.id === place)?.label ?? "";
+  return (
+    <div className="field field-inline">
+      <span className="field-text">
+        <span className="field-label">Place of messages</span>
+        <span className="field-hint">Where DCMM says in its window that something is done or went wrong. Now: {name.toLowerCase()}.</span>
+      </span>
+      <span className="message-places field-control" role="radiogroup" aria-label="Place of messages">
+        {PLACES.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            // biome-ignore lint/a11y/useSemanticElements: a picture of the window, not a list
+            role="radio"
+            aria-checked={id === place}
+            aria-label={label}
+            title={label}
+            className={id === place ? "active" : ""}
+            onClick={() => {
+              setPlace(id);
+              savePlace(id);
+              toast("info", "Messages appear here now.");
+            }}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /** Notifications of the system, tried right when they are switched on. */
 function NotificationsToggle() {
   const on = useApp((s) => s.settings.notifications);
@@ -775,6 +810,7 @@ export function SettingsPage() {
         <AppUpdates />
         <PatternToggle />
         <MotionChoice />
+        <MessagePlace />
         <NotificationsToggle />
         <HintsToggle />
         <div className="row wrap">

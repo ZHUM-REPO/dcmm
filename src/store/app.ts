@@ -13,7 +13,7 @@ import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
 import type { AppUpdateStatus, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, ToastMessage } from "../lib/types";
-import { batchDone, batches, downloadingActions } from "./downloading";
+import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
@@ -164,7 +164,9 @@ export const useApp = create<AppStore>((set, get) => ({
               get().toast("error", `"${item.name}" failed: ${item.error ?? "unknown error"}`);
             }
           }
-          set({ downloads });
+          // What was said about files that are there now has done its part.
+          const left = new Set(downloads.filter(isUnderWay).map((d) => d.fileId));
+          set((s) => ({ downloads, toasts: s.toasts.filter((t) => !t.files || t.files.some((f) => left.has(f))) }));
         }),
         on<LibraryState>(EVENTS.library, (library) => get().setLibrary(library)),
         on<OneClick>(EVENTS.installLink, (link) =>
@@ -385,10 +387,14 @@ export const useApp = create<AppStore>((set, get) => ({
     await get().run("app-update-install", () => api.appUpdateInstallNow());
   },
 
+  downloadToast: (message, files) => {
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id: ++toastId, level: "info", message, files }] }));
+  },
   toast: (level, message, action) => {
     const id = ++toastId;
-    // At most three at a time, so a burst of messages cannot cover the page.
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, level, message, action }] }));
+    // At most three at a time, so a burst of messages cannot cover the page,
+    // and the same one is not there twice.
+    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message).slice(-2), { id, level, message, action }] }));
     const lifetime = action ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
     // Behind another window nobody has seen it yet.
     whenLookedAt(() => window.setTimeout(() => get().dismissToast(id), lifetime));
