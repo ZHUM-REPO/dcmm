@@ -1,12 +1,12 @@
 {
-  "version": "0.115.0",
-  "notes": "Your files are safer when something goes wrong: cut-off changes are put right at the next start, the lists of mods and profiles have copies, and other mod managers' files are left alone.",
+  "version": "0.116.0",
+  "notes": "Crosshairs work in the present Deadlock again: they go into the game's own reticle settings, and codes are the game's own.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.115.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.115.0-setup.exe",
-    "size": 6045946,
-    "sha256": "d0ac036f976359cb7275d60104e34aca8057a328fe054f5fa95917e48f680441"
+    "name": "DCMM-0.116.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.116.0-setup.exe",
+    "size": 6091806,
+    "sha256": "8ca509ff211f4fa3491349d1b4a0443034b734c5f9f321a499d6258fc48b7947"
   },
-  "signature": "xHgLa5f6jkparc01eJp2WBuRkXJBqW/Tf6xYUQBGWmx1Zf1MTGX1MD/bg+6Q3Ufex0nJQN1tfqWvE30dG+3ZCg=="
+  "signature": "MyLBexrhwHrwekNdolr1LN3c+LxTBzZMv96+q+08nIIxgsBcoQOzZkYUDu5x941vAr6LD3F5+Vv2GGwhPMuWCg=="
 }
