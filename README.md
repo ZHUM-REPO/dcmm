@@ -272,7 +272,13 @@ compared with side by side on Windows:
   download cache. Settings > Match data lets DCMM pass it on, and ask for the
   matches you just played, so that they get complete details. It is off until
   you switch it on; what goes out is the number of the match and the key,
-  nothing about you or your account.
+  nothing about you or your account. Since 0.122.0 it can also ask Deadlock's
+  servers for the keys of all your own matches, with a Steam login of its own:
+  you scan a QR code with the Steam app and allow it on your phone, DCMM never
+  sees your password, and signing out ends that login at Steam as well. Such a
+  login could do what Steam on your PC can, so DCMM says what it does with it
+  before you sign in, and keeps it locked with your Windows account. While it
+  asks, for a minute or so, Steam shows you as playing Deadlock.
 - **What you play, in Discord** (since 0.106.0): Settings > Discord shows your
   friends where you are in Deadlock (a match, the queue, the hideout, a map of
   your own), your hero with a picture, how many mods are on and how large your
@@ -1293,9 +1299,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 597 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 605 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 80 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 294 interface checks in a real browser
+npm run test:ui             # 298 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1314,7 +1320,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.121.0. The test suites above pass, and the real application was run in
+Version 0.122.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

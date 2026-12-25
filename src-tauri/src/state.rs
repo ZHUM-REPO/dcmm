@@ -78,6 +78,8 @@ pub struct AppState {
     pub discord: crate::services::discord::Discord,
     /// The match that is going on, for the live view.
     pub live: Mutex<crate::commands::live::Watched>,
+    /// DCMM's own login to the player's Steam account, for match data.
+    pub steam_account: crate::services::steam_account::SteamAccount,
     /// Held while match data is looked for and given on.
     pub match_data: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.

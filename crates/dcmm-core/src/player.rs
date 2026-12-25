@@ -19,7 +19,7 @@ use crate::deadlock_api::API_BASE;
 const STEAM_ID_BASE: u64 = 76_561_197_960_265_728;
 
 /// The account id (SteamID3) in a SteamID64, if it is a person's account.
-pub(crate) fn account_of(steam_id: u64) -> Option<u32> {
+pub fn account_of(steam_id: u64) -> Option<u32> {
     steam_id.checked_sub(STEAM_ID_BASE).and_then(|id| u32::try_from(id).ok()).filter(|id| *id != 0)
 }
 

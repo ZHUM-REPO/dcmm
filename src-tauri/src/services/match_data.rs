@@ -1,9 +1,11 @@
 //! Giving on the keys to the data of matches, when the player switched it on:
 //! what Steam's download cache holds goes to deadlock-api.com, which reads the
-//! matches with it, and it is asked for the matches that just ended. That is
+//! matches with it, and it is asked for the matches that just ended. With the
+//! player's own login (`steam_account`) their other matches follow. That is
 //! done when DCMM opens, when Deadlock closes, and when the player wants it.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::steam_account;
 use crate::state::{lock, AppState};
 use dcmm_core::deadlock_api::API_BASE;
 use dcmm_core::match_keys::{self, MatchKey, Shared};
@@ -38,7 +40,7 @@ fn file(state: &AppState) -> PathBuf {
 }
 
 /// What was given on so far.
-fn read(state: &AppState) -> Shared {
+pub fn read(state: &AppState) -> Shared {
     read_file(&file(state))
 }
 
@@ -124,6 +126,14 @@ pub async fn look(app: &AppHandle, why: &str) -> CmdResult<MatchData> {
     // Only now: what could not be sent is found again on the next look.
     shared.looked = Some(started);
     util::write_json(&file, &shared)?;
+
+    // What became of it is told beside the login.
+    let own = steam_account::round(app, &mut shared).await;
+    util::write_json(&file, &shared)?;
+    match own {
+        Ok(keys) => give(&state, &file, &mut shared, &keys).await?,
+        Err(e) => log::info!("match data: own matches were not asked for: {}", e.message),
+    }
     Ok(self::state(&state))
 }
 

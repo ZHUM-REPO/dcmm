@@ -8,6 +8,7 @@ import { plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
 import type { MatchData } from "../lib/types";
 import { useApp } from "../store/app";
+import { SteamAccountPart } from "./SteamAccountPart";
 import { Button, Field, Toggle } from "./ui";
 
 function summary(state: MatchData): string {
@@ -64,6 +65,7 @@ export function MatchDataPart() {
           </Button>
         </div>
       )}
+      <SteamAccountPart offered={on} onSignedIn={() => void look()} />
     </>
   );
 }

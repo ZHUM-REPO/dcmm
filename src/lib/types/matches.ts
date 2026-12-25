@@ -54,6 +54,28 @@ export interface MatchPlayer {
 
 export type Building = "guardian" | "walker" | "baseGuardian" | "shrine";
 
+/** DCMM's own login to the player's Steam account. */
+export interface SteamAccountState {
+  account: string | null;
+  /** Until when the login holds, in seconds since 1970. */
+  until: number | null;
+  /** While signing in: each text a row, "1" for a dark square. */
+  code: { rows: string[]; scanned: boolean } | null;
+  signingIn: boolean;
+  /** Matches are being asked for. */
+  asking: boolean;
+  /** How many more may be asked for today. */
+  left: number;
+  /** What became of the last try, when it did not work. */
+  problem: string | null;
+}
+
+export interface SteamSignedOut {
+  state: SteamAccountState;
+  /** Steam has ended the login, too. */
+  ended: boolean;
+}
+
 /** What was given on to deadlock-api.com so far. */
 export interface MatchData {
   /** Steam has a download cache on this PC. */

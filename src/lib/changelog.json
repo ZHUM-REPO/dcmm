@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.122.0",
+    "date": "2026-12-25",
+    "added": [
+      "Sign in to your Steam account in Settings > Match data, and DCMM gets the keys to your own matches from Deadlock's servers, without your opening each of them in the game. You scan a QR code with the Steam app and allow it on your phone, so DCMM never sees your password. Before the code it says what the login is used for and what others can see."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "0.121.0",
     "date": "2026-12-25",
     "added": [

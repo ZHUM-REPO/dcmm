@@ -1,6 +1,7 @@
-//! The two things DCMM has to ask Windows itself for, because Rust's library
-//! has no way to: starting a copy of DCMM with an administrator's rights, and
-//! a ping. This is the only file with `unsafe` in it.
+//! The three things DCMM has to ask Windows itself for, because Rust's library
+//! has no way to: starting a copy of DCMM with an administrator's rights, a
+//! ping, and locking a secret away so that only this Windows account can read
+//! it. This is the only file with `unsafe` in it.
 
 use std::ffi::OsStr;
 use std::io;
@@ -10,8 +11,9 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr::null;
 use std::time::Duration;
-use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::{LocalFree, WAIT_OBJECT_0};
 use windows_sys::Win32::NetworkManagement::IpHelper::{IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, ICMP_ECHO_REPLY};
+use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
@@ -76,6 +78,26 @@ pub fn run_as_admin(program: &Path, args: &str, window: isize, patience: Duratio
         }
     }
     Ok(code)
+}
+
+/// Locks a secret (`true`) or opens it again. Windows does it with a key of
+/// the account that is signed in: a copy of the file is of no use elsewhere.
+pub fn lock_away(secret: &[u8], lock: bool) -> io::Result<Vec<u8>> {
+    let input = CRYPT_INTEGER_BLOB { cbData: u32::try_from(secret.len()).map_err(io::Error::other)?, pbData: secret.as_ptr().cast_mut() };
+    let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    // SAFETY: `input` describes `secret`, which both calls only read, and it
+    // lives until they return. `output` is filled by them with memory of
+    // Windows' own, which is copied and then given back with `LocalFree`, as
+    // the documentation of both says. All other parameters may be null.
+    unsafe {
+        let call = if lock { CryptProtectData(&input, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) } else { CryptUnprotectData(&input, std::ptr::null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) };
+        if call == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let result = if output.pbData.is_null() { Vec::new() } else { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
+        LocalFree(output.pbData.cast());
+        Ok(result)
+    }
 }
 
 /// How long an answer to a ping takes, in milliseconds. `None`: no answer.

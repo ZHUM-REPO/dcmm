@@ -3087,6 +3087,71 @@ try {
   });
   problems.push(...shareLog.filter((line) => !line.includes("Could not connect to deadlock-api.com")));
   await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("steam account: what it means is said first; then a code is shown, allowed on the phone, and the login can be ended", async () => {
+    await settingsSection(page, "Match data");
+    expect((await page.locator('button:has-text("Sign in...")').count()) === 0, "no login is offered while nothing is shared");
+    await page.locator('.toggle[aria-label="Share match data"]').click();
+    await page.click('button:has-text("Sign in...")');
+    const dialog = page.locator(".modal");
+    for (const said of ["could do what Steam on your PC can", "at most 40 matches a day", "shows you as playing Deadlock", "Valve has no official way for this", "Authorized Devices"]) await dialog.locator(`li:has-text("${said}")`).waitFor();
+    expect((await dialog.locator(".steam-code-picture").count()) === 0, "no code before that was read");
+    await dialog.locator('button:has-text("Show the code")').click();
+    await dialog.locator('.steam-code-picture[aria-label="QR code for the Steam app"]').waitFor();
+    const first = await dialog.locator(".steam-code-picture path").getAttribute("d");
+    // A phone reads dark on white, whatever the theme.
+    expect((await dialog.locator(".steam-code-picture rect").getAttribute("fill")) === "#fff" && (await dialog.locator(".steam-code-picture path").getAttribute("fill")) === "#000", "dark on white");
+    await soon(async () => (await dialog.locator(".steam-code-picture path").getAttribute("d")) !== first, "a new code of Steam takes the place of the old one");
+    await dialog.locator('text="Now allow it on your phone."').waitFor();
+    await dialog.waitFor({ state: "detached" });
+    await page.locator('.toast:has-text("Signed in as velvetfox")').waitFor();
+    await page.locator('.steam-account:has-text("Signed in as velvetfox, until")').waitFor();
+    await page.locator('.steam-account:has-text("28 matches can still be asked for today.")').waitFor();
+    await page.click('button:has-text("Sign out")');
+    await page.locator(".modal").getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.locator('.toast:has-text("Signed out, and Steam has ended the login")').waitFor();
+    await page.locator('button:has-text("Sign in...")').waitFor();
+    expect((await page.locator(".steam-account").count()) === 0, "nobody is signed in any more");
+  });
+  await check("steam account: closing the window stops it, and it can be started again", async () => {
+    await page.click('button:has-text("Sign in...")');
+    const dialog = page.locator(".modal");
+    await dialog.locator('button:has-text("Show the code")').click();
+    await dialog.locator(".steam-code-picture").waitFor();
+    await dialog.locator('button:has-text("Cancel")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForTimeout(900);
+    expect((await page.locator('.toast:has-text("cancelled")').count()) === 0 && (await page.locator(".steam-account").count()) === 0, "nobody is signed in, and nothing is complained about");
+    await page.click('button:has-text("Sign in...")');
+    await dialog.locator('button:has-text("Show the code")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?nophone&steambusy", problems);
+  await check("steam account: a code nobody scans is said, and so is why nothing was asked", async () => {
+    await settingsSection(page, "Match data");
+    await page.locator('.toggle[aria-label="Share match data"]').click();
+    await page.locator('.notice:has-text("Your Steam account plays something right now.")').waitFor();
+    await page.click('button:has-text("Sign in...")');
+    await page.locator('.modal button:has-text("Show the code")').click();
+    await page.locator('.toast:has-text("Nobody scanned the code.")').waitFor();
+    // Back at the first page of the window, to try again.
+    await page.locator('.modal button:has-text("Show the code")').waitFor();
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?steamaccount&steambusy", problems);
+  await check("steam account: a login that is there can be ended while nothing is shared, and when Steam does not confirm it that is said", async () => {
+    await settingsSection(page, "Match data");
+    await page.locator('.steam-account:has-text("Signed in as")').waitFor();
+    expect((await page.locator('button:has-text("Look now")').count()) === 0, "nothing is shared");
+    await page.click('button:has-text("Sign out")');
+    await page.locator(".modal").getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.locator('.toast:has-text("Steam did not confirm that the login has ended"):has-text("Authorized Devices")').waitFor();
+    await page.locator(".steam-account").waitFor({ state: "detached" });
+    expect((await page.locator('button:has-text("Sign in...")').count()) === 0, "and nothing more is offered");
+  });
+  await page.context().close();
 
   // ---- the library by hero ----------------------------------------------------------------
   page = await openApp(browser, "?heronames", problems);

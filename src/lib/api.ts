@@ -108,6 +108,8 @@ import type {
   SharedOpened,
   ShareImported,
   SkinOverlap,
+  SteamAccountState,
+  SteamSignedOut,
   SteamStep,
   StorageState,
   SupportBundle,
@@ -221,6 +223,7 @@ export const EVENTS = {
   crash: "game://crashed",
   gameRunning: "game://running",
   discord: "discord://status",
+  steamAccount: "steam-account://state",
   storage: "storage://progress",
   painting: "preview://painting",
   networkCheck: "network://check",
@@ -265,6 +268,11 @@ export const api = {
   discordStatus: () => call<DiscordStatus>("discord_status"),
   matchDataState: () => call<MatchData>("match_data_state"),
   matchDataLook: () => call<MatchData>("match_data_look"),
+  steamAccountState: () => call<SteamAccountState>("steam_account_state"),
+  /** Answers when it was allowed on the phone; the code comes as an event. */
+  steamAccountSignIn: () => call<SteamAccountState>("steam_account_sign_in"),
+  steamAccountCancel: () => call<void>("steam_account_cancel"),
+  steamAccountSignOut: () => call<SteamSignedOut>("steam_account_sign_out"),
   /** The usual texts, and how these settings would look with this hero. */
   discordTexts: (settings: DiscordSettings, hero: string) => call<DiscordTexts>("discord_texts", { settings, hero }),
   discordPresetCode: (preset: DiscordPreset) => call<string>("discord_preset_code", { preset }),

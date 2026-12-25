@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.121.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.122.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 597 tests pass (596 without RAR support) |
+| `cargo test -p dcmm-core` | 605 tests pass (604 without RAR support) |
 | `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 294 interface checks pass |
+| `npm run test:ui` | 298 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,38 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.122.0: a Steam login of DCMM's own, for the player's matches.** The second of
+DMM's ways to a match's salt: Deadlock's servers tell it to an account that took
+part. The user asked for it ("add this and a way to do a steam login"). It is
+offered only while match data is shared, and says what it means before a code is
+shown.
+- *The line* (`steamnet/`, `services/steam_line.rs`) is a WebSocket to one of
+  Steam's own servers, named by `ISteamDirectory/GetCMListForConnect`; other names
+  than `*.steamserver.net` and `*.steampowered.com` are not called. Messages are
+  protocol buffers, written and read by DCMM itself: a dozen messages do not need
+  a generated library of thousands. The tests compare every message, sent and
+  received, byte by byte with samples made from Valve's published definitions.
+- *Signing in* uses Steam's QR code (`BeginAuthSessionViaQR`). The code is drawn
+  dark on white in every theme, changes when Steam changes it, and is allowed on
+  the phone, so DCMM never sees a password. It is a token for a client, because
+  one for the web is not let near a game's servers.
+- *The token* could do what the Steam client can. On Windows it is locked with
+  DPAPI, so that only the same Windows account can open it, elsewhere the file is
+  readable by its owner only (`store/steam-login.bin`). It never gets into a log,
+  and goes to nobody but Steam. Signing out deletes it first and then has Steam
+  revoke it (`RevokeToken`); if Steam does not confirm that, DCMM says so.
+- *A session* has a LoginID of its own, so that it does not end that of the Steam
+  client on the same PC. Deadlock's servers answer only an account that plays, so
+  DCMM says that it plays Deadlock, for the seconds the questions take: friends
+  see that, and Steam counts it. It never does so while the player plays (Steam
+  says when another session of the account plays, and DCMM looks for the game
+  itself), because an account can play in one place at a time only.
+- *Questions.* Up to five pages of the list of matches, less those DCMM knows of;
+  the service is asked which salts it has, and only the rest is asked for, one
+  every 1.5 seconds and at most 40 in 24 hours, as in DMM. "Too many" ends it for
+  the day. DMM also fetches matches of friends and from a list of the service;
+  DCMM asks for the player's own only.
 
 **0.121.0: sharing match data, without an account.** Valve keeps a file about
 every match; its address has a number in it, the salt, which only the game is

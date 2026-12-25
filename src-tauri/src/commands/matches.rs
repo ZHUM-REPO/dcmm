@@ -2,6 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::match_data::{self, MatchData};
+use crate::services::steam_account::{self, AccountState, SignedOut};
 use crate::state::AppState;
 use dcmm_core::matches::{self, MatchDetails, ShopItem};
 use dcmm_core::player::{self, RankBadge};
@@ -160,5 +161,28 @@ pub fn match_data_state(state: State<'_, AppState>) -> MatchData {
 #[tauri::command]
 pub async fn match_data_look(app: AppHandle) -> CmdResult<MatchData> {
     match_data::look(&app, "asked for in Settings").await
+}
+
+/// DCMM's own login to the player's Steam account.
+#[tauri::command]
+pub fn steam_account_state(state: State<'_, AppState>) -> AccountState {
+    steam_account::state(&state)
+}
+
+/// Shows a QR code, and answers when it was allowed on the phone.
+#[tauri::command]
+pub async fn steam_account_sign_in(app: AppHandle) -> CmdResult<AccountState> {
+    steam_account::sign_in(&app).await
+}
+
+#[tauri::command]
+pub fn steam_account_cancel(state: State<'_, AppState>) {
+    steam_account::cancel(&state);
+}
+
+/// Forgets the login, and has Steam end it.
+#[tauri::command]
+pub async fn steam_account_sign_out(app: AppHandle) -> CmdResult<SignedOut> {
+    steam_account::sign_out(&app).await
 }
 

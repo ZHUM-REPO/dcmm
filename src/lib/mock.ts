@@ -22,6 +22,8 @@ import type {
   DiscordStatus,
   DiscordTexts,
   SkinOverlap,
+  SteamAccountState,
+  SteamSignedOut,
   SteamStep,
   AppUpdateStatus,
   Autoexec,
@@ -1033,6 +1035,32 @@ function discordShown(of: DiscordSettings, phase: DiscordPhase, hero: string): D
 }
 /** ?nocache: Steam has kept nothing yet; ?sharefail: the service is away. */
 let matchData: MatchData = { cache: !params.has("nocache"), total: 0, sent: null, looked: null };
+
+/** ?steamaccount: signed in already. ?nophone: nobody scans the code.
+ *  ?steambusy: the account plays something, so nothing was asked. */
+let steamAccount: SteamAccountState = {
+  account: params.has("steamaccount") ? "velvetfox" : null,
+  until: params.has("steamaccount") ? 1_815_000_000 : null,
+  code: null,
+  signingIn: false,
+  asking: false,
+  left: 28,
+  problem: params.has("steambusy") ? "Your Steam account plays something right now. DCMM asks for your matches later." : null,
+};
+let steamStopped = false;
+function tellSteamAccount(change: Partial<SteamAccountState>) {
+  steamAccount = { ...steamAccount, ...change };
+  emit("steam-account://state", { ...steamAccount });
+}
+/** Looks like a code, and says nothing. */
+const fakeCode = (seed: number) => {
+  const eye = (x: number, y: number) => (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17);
+  const ring = (x: number, y: number) => {
+    const [a, b] = [x > 17 ? x - 18 : x, y > 17 ? y - 18 : y];
+    return a === 0 || b === 0 || a === 6 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5);
+  };
+  return Array.from({ length: 25 }, (_, y) => Array.from({ length: 25 }, (_, x) => (eye(x, y) ? (ring(x, y) ? "1" : "0") : (x * 7 + y * 13 + x * y * seed) % 5 < 2 ? "1" : "0")).join(""));
+};
 
 /** ?nodiscord: the Discord app does not run. ?refused: it runs and does not
  *  take what it is told. */
@@ -3590,6 +3618,36 @@ const commands: Record<string, (args: Args) => unknown> = {
     const now = Math.floor(Date.now() / 1000);
     matchData = params.has("nocache") ? { ...matchData, looked: now } : { cache: true, total: matchData.total + (matchData.looked ? 0 : 12), sent: matchData.sent ?? now, looked: now };
     return matchData;
+  },
+  steam_account_state: () => steamAccount,
+  steam_account_sign_in: async () => {
+    steamStopped = false;
+    tellSteamAccount({ signingIn: true, problem: null });
+    await delay(150);
+    const step = async (code: SteamAccountState["code"], wait: number) => {
+      if (steamStopped) throw { code: "cancelled", message: "Signing in was cancelled." };
+      tellSteamAccount({ code });
+      await delay(wait);
+    };
+    try {
+      await step({ rows: fakeCode(3), scanned: false }, 600);
+      await step({ rows: fakeCode(4), scanned: false }, 400);
+      if (params.has("nophone")) throw { code: "steam_refused", message: "Nobody scanned the code. Try again when you have your phone at hand." };
+      await step({ rows: fakeCode(4), scanned: true }, 600);
+      await step(null, 0);
+      steamAccount = { ...steamAccount, account: "velvetfox", until: 1_815_000_000 };
+      return steamAccount;
+    } finally {
+      tellSteamAccount({ signingIn: false, code: null });
+    }
+  },
+  steam_account_cancel: () => {
+    steamStopped = true;
+  },
+  steam_account_sign_out: async (): Promise<SteamSignedOut> => {
+    await delay(200);
+    steamAccount = { ...steamAccount, account: null, until: null, problem: null };
+    return { state: steamAccount, ended: !params.has("steambusy") };
   },
   discord_preset_code: (a: { preset: DiscordPreset }) => `DCMMD1.${btoa(encodeURIComponent(JSON.stringify(a.preset)))}`,
   discord_preset_read: async (a: { code: string }): Promise<DiscordPreset> => {

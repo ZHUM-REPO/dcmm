@@ -55,6 +55,13 @@ impl Http {
         Ok(())
     }
 
+    /// A client of its own for a WebSocket, which begins as a request of
+    /// HTTP/1.1; the proxy is the same.
+    pub fn for_websocket(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
+        let builder = reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(12)).http1_only().redirect(reqwest::redirect::Policy::none());
+        with_proxy(builder, proxy, password)?.build()
+    }
+
     fn build(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
         let redirects = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 8 {
