@@ -28,6 +28,7 @@ import type {
   ConsoleKnown,
   CrashReport,
   Crosshair,
+  Damage,
   DownloadItem,
   DownloadRequest,
   EffectGroup,
@@ -155,6 +156,14 @@ function emit(event: string, payload: unknown) {
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86_400;
 const params = new URLSearchParams(window.location.search);
+
+/** `?damaged`: two of DCMM's own files could not be read at this start. */
+const damaged: Damage[] = params.has("damaged")
+  ? [
+      { what: "mods", copy: Math.floor(Date.now() / 1000) - 3600, lost: 0, kept: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager\\store\\library.corrupt-1766640000" },
+      { what: "profiles", copy: null, lost: 0, kept: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager\\store\\profiles.corrupt-1766640000" },
+    ]
+  : [];
 
 /** Deterministic pseudo-random number in [0, 1) from a seed. */
 function rand(seed: number): number {
@@ -2230,7 +2239,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.phase !== "ready") throw { code: "update", message: "No downloaded update is waiting." };
     emit("app://toast", { level: "info", message: "The preview cannot restart; the desktop app would close and install now." });
   },
-  bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES }),
+  bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES, damaged }),
   save_settings: (a: { settings: Settings }) => {
     const steam = a.settings.steamPath?.trim() || null;
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
@@ -3158,11 +3167,6 @@ const commands: Record<string, (args: Args) => unknown> = {
   edit_profile: (a: { id: string; name: string; description: string }) => {
     const profile = profiles.profiles.find((p) => p.id === a.id);
     if (profile) Object.assign(profile, { name: a.name, description: a.description.replace(/\s+/g, " ").trim().slice(0, 200) });
-    return library();
-  },
-  rename_profile: (a: { id: string; name: string }) => {
-    const profile = profiles.profiles.find((p) => p.id === a.id);
-    if (profile) profile.name = a.name;
     return library();
   },
   delete_profile: (a: { id: string }) => {

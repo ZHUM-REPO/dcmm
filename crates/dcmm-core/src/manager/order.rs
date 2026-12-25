@@ -161,13 +161,6 @@ impl Manager {
         Ok(id)
     }
 
-    pub fn rename_profile(&mut self, id: &str, name: &str) -> Result<()> {
-        self.profiles.rename(id, name)?;
-        self.save_profiles()?;
-        log::info!("profile {id} renamed to \"{}\"", name.trim());
-        Ok(())
-    }
-
     /// Sets a profile's name and what it is for.
     pub fn edit_profile(&mut self, id: &str, name: &str, description: &str) -> Result<()> {
         self.profiles.rename(id, name)?;

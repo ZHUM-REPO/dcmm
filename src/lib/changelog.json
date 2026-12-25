@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.115.0",
+    "date": "2026-12-25",
+    "added": [
+      "The lists of your mods and profiles and your settings have a copy now. If one of them is damaged, DCMM uses the copy and says so."
+    ],
+    "changed": [
+      "The first part of the clean-up for 1.0: large parts of the code are sorted anew. Everything should look and work as before.",
+      "The window no longer acts like a web page: pictures can't be dragged out by accident, and right-click, Ctrl+P and Ctrl+S don't bring up the browser's own menus."
+    ],
+    "fixed": [
+      "A VPK that you or another mod manager put in the place of one of DCMM's is never deleted. It stays, and DCMM's mod gets another number.",
+      "If DCMM is ended or the PC goes off while mods are applied, no half-copied VPK stays in the game folder, and an update that was cut off doesn't cost a mod its files.",
+      "A virus scanner that holds a file for a moment no longer makes an update or a save fail.",
+      "Removing a mod also stops its update that is on the way. It came back as a new mod before."
+    ]
+  },
+  {
     "version": "0.114.0",
     "date": "2026-12-25",
     "added": [

@@ -5,7 +5,8 @@ import { api } from "./api";
 import { logger } from "./log";
 import { FIRST, firstMove } from "./moves";
 import type { InstalledMod } from "./types";
-import { ModelView, readMotion, readScene } from "./viewer3d";
+import { readMotion, readScene } from "./viewer/scene";
+import { ModelView } from "./viewer3d";
 
 /** Which state of a mod a picture is of: its files, and which are in use. */
 export function markOf(mod: InstalledMod): string {

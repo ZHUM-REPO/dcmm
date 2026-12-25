@@ -5,12 +5,15 @@ import { readFileSync } from "node:fs";
 // The version the browser preview reports (the desktop app asks its shell).
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
+// Tauri says so when it builds; a build without it (packaging/windows) sets the other one.
+const desktop = Boolean(process.env.TAURI_ENV_PLATFORM || process.env.DCMM_DESKTOP);
+
 // Tauri expects a fixed port and ignores the Rust sources while watching.
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react()],
-  define: { __DCMM_VERSION__: JSON.stringify(version) },
+  define: { __DCMM_VERSION__: JSON.stringify(version), __DCMM_DESKTOP__: JSON.stringify(desktop) },
   clearScreen: false,
   server: {
     port: 1420,

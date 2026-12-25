@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.114.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.115.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 561 tests pass (560 without RAR support) |
+| `cargo test -p dcmm-core` | 567 tests pass (566 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 274 interface checks pass |
+| `npm run test:ui` | 276 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,54 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.115.0: your files when something goes wrong; the clean-up for 1.0, part 1.**
+Before 1.0 the code that touches files was read once more with one question:
+what if DCMM is ended here, or the PC goes off, or another program has the file?
+
+*The addons folder* (`deploy.rs`). A copy that was cut off left half a VPK under
+the name the game loads. Copies now have another name until they are whole. The
+list of what DCMM placed was written at the end, so files from a run that did not
+get there belonged to nobody afterwards and stayed. Now the names and sizes of
+what is about to be placed are written down first (`coming`); the next run takes
+those files away and places them anew. And a file of DCMM's whose size had
+changed was taken for damaged and deleted. Next to another mod manager, which
+uses the same names in the same folder and may keep its only copy there, that
+could cost a mod. Now a readable VPK of another size belongs to somebody else:
+it stays, counts as unrecognized, and DCMM's mod gets another number.
+
+*Updating a mod* (`manager/replacing.rs`). The old files were deleted (or moved
+to the backups) and then the new ones moved in; when that second step failed, as
+it does while a virus scanner looks at the new files, the mod had none. Now the
+old ones step aside, come back on a failure, and go only when the library knows
+the new ones. What a crash leaves between these steps is told apart at the next
+start by which files the library speaks of. A kept version on its way back
+into the library stays marked as one until it has arrived.
+
+*Lists* (`keeping.rs`). `library.json`, `profiles.json` and `settings.json` were
+already written to the side first. If one could not be read all the same, DCMM
+started with an empty list. Now each start keeps a copy of what it could read
+(`library.last.json`), and that takes the place of a file that cannot be read. A
+single entry that cannot is left out, the others stay. The damaged file is kept,
+and a window says what happened.
+
+*Held files* (`util::patiently`). Windows does not rename or delete a file while
+another program has it open, and virus scanners do that with every new one. All
+renames and deletions that matter try again for a quarter of a second.
+
+Also found: an update for a mod that was removed while it was on the way came
+back as a new mod; it is cancelled now. A write-protected `autoexec.cfg` is named
+as such. Pictures could be dragged out of the window, and right-click, Ctrl+P and
+Ctrl+S brought up what a web page has for them.
+
+*The clean-up.* `gamebanana.rs`, `health.rs`, `perf.rs`, `interchange.rs`, the
+shell's `transfer.rs` and `downloads.rs`, `types.ts`, the steps of effects, the 3D
+viewer's shaders and the library page were each one long file; now each is a
+folder of parts with one subject. The made-up backend for the browser is no longer
+in the desktop app. One command that nothing called is gone.
+
+Tested: six new unit tests (somebody else's file; a deployment, an update and a
+restore that were cut off; damaged lists; a held file) and two interface checks.
 
 **0.114.0: effects of abilities in the 3D preview.** A hero that dashed in the
 preview left no fire behind it, and a mod with nothing but effects could not be

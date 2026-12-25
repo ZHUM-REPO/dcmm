@@ -13,12 +13,15 @@ mod install;
 mod making;
 mod order;
 mod pages;
+mod replacing;
 mod searching;
 
 pub use install::LocalAdded;
 pub(crate) use install::stage_units;
 use install::{storage_number, suggested_name, InstallFrom};
 use making::check_cover;
+use replacing::STAGING;
+pub(crate) use replacing::RESTORING;
 
 use crate::archive::{self, ExtractedVpk, Limits};
 use crate::conflicts::{self, Conflict, IndexEntry, ModIndex, Overlap};
@@ -30,6 +33,7 @@ use crate::gameinfo::{self, GameInfoStatus};
 use crate::health::{self, CheckMod, CheckUnit, FixChoice, FixesState, ModHealth};
 use crate::heroes::{self, hero_key, HeroTable};
 use crate::heropics::{self, PicturesRequest};
+use crate::keeping::{self, Damage};
 use crate::live;
 use crate::model::{
     DeployMethod, HeroEffects, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
@@ -169,6 +173,8 @@ pub struct Manager {
     fixes: FixesState,
     /// Entries merged into another one when the library was opened.
     merged_on_open: usize,
+    /// Files that could not be read when the library was opened.
+    damaged: Vec<Damage>,
     /// The search for a broken mod that is going on.
     pub(crate) search: Option<Search>,
     /// Fonts of mods that could not be put into the game, and why.
@@ -185,7 +191,8 @@ impl Manager {
         for dir in [paths.root().to_path_buf(), paths.store_dir(), paths.cache_dir()] {
             fs::create_dir_all(&dir).ctx("create folder", &dir)?;
         }
-        let settings = util::read_json::<Settings>(&paths.settings_file())?
+        let mut damaged = Vec::new();
+        let settings = keeping::read::<Settings>(&paths.settings_file(), "settings", &mut damaged)?
             .unwrap_or_default()
             .sanitized();
         paths.set_files(settings.files_folder.as_deref().map(Path::new));
@@ -202,8 +209,8 @@ impl Manager {
                 paths.files().display()
             );
         }
-        let mods = util::read_json::<Vec<InstalledMod>>(&paths.library_file())?.unwrap_or_default();
-        let profiles = util::read_json::<ProfilesState>(&paths.profiles_file())?
+        let mods = keeping::read_list::<InstalledMod>(&paths.library_file(), "mods", &mut damaged)?.unwrap_or_default();
+        let profiles = keeping::read::<ProfilesState>(&paths.profiles_file(), "profiles", &mut damaged)?
             .unwrap_or_default()
             .normalized();
         // Only choices about fixes: a damaged file costs them, not the library.
@@ -227,11 +234,13 @@ impl Manager {
             health,
             fixes,
             merged_on_open: 0,
+            damaged,
             search: None,
             font_problems: Vec::new(),
             game_bar: None,
         };
         if manager.paths.files_ready() {
+            manager.tidy_mods_dir();
             manager.repair()?;
             manager.merge_pages()?;
             manager.look_again()?;
@@ -248,6 +257,10 @@ impl Manager {
     }
 
     // -- accessors -----------------------------------------------------------
+
+    pub fn damaged(&self) -> &[Damage] {
+        &self.damaged
+    }
 
     pub fn paths(&self) -> &AppPaths {
         &self.paths

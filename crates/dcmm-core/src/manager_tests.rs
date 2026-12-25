@@ -592,6 +592,72 @@ fn updating_keeps_position_selection_and_a_restorable_backup() {
 }
 
 #[test]
+fn an_update_that_was_cut_off_is_put_right_at_the_next_start() {
+    let mut w = World::new();
+    let m = w.install("Skin", &[("a.txt", b"v1")]);
+    let folder = w.manager.paths().mod_dir(&m.id);
+    let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+    let aside = folder.with_file_name(format!(".replaced-{name}"));
+    let entries = |w: &World| {
+        let mut all: Vec<String> = fs::read_dir(w.manager.paths().mods_dir()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        all.sort();
+        all
+    };
+    let is_whole = |w: &World| w.manager.mods()[0].units.iter().all(|u| folder.join(&u.file).is_file());
+
+    // Between the two moves: no files in the mod's place, half a new version beside it.
+    fs::rename(&folder, &aside).unwrap();
+    fs::create_dir_all(folder.with_file_name(".staging-s1")).unwrap();
+    fs::write(folder.with_file_name(".staging-s1").join("u01_pak01_dir.vpk"), b"half").unwrap();
+    w.reopen();
+    assert_eq!(entries(&w), [name.as_str()]);
+    assert!(is_whole(&w));
+
+    // The new files were in place, but not yet in the library.
+    fs::rename(&folder, &aside).unwrap();
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("u07_pak01_dir.vpk"), b"new").unwrap();
+    w.reopen();
+    assert_eq!(entries(&w), [name.as_str()]);
+    assert!(is_whole(&w) && !folder.join("u07_pak01_dir.vpk").exists());
+
+    // The library had them as well: the version before becomes a backup, which it was meant to be.
+    fs::create_dir_all(&aside).unwrap();
+    fs::write(aside.join("u00_pak01_dir.vpk"), b"old").unwrap();
+    fs::write(aside.join("mod.json"), serde_json::to_vec(&InstalledMod { version: Some("0.9".into()), ..m.clone() }).unwrap()).unwrap();
+    w.reopen();
+    assert_eq!(entries(&w), [name.as_str()]);
+    assert!(is_whole(&w));
+    let backups = w.manager.list_mod_backups();
+    assert_eq!((backups.len(), backups[0].version.as_deref()), (1, Some("0.9")));
+
+    // A backup on its way back into the library is one again.
+    let kept = w.manager.paths().backups_dir().join("mods").join(&backups[0].id);
+    fs::rename(&kept, folder.with_file_name(".restoring-r1")).unwrap();
+    w.reopen();
+    assert_eq!(entries(&w), [name.as_str()]);
+    assert_eq!(w.manager.list_mod_backups().len(), 1);
+}
+
+#[test]
+fn a_damaged_list_of_mods_does_not_cost_the_library() {
+    let mut w = World::new();
+    w.install("One", &[("a.txt", b"1")]);
+    w.install("Two", &[("b.txt", b"2")]);
+    w.reopen();
+    assert!(w.manager.damaged().is_empty());
+    let file = w.manager.paths().library_file();
+    fs::write(&file, b"[{\"id\": \"loc").unwrap();
+    w.reopen();
+    assert_eq!(w.manager.mods().len(), 2);
+    assert_eq!(w.active_order().len(), 2, "the profile still has them");
+    let damage = &w.manager.damaged()[0];
+    assert!(damage.what == "mods" && damage.copy.is_some() && Path::new(&damage.kept).is_file());
+    w.reopen();
+    assert!(w.manager.damaged().is_empty(), "it is whole again");
+}
+
+#[test]
 fn updates_without_backup_setting_keep_nothing() {
     let mut w = World::new();
     let mut settings = w.manager.settings().clone();
@@ -631,7 +697,7 @@ fn profiles_have_independent_selections() {
     w.manager.deploy().unwrap();
     assert_eq!(w.deployed().len(), 2);
 
-    w.manager.rename_profile(&ranked, "Comp").unwrap();
+    w.manager.edit_profile(&ranked, "Comp", "").unwrap();
     w.manager.delete_profile(&ranked).unwrap();
     assert_eq!(w.manager.profiles().profiles.len(), 1);
 }

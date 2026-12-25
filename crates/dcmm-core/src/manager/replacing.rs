@@ -1,0 +1,93 @@
+//! Putting new files in the place of a mod's old ones, so that a mod is never
+//! without files: not when Windows holds one of them, and not when DCMM is
+//! ended or the PC goes off in the middle.
+
+use super::*;
+use crate::backup::MOD_RECORD;
+
+/// Folders beside the mods' that are no mod: a new version while it is put
+/// together, the files it takes the place of, and a kept version on its way
+/// back.
+pub(crate) const STAGING: &str = ".staging-";
+const REPLACED: &str = ".replaced-";
+pub(crate) const RESTORING: &str = ".restoring-";
+
+impl Manager {
+    /// Moves a mod's folder out of the way, if there is one. `keep` is the mod
+    /// as it was, when its files are to go among the backups later.
+    pub(super) fn move_aside(&self, folder: &Path, keep: Option<&InstalledMod>) -> Result<Option<PathBuf>> {
+        if !folder.exists() {
+            return Ok(None);
+        }
+        let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let aside = folder.with_file_name(format!("{REPLACED}{name}"));
+        util::remove_dir_if_exists(&aside)?;
+        util::patiently(|| fs::rename(folder, &aside)).ctx("move aside", folder)?;
+        if let Some(old) = keep {
+            if let Err(e) = util::write_json(&aside.join(MOD_RECORD), old) {
+                self.move_back(&aside, folder);
+                return Err(e);
+            }
+        }
+        Ok(Some(aside))
+    }
+
+    pub(super) fn move_back(&self, aside: &Path, folder: &Path) {
+        if let Err(e) = util::patiently(|| fs::rename(aside, folder)) {
+            log::error!("{} could not go back to its place: {e}; DCMM tries again at its next start", aside.display());
+            return;
+        }
+        let _ = fs::remove_file(folder.join(MOD_RECORD));
+    }
+
+    /// The new files are in the library: the old ones become a backup, or go.
+    pub(super) fn clear_replaced(&self, aside: &Path) {
+        let cleared = match util::read_json::<InstalledMod>(&aside.join(MOD_RECORD)) {
+            Ok(Some(old)) => self.archive_mod_dir(&old, aside),
+            _ => util::remove_dir_if_exists(aside),
+        };
+        if let Err(e) = cleared {
+            log::warn!("the files that were replaced are still in {}: {e}; DCMM tries again at its next start", aside.display());
+        }
+    }
+
+    /// What an install, an update or a restore that was cut off left behind.
+    /// A mod gets back the files the library knows; half a version goes.
+    pub(super) fn tidy_mods_dir(&self) {
+        let Ok(folders) = fs::read_dir(self.paths.mods_dir()) else { return };
+        for path in folders.flatten().map(|f| f.path()) {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if let Some(folder) = name.strip_prefix(REPLACED) {
+                let live = path.with_file_name(folder);
+                // Which of the two does the library speak of?
+                let fits = |dir: &Path| {
+                    let of = |m: &&InstalledMod| self.paths.mod_dir(&m.id) == live;
+                    self.mods.iter().find(of).is_some_and(|m| m.units.iter().flat_map(|u| std::iter::once(&u.file).chain(&u.chunks)).all(|f| dir.join(f).is_file()))
+                };
+                if !live.exists() || (!fits(&live) && fits(&path)) {
+                    log::warn!("an update of {folder} was cut off: its files before that are back");
+                    if let Err(e) = util::remove_dir_if_exists(&live) {
+                        log::error!("{e}");
+                        continue;
+                    }
+                    self.move_back(&path, &live);
+                } else {
+                    self.clear_replaced(&path);
+                }
+            } else if name.starts_with(RESTORING) {
+                match util::read_json::<InstalledMod>(&path.join(MOD_RECORD)) {
+                    Ok(Some(m)) => match self.archive_mod_dir(&m, &path) {
+                        Ok(()) => log::warn!("putting back a kept version of \"{}\" was cut off: it is among the backups again", m.name),
+                        Err(e) => log::error!("{} could not go back among the backups: {e}", path.display()),
+                    },
+                    _ => log::warn!("{} is left from a restore that was cut off; nothing says which mod it is", path.display()),
+                }
+            } else if name.starts_with(STAGING) {
+                match util::remove_dir_if_exists(&path) {
+                    Ok(()) => log::info!("removed {name}, left from an install that was cut off"),
+                    Err(e) => log::warn!("{e}"),
+                }
+            }
+        }
+    }
+}

@@ -86,6 +86,7 @@ export const useApp = create<AppStore>((set, get) => ({
   configSource: null,
   openLink: null,
   welcomeOpen: false,
+  damaged: [],
   whatsNew: null,
   crash: null,
   covers: null,
@@ -248,6 +249,7 @@ export const useApp = create<AppStore>((set, get) => ({
         library: boot.library,
         customThemes,
         welcomeOpen: !boot.settings.onboarded,
+        damaged: boot.damaged,
       });
       // A search for a broken mod goes on where it was.
       set({ search: await api.searchState().catch(() => null) });
@@ -337,6 +339,7 @@ export const useApp = create<AppStore>((set, get) => ({
   // The finder takes the place of the mod's own dialog and gives it back when closed.
   showLink: (openLink) => set(openLink ? { openLink, openInstalled: null } : { openLink: null }),
   setWelcome: (welcomeOpen) => set({ welcomeOpen }),
+  closeDamaged: () => set({ damaged: [] }),
   openWhatsNew: () => {
     const version = get().boot?.version;
     if (!version) return;

@@ -135,11 +135,39 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         f.write_all(bytes).ctx("write", &tmp)?;
         f.sync_all().ctx("flush", &tmp)?;
     }
-    if let Err(e) = fs::rename(&tmp, path) {
+    if let Err(e) = patiently(|| fs::rename(&tmp, path)) {
         let _ = fs::remove_file(&tmp);
+        // Some players protect autoexec.cfg like that.
+        if fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) {
+            return Err(Error::invalid(format!("{} is write-protected. Take \"Read-only\" off in the file's properties and try again.", path.display())));
+        }
         return Err(Error::io("replace", path, e));
     }
     Ok(())
+}
+
+/// Windows does not rename or delete a file while another program has it open,
+/// and virus scanners and the search index do that for a moment with every
+/// file that is new. So this tries again for a quarter of a second.
+pub fn patiently<T>(mut act: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut wait = 8;
+    loop {
+        match act() {
+            Err(e) if wait <= 128 && is_held(&e) => {
+                log::debug!("another program has a file open ({e}); trying again in {wait} ms");
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// "Access denied", "used by another process", "locked" and "folder not empty"
+/// (a file in it is gone as soon as the other program lets go) in Windows'
+/// numbers.
+fn is_held(e: &std::io::Error) -> bool {
+    cfg!(any(windows, test)) && matches!(e.raw_os_error(), Some(5 | 32 | 33 | 145))
 }
 
 fn tmp_sibling(path: &Path) -> PathBuf {
@@ -232,7 +260,7 @@ pub fn sanitize_file_name(name: &str) -> String {
 }
 
 pub fn remove_file_if_exists(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
+    match patiently(|| fs::remove_file(path)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(Error::io("delete", path, e)),
@@ -240,7 +268,7 @@ pub fn remove_file_if_exists(path: &Path) -> Result<()> {
 }
 
 pub fn remove_dir_if_exists(path: &Path) -> Result<()> {
-    match fs::remove_dir_all(path) {
+    match patiently(|| fs::remove_dir_all(path)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(Error::io("delete folder", path, e)),
@@ -298,7 +326,7 @@ pub fn move_file(src: &Path, dst: &Path) -> Result<()> {
         return Ok(());
     }
     fs::copy(src, dst).ctx("copy", dst)?;
-    fs::remove_file(src).ctx("delete", src)?;
+    patiently(|| fs::remove_file(src)).ctx("delete", src)?;
     Ok(())
 }
 
@@ -355,6 +383,26 @@ pub fn percent_encode(value: &str, keep: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_another_program_holds_for_a_moment_is_tried_again() {
+        let held = || std::io::Error::from_raw_os_error(32);
+        let mut tries = 0;
+        let done = patiently(|| {
+            tries += 1;
+            if tries < 3 { Err(held()) } else { Ok(tries) }
+        });
+        assert_eq!(done.unwrap(), 3);
+        // Not for ever, and not for what waiting does not help.
+        assert_eq!(patiently(|| Err::<(), _>(held())).unwrap_err().raw_os_error(), Some(32));
+        let mut tries = 0;
+        assert!(patiently(|| {
+            tries += 1;
+            Err::<(), _>(std::io::Error::from(std::io::ErrorKind::NotFound))
+        })
+        .is_err());
+        assert_eq!(tries, 1);
+    }
 
     #[test]
     fn concurrent_atomic_writes_to_one_file_all_succeed() {

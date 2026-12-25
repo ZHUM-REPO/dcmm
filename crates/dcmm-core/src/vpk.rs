@@ -19,6 +19,7 @@
 //! ```
 
 use crate::error::{Error, IoContext, Result};
+use crate::util;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -278,7 +279,7 @@ pub fn write_vpk(path: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
     }
     let temp = path.with_extension(format!("vpk.tmp-{}", std::process::id()));
     std::fs::write(&temp, &out).ctx("write", &temp)?;
-    std::fs::rename(&temp, path).ctx("rename", path)?;
+    util::patiently(|| std::fs::rename(&temp, path)).ctx("rename", path)?;
     Ok(())
 }
 
@@ -395,7 +396,7 @@ pub fn join(parts: &[(PathBuf, Vec<PathBuf>)], out: &Path) -> Result<Joined> {
         }
         file.flush().ctx("write", &temp)
     };
-    if let Err(e) = write().and_then(|()| std::fs::rename(&temp, out).ctx("rename", out)) {
+    if let Err(e) = write().and_then(|()| util::patiently(|| std::fs::rename(&temp, out)).ctx("rename", out)) {
         let _ = std::fs::remove_file(&temp);
         return Err(e);
     }

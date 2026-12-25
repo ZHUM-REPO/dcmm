@@ -289,7 +289,7 @@ fn rename_parts(from: &Path, to: &Path) -> Result<()> {
         if is_empty_dir(&b) {
             let _ = fs::remove_dir(&b);
         }
-        if let Err(e) = fs::rename(&a, &b) {
+        if let Err(e) = util::patiently(|| fs::rename(&a, &b)) {
             for back in moved {
                 if let Err(e) = fs::rename(to.join(back), from.join(back)) {
                     log::error!("could not put {} back: {e}", from.join(back).display());

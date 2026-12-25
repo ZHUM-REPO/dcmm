@@ -217,6 +217,37 @@ try {
   });
   await page.context().close();
 
+  // ---- files of its own that were damaged ----------------------------------------
+  page = await openApp(browser, "?damaged", problems);
+  await check("damaged files: DCMM says at the start what it could not read and what it uses instead", async () => {
+    const notice = page.locator('.modal:has-text("DCMM\'s own files were damaged")');
+    await notice.waitFor();
+    const said = (await notice.locator(".notice").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+    expect(said.length === 2 && /^The list of your mods could not be read\. DCMM uses its copy from .+: what you changed after that is not in it\. Kept for a look: C:/.test(said[0]), `with a copy: ${said[0]}`);
+    expect(said[1].startsWith("The list of your profiles could not be read and there was no copy, so DCMM starts with a new one."), `without one: ${said[1]}`);
+    await notice.locator('button:has-text("OK")').click();
+    await notice.waitFor({ state: "detached" });
+  });
+  await check("the window is no web page: pictures stay where they are, and there is nothing to print or save", async () => {
+    // Whether the web view would still do its own thing with it.
+    const left = (type, selector, more = {}) =>
+      page.evaluate(
+        ([kind, at, extra]) => {
+          const event = kind.startsWith("key") ? new KeyboardEvent(kind, { bubbles: true, cancelable: true, ...extra }) : new MouseEvent(kind, { bubbles: true, cancelable: true });
+          return document.querySelector(at).dispatchEvent(event);
+        },
+        [type, selector, more],
+      );
+    await page.click('.nav-item:has-text("Mods Library")');
+    const search = 'input[type="search"], input[placeholder^="Search"]';
+    await page.waitForSelector(search);
+    expect(!(await left("dragstart", ".nav-item")) && !(await left("contextmenu", ".sidebar")), "neither dragged nor with the menu of a page");
+    expect(await left("contextmenu", search), "where text is written, Copy and Paste come up");
+    expect(!(await left("keydown", "body", { key: "p", ctrlKey: true })) && !(await left("keydown", "body", { key: "s", ctrlKey: true })), "Ctrl+P and Ctrl+S");
+    expect((await left("keydown", "body", { key: "p" })) && (await left("keydown", "body", { key: "F5" })), "a letter is a letter, and F5 still loads the window again");
+  });
+  await page.context().close();
+
   // ---- pending changes ---------------------------------------------------------
   page = await openApp(browser, "?pending", problems);
   await check("pending changes can be applied from the title bar", async () => {

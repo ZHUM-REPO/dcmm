@@ -83,8 +83,11 @@ pub async fn set_mods_enabled_many(
 
 /// Removes the selected mods together.
 #[tauri::command]
-pub async fn remove_mods(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<LibraryState> {
-    state.change(move |m| m.remove_many(&ids).map(|_| ())).await
+pub async fn remove_mods(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<LibraryState> {
+    let removed = ids.clone();
+    let library = state.change(move |m| m.remove_many(&ids).map(|_| ())).await?;
+    state.downloads.cancel_updates_of(&app, &removed);
+    Ok(library)
 }
 
 #[tauri::command]
@@ -134,13 +137,19 @@ pub async fn reorder_mods(state: State<'_, AppState>, order: Vec<String>) -> Cmd
 }
 
 #[tauri::command]
-pub async fn remove_mod(state: State<'_, AppState>, id: String) -> CmdResult<LibraryState> {
-    state.change(move |m| m.remove_mod(&id)).await
+pub async fn remove_mod(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<LibraryState> {
+    let removed = [id.clone()];
+    let library = state.change(move |m| m.remove_mod(&id)).await?;
+    state.downloads.cancel_updates_of(&app, &removed);
+    Ok(library)
 }
 
 #[tauri::command]
-pub async fn remove_all_mods(state: State<'_, AppState>) -> CmdResult<LibraryState> {
-    state.change(|m| m.clear_all().map(|_| ())).await
+pub async fn remove_all_mods(app: AppHandle, state: State<'_, AppState>) -> CmdResult<LibraryState> {
+    let removed: Vec<String> = state.run(|m| Ok(m.mods().iter().map(|m| m.id.clone()).collect())).await?;
+    let library = state.change(|m| m.clear_all().map(|_| ())).await?;
+    state.downloads.cancel_updates_of(&app, &removed);
+    Ok(library)
 }
 
 #[tauri::command]
@@ -340,15 +349,6 @@ pub async fn create_profile(
             Ok(())
         })
         .await
-}
-
-#[tauri::command]
-pub async fn rename_profile(
-    state: State<'_, AppState>,
-    id: String,
-    name: String,
-) -> CmdResult<LibraryState> {
-    state.change(move |m| m.rename_profile(&id, &name)).await
 }
 
 /// Sets a profile's name and its description.

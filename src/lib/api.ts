@@ -141,11 +141,14 @@ type Given = Record<string, unknown> | Uint8Array;
 type Invoke = <T>(command: string, args?: Given) => Promise<T>;
 type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<() => void>;
 
+/** The made-up backend, for the interface in a browser. */
+const madeUp = () => (__DCMM_DESKTOP__ ? Promise.reject(new Error("This is the window of the desktop app; it needs DCMM around it.")) : import("./mock"));
+
 let invokeImpl: Promise<Invoke> | null = null;
 function getInvoke(): Promise<Invoke> {
   invokeImpl ??= isTauri
     ? import("@tauri-apps/api/core").then((m) => m.invoke as Invoke)
-    : import("./mock").then((m) => m.mockInvoke as Invoke);
+    : madeUp().then((m) => m.mockInvoke as Invoke);
   return invokeImpl;
 }
 
@@ -200,7 +203,7 @@ export const on: Listen = async (event, handler) => {
     const { listen } = await import("@tauri-apps/api/event");
     return listen(event, (e) => handler(e.payload as never));
   }
-  const { mockListen } = await import("./mock");
+  const { mockListen } = await madeUp();
   return mockListen(event, handler as (payload: unknown) => void);
 };
 

@@ -80,6 +80,7 @@ pub mod resource;
 pub mod resume;
 pub mod revive;
 pub mod rig;
+pub mod keeping;
 pub mod kv3;
 pub mod kv3doc;
 pub mod kv3text;

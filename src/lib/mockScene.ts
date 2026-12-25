@@ -5,7 +5,7 @@
 import { paintColor, type Recolor } from "./recolor";
 import type { SceneCloth } from "./cloth";
 import type { EffectsInfo } from "./effects/player";
-import type { SceneInfo } from "./viewer3d";
+import type { SceneInfo } from "./viewer/scene";
 
 interface MockLook {
   name: string;

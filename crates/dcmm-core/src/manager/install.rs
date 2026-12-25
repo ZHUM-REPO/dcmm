@@ -199,7 +199,7 @@ impl Manager {
         let staging_dir = self
             .paths
             .mods_dir()
-            .join(format!(".staging-{}", util::new_id("s")));
+            .join(format!("{STAGING}{}", util::new_id("s")));
         fs::create_dir_all(&staging_dir).ctx("create folder", &staging_dir)?;
         let assembled = (|| -> Result<(Vec<VpkUnit>, Option<ModIndex>, bool, bool)> {
             let mut first = 0;
@@ -323,18 +323,20 @@ impl Manager {
 
         // Swap the new files in. The version an update replaces is kept when
         // the setting asks for it; adding a file replaces nothing.
-        if final_dir.exists() {
-            let keep = previous.is_some() && !build && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
-            let swapped = match (&previous, keep) {
-                (Some(old), true) => self.archive_mod_dir(old),
-                _ => util::remove_dir_if_exists(&final_dir),
-            };
-            if let Err(e) = swapped {
+        // The files so far only go aside: they come back when the new ones
+        // cannot take their place, and leave once the library has these.
+        let keep = previous.is_some() && !build && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
+        let replaced = match self.move_aside(&final_dir, previous.as_ref().filter(|_| keep)) {
+            Ok(replaced) => replaced,
+            Err(e) => {
                 let _ = util::remove_dir_if_exists(&staging_dir);
                 return Err(e);
             }
-        }
-        if let Err(e) = fs::rename(&staging_dir, &final_dir) {
+        };
+        if let Err(e) = util::patiently(|| fs::rename(&staging_dir, &final_dir)) {
+            if let Some(aside) = &replaced {
+                self.move_back(aside, &final_dir);
+            }
             let _ = util::remove_dir_if_exists(&staging_dir);
             return Err(Error::io("move into place", &final_dir, e));
         }
@@ -502,6 +504,9 @@ impl Manager {
             }
         }
         self.save_library()?;
+        if let Some(aside) = &replaced {
+            self.clear_replaced(aside);
+        }
         Ok(installed)
     }
 

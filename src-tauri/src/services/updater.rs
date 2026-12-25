@@ -410,7 +410,7 @@ impl Updater {
                 return Err(e.to_string());
             }
             util::remove_file_if_exists(&check_target).map_err(|e| e.to_string())?;
-            std::fs::rename(&check_part, &check_target)
+            util::patiently(|| std::fs::rename(&check_part, &check_target))
                 .map_err(|e| format!("could not move the download into place ({e})"))?;
             record.save(&dir).map_err(|e| e.to_string())
         })

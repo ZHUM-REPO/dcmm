@@ -192,7 +192,7 @@ skeleton, the last of DMM's repairs for old models that was left, and has the
 first part of the clean-up for 1.0. 0.111.0 puts right what the tests of 0.109.0
 and 0.110.0 in the running game showed, 0.112.0 lets cloth swing in the 3D
 preview, 0.113.0 shows the effects there that a model always has, and 0.114.0
-those of abilities. Next:
+those of abilities. 0.115.0 is the first part of the clean-up for 1.0. Next:
 
 1. Plugins and other sources of mods.
 

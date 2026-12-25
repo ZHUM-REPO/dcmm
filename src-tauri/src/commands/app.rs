@@ -5,6 +5,7 @@ use crate::services::links;
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
+use dcmm_core::keeping::Damage;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
 use dcmm_core::presence::{self, Lines, Phase, Shown};
@@ -31,6 +32,8 @@ pub struct Bootstrap {
     pub library: LibraryState,
     /// Known hero names (for assigning a hero to a mod by hand).
     pub hero_names: Vec<String>,
+    /// Files of DCMM's own that could not be read at this start.
+    pub damaged: Vec<Damage>,
 }
 
 #[tauri::command]
@@ -48,6 +51,7 @@ pub async fn bootstrap(state: State<'_, AppState>) -> CmdResult<Bootstrap> {
                 settings: m.settings().clone(),
                 game: m.game_status(),
                 hero_names: m.heroes().names(),
+                damaged: m.damaged().to_vec(),
                 library: snapshot(m, None),
             })
         })

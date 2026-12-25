@@ -203,6 +203,12 @@ compared with side by side on Windows:
   it: both teams with score, souls, damage, healing and accuracy, who was
   ahead and by how much, what each team took, and every player's build at any
   moment of the match, with what was sold or built into something else.
+- **Safer when something goes wrong** (since 0.115.0): when DCMM is ended or
+  the PC goes off in the middle of applying or updating mods, the next start
+  puts it right, and the game never sees half a VPK. The lists of your mods and
+  profiles and your settings have copies that take over when one is damaged.
+  A VPK that another mod manager put in the place of one of DCMM's is left
+  alone. A virus scanner that holds a file for a moment stops nothing.
 - **Effects of abilities in the 3D preview** (since 0.114.0): a movement of a
   hero now comes with its effects: the flames of Infernus' dash, the smoke
   and the shield of Abrams' leap, the cards around Wraith. "Effect" in the
@@ -1221,7 +1227,8 @@ crates/dcmm-core/     Rust library with all game and library logic (no UI, no ne
   src/steam.rs          finding Steam and Deadlock
   src/vpk.rs            VPK directory parser
   src/archive.rs        zip / 7z / rar / vpk extraction
-  src/manager.rs        the mod library: install, update, remove, profiles
+  src/manager/          the mod library: install, update, remove, profiles
+  src/keeping.rs        copies of the files DCMM cannot do without
   src/deploy.rs         placing VPKs into the addons folder
   src/conflicts.rs      which mods replace the same files
   src/backup.rs         mod backups and addons snapshots
@@ -1230,7 +1237,9 @@ crates/dcmm-core/     Rust library with all game and library logic (no UI, no ne
   src/selfupdate.rs     DCMM's own signed updates
   src/crosshair.rs, autoexec.rs
   src/console.rs        which console commands the installed game knows
-  src/gamebanana.rs, deadlock_api.rs, a2s.rs   request builders and parsers
+  src/health/           which mods an update of the game broke, and their repairs
+  src/perf/             performance configs
+  src/gamebanana/, deadlock_api.rs, a2s.rs   request builders and parsers
 src-tauri/            the desktop shell (binary `dcmm`)
   src/main.rs           start-up, main window, logging, single instance, install links
   src/commands/         the commands the interface can call
@@ -1241,7 +1250,9 @@ src/                  the interface (React + TypeScript)
   components/           shared widgets and dialogs
   store/app.ts          application state (zustand)
   lib/api.ts            typed wrapper around the backend commands
-  lib/mock.ts           stand-in backend for the browser preview and UI tests
+  lib/types/            what the backend sends, by subject
+  lib/viewer3d.ts, viewer/, effects/, cloth.ts   the 3D preview
+  lib/mock.ts           stand-in backend for the browser preview and UI tests (not in the app)
   lib/themes.ts         built-in themes and the theme format
 packaging/windows/    plain NSIS installer script and the script that builds it
 tests/ui/             UI checks and the screenshot script
@@ -1254,9 +1265,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 561 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 567 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 274 interface checks in a real browser
+npm run test:ui             # 276 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1275,7 +1286,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.114.0. The test suites above pass, and the real application was run in
+Version 0.115.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

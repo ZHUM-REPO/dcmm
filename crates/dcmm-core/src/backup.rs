@@ -11,14 +11,14 @@
 
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::error::{Error, IoContext, Result};
-use crate::manager::Manager;
+use crate::manager::{Manager, RESTORING};
 use crate::model::{AutoSnapshot, InstalledMod};
 use crate::util;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const MOD_RECORD: &str = "mod.json";
+pub(crate) const MOD_RECORD: &str = "mod.json";
 const SNAPSHOT_RECORD: &str = "snapshot.json";
 
 /// A previous version of a mod kept from before an update.
@@ -88,10 +88,9 @@ impl Manager {
 
     // -- per-mod backups -----------------------------------------------------
 
-    /// Moves a mod's storage folder into the backups (used right before the
-    /// new version is moved into place) and prunes older backups.
-    pub(crate) fn archive_mod_dir(&self, old: &InstalledMod) -> Result<()> {
-        let source = self.paths.mod_dir(&old.id);
+    /// Moves the files of a mod's version from a folder into the backups and
+    /// prunes older ones.
+    pub(crate) fn archive_mod_dir(&self, old: &InstalledMod, source: &Path) -> Result<()> {
         let parent = self.mod_backups_dir().join(util::sanitize_file_name(&old.id));
         fs::create_dir_all(&parent).ctx("create folder", &parent)?;
         let mut target = parent.join(util::timestamp_for_filename(util::now_unix()));
@@ -103,10 +102,12 @@ impl Manager {
                 util::timestamp_for_filename(util::now_unix())
             ));
         }
-        if fs::rename(&source, &target).is_err() {
+        if util::patiently(|| fs::rename(source, &target)).is_err() {
             // Different drive: copy, then delete.
-            util::copy_dir(&source, &target)?;
-            util::remove_dir_if_exists(&source)?;
+            util::copy_dir(source, &target)?;
+            if let Err(e) = util::remove_dir_if_exists(source) {
+                log::warn!("what was copied to {} is still there as well: {e}", target.display());
+            }
         }
         util::write_json(&target.join(MOD_RECORD), old)?;
         log::info!(
@@ -196,31 +197,30 @@ impl Manager {
         let parked = self
             .paths
             .mods_dir()
-            .join(format!(".restoring-{}", util::new_id("r")));
-        if fs::rename(&backup_dir, &parked).is_err() {
+            .join(format!("{RESTORING}{}", util::new_id("r")));
+        if util::patiently(|| fs::rename(&backup_dir, &parked)).is_err() {
             util::copy_dir(&backup_dir, &parked)?;
             util::remove_dir_if_exists(&backup_dir)?;
         }
-        let _ = fs::remove_file(parked.join(MOD_RECORD));
 
         let swap = || -> Result<()> {
             if let Some(current) = self.mods.iter().find(|m| m.id == restored.id) {
                 if live_dir.exists() {
-                    self.archive_mod_dir(current)?;
+                    self.archive_mod_dir(current, &live_dir)?;
                 }
             } else {
                 util::remove_dir_if_exists(&live_dir)?;
             }
-            fs::rename(&parked, &live_dir).ctx("move into place", &live_dir)
+            util::patiently(|| fs::rename(&parked, &live_dir)).ctx("move into place", &live_dir)
         };
         if let Err(e) = swap() {
             // Put the backup back where it was.
             if parked.exists() {
-                let _ = fs::rename(&parked, &backup_dir);
-                let _ = util::write_json(&backup_dir.join(MOD_RECORD), &restored);
+                let _ = util::patiently(|| fs::rename(&parked, &backup_dir));
             }
             return Err(e);
         }
+        let _ = fs::remove_file(live_dir.join(MOD_RECORD));
 
         match self.mods.iter_mut().find(|m| m.id == restored.id) {
             Some(slot) => *slot = restored.clone(),

@@ -14,6 +14,7 @@ import { Logo } from "./components/Logo";
 import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
 import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
+import { DamagedFiles } from "./components/DamagedFiles";
 import { FilePick } from "./components/FilePick";
 import { Backdrop } from "./components/Backdrop";
 import { useShortcuts } from "./components/Shortcuts";
@@ -156,6 +157,7 @@ export default function App() {
       <FilePick />
       <Welcome />
       <WhatsNew />
+      <DamagedFiles />
       <CrashDialog />
       <CoverMaker />
       <SkinsTogether />

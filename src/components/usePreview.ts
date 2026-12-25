@@ -7,7 +7,7 @@ import { readEffects, type Effects } from "../lib/effects/player";
 import { logger } from "../lib/log";
 import { firstMove, type Move, type Moves } from "../lib/moves";
 import type { EffectChoices, EffectsOf, PaintFrom, PreviewWith } from "../lib/types";
-import { readMotion, type Motion } from "../lib/viewer3d";
+import { readMotion, type Motion } from "../lib/viewer/scene";
 
 const STILL: Moves = { list: [], lent: false };
 /** Animations kept for switching back and forth; most are below a megabyte. */

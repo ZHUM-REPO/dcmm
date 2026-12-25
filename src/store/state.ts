@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModSearch, Player, Settings, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModSearch, Player, Settings, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -364,6 +364,8 @@ export interface AppStore {
   /** Local mod whose GameBanana page is being looked for. */
   openLink: string | null;
   welcomeOpen: boolean;
+  /** DCMM's own files that could not be read at this start, until the notice is closed. */
+  damaged: Damage[];
   /** The "What's new" window, when open. */
   whatsNew: WhatsNewView | null;
   /** Deadlock crashed and the player has not answered yet. */
@@ -415,6 +417,7 @@ export interface AppStore {
   showConfigIn: (source: ConfigSource | null) => void;
   showLink: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
+  closeDamaged: () => void;
 
   setAppUpdate: (status: AppUpdateStatus) => void;
   /** Looks for a newer DCMM now. */
