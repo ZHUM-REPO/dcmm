@@ -1,12 +1,12 @@
 {
-  "version": "0.109.0",
-  "notes": "Stats > Live match: see your match while you play.",
+  "version": "0.110.0",
+  "notes": "Skins with animations of their own for an old skeleton are fixed now.",
   "published": "2026-12-24",
   "installer": {
-    "name": "DCMM-0.109.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.109.0-setup.exe",
-    "size": 5879141,
-    "sha256": "c995a2f969532e2ee1b06a2a9192ad14bfa596ee7553a1f24346316c99ef498b"
+    "name": "DCMM-0.110.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.110.0-setup.exe",
+    "size": 5888890,
+    "sha256": "7f3bfcbe70f49b97938f6177bd9dd947bcf14f9be91240ce2eb57eb174744b4e"
   },
-  "signature": "hLpG4yAW8kfUM51L6b2Oe+N44o+0MpN/JEznT4Zbk8RmA+9UZn4VIFgyRG1OLkRJQYnnWIB4zXmvZw6GLNWRBQ=="
+  "signature": "nWoYBK6UgMa6/+melt8OKOr8Q+zcrDclOSENeo2SPhoo8UtPDonmiMrJIRxuewZ4mYRDoWqsAS0gx+SasV+HCw=="
 }
