@@ -760,7 +760,7 @@ which versions a copy gets:
   and now and then one that does not work yet. Every copy starts here and stays
   until you choose otherwise.
 - **Stable**: finished versions that were tried in the running game. Fewer
-  updates, and what is new comes later. The first one will be 1.0.
+  updates, and what is new comes later. The first one is 1.0.
 
 A new choice is looked at right away. Going from Experimental to Stable never
 takes you back to an older version: DCMM stays as it is until a newer one is

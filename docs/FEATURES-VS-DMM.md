@@ -198,8 +198,13 @@ those of abilities. 0.115.0 is the first part of the clean-up for 1.0, and
 real downloads and a day of tests in the game found. 0.118.0 has notifications
 of the system, 0.119.0 lets the place of messages be chosen, 0.120.0 has a
 Discord status of one's own, 0.121.0 shares match data, and 0.122.0 has the
-Steam login for it. Next:
+Steam login for it. 0.123.0 to 0.126.0 are the rest of the clean-up, and
+1.0.0 is the first version on the Stable channel. After it, on Experimental
+first:
 
-1. Plugins and other sources of mods.
+1. Plugins and other sources of mods, with a warning before anything from them
+   is installed (decided on 26 December 2026).
+2. What GameBanana's own scan says about a mod's files, looked up before the mod
+   shows up in the store (asked for on the same day).
 
-Other interface languages come last, also decided on that day.
+Other interface languages come last.

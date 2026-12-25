@@ -12,13 +12,11 @@ import { expect, launchBrowser, nav, openApp, root, settingsSection, startPrevie
 // The preview runs as the version in package.json; the update it "finds" is the
 // next one, and ?updated starts it as the first run after the version before.
 const VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-const minorStep = (version, by) => {
-  const [major, minor] = version.split(".").map(Number);
-  return `${major}.${Math.max(0, minor + by)}.0`;
-};
-const NEXT = minorStep(VERSION, 1);
-const PREVIOUS = minorStep(VERSION, -1);
+const NEXT = VERSION.replace(/^(\d+)\.(\d+).*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
 const RELEASES = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
+/** The version that came out so many before this one. */
+const versionBefore = (steps) => RELEASES[RELEASES.findIndex((r) => r.version === VERSION) + steps].version;
+const PREVIOUS = versionBefore(1);
 // The install button of a file whose archive holds one VPK. The preview's
 // "_no_fx_" files hold three variants and open the file picker after they
 // are installed; only the checks for that picker download them.
@@ -1479,7 +1477,7 @@ try {
     await page.click('button:has-text("Check for a new version")');
     await page.waitForSelector('button:has-text("Restart and install now")');
     await channel("Stable").click();
-    await line.filter({ hasText: `DCMM ${VERSION} is newer than the newest Stable version (${minorStep(VERSION, -2)}) and stays until a newer one is Stable.` }).waitFor();
+    await line.filter({ hasText: `DCMM ${VERSION} is newer than the newest Stable version (${versionBefore(2)}) and stays until a newer one is Stable.` }).waitFor();
     await page.locator('.app-updates .field-hint:has-text("tried in the running game")').waitFor();
     expect((await page.locator('button:has-text("Restart and install now")').count()) === 0, "the Experimental version is not offered any more");
     expect((await page.locator('.statusbar:has-text("installs at next start")').count()) === 0, "the status bar should be quiet again");
@@ -1619,7 +1617,7 @@ try {
   });
   await page.context().close();
 
-  const older = minorStep(VERSION, -3);
+  const older = versionBefore(3);
   page = await openApp(browser, `?updated=${older}`, problems);
   await check("what's new: after skipping versions, each one since is listed, newest first; Show all versions adds the rest", async () => {
     const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');

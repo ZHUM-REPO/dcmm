@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.126.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.0.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -96,8 +96,11 @@ program with Microsoft's compiler, starts it and waits until it is up.
 By hand, before 1.0:
 
 - **Slow and failing.** Every interface check also with answers that take longer
-  and come in another order, and with a machine that is four times slower;
-  `tests/ui/monkey.mjs` clicks at random while requests fail.
+  and come in another order, and at a third of the speed while a Windows build
+  ran beside them; `tests/ui/monkey.mjs` clicks at random while requests fail.
+- **Looks.** Every page and window by eye; `tests/ui/looks.mjs` measures the
+  contrast of all text in every theme, and looks for what sticks out of small
+  windows and for controls without a name.
 - **Damaged data.** Every reader of the game's files (models, textures, sounds,
   animations, tables, layouts, VPKs, archives) and of what comes over the network
   was fed with damaged copies of real files and with made-up answers, millions of
@@ -110,8 +113,8 @@ The published program is built on Linux for Windows (`x86_64-pc-windows-gnu`)
 and packed with the plain NSIS script; that is the one tried in the game.
 
 What these cannot show: a friend joining a map, moving the mods between two
-drives, a real proxy, sharing a profile between two PCs, the uninstaller, and an
-update that fails half way have been tried in tests only.
+drives, a real proxy, sharing a profile between two PCs, and an update that
+fails half way have been tried in tests only; the uninstaller in Wine only.
 
 ## Self-update
 
@@ -120,10 +123,10 @@ quietly, install at the next start.
 
 Where things are: the source is on `main` of
 <https://github.com/ZHUM-REPO/dcmm>, the releases (`latest.json` and the
-installers, so far 0.2.0 to 0.21.0) on its `updates` branch. The private
-signing key is kept by the maintainer, outside the repository. Each update
-raises the middle number of the version, and the installer carries the version
-in its name.
+installers, from 0.2.0 on) on its `updates` branch, with `stable.json` for the
+newest version on the Stable channel. The private signing key is kept by the
+maintainer, outside the repository. Each update raises the middle number of the
+version, and the installer carries the version in its name.
 
 | Decision | Why |
 |---|---|
@@ -152,11 +155,11 @@ ms); "Restart and install now" in Settings closed it at 16:47:18 and 0.3.0
 was starting at 16:47:19 with "updated from 0.2.0 to 0.3.0". No warning or
 error in either run, and `gameinfo.gi` kept its original SHA-256.
 
-Known limits: a start through a `dcmm:` link or with a mod file while an
-update is waiting installs the update and drops the link or file (the setup
-starts DCMM without arguments); a failed check is repeated only after six
-hours or at the next start; the status bar's "Check for Updates" covers mods
-only.
+Known limits: a start through a `dcmm:` link or with a mod file leaves a waiting
+update to the next plain start (the setup starts DCMM without arguments); DCMM
+looks for a new version when it opens and closes and when Deadlock does, and a
+failed look is not repeated in between; the status bar's "Check for Updates"
+covers mods only.
 
 The same log showed a warning from a first start: the hero list was fetched
 twice at once and both writes of the cache used the same temporary file.

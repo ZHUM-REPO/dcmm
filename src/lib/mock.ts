@@ -9,6 +9,7 @@ import { heroKey } from "./format";
 import { canReplace } from "./health";
 import { hintTiming } from "./hints";
 import { LAUNCH_SWITCHES } from "./launchOptions";
+import { RELEASES } from "./changelog";
 import { commandWatch, gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
@@ -2292,11 +2293,10 @@ type Args = any;
 
 /** The preview runs as the version in package.json. */
 const VERSION = __DCMM_VERSION__;
-/** The same version with its middle number moved by `by` (0.21.0 and -1 give 0.20.0). */
-function minorStep(version: string, by: number): string {
-  const [major = 0, minor = 0] = version.split(".").map(Number);
-  return `${major}.${Math.max(0, minor + by)}.0`;
-}
+/** The next one: 0.21.0 after 0.20.0. */
+const NEXT_VERSION = VERSION.replace(/^(\d+)\.(\d+).*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
+/** The version that came out so many before this one. */
+const versionBefore = (steps: number): string => RELEASES[RELEASES.findIndex((r) => r.version === VERSION) + steps]?.version ?? VERSION;
 
 // DCMM's own updates: the preview pretends to be an installed copy. With
 // ?appupdate in the address a newer version is "found" on the first check;
@@ -2305,7 +2305,7 @@ function minorStep(version: string, by: number): string {
 // versions back, or the one given: ?stable=0.98.0; ?stable=none: nothing is.
 const stableVersion = (): string | null => {
   const given = params.get("stable");
-  return given === "none" ? null : given || minorStep(VERSION, -2);
+  return given === "none" ? null : given || versionBefore(2);
 };
 const appUpdate: AppUpdateStatus = {
   current: VERSION,
@@ -2317,7 +2317,7 @@ const appUpdate: AppUpdateStatus = {
   notes: null,
   error: null,
   checkedAt: null,
-  updatedFrom: params.has("updated") ? params.get("updated") || minorStep(VERSION, -1) : null,
+  updatedFrom: params.has("updated") ? params.get("updated") || versionBefore(1) : null,
   startProblem: null,
 };
 
@@ -2330,7 +2330,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.channel === "stable") {
       Object.assign(appUpdate, { phase: "upToDate", version: stableVersion(), notes: null, checkedAt: Math.floor(Date.now() / 1000) });
     } else if (params.has("appupdate")) {
-      const found = { version: minorStep(VERSION, 1), notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
+      const found = { version: NEXT_VERSION, notes: "Faster start-up and a fix for long mod names.", checkedAt: Math.floor(Date.now() / 1000) };
       if (settings.autoUpdateApp) {
         Object.assign(appUpdate, found, { phase: "downloading" });
         emit("app-update", { ...appUpdate });

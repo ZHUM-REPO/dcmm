@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.0.0",
+    "date": "2026-12-26",
+    "added": [],
+    "changed": [
+      "The first version on the Stable channel. It has everything the versions before it brought, cleaned up and tried in the running game.",
+      "Your copy stays on Experimental, where new things keep coming first. If you would rather get fewer, finished versions, choose Stable under Settings > Application > Update channel."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.126.0",
     "date": "2026-12-25",
     "added": [

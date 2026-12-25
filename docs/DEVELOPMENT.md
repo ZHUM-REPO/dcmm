@@ -102,7 +102,7 @@ packaging/release/downloads.sh /path/to/updates-branch
 
 Every version goes out as Experimental first. A finished one that was tried in
 the running game is announced as Stable, with the installer that is already on
-the branch. The first one is 1.0.0; nothing goes to Stable before:
+the branch. The first one is 1.0.0:
 
 ```bash
 DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
@@ -202,7 +202,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 0.126.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.0.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

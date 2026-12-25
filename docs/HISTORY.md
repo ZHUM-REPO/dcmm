@@ -841,6 +841,15 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.0.0: the first version on the Stable channel.** The program is 0.126.0 with
+another number; new are the pictures in the documents and what the documents say
+about Stable. Approved on 26 December 2026 ("publish when ready"). It was built,
+checked and tried on the Windows test PC like every version before it, and then
+announced twice from the same installer: `latest.json` for Experimental, where
+every copy starts and stays unless somebody chooses otherwise, and `stable.json`
+for Stable, which had been empty until then. Features go on as 1.1.0, 1.2.0 and
+so on, on Experimental; Stable gets a version when it is finished and tried.
+
 **0.126.0: clean-up for 1.0, part 5: the log, damaged files, a slow PC.**
 Asked for on 26 December 2026: a line in the log for everything, to see that it
 works, and no error without one.
