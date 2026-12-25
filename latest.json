@@ -1,12 +1,12 @@
 {
-  "version": "0.124.0",
-  "notes": "Clean-up for 1.0, part 3: small windows, every size of text, easier to read colors, and lists that are found again where you left them.",
+  "version": "0.125.0",
+  "notes": "Clean-up for 1.0, part 4: the store's Filters panel fits on the screen again, and the library keeps its search and filters.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.124.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.124.0-setup.exe",
-    "size": 6262843,
-    "sha256": "09793a92948216a155dfc54bb3b8260b0fe00d124fdfbdb0a6fbfbfa6939b48e"
+    "name": "DCMM-0.125.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.125.0-setup.exe",
+    "size": 6265509,
+    "sha256": "c842dc73523a3de97929187f364bc843bfa231e15c6ab2201ccd1dfefd31d803"
   },
-  "signature": "fVNmnRSM8jSRkLBXbwMUmBAQU4AYjFVjuvPhGwPjSNwPmZ3np+jDPIvphd6/ByyCFsRwoIAzqxjLAnlhYhFYBg=="
+  "signature": "bAtiHp9bUQvTu3qPv3H7gk2hX7CPa8055r2pF3Rg750oo7vPQmF3t4XX5ccSzi8ktHB5VPDlKAB9hrphM4vgDw=="
 }
