@@ -52,14 +52,6 @@ ul.mod-grid {
   transition: border-color 0.12s;
 }
 
-/* A library can hold hundreds of cards: those out of sight cost next to nothing.
-   Not in the store, which has to find its place again: the height of a card
-   that was never drawn is a guess. */
-ul.mod-grid .mod-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 300px;
-}
-
 .mod-card:hover {
   border-color: var(--border-strong);
 }
