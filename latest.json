@@ -1,12 +1,12 @@
 {
-  "version": "0.116.0",
-  "notes": "Crosshairs work in the present Deadlock again: they go into the game's own reticle settings, and codes are the game's own.",
+  "version": "0.117.0",
+  "notes": "Fixes from real downloads and a day in the game: sounds from GameBanana get updates again, and performance configs do what they say.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.116.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.116.0-setup.exe",
-    "size": 6091806,
-    "sha256": "8ca509ff211f4fa3491349d1b4a0443034b734c5f9f321a499d6258fc48b7947"
+    "name": "DCMM-0.117.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.117.0-setup.exe",
+    "size": 6107053,
+    "sha256": "6617ad4aaf31b41b8caad42047dd09ee4bb4d3403a5a8c1af30de16f5d091430"
   },
-  "signature": "MyLBexrhwHrwekNdolr1LN3c+LxTBzZMv96+q+08nIIxgsBcoQOzZkYUDu5x941vAr6LD3F5+Vv2GGwhPMuWCg=="
+  "signature": "u6wuCJE7qFO9Qrwf4rY0yhxr8+akWReR8hhBjPjUTLqfy2DGIHV2Zd837SID5B4kK/sxKJzTVkTnwAao2f9zCw=="
 }
