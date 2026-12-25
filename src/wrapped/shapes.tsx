@@ -30,8 +30,10 @@ export function Sky({ seed = 1, stars = 90 }: { seed?: number; stars?: number })
         const r = 0.6 + chance(i * 7 + seed) * 1.7;
         const twinkles = i % 9 === 0;
         return twinkles ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: stars of a drawn sky
           <path key={i} className="twinkle" style={{ animationDelay: `${(i % 5) * 0.7}s` }} transform={`translate(${x} ${y}) scale(${r * 1.6})`} d={STAR} />
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: stars of a drawn sky
           <circle key={i} cx={x} cy={y} r={r} />
         );
       })}

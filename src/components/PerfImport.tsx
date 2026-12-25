@@ -90,14 +90,19 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
   };
   // Opened from a download: its files were just seen.
   const started = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it opens
+  // Once, when it opens.
   useEffect(() => {
     if (!source || started.current) return;
     started.current = true;
     void remote(source.fileId, source.fileName, null, { name: source.name, author: source.author ?? "", page: source.page });
   }, [source]);
 
-  if (review) return <Review review={review} from={from} onBack={() => (choices && choices.length > 1 ? setReview(null) : (setReview(null), setChoices(null)))} onClose={onClose} onKept={onKept} />;
+  const back = () => {
+    setReview(null);
+    // With several configs in it, back to the choice; with one, to the start.
+    if (!choices || choices.length <= 1) setChoices(null);
+  };
+  if (review) return <Review review={review} from={from} onBack={back} onClose={onClose} onKept={onKept} />;
   if (choices) {
     return (
       <Modal size="md" title={`${plural(choices.length, "config")} in it`} onClose={onClose} footer={<Button variant="ghost" onClick={() => setChoices(null)}>Back</Button>}>

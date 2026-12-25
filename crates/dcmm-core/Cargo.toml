@@ -36,7 +36,7 @@ flate2 = "1"
 # Compiled Source 2 resources (models) keep their KV3 data compressed with
 # LZ4 or Zstandard; pure Rust, so the Windows build needs no C compiler.
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "safe-encode"] }
-ruzstd = { version = "0.8", default-features = false, features = ["std"] }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 # The 3D preview shows the game's textures, which are block compressed (BC1 to BC7).
 bcdec_rs = "0.2"
 

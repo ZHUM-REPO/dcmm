@@ -189,6 +189,7 @@ function nearestTurn(a: Float32Array, q: Float32Array, out: Float32Array) {
 }
 
 /** How a bone of the cloth gets its turn. */
+// biome-ignore lint/suspicious/noConstEnum: read for every point of a cloth, many times a second
 const enum Turn {
   /** As the animation has it. */
   None,

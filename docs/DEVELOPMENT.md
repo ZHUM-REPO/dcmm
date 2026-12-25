@@ -1,0 +1,380 @@
+# Working on DCMM
+
+How to build, test and publish it, and how it is put together. The decisions behind it are in [DESIGN.md](DESIGN.md).
+
+## Build and run
+
+### Requirements
+
+| | Windows 10/11 | Linux |
+|---|---|---|
+| Node.js | 22 LTS or newer (20.19+ also works) | same |
+| Rust | current stable, via [rustup](https://rustup.rs) (MSVC toolchain) | current stable |
+| Compiler | "Desktop development with C++" from the Visual Studio Build Tools | `build-essential` |
+| Web view | WebView2 (part of Windows 10/11) | WebKitGTK 4.1 |
+
+Linux packages (Debian/Ubuntu names):
+
+```bash
+sudo apt install build-essential curl file libwebkit2gtk-4.1-dev libxdo-dev \
+  libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+The full list for other distributions is in the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+### Commands
+
+```bash
+npm install            # once
+
+npm run tauri dev      # run the app with live reload
+npm run tauri build    # build the installer
+```
+
+`npm run tauri build` writes the result to `target/release/bundle/`:
+
+- Windows: `nsis/Deadlock Custom Mod Manager_<version>_x64-setup.exe`
+- Linux: `deb/`, `rpm/` and `appimage/`
+
+The first build compiles a few hundred Rust crates and takes several minutes.
+
+### Windows installer without Tauri's bundler
+
+`packaging/windows/` holds a second way to make a setup program: a plain
+[NSIS](https://nsis.sourceforge.io) script that packs an already built
+`dcmm.exe`. It needs only `makensis`, so it also works on Linux after a
+cross-build, where Tauri's bundler cannot fetch its helper plugin.
+
+```bash
+npm run build                                                    # the interface (dist/)
+cargo build --release -p dcmm --features tauri/custom-protocol   # the program; or a cross-build
+packaging/windows/build-installer.sh target/release              # the folder that holds dcmm.exe
+```
+
+The result is `target/installer/DCMM-<version>-setup.exe`. It installs for the
+current Windows account only (no administrator rights) into
+`%LOCALAPPDATA%\Programs\DCMM`, adds a Start menu entry, an optional desktop
+shortcut and an entry under "Installed apps", and comes with an uninstaller.
+The uninstaller asks whether to delete your DCMM data as well, and reminds you
+that the Deadlock folder is not touched (see
+[Undoing everything](#undoing-everything)). `DCMM-<version>-setup.exe /S`
+installs silently.
+
+This is the setup program the published releases use, and only copies
+installed with it update themselves (a copy from Tauri's own installer
+announces new versions). `DCMM-<version>-setup.exe /S /UPDATE` is what DCMM
+runs on itself: it waits for DCMM to close, installs over it, leaves the
+desktop shortcut as it is and starts DCMM again.
+
+The setup program is not code-signed. When it was downloaded with a browser,
+Windows SmartScreen shows "Windows protected your PC" the first time; choose
+**More info**, then **Run anyway**. Updates that DCMM fetches itself are not
+affected.
+
+The interface alone also runs in a normal browser with sample data, which is
+handy for working on the UI:
+
+```bash
+npm run dev            # then open http://localhost:1420
+```
+
+To use `cargo` directly on the whole workspace (`cargo build`, `cargo clippy`,
+your editor's Rust plugin), run `npm run build` once first: the Tauri crate
+embeds the `dist/` folder and does not compile without it.
+
+### Publishing a release
+
+What installed copies download is prepared by one script and published on the
+`updates` branch:
+
+```bash
+# 1. set the new version in Cargo.toml, src-tauri/tauri.conf.json, package.json
+# 2. build dcmm.exe and the installer (see above), then:
+DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
+  packaging/release/make-update.sh target/installer/DCMM-x.y.z-setup.exe out "What changed"
+# 3. let the program's own rules check the result
+DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
+# 4. copy out/latest.json and out/DCMM-x.y.z-setup.exe to the `updates` branch,
+#    write its README, and push
+packaging/release/downloads.sh /path/to/updates-branch
+```
+
+Every version goes out as Experimental first. A finished one that was tried in
+the running game is announced as Stable, with the installer that is already on
+the branch. The first one is 1.0.0; nothing goes to Stable before:
+
+```bash
+DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
+  packaging/release/make-update.sh /path/to/updates-branch/DCMM-x.y.z-setup.exe /path/to/updates-branch "What changed" stable
+packaging/release/downloads.sh /path/to/updates-branch
+```
+
+`cargo test -p dcmm live_update -- --ignored` then fetches the published files
+the way the program does (version file, signature, download, checksum).
+
+The private key is **not** in the repository. Whoever has it *and* can write
+to the `updates` branch can make every installed DCMM install a file, so keep
+it out of the repository, out of chats and out of CI logs. Losing it means no further updates for copies built with
+the matching public key (`PUBLIC_KEY` in `crates/dcmm-core/src/selfupdate.rs`);
+`make-update.sh` describes how to make a new pair.
+
+### Without RAR support
+
+RAR extraction compiles the UnRAR C++ sources. To build without them (and
+without `.rar` support):
+
+```bash
+npm run tauri build -- -- --no-default-features
+```
+
+## Project layout
+
+```text
+crates/dcmm-core/     Rust library with all game and library logic (no UI, no network)
+  src/gameinfo.rs       patching and restoring gameinfo.gi
+  src/steam.rs          finding Steam and Deadlock
+  src/vpk.rs            VPK directory parser
+  src/archive.rs        zip / 7z / rar / vpk extraction
+  src/manager/          the mod library: install, update, remove, profiles
+  src/keeping.rs        copies of the files DCMM cannot do without
+  src/deploy.rs         placing VPKs into the addons folder
+  src/conflicts.rs      which mods replace the same files
+  src/backup.rs         mod backups and addons snapshots
+  src/linking.rs        comparing a local mod with GameBanana downloads
+  src/game.rs           paths in the game folder, recognising the game's process
+  src/selfupdate.rs     DCMM's own signed updates
+  src/crosshair.rs, reticle.rs   crosshairs, and theirs in the game's settings
+  src/hero_settings.rs, gamecode.rs   the game's settings file and share codes
+  src/autoexec.rs
+  src/console.rs        which console commands the installed game knows
+  src/health/           which mods an update of the game broke, and their repairs
+  src/perf/             performance configs
+  src/gamebanana/, deadlock_api.rs, a2s.rs   request builders and parsers
+src-tauri/            the desktop shell (binary `dcmm`)
+  src/main.rs           start-up, main window, logging, single instance, install links
+  src/commands/         the commands the interface can call
+  src/services/         HTTP client, download queue, link handling, updater,
+                        game_process.rs (is Deadlock running?), hold.rs (what follows from it)
+src/                  the interface (React + TypeScript)
+  pages/                one file per page
+  components/           shared widgets and dialogs
+  store/app.ts          application state (zustand)
+  lib/api.ts            typed wrapper around the backend commands
+  lib/types/            what the backend sends, by subject
+  lib/viewer3d.ts, viewer/, effects/, cloth.ts   the 3D preview
+  lib/mock.ts           stand-in backend for the browser preview and UI tests (not in the app)
+  lib/themes.ts         built-in themes and the theme format
+packaging/windows/    plain NSIS installer script and the script that builds it
+tests/ui/             UI checks and the screenshot script
+docs/screenshots/     images used in this file
+```
+
+The interface never touches files or the network itself. It calls commands in
+`src-tauri/src/commands`, which call `dcmm-core`.
+
+## Tests
+
+```bash
+cargo test -p dcmm-core     # 605 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 80 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 300 interface checks in a real browser
+npm run screenshots         # regenerate docs/screenshots
+```
+
+The core tests build fake game folders and real archives (zip, 7z, RAR5, VPK)
+in temporary directories and cover patching, deployment, conflicts, updates,
+backups, hostile archives, and comparing and linking local mods.
+
+The shell tests start a pretend game process and look for it in the real
+process list, and run the comparison download against a small HTTP server on
+the same machine (size limits, a transfer that is cut off, cancelling).
+
+The UI checks drive the built interface with
+[Playwright](https://playwright.dev) (typing, clicking, dragging, keyboard) on
+the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
+`DCMM_BROWSER_PATH` to the browser's executable if it is not found.
+
+Version 0.123.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+
+## How it works
+
+### Storage and deployment
+
+Mods are not unpacked into the game. Each installed mod lives in DCMM's own
+data folder (`mods/<id>/`). "Applying" places the enabled VPKs of the active
+profile into `game/citadel/addons` under the names the game expects:
+`pak01_dir.vpk`, `pak02_dir.vpk`, ... up to `pak99_dir.vpk`. The game gives
+the lowest number the highest priority, so the first mod in your load order
+becomes `pak01`.
+
+- Files are **hard links** when the data folder and the game are on the same
+  drive (instant, no extra disk space) and copies otherwise.
+- `addons/.dcmm-deploy.json` records which files DCMM placed. Anything else in
+  the folder is never renamed or deleted; DCMM skips those numbers.
+- Applying is incremental: unchanged files stay, moved ones are renamed.
+- At most 99 VPKs fit into the folder. DCMM tells you when a profile needs
+  more.
+
+By default changes are applied immediately. Turn "Apply changes
+automatically" off in Settings > Mods to apply them yourself with the "Apply"
+button in the title bar.
+
+### gameinfo.gi
+
+Deadlock loads `citadel/addons` only if `game/citadel/gameinfo.gi` lists it in
+`SearchPaths`. DCMM adds the missing lines between two marker comments:
+
+```text
+SearchPaths
+{
+    // >>> DCMM (Deadlock Custom Mod Manager): managed lines, removed again by "Launch vanilla"
+    Game    citadel/addons
+    Mod     citadel
+    Write   citadel
+    // <<< DCMM
+    Game    citadel
+    Game    core
+}
+```
+
+Only missing lines are added: a file that already has `Mod citadel` and
+`Write citadel` gets the single `Game citadel/addons` line. Nothing else in
+the file is changed (comments, indentation and line endings stay), the
+read-only attribute is restored, and the last 10 versions of the file are kept
+in `backups/gameinfo/`.
+
+"Launch without mods" removes the marked lines, which restores the file exactly. If
+`citadel/addons` was added by hand or by another tool, DCMM leaves that line in
+place while mods are on, and comments it out (`// DCMM-DISABLED ...`) for a
+vanilla launch.
+
+**Settings > Game** has tools for the file, as Deadlock Mod
+Manager's gameinfo panel does:
+
+- **Check gameinfo.gi** (also done when the page opens and after switching
+  mods on or off): the `SearchPaths` block is there and closed, the braces
+  match, `Game citadel` and `Game core` are listed, DCMM's lines are whole
+  (switching **Load mods** off and on mends them), the addons folder is
+  listed once, and with `Mod` and `Write` lines when it comes first; lines
+  from another tool and lines DCMM commented out are pointed out.
+- **Backups**: the kept copies, newest first, each marked "mods on" or "mods
+  off", with **Restore** (asks first; the current file is kept as a backup
+  before, and a copy without a readable `SearchPaths` block is refused), and
+  **Back up now**.
+- **Open in editor** (Notepad on Windows) and **Reset with Steam**, which
+  asks Steam to verify Deadlock's files: that puts the original file back
+  (DMM downloads a stock copy from its own server for this).
+
+### Undoing everything
+
+DCMM can take back all it did to the game folder:
+
+1. Mods Library > **Remove all mods** (the `addons` folder is emptied, the manifest
+   included).
+2. Crosshairs > **Take it out** if you use one (the game gets the crosshair back
+   that it had before).
+3. Settings > **Load mods (gameinfo.gi)** off (the file is restored, and the
+   now empty `addons` folder is removed).
+
+After that the game folder holds the same files with the same bytes as before
+DCMM was used. A test in the core checks exactly this.
+
+### Installing safely
+
+- Downloads are accepted from GameBanana only, and the address is always
+  built from the file's id, never taken from a link.
+- A download that continues after a pause asks only for the missing rest
+  (HTTP `Range`, with `If-Range` so a file that changed is sent whole), and
+  the server's answer must name exactly that rest before a byte of it is
+  kept. When the file is complete its MD5 checksum must match the one
+  GameBanana publishes; otherwise it is thrown away and Retry fetches it
+  again.
+- From an archive only `.vpk` members are extracted, under names DCMM chooses,
+  so a crafted archive cannot write outside the mod's folder. Size and count
+  limits apply.
+- A mod is installed into a staging folder first and swapped in when complete,
+  so a failed install leaves the previous state.
+- Descriptions from GameBanana are sanitised before they are shown, and the
+  window can only load scripts that ship with the app.
+
+### Install links
+
+DCMM registers the `dcmm:` scheme. Two forms are understood:
+
+```text
+dcmm:https://gamebanana.com/mmdl/<file id>,Mod,<mod id>
+dcmm://install?model=Mod&id=<mod id>&file=<file id>
+```
+
+A link only opens the mod's page in DCMM; nothing is downloaded until you
+press Install. Links that point at other hosts are ignored.
+
+## Where things are stored
+
+| What | Windows | Linux |
+|---|---|---|
+| Data (settings, library, profiles, mods, backups) | `%APPDATA%\com.dcmm.modmanager` | `~/.local/share/com.dcmm.modmanager` |
+| Logs | `%LOCALAPPDATA%\com.dcmm.modmanager\logs` | `~/.local/share/com.dcmm.modmanager/logs` |
+
+Inside the data folder:
+
+| Path | Contents |
+|---|---|
+| `settings.json`, `library.json`, `profiles.json` | settings, installed mods, profiles |
+| `mods/<id>/` | the VPK files of each installed mod |
+| `backups/mods/` | previous versions of updated mods |
+| `backups/snapshots/` | snapshots of the addons folder |
+| `backups/gameinfo/`, `backups/autoexec/` | earlier versions of `gameinfo.gi` and `autoexec.cfg` |
+| `store/` | custom themes, crosshair presets, saved servers, favorites; each with a copy (`*.last.json`) |
+| `downloads/` | downloads on their way: `parts/` holds what arrived of paused ones, `queue.json` the list that comes back after a restart |
+| `tmp/`, `cache/` | working files, safe to delete while the app is closed (deleting `downloads/` too drops paused downloads) |
+
+Set the environment variable `DCMM_DATA_DIR` to keep everything (logs
+included, in `logs/`) in a folder of your choice. Putting it on the same drive
+as Deadlock lets DCMM use hard links instead of copies.
+
+Settings also has buttons that open these folders.
+
+### Portable mode
+
+Create a folder named `dcmm-data` next to the program (`dcmm.exe`). When DCMM
+finds it at start-up, it keeps everything in there: data, logs (`logs/`) and
+the web view's cache (`webview/`). It also does not register the `dcmm:` link
+scheme, so nothing is written to the registry. Apart from the game folder, a
+portable copy changes nothing on the machine; delete the folder to remove it.
+A portable copy announces new versions but does not install them
+(see [the guide](GUIDE.md#automatic-updates)).
+
+## Logs
+
+Everything the app does to your files is written to `dcmm.log`, together with
+every error from both the Rust side and the interface, so a problem can be
+traced after the fact:
+
+```text
+[2026-12-14][12:12:35][INFO][dcmm_core::manager] installed "Neon Haze v2" (local-1a2747812e7-0001) with 1 VPK unit(s), 13639 bytes
+[2026-12-14][12:12:35][INFO][dcmm_core::deploy] deployed 1 unit(s) to …/game/citadel/addons: kept 0, renamed 0, linked 1, copied 0, removed 0, unmanaged 1
+[2026-12-14][12:12:51][ERROR][dcmm_core::manager] installing …/not_a_mod.zip failed: no .vpk files were found in not_a_mod.zip
+```
+
+- Times are local time. Lines tagged `[ui]` come from the interface, all
+  others from the Rust side.
+- Settings > Logs shows the log, copies it, and opens the folder.
+- "Detail level: Debug" additionally records every command the interface
+  sends and how long it took.
+- The file is rotated at 4 MB; the last 4 files are kept.
+- A crash (Rust panic) is written to the log with a backtrace before the app
+  exits.
+
+## References
+
+- Deadlock Mod Manager, the application this project is modelled on:
+  <https://deadlockmods.app>, <https://github.com/deadlock-mod-manager/deadlock-mod-manager>
+- Installing Deadlock mods by hand (addons folder, `pakNN_dir.vpk`, priority):
+  <https://deadlockmodding.pages.dev/installing-mods>
+- Stock `gameinfo.gi`: <https://developer.valvesoftware.com/wiki/Gameinfo.gi/Deadlock>
+- GameBanana API: <https://gamebanana.com/apiv11>
+- Deadlock API (heroes, statistics, patches): <https://deadlock-api.com>
+- Source server queries (`A2S_INFO`): <https://developer.valvesoftware.com/wiki/Server_queries>
+- Tauri 2: <https://tauri.app>

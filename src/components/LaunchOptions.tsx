@@ -106,10 +106,12 @@ export function LaunchOptions() {
       <ul className="own-options">
         {launch.own.map((own, i) =>
           writing === i ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: options are known by their place
             <li key={i}>
               <OwnForm start={own} submit="Save" onCancel={() => setWriting(null)} onSave={(changed) => saveOwn((all) => all.map((o) => (same(o, own) ? changed : o)))} />
             </li>
           ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: options are known by their place
             <li key={i} className={own.on ? undefined : "off"}>
               <Toggle checked={own.on} label={own.name || own.args} onChange={(on) => void saveOwn((all) => all.map((o) => (same(o, own) ? { ...o, on } : o)))} />
               <span className="own-option-text grow">

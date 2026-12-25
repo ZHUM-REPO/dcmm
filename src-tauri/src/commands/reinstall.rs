@@ -179,7 +179,7 @@ mod tests {
             file_id: id,
             file_name: format!("{id}.zip"),
             file_added: 0,
-            label: Some(format!("Colour {id}")),
+            label: Some(format!("Color {id}")),
             installed_at: 0,
             update: None,
             skipped_update: None,
@@ -217,7 +217,7 @@ mod tests {
         assert_eq!(state, Available::Again);
         assert_eq!(requests.iter().map(|r| (r.file_id, r.replaces_file.as_deref())).collect::<Vec<_>>(), [(1, Some("1")), (2, Some("2"))]);
         assert!(requests.iter().all(|r| r.replace_mod_id.as_deref() == Some("gb-7") && r.md5.is_some()));
-        assert_eq!(requests[0].file_label.as_deref(), Some("Colour 1"), "its name in the mod stays");
+        assert_eq!(requests[0].file_label.as_deref(), Some("Color 1"), "its name in the mod stays");
 
         let (state, requests) = plan(&installed(&[1, 9]), &page, None);
         assert_eq!((state, requests.len()), (Available::Partly, 1), "the file that is gone stays as it is");

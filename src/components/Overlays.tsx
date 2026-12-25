@@ -109,6 +109,7 @@ export function Welcome() {
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
   const saveSettings = useApp((s) => s.saveSettings);
+  const alterSettings = useApp((s) => s.alterSettings);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
   const setWelcome = useApp((s) => s.setWelcome);
   const run = useApp((s) => s.run);
@@ -123,8 +124,7 @@ export function Welcome() {
     if (folder) await saveSettings({ gamePath: folder });
   };
   const detect = async () => {
-    const saved = await run("detect", () => api.detectGame());
-    if (saved) useApp.setState({ settings: saved.settings, game: saved.game, library: saved.library });
+    await alterSettings(() => run("detect", () => api.detectGame()));
   };
   const patched = game.gameinfo?.patched ?? false;
 

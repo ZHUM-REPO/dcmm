@@ -343,7 +343,6 @@ export function InstalledModal() {
     setName(mod?.name ?? "");
     setNotes(mod?.notes ?? "");
     // Reset only when a different mod is opened, not on every library refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mod?.id]);
 
   useEffect(() => {
@@ -777,6 +776,7 @@ export function InstalledModal() {
             {files.map((unit, index) => {
               const shown = needle ? unit.files.filter(([path]) => path.includes(needle)) : unit.files;
               return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two VPKs can have the same name
                 <div key={`${index}:${unit.label}`} className="file-tree">
                   <div className="file-tree-head">
                     <span className="truncate">{files.length === mod.units.length ? unitName(index) : unit.label}</span>

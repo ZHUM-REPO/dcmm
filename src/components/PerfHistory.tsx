@@ -33,7 +33,7 @@ interface PerfHistoryProps {
 export function PerfHistory({ mark, busy, onUndo, onBack }: PerfHistoryProps) {
   const [steps, setSteps] = useState<PerfStep[]>([]);
   const [all, setAll] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `mark` is what makes the list old
+  // `mark` is what makes the list old.
   useEffect(() => {
     let here = true;
     api

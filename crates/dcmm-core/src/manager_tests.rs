@@ -275,7 +275,7 @@ fn a_whole_selection_of_files_is_set_at_once() {
     let red = build_vpk(&[("materials/skin.vmat_c", b"red")]);
     let blue = build_vpk(&[("materials/skin.vmat_c", b"blue")]);
     let gold = build_vpk(&[("materials/skin.vmat_c", b"gold")]);
-    let zip = w.downloads().join("colours.zip");
+    let zip = w.downloads().join("colors.zip");
     write_zip(
         &zip,
         &[("Red/pak01_dir.vpk", &red), ("Blue/pak01_dir.vpk", &blue), ("Gold/pak01_dir.vpk", &gold)],

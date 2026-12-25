@@ -10,7 +10,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -18,13 +18,15 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const port = Number(process.env.DCMM_UI_PORT ?? 4173);
 export const base = `http://localhost:${port}`;
 
-/** Serves dist/ with `vite preview`; resolves to a function that stops it. */
+/** Serves dist/ with `vite preview`; resolves to a function that stops it.
+ *  DCMM_UI_DIST is another folder to serve, beside a preview that runs. */
 export async function startPreview() {
-  if (!existsSync(join(root, "dist", "index.html"))) {
-    throw new Error("dist/ is missing. Run `npm run build` first.");
+  const dist = resolve(root, process.env.DCMM_UI_DIST ?? "dist");
+  if (!existsSync(join(dist, "index.html"))) {
+    throw new Error(`${dist} holds no built app. Run \`npm run build\` first.`);
   }
   const vite = join(root, "node_modules", "vite", "bin", "vite.js");
-  const child = spawn(process.execPath, [vite, "preview", "--port", String(port), "--strictPort"], {
+  const child = spawn(process.execPath, [vite, "preview", "--port", String(port), "--strictPort", "--outDir", dist, ...(process.env.DCMM_UI_DIST ? ["--bypass-lock"] : [])], {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -105,7 +107,10 @@ export async function openApp(browser, query = "", problems = []) {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
   }
-  await page.goto(`${base}/${query}`);
+  // DCMM_UI_QUERY="latency=400&seed=2" is added to every address: the same
+  // checks, with answers that take longer and come in another order.
+  const more = process.env.DCMM_UI_QUERY;
+  await page.goto(`${base}/${more ? `${query || "?"}${query ? "&" : ""}${more}` : query}`);
   await page.waitForSelector(".app", { timeout: 15000 });
   return page;
 }

@@ -159,7 +159,7 @@ export function Thumb({ src, alt, blur = false, className = "" }: ThumbProps) {
       {src && !failed ? (
         <img src={src} alt={alt} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       ) : (
-        <div className="thumb-empty" aria-label={alt}>
+        <div className="thumb-empty" role="img" aria-label={alt}>
           <ImageOff size={22} aria-hidden />
         </div>
       )}
@@ -225,6 +225,7 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
   }, []);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a click beside the dialog closes it; so do Escape and its button
     <div
       // Large dialogs hold content that grows (file lists, loaded details).
       // Pinned to the top they grow downwards; centred, every change would
@@ -264,6 +265,7 @@ interface FieldProps {
 
 export function Field({ label, hint, children, inline = false }: FieldProps) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is among the children
     <label className={`field${inline ? " field-inline" : ""}`}>
       <span className="field-text">
         <span className="field-label">{label}</span>

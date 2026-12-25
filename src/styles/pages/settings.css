@@ -75,3 +75,24 @@
   border-color: var(--accent);
   background: var(--accent);
 }
+
+/* Whom DCMM talks to, and what for. */
+.privacy {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.privacy dt {
+  font-weight: 600;
+}
+
+.privacy dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.privacy dt:last-of-type {
+  max-width: 130px;
+}

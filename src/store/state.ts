@@ -449,6 +449,9 @@ export interface AppStore {
   /** Saves changed settings. A function gets the settings as the saves before
    *  it left them: for a change that depends on them, like one in a list. */
   saveSettings: (change: Partial<Settings> | ((now: Settings) => Partial<Settings>)) => Promise<boolean>;
+  /** A change of the settings that the shell makes itself, in turn with the
+   *  saves: neither undoes the other. `change` gives nothing when it failed. */
+  alterSettings: (change: () => Promise<{ settings: Settings; game?: GameStatus; library?: LibraryState } | undefined>) => Promise<boolean>;
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
   toggleMod: (id: string, enabled: boolean) => Promise<void>;

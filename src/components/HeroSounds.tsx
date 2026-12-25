@@ -50,7 +50,9 @@ function Wave({ clip, gain, longest, own }: { clip: Clip; gain: number; longest:
     const c = canvas.current;
     const pen = c?.getContext("2d");
     if (!c || !pen) return;
-    const [w, h] = [(c.width = 288), (c.height = 36)];
+    const [w, h] = [288, 36];
+    c.width = w;
+    c.height = h;
     pen.fillStyle = getComputedStyle(c).color;
     const bars = Math.max(1, Math.round(((w / 3) * secondsOf(clip)) / Math.max(longest, 0.01)));
     outline(clip, bars).forEach((v, i) => {

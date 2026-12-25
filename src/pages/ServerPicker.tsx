@@ -292,7 +292,7 @@ export function ServerPicker() {
   /** Asked while Deadlock runs. */
   const [asking, setAsking] = useState<{ blocked: Set<string>; takeOver: boolean } | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page opens
+  // Once, when the page opens.
   useEffect(() => {
     void load(false).then(() => {
       if (Object.keys(useRelays.getState().pings).length === 0) void measure();

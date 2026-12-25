@@ -148,7 +148,6 @@ function MessagePlace() {
           <button
             key={id}
             type="button"
-            // biome-ignore lint/a11y/useSemanticElements: a picture of the window, not a list
             role="radio"
             aria-checked={id === place}
             aria-label={label}
@@ -306,7 +305,7 @@ function KeepSelect({ label, value, options, onChange }: { label: string; value:
   );
 }
 
-/** A harmless picture to show the blur strength on: coloured shapes. */
+/** A harmless picture to show the blur strength on: colored shapes. */
 const BLUR_SAMPLE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 60"><rect width="96" height="60" fill="#1d2440"/><circle cx="26" cy="24" r="14" fill="#f4b860"/><rect x="48" y="12" width="34" height="22" rx="3" fill="#7aa2f7"/><path d="M8 54 30 34 46 46 62 30 90 54Z" fill="#9ece6a"/><rect x="14" y="44" width="40" height="5" fill="#fff"/></svg>',
 )}`;
@@ -322,6 +321,7 @@ export function SettingsPage() {
   const run = useApp((s) => s.run);
   const ask = useApp((s) => s.ask);
   const toast = useApp((s) => s.toast);
+  const alterSettings = useApp((s) => s.alterSettings);
   const setLibrary = useApp((s) => s.setLibrary);
 
   const [snapshotLabel, setSnapshotLabel] = useState("");
@@ -345,11 +345,9 @@ export function SettingsPage() {
     if (await saveSettings({ steamPath: null })) toast("success", "Steam is found automatically again");
   };
   const detect = async () => {
-    const saved = await run("detect", () => api.detectGame());
-    if (!saved) return;
-    useApp.setState({ settings: saved.settings, game: saved.game });
-    setLibrary(saved.library);
-    toast(saved.game.found ? "success" : "warning", saved.game.found ? `Found Deadlock at ${saved.game.path}` : "Deadlock was not found in any Steam library");
+    if (!(await alterSettings(() => run("detect", () => api.detectGame())))) return;
+    const { found, path } = useApp.getState().game;
+    toast(found ? "success" : "warning", found ? `Found Deadlock at ${path}` : "Deadlock was not found in any Steam library");
   };
 
   const createSnapshot = async () => {
@@ -646,7 +644,7 @@ export function SettingsPage() {
         </p>
       </Section>
 
-      <Section id="content" title="Privacy & Content" sub="What DCMM shows of NSFW mods, and what it sends about you: nothing.">
+      <Section id="content" title="Privacy & Content" sub="What DCMM shows of NSFW mods, and what goes out to whom.">
         <Field
           label="NSFW mods"
           hint="What DCMM does by default with mods GameBanana marks as NSFW (18+): in the Mods Store, on the dashboard, on the hero pages and for the pictures of mods you installed."
@@ -706,12 +704,21 @@ export function SettingsPage() {
           </Button>
         </div>
         <h3>Privacy</h3>
-        <p className="muted small">
-          DCMM has no account and collects no usage data. It talks to GameBanana (mods, pictures and downloads), the community Deadlock
-          API (heroes, patch notes and statistics), GitHub (DCMM's own updates) and the game servers you add to the Server Browser. The
-          Server Picker asks Valve for its list of places and pings them when you open that page. A mod's description can also show pictures that its author keeps on another site; those are fetched only when you open that
-          mod's page. A background picture you give as a link is fetched from that site once.
-        </p>
+        <p className="muted small">DCMM has no accounts of its own and collects no usage data. It talks to these, and once to the site of a background picture that you give as a link:</p>
+        <dl className="privacy small">
+          <dt>GameBanana</dt>
+          <dd>for what you search, look at and download. A mod's description can show pictures from another site, which are fetched when you open that mod's page. A video is loaded when you press play.</dd>
+          <dt>deadlock-api.com</dt>
+          <dd>for heroes, patch notes and statistics. With a player profile connected it is asked for the matches of that Steam account.</dd>
+          <dt>Steam</dt>
+          <dd>when you connect your profile through its page, and for the list of places in the Server Picker, which are pinged while that page is open.</dd>
+          <dt>GitHub</dt>
+          <dd>for new versions of DCMM.</dd>
+          <dt>Game servers</dt>
+          <dd>in your Server Browser, for who is playing on them.</dd>
+          <dt>Only when you switch it on</dt>
+          <dd>your status goes to the Discord app on this PC (Settings &gt; Discord), keys to matches go to deadlock-api.com, and DCMM signs in to your Steam account for more of them (Settings &gt; Match data).</dd>
+        </dl>
       </Section>
 
       <Section id="backups" title="Backups">

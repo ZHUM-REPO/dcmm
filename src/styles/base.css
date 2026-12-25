@@ -1,4 +1,4 @@
-/* Reset, typography, layout shell and utilities. Colours come from CSS
+/* Reset, typography, layout shell and utilities. Colors come from CSS
    variables set by lib/themes.ts. */
 
 *,
@@ -713,7 +713,7 @@ button.status-item:hover:not(:disabled) {
 }
 
 /* Text that stands on the picture itself gets a halo in the theme's
-   background colour, so it stays readable on a bright or busy picture. */
+   background color, so it stays readable on a bright or busy picture. */
 :root[data-backdrop="page"] .page,
 :root[data-backdrop="all"] .page,
 :root[data-backdrop="all"] .sidebar,
@@ -726,7 +726,7 @@ button.status-item:hover:not(:disabled) {
 
 /* ---- page background ------------------------------------------------------
    A faint drawn pattern (moons, stars, dots) behind the pages. It is a mask
-   filled with the theme's text colour, so it follows every theme. */
+   filled with the theme's text color, so it follows every theme. */
 
 .app-body {
   position: relative;

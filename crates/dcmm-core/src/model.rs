@@ -198,7 +198,7 @@ pub struct VpkUnit {
 }
 
 /// One download of a GameBanana page that is part of a mod. Since 0.49.0 a
-/// library entry holds every file downloaded from its page (colour schemes,
+/// library entry holds every file downloaded from its page (color schemes,
 /// optional extras), each with the VPKs it brought and its own update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -287,7 +287,7 @@ pub struct InstalledMod {
     /// Total bytes on disk.
     pub size: u64,
     pub units: Vec<VpkUnit>,
-    /// The archive contained VPKs that replace the same files (colour
+    /// The archive contained VPKs that replace the same files (color
     /// variants and the like); only the first one was enabled.
     #[serde(default)]
     pub has_variants: bool,

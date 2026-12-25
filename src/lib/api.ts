@@ -94,7 +94,7 @@ import type {
   PreviewWith,
   EffectChoices,
   EffectsOf,
-  Proxy,
+  ProxySettings,
   ReinstallRow,
   RelayPlaces,
   ReplaceRequest,
@@ -229,6 +229,7 @@ export const EVENTS = {
   networkCheck: "network://check",
   follows: "follow://changed",
   relayPing: "relays://ping",
+  damaged: "store://damaged",
 } as const;
 
 export const api = {
@@ -476,8 +477,8 @@ export const api = {
   // network
   networkState: () => call<NetworkState>("network_state"),
   /** password: null keeps the saved one, "" removes it. */
-  networkSave: (proxy: Proxy, password: string | null) => call<Settings>("network_save", { proxy, password }),
-  networkTest: (proxy: Proxy, password: string | null) => call<number>("network_test", { proxy, password }),
+  networkSave: (proxy: ProxySettings, password: string | null) => call<Settings>("network_save", { proxy, password }),
+  networkTest: (proxy: ProxySettings, password: string | null) => call<number>("network_test", { proxy, password }),
   networkCheck: () => call<Finding[]>("network_check"),
   networkServers: () => call<ServerTime[]>("network_servers"),
 

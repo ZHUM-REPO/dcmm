@@ -234,8 +234,9 @@ try {
     const notice = page.locator('.modal:has-text("DCMM\'s own files were damaged")');
     await notice.waitFor();
     const said = (await notice.locator(".notice").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
-    expect(said.length === 2 && /^The list of your mods could not be read\. DCMM uses its copy from .+: what you changed after that is not in it\. Kept for a look: C:/.test(said[0]), `with a copy: ${said[0]}`);
+    expect(said.length === 3 && /^The list of your mods could not be read\. DCMM uses its copy from .+: what you changed after that is not in it\. Kept for a look: C:/.test(said[0]), `with a copy: ${said[0]}`);
     expect(said[1].startsWith("The list of your profiles could not be read and there was no copy, so DCMM starts with a new one."), `without one: ${said[1]}`);
+    expect(said[2].startsWith("The list of your favorites could not be read. DCMM uses its copy from"), `a list of the window's own: ${said[2]}`);
     await notice.locator('button:has-text("OK")').click();
     await notice.waitFor({ state: "detached" });
   });
@@ -296,9 +297,9 @@ try {
 
   await check("servers: add one by typing its address and pressing Enter", async () => {
     await nav(page, "Server Browser");
-    const before = await page.locator(".server-row").count();
     await page.click('button:has-text("Add server")');
     await page.waitForSelector(".modal");
+    const before = await page.locator(".server-row").count();
     // The address field takes the focus by itself and must keep it while typing.
     await page.keyboard.type("10.20.30.40:27016", { delay: 15 });
     const value = await page.inputValue('.modal input[placeholder="host or ip[:port]"]');
@@ -1008,7 +1009,7 @@ try {
     await page.waitForSelector(".builder");
     await page.click('.modal button:has-text("Save and apply")');
     await page.waitForSelector(".modal", { state: "detached" });
-    expect((await background()) === before, "the copy changed the background colour");
+    expect((await background()) === before, "the copy changed the background color");
     await page.locator(".theme-card.active button.mini.danger").click();
     await page.waitForSelector(".modal");
     await page.click('.modal button:has-text("Delete")');
@@ -1019,7 +1020,7 @@ try {
   await check("themes: broken JSON is explained and the dialog stays open", async () => {
     await page.click('button:has-text("Import JSON")');
     await page.waitForSelector(".modal textarea");
-    await page.keyboard.type('{"name": "Broken", "bg": "not-a-colour"}', { delay: 2 });
+    await page.keyboard.type('{"name": "Broken", "bg": "not-a-color"}', { delay: 2 });
     await page.click(".modal button.btn-primary");
     await page.waitForFunction(() => /not a DCMM theme/i.test(document.querySelector(".toasts")?.textContent ?? ""));
     expect((await page.locator(".modal").count()) === 1, "the dialog closed on invalid input");
@@ -3917,6 +3918,37 @@ try {
   });
   await page.context().close();
 
+  // ---- lists that are not there yet, or cannot be read ----------------------------------
+  page = await openApp(browser, "?slowstore", problems);
+  await check("lists: before a list was read nothing can be added to it, so nothing takes its place", async () => {
+    await page.click('.nav-item:has-text("Server Browser")');
+    const add = page.getByRole("button", { name: "Add server", exact: true });
+    expect(await add.isDisabled(), "no server is added to a list that is not there yet");
+    await page.locator(".server-row").nth(2).waitFor();
+    expect(await add.isEnabled(), "now it can be");
+    await page.click('.nav-item:has-text("Crosshairs")');
+    await page.fill('input[placeholder="Name this crosshair…"]', "Too early");
+    expect(await page.getByRole("button", { name: "Save preset", exact: true }).isDisabled(), "nor a crosshair");
+    await soon(() => page.getByRole("button", { name: "Save preset", exact: true }).isEnabled(), "the list of crosshairs");
+  });
+  await page.context().close();
+  // What cannot be read is an error each time, and expected here.
+  const unreadLog = [];
+  page = await openApp(browser, "?unread=favorites,servers", unreadLog);
+  await check("lists: one that cannot be read is said, is not written over, and can be read again", async () => {
+    await page.locator('.toast:has-text("The list of your favorites could not be read. Nothing is saved over it")').waitFor();
+    await nav(page, "Server Browser");
+    await page.locator('.empty:has-text("Your list of servers could not be read"):has-text("Access is denied")').waitFor();
+    expect(await page.getByRole("button", { name: "Add server", exact: true }).isDisabled(), "nothing is added to it");
+    await page.click('.empty button:has-text("Try again")');
+    await page.locator(".server-row").nth(2).waitFor();
+    await nav(page, "Mods Store");
+    await page.locator('button[aria-label^="Add "][aria-label$=" to favorites"]').first().click();
+    await page.locator('.toast:has-text("saving would replace it")').waitFor();
+  });
+  problems.push(...unreadLog.filter((line) => !/could not be (read|saved)/.test(line)));
+  await page.context().close();
+
   // ---- typing while something is being saved --------------------------------------------
   page = await openApp(browser, "?slowsave", problems);
   await check("forms: what is typed while an earlier change is still being saved stays", async () => {
@@ -4361,7 +4393,7 @@ try {
     const list = page.locator(".mod-file-list li");
     await list.nth(2).waitFor();
     await page.locator('.manage-files-head:has-text("2 of 3 in use")').waitFor();
-    // Switching to the other colour scheme leaves the voice lines on.
+    // Switching to the other color scheme leaves the voice lines on.
     await list.nth(1).locator('button:has-text("Use this one")').click();
     await page.waitForFunction(() => document.querySelectorAll(".mod-file-list li")[1]?.classList.contains("in-use"));
     expect((await files()) === JSON.stringify([["Classic color scheme", false], ["Winter Frontier color scheme", true], ["Voice lines", true]]), await files());
@@ -6251,8 +6283,9 @@ try {
     await page.locator(".preview3d").waitFor({ state: "detached" });
     await page.click('.modal button:has-text("3D preview")');
     await shown(0, "mod", 0);
+    await moveChoice().locator('optgroup[label="Sleep Dagger"]').waitFor({ state: "attached" });
     const groups = await moveChoice().locator("optgroup").evaluateAll((all) => all.map((g) => g.label));
-    expect(groups.includes("Sleep Dagger") && !groups.includes("Abilities"), `its movements are under the name of the ability: ${groups.join(", ")}`);
+    expect(!groups.includes("Abilities"), `its movements are under the name of the ability: ${groups.join(", ")}`);
     // It is still shown as it was made, from before.
     await page.locator("text=Choose a movement or an effect.").waitFor();
     await moveChoice().selectOption({ label: "Hero selection" });

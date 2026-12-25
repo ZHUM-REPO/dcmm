@@ -2,19 +2,14 @@
 // what is used instead. That is rare: a disk with errors, a PC that went off
 // at a bad moment, or files a newer DCMM wrote.
 
+import { DAMAGED_NAMES } from "../lib/damage";
 import { formatDateTime, plural } from "../lib/format";
 import type { Damage } from "../lib/types";
 import { useApp } from "../store/app";
 import { Button, Modal, Notice } from "./ui";
 
-const NAMES: Record<Damage["what"], { title: string; entry: string }> = {
-  mods: { title: "The list of your mods", entry: "mod" },
-  profiles: { title: "The list of your profiles", entry: "profile" },
-  settings: { title: "The file with your settings", entry: "setting" },
-};
-
 function whatHappened({ what, copy, lost }: Damage): string {
-  const { title, entry } = NAMES[what];
+  const { title, entry } = DAMAGED_NAMES[what] ?? { title: "One of DCMM's files", entry: "entry" };
   const left = lost > 0 ? ` ${plural(lost, entry)} in it could not be read and ${lost === 1 ? "is" : "are"} missing now.` : "";
   if (copy !== null) return `${title} could not be read. DCMM uses its copy from ${formatDateTime(copy)}: what you changed after that is not in it.${left}`;
   if (lost > 0) return `${title} is damaged.${left}`;

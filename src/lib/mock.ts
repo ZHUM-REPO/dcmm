@@ -119,7 +119,7 @@ import type {
   PreviewModel,
   PreviewWith,
   Profile,
-  Proxy,
+  ProxySettings,
   Purchase,
   ReinstallRow,
   RemoteFile,
@@ -814,7 +814,7 @@ function modFonts(mod: InstalledMod): ModFont[] {
 }
 // ?mapmod: a map mod that is switched on.
 if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));
-// ?files: "Midnight Haze" holds three files of its page: two colour schemes
+// ?files: "Midnight Haze" holds three files of its page: two color schemes
 // (one with an update) and optional voice lines.
 if (params.has("files")) {
   const mod = mods[3];
@@ -830,6 +830,14 @@ if (params.has("files")) {
   ];
   mod.hasVariants = true;
   mod.size = mod.units.reduce((n, u) => n + u.size, 0);
+}
+// ?many=400: a library with so many mods more.
+{
+  const models = [...mods];
+  for (let i = 0; i < Number(params.get("many") ?? 0); i++) {
+    const copy = structuredClone(models[i % models.length]!);
+    mods.push({ ...copy, id: `many-${i}`, name: `${copy.name} ${i + 2}` });
+  }
 }
 for (const mod of mods) syncFiles(mod);
 
@@ -856,7 +864,7 @@ function searchView(): ModSearch | null {
     answers: search?.answers.length ?? 0,
     least: count < 2 ? count : Math.floor(Math.log2(count)) + 1,
     most: count < 2 ? count : Math.ceil(Math.log2(count)) + 2,
-    culprits: culprits && culprits.map((i) => (search?.mods ?? [])[i]),
+    culprits: culprits?.map((i) => (search?.mods ?? [])[i]) ?? null,
   });
   const answers = [...search.answers];
   if (answers.length === 0) return view([], null);
@@ -1586,7 +1594,7 @@ function gbUpdates(id: number): GbUpdateNotes {
   return {
     total: 2,
     records: [
-      { id: id * 10 + 2, name: "Second release", version: "1.2", date: now() - 2 * DAY, textHtml: "<p>Fixed the <b>hair physics</b>.</p>", changes: [{ kind: "Bugfix", text: "Hair no longer clips" }, { kind: "Addition", text: "A second colour" }] },
+      { id: id * 10 + 2, name: "Second release", version: "1.2", date: now() - 2 * DAY, textHtml: "<p>Fixed the <b>hair physics</b>.</p>", changes: [{ kind: "Bugfix", text: "Hair no longer clips" }, { kind: "Addition", text: "A second color" }] },
       { id: id * 10 + 1, name: "First release", version: "1.0", date: now() - 30 * DAY, textHtml: "", changes: [] },
     ],
   };
@@ -1621,12 +1629,12 @@ const replaceTargets = new Map<string, string>();
 const requests = new Map<string, DownloadRequest>();
 
 /** The VPKs a download brings. The "without particle effects" files hold
- *  three colour variants, like archives that ship alternatives: the first is
+ *  three color variants, like archives that ship alternatives: the first is
  *  switched on. */
 function downloadedUnits(fileName: string, from: number): InstalledMod["units"] {
   const name = (i: number) => `u${String(from + i).padStart(2, "0")}_pak01_dir.vpk`;
   if (/_no_fx_/.test(fileName))
-    return ["Crimson", "Teal", "Gold"].map((colour, i) => ({ label: `${colour}/pak01_dir.vpk`, file: name(i), chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
+    return ["Crimson", "Teal", "Gold"].map((color, i) => ({ label: `${color}/pak01_dir.vpk`, file: name(i), chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
   return [{ label: "pak01_dir.vpk", file: name(0), chunks: [], enabled: true, size: 12_000_000, entryCount: 64, folders: { models: 12, materials: 52 } }];
 }
 
@@ -2179,6 +2187,10 @@ function storeNamed(name: string): string {
   return name;
 }
 
+/** `?unread=favorites,servers`: these cannot be read the first time. `?slowstore`: every list takes its time. */
+const unreadable = new Set((params.get("unread") ?? "").split(",").filter(Boolean));
+const unread = new Set<string>();
+
 const stores = new Map<string, unknown>([
   ["servers", [
     { id: "srv-1", name: "Friday Night Customs", address: "203.0.113.10:27015" },
@@ -2357,8 +2369,21 @@ const commands: Record<string, (args: Args) => unknown> = {
     window.open(a.url, "_blank", "noopener");
   },
   read_log: () => `[2026-12-14][10:02:11][INFO][dcmm] DCMM 0.1.0 starting on windows (x86_64)\n[2026-12-14][10:02:11][INFO][dcmm_core::manager] library opened: ${mods.length} mod(s), 2 profile(s)\n[2026-12-14][10:02:12][INFO][dcmm_core::steam] Deadlock detected at D:\\SteamLibrary\\steamapps\\common\\Deadlock\n[2026-12-14][10:02:12][INFO][dcmm] startup complete\n[2026-12-14][10:03:40][INFO][dcmm_core::deploy] deployed 7 unit(s): kept 6, renamed 0, linked 1, copied 0, removed 0\n(browser preview: this is sample text)`,
-  store_get: (a: { name: string }) => stores.get(storeNamed(a.name)) ?? null,
-  store_set: (a: { name: string; value: unknown }) => void stores.set(storeNamed(a.name), a.value),
+  store_get: async (a: { name: string }) => {
+    const name = storeNamed(a.name);
+    if (params.has("slowstore")) await delay(900);
+    if (unreadable.delete(name)) {
+      unread.add(name);
+      throw { code: "io", message: `could not read C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager\\store\\${name}.json: Access is denied. (os error 5)` };
+    }
+    unread.delete(name);
+    if (params.has("damaged") && name === "favorites") emit("store://damaged", { what: "favorites", copy: now() - DAY, lost: 0, kept: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager\\store\\favorites.corrupt-1798200000" });
+    return stores.get(name) ?? null;
+  },
+  store_set: (a: { name: string; value: unknown }) => {
+    if (unread.has(storeNamed(a.name))) throw { code: "unread", message: "This was not saved: what was there before could not be read, and saving would replace it. Close DCMM, open it again and try once more." };
+    stores.set(a.name, a.value);
+  },
 
   game_status: () => game,
   detect_game: () => {
@@ -2749,7 +2774,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(80);
     const mod = need(a.id);
     // The VPKs of a skin changed with DCMM belong together and count as one.
-    const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders["models"] ?? 0) > 0 ? [i] : []));
+    const units = mod.recolored ? [0] : mod.units.flatMap((u, i) => ((u.folders.models ?? 0) > 0 ? [i] : []));
     if (units.length === 0 || params.has("nomodel") || mod.name === "Empty Props") return [];
     const effectsOnly = params.has("onlyeffects");
     const model = (name: string, own: boolean, inGame: boolean, of: number[]): PreviewModel => ({ path: `models/heroes_staging/${name}/${name}.vmdl`, name, units: of, own: own && !effectsOnly, inGame, hero: true, size: 4_000_000, effectsOnly });
@@ -2995,7 +3020,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const parts: LocalPart[] = [];
     for (const path of a.paths) {
       if (!/\.vpk$/i.test(path)) {
-        // A folder: the preview's has two colours of a Haze skin.
+        // A folder: the preview's has two colors of a Haze skin.
         parts.push(
           { label: "Blue/pak01_dir.vpk", path: `${path}\\Blue\\pak01_dir.vpk`, chunks: 1, size: 31_000_000, kind: "skin", hero: "Haze", entries: 120, problem: null },
           { label: "Red/pak01_dir.vpk", path: `${path}\\Red\\pak01_dir.vpk`, chunks: 0, size: 18_000_000, kind: "skin", hero: "Haze", entries: 96, problem: null },
@@ -3503,7 +3528,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   resume_download: (a: { id: string }) => {
     const item = downloads.find((d) => d.id === a.id);
-    if (!item || item.status !== "paused") throw { code: "invalid", message: "that download is not paused" };
+    if (item?.status !== "paused") throw { code: "invalid", message: "that download is not paused" };
     // Like the real queue: it continues from the bytes it has.
     Object.assign(item, { status: "queued", note: null, error: null });
     tick();
@@ -3661,14 +3686,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
   },
   network_state: () => ({ hasPassword: proxyPassword !== null, servers: ["filecache20", "filecache39", "filecache41"] }),
-  network_save: (a: { proxy: Proxy; password: string | null }) => {
+  network_save: (a: { proxy: ProxySettings; password: string | null }) => {
     if (a.proxy.mode === "own" && !/^[a-z0-9.-]+$/i.test(a.proxy.host)) throw { code: "invalid", message: `"${a.proxy.host}" is not a host name or address` };
     settings = { ...settings, proxy: a.proxy };
     if (a.password !== null) proxyPassword = a.password || null;
     if (!a.proxy.user) proxyPassword = null;
     return settings;
   },
-  network_test: async (a: { proxy: Proxy; password: string | null }) => {
+  network_test: async (a: { proxy: ProxySettings; password: string | null }) => {
     await new Promise((r) => window.setTimeout(r, 200));
     if (a.proxy.mode === "own" && a.proxy.port === 9) throw { code: "network", message: "Could not connect to gamebanana.com. Check your internet connection." };
     return 143;
@@ -3965,12 +3990,26 @@ const commands: Record<string, (args: Args) => unknown> = {
   get_patches: () => patches,
 };
 
+/** ?latency=400: answers take up to so many ms, and come in another order than
+ *  they were asked for. ?flaky=15: so many of a hundred fail. ?seed=2 rolls
+ *  other dice. For finding out what a slow or broken PC does to the pages. */
+const latency = Number(params.get("latency") ?? 0);
+const flaky = Number(params.get("flaky") ?? 0);
+let dice = Number(params.get("seed") ?? 1) * 48_271;
+const roll = () => {
+  dice = (dice * 16_807) % 2_147_483_647;
+  return dice / 2_147_483_647;
+};
+/** Without these there is no page at all. */
+const SURE = /^bootstrap$/;
+
 export async function mockInvoke<T>(command: string, args: Record<string, unknown> | Uint8Array = {}): Promise<T> {
   const handler = commands[command];
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
-  await delay(30);
+  await delay(latency > 0 ? 5 + roll() * latency : 30);
   // ?slowsave: a busy disk.
   if (params.has("slowsave") && /^(save_|network_save)/.test(command)) await delay(700);
+  if (flaky > 0 && !SURE.test(command) && roll() * 100 < flaky) throw { code: "network", message: `Preview: ${command} failed on purpose` };
   const result = await handler(args as Args);
   return (result === undefined ? null : structuredClone(result)) as T;
 }

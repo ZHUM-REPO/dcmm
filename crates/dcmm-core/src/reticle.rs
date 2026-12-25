@@ -132,11 +132,6 @@ impl Manager {
             .unwrap_or_default()
     }
 
-    /// The crosshair DCMM keeps in the game.
-    pub fn crosshair_wanted(&self) -> Option<Crosshair> {
-        self.crosshair_record().wanted
-    }
-
     pub fn crosshair_view(&mut self) -> Result<View> {
         let game = self.game()?;
         let record = self.crosshair_record();
@@ -236,12 +231,6 @@ impl Manager {
             util::write_json(&self.crosshair_file(), &record)?;
         }
         problem.map_or(Ok(written > 0), Err)
-    }
-
-    /// Something waits for Deadlock to close.
-    pub fn crosshair_waits(&mut self) -> bool {
-        let record = self.crosshair_record();
-        record != Record::default() && self.crosshair_view().is_ok_and(|v| v.file && v.waiting)
     }
 
     fn crosshair_write(&self, path: &Path, ours: &BTreeMap<String, Written>, wanted: &Values, anew: bool) -> Result<(BTreeMap<String, Written>, usize)> {

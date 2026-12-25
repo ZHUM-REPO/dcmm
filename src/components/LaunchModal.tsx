@@ -43,7 +43,7 @@ export function LaunchModal() {
   const launching = useApp((s) => s.launching);
   const hide = useApp((s) => s.hideLaunch);
   const cancel = useApp((s) => s.cancelLaunch);
-  if (!launching || !launching.open) return null;
+  if (!launching?.open) return null;
 
   const { steps, outcome, message, map } = launching;
   const working = outcome === "working";

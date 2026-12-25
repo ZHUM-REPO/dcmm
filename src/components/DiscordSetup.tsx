@@ -69,6 +69,7 @@ export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSett
     />
   );
   const lineRow = (which: Line, label: string) => (
+    // biome-ignore lint/a11y/noLabelWithoutControl: textInput makes the control
     <label className="discord-line">
       <span className="small muted">{label}</span>
       {textInput(which, label)}

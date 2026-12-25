@@ -264,6 +264,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         discord,
         live: Mutex::default(),
         steam_account: Default::default(),
+        unread: Default::default(),
         match_data: Default::default(),
         seen_configs: Default::default(),
         data_dir: data_dir.clone(),

@@ -106,6 +106,7 @@ function PatternChoice({ change, onChange }: { change: ColorChange; onChange: (p
           <div className="pattern-colors">
             <span className="grow small">{patternName(pattern.kind)}: other colors</span>
             {colors.map((color, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two colors of a pattern can be the same
               <span key={i} className="pattern-color">
                 <input type="color" aria-label={`${ORDER[i + 1]} color of the pattern`} title="Choose the color" value={color} onChange={(e) => recolored(colors.map((c, k) => (k === i ? e.target.value : c)))} />
                 {colors.length > 1 && (
@@ -191,6 +192,7 @@ export function ColorPanel({ draft, onDraft, main, hint, note, lit, onLit, onPee
       {recolor.changes.length > 0 && (
         <ul className="color-changes" aria-label="Changed colors">
           {recolor.changes.map((change, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a color is known by its place
             <li key={index} className={open === index ? "open" : ""}>
               <div className="color-change">
                 <button type="button" className="color-change-open" aria-expanded={open === index} aria-label={`${change.from} becomes ${change.pattern ? patternName(change.pattern.kind).toLowerCase() : change.to}`} onClick={() => onDraft({ ...draft, open: open === index ? null : index })}>

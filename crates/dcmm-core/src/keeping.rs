@@ -1,5 +1,6 @@
 //! Reading the files DCMM cannot do without: the list of mods, the profiles
-//! and the settings. Each time one of them has been read, a copy is kept.
+//! and the settings, and what the window keeps (favorites, servers…). Each
+//! time one of them has been read, a copy is kept.
 //!
 //! When a file cannot be read any more, that copy takes its place. When only
 //! some entries of a list cannot, the others stay. The damaged file is kept
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Damage {
-    /// "mods", "profiles" or "settings".
+    /// "mods", "profiles", "settings", or the name of one of the window's documents.
     pub what: &'static str,
     /// When the copy that took the file's place was made.
     pub copy: Option<i64>,
@@ -36,6 +37,13 @@ fn copy_of(path: &Path) -> PathBuf {
 /// The settings or the profiles: all of the file or nothing.
 pub(crate) fn read<T: DeserializeOwned>(path: &Path, what: &'static str, damages: &mut Vec<Damage>) -> Result<Option<T>> {
     read_by(path, what, damages, |bytes| serde_json::from_slice(bytes).map(|v| (v, 0)))
+}
+
+/// One of the window's own documents (favorites, servers…), whatever is in it.
+pub fn read_document(path: &Path, what: &'static str) -> Result<(Option<Value>, Option<Damage>)> {
+    let mut damages = Vec::new();
+    let value = read(path, what, &mut damages)?;
+    Ok((value, damages.pop()))
 }
 
 /// A list: the entries that can be read.

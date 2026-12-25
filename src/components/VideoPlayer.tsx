@@ -32,7 +32,7 @@ const ALLOW = "autoplay; encrypted-media; picture-in-picture; fullscreen";
 export function VideoPlayer({ video, title }: { video: GbVideo; title: string }) {
   const [playing, setPlaying] = useState(false);
   // Another video of the same gallery starts stopped.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the video is the trigger
+  // The video is the trigger.
   useEffect(() => setPlaying(false), [video.provider, video.id]);
   const still = videoStill(video);
   return (

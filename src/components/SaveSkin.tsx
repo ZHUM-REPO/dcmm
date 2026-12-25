@@ -42,8 +42,8 @@ function PaintedCard({ hero, recolor }: { hero: string; recolor: Recolor }) {
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i + 3] === 0) continue;
       const key = (pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!;
-      let color = known.get(key);
-      if (!color) known.set(key, (color = paintColor(paint, [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!]).color));
+      const color = known.get(key) ?? paintColor(paint, [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!]).color;
+      known.set(key, color);
       [pixels[i], pixels[i + 1], pixels[i + 2]] = color as [number, number, number];
     }
     [canvas.current.width, canvas.current.height] = [card.width, card.height];

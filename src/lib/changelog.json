@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.123.0",
+    "date": "2026-12-25",
+    "added": [],
+    "changed": [
+      "Second part of the clean-up for 1.0: DCMM was tried with slow disks, failing requests, damaged data and random clicks, and what that found is put right.",
+      "Settings > Privacy & Content lists exactly whom DCMM talks to, and what for."
+    ],
+    "fixed": [
+      "A server that you added before the list had loaded took the place of all your saved servers.",
+      "If your favorites, servers, crosshairs, themes or shortcuts cannot be read, DCMM says so and saves nothing over them. A damaged list is replaced by its last copy.",
+      "Two settings changed at the same moment could undo each other (proxy, looking for the game).",
+      "A link or folder that cannot be opened now says why, instead of nothing happening."
+    ]
+  },
+  {
     "version": "0.122.0",
     "date": "2026-12-25",
     "added": [
@@ -849,7 +864,7 @@
       "Switch between a mod's variants on its page: Manage files lists the files you have with Use this one, an update for each and Remove, and offers the page's other files with Download or Use this one."
     ],
     "changed": [
-      "A mod from GameBanana is one entry in the Mods Library now, however many of its files you download: colour schemes and other variants are files of that entry instead of mods of their own. Entries you already have from the same page are merged into one the first time this version starts; what the game shows stays the same, and copies of your library and profiles from before are kept.",
+      "A mod from GameBanana is one entry in the Mods Library now, however many of its files you download: color schemes and other variants are files of that entry instead of mods of their own. Entries you already have from the same page are merged into one the first time this version starts; what the game shows stays the same, and copies of your library and profiles from before are kept.",
       "Use instead is gone from Manage files: Use this one downloads the file into the mod and switches to it, and the file you had stays there, switched off."
     ],
     "fixed": []

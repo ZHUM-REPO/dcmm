@@ -5,6 +5,7 @@ import { api, copyText } from "../lib/api";
 import { BUILT_IN, complete, draw, followsWeapon, fromHex, GAME_DEFAULT, hex, type Preset, reach, WEAPONS } from "../lib/crosshair";
 import { listed } from "../lib/format";
 import { useAsync } from "../lib/hooks";
+import { useStoredList } from "../lib/stored";
 import type { Crosshair, CrosshairView } from "../lib/types";
 import { useApp } from "../store/app";
 
@@ -153,7 +154,8 @@ export function CrosshairPage() {
   const [crosshair, setCrosshair] = useState<Crosshair>(GAME_DEFAULT);
   const [scene, setScene] = useState<Scene>("night");
   const [weapon, setWeapon] = useState<Weapon>("haze");
-  const [presets, setPresets] = useState<Preset[]>([]);
+  const stored = useStoredList<Preset>("crosshairs", (p) => (typeof p.name === "string" && p.crosshair ? { ...p, crosshair: complete(p.crosshair) } : null));
+  const presets = stored.list ?? [];
   const [presetName, setPresetName] = useState("");
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -162,13 +164,6 @@ export function CrosshairPage() {
   const state = useAsync(() => (game.found ? api.crosshairView() : Promise.resolve(null)), [game.found, running], "crosshair");
   const view = state.data;
   const { reload } = state;
-
-  useEffect(() => {
-    api
-      .storeGet<Preset[]>("crosshairs")
-      .then((stored) => Array.isArray(stored) && setPresets(stored.filter((p) => p && typeof p.name === "string" && p.crosshair).map((p) => ({ ...p, crosshair: complete(p.crosshair) }))))
-      .catch(() => undefined);
-  }, []);
 
   // The editor starts with what is in the game.
   const started = useRef(false);
@@ -200,10 +195,6 @@ export function CrosshairPage() {
   const change = (patch: Partial<Crosshair>) => {
     started.current = true;
     setCrosshair((c) => ({ ...c, ...patch }));
-  };
-  const savePresets = (next: Preset[]) => {
-    setPresets(next);
-    void run("presets", () => api.storeSet("crosshairs", next));
   };
 
   const apply = async () => {
@@ -349,7 +340,7 @@ export function CrosshairPage() {
                   {preset.name}
                 </button>
                 {!preset.id.startsWith("builtin-") && (
-                  <button type="button" className="preset-remove" aria-label={`Delete preset ${preset.name}`} onClick={() => savePresets(presets.filter((p) => p.id !== preset.id))}>
+                  <button type="button" className="preset-remove" aria-label={`Delete preset ${preset.name}`} onClick={() => void stored.save(presets.filter((p) => p.id !== preset.id))}>
                     <Trash2 size={12} aria-hidden />
                   </button>
                 )}
@@ -362,17 +353,28 @@ export function CrosshairPage() {
               e.preventDefault();
               const name = presetName.trim();
               if (!name) return;
-              savePresets([...presets, { id: `preset-${Date.now().toString(36)}`, name, crosshair }]);
-              setPresetName("");
-              toast("success", `Preset "${name}" saved`);
+              void stored.save([...presets, { id: `preset-${Date.now().toString(36)}`, name, crosshair }]).then((done) => {
+                if (!done) return;
+                setPresetName("");
+                toast("success", `Preset "${name}" saved`);
+              });
             }}
           >
             <input className="input grow" placeholder="Name this crosshair…" value={presetName} maxLength={40} onChange={(e) => setPresetName(e.target.value)} />
-            <Button type="submit" icon={<Save size={15} aria-hidden />} disabled={!presetName.trim()}>
+            <Button type="submit" icon={<Save size={15} aria-hidden />} disabled={!stored.list || !presetName.trim()}>
               Save preset
             </Button>
           </form>
-          {presets.length === 0 && <p className="faint small">Your saved presets appear next to the built-in ones.</p>}
+          {stored.error ? (
+            <p className="small warning-text" role="alert">
+              Your saved presets could not be read: {stored.error}{" "}
+              <Button size="sm" variant="ghost" onClick={stored.reload}>
+                Try again
+              </Button>
+            </p>
+          ) : (
+            presets.length === 0 && <p className="faint small">Your saved presets appear next to the built-in ones.</p>
+          )}
         </section>
       </div>
 

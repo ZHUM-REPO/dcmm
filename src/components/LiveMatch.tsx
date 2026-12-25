@@ -22,7 +22,7 @@ function useLive(): { view: LiveView | null; problem: string | null; again: () =
   const [view, setView] = useState<LiveView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `turn` asks at once
+  // `turn` asks at once.
   useEffect(() => {
     let gone = false;
     let timer = 0;

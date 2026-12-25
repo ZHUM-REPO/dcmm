@@ -186,7 +186,6 @@ function Profile() {
   useEffect(() => {
     void load(false);
     // Once per connected account.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const byId = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);

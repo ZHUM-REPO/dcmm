@@ -6,7 +6,7 @@ import type { LibraryState } from "./library";
 import type { ServerPreset } from "./servers";
 
 /** How DCMM reaches the internet. */
-export interface Proxy {
+export interface ProxySettings {
   mode: "system" | "direct" | "own";
   kind: "http" | "https" | "socks5";
   host: string;
@@ -123,7 +123,7 @@ export interface Settings {
   backupBeforeUpdate: boolean;
   /** Where the mod files were moved to; set by moving them, not by the UI. */
   filesFolder: string | null;
-  proxy: Proxy;
+  proxy: ProxySettings;
   /** File server downloads are tried from first; empty: GameBanana's pick. */
   fileServer: string;
   /** Snapshots kept: of the player's own, and of the automatic ones. */
@@ -204,7 +204,7 @@ export interface Bootstrap {
 
 /** A file of DCMM's own that could not be read (crates/dcmm-core/src/keeping.rs). */
 export interface Damage {
-  what: "mods" | "profiles" | "settings";
+  what: "mods" | "profiles" | "settings" | "favorites" | "servers" | "crosshairs" | "themes" | "shortcuts" | "nsfw-choices" | "counts" | "ui";
   /** When the copy was made that took its place. */
   copy: number | null;
   /** So many entries were left out. */

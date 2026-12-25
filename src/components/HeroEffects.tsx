@@ -250,6 +250,7 @@ function EffectsWindow({ target: { hero }, mod }: { target: EffectsTarget; mod: 
                     {e.colors.map((strip, i) => {
                       const [before, after] = [strip.map((s) => s.color), strip.map((s) => paint(recolorOf(e), s))];
                       return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: strips of an effect keep their places
                         <span key={i} className={`fx-strip${strip.some(touches) ? "" : " away"}`} title={before.join() === after.join() ? before.join(", ") : `${before.join(", ")} becomes ${after.join(", ")}`}>
                           <i style={{ background: fill(before) }} />
                           {before.join() !== after.join() && (

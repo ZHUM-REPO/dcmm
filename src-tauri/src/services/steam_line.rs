@@ -77,7 +77,7 @@ impl Line {
             (m.settings().proxy.clone(), m.proxy_password())
         };
         let client = Http::for_websocket(&proxy, password.as_deref()).map_err(CmdError::internal)?;
-        let mut last = CmdError::new("network", "Steam named no server to connect to.");
+        let mut last = None;
         for server in servers.iter().take(TRIES) {
             match connect(&client, server).await {
                 Ok(socket) => {
@@ -88,11 +88,11 @@ impl Line {
                 }
                 Err(e) => {
                     log::info!("steam: {server}: {}", e.message);
-                    last = e;
+                    last = Some(e);
                 }
             }
         }
-        Err(last)
+        Err(last.unwrap_or_else(|| CmdError::new("network", "Steam named no server to connect to.")))
     }
 
     /// A number for the next question.

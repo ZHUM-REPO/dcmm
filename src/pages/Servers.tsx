@@ -1,10 +1,11 @@
 import { ChevronDown, ChevronUp, Copy, Lock, LogIn, Map as MapIcon, Plus, RefreshCw, Server, Trash2, Wifi, WifiOff } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner } from "../components/ui";
 import { api, copyText } from "../lib/api";
 import { matchLength, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
+import { useStoredList } from "../lib/stored";
 import type { InstalledMod, PlayableMaps, ServerStatus } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
@@ -71,9 +72,9 @@ export function Servers() {
   const browseFor = useApp((s) => s.browseFor);
   const running = useApp((s) => s.gameRunning);
 
-  const [servers, setServers] = useState<SavedServer[]>([]);
+  const { list, error, reload, save } = useStoredList<SavedServer>("servers", (server) => (typeof server.address === "string" ? server : null));
+  const servers = list ?? [];
   const [status, setStatus] = useState<Record<string, ServerStatus>>({});
-  const [loaded, setLoaded] = useState(false);
   const [querying, setQuerying] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -85,7 +86,7 @@ export function Servers() {
   const [open, setOpen] = useState<string | null>(null);
 
   // Mods that were added, removed or changed can bring other maps.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the list of mods is what matters
+  // The list of mods is what matters.
   useEffect(() => {
     api
       .playableMaps()
@@ -117,22 +118,13 @@ export function Servers() {
     }
   }, []);
 
+  // Once, when the list is there; afterwards on request.
+  const asked = useRef(false);
   useEffect(() => {
-    api
-      .storeGet<SavedServer[]>("servers")
-      .then((stored) => {
-        const list = Array.isArray(stored) ? stored.filter((s) => s && typeof s.address === "string") : [];
-        setServers(list);
-        void refresh(list);
-      })
-      .catch((e: unknown) => logger.warn("could not load saved servers", e))
-      .finally(() => setLoaded(true));
-  }, [refresh]);
-
-  const persist = (next: SavedServer[]) => {
-    setServers(next);
-    void run("servers", () => api.storeSet("servers", next));
-  };
+    if (!list || asked.current) return;
+    asked.current = true;
+    void refresh(list);
+  }, [list, refresh]);
 
   const add = async () => {
     const trimmed = address.trim();
@@ -145,8 +137,8 @@ export function Servers() {
       return;
     }
     const entry = { id: `srv-${Date.now().toString(36)}`, name: name.trim() || result.info?.name || trimmed, address: trimmed };
-    persist([...servers.filter((s) => s.address !== trimmed), entry]);
     setStatus((s) => ({ ...s, [trimmed]: result }));
+    if (!(await save([...servers.filter((s) => s.address !== trimmed), entry]))) return;
     setAdding(false);
     setName("");
     setAddress("");
@@ -199,7 +191,7 @@ export function Servers() {
 
   const remove = async (server: SavedServer) => {
     const ok = await ask({ title: `Forget "${server.name}"?`, message: "The server is removed from this list only.", confirmLabel: "Forget", danger: true });
-    if (ok) persist(servers.filter((s) => s.id !== server.id));
+    if (ok) await save(servers.filter((s) => s.id !== server.id));
   };
 
   return (
@@ -212,7 +204,7 @@ export function Servers() {
             <Button icon={<RefreshCw size={15} aria-hidden />} busy={querying} disabled={servers.length === 0} onClick={() => void refresh(servers)}>
               Refresh
             </Button>
-            <Button variant="primary" icon={<Plus size={15} aria-hidden />} onClick={() => setAdding(true)}>
+            <Button variant="primary" icon={<Plus size={15} aria-hidden />} disabled={!list} onClick={() => setAdding(true)}>
               Add server
             </Button>
           </>
@@ -224,7 +216,11 @@ export function Servers() {
         community servers running server mods). Some of them require their own client files; follow the host's instructions.
       </Notice>
 
-      {loaded && servers.length === 0 ? (
+      {error ? (
+        <Empty title="Your list of servers could not be read" actions={<Button onClick={reload}>Try again</Button>}>
+          {error}
+        </Empty>
+      ) : list?.length === 0 ? (
         <Empty
           icon={<Server size={34} aria-hidden />}
           title="No servers saved"

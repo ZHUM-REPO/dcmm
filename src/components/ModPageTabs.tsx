@@ -1,28 +1,13 @@
 import { ExternalLink, MessageSquare, Pin } from "lucide-react";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatDate, plural, timeAgo, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
-import { sanitizeHtml } from "../lib/sanitize";
 import type { GbDetails, GbPost, GbUpdateNotes } from "../lib/types";
+import { Rich } from "./Rich";
 import { Badge, Button, Spinner } from "./ui";
 
 type Tab = "description" | "changelog" | "comments" | "license";
-
-/** Links inside text from GameBanana must never navigate the app window. */
-function openLinksOutside(event: MouseEvent<HTMLDivElement>) {
-  const anchor = (event.target as HTMLElement).closest("a");
-  if (!anchor) return;
-  event.preventDefault();
-  const href = anchor.getAttribute("href");
-  if (href) void api.openExternal(href).catch((e: Error) => logger.warn("could not open link", e));
-}
-
-/** Sanitised HTML from GameBanana (see lib/sanitize.ts). */
-export function Rich({ html }: { html: string }) {
-  const clean = useMemo(() => sanitizeHtml(html), [html]);
-  return <div className="rich" onClick={openLinksOutside} dangerouslySetInnerHTML={{ __html: clean }} />;
-}
 
 /** The lower part of a mod's page: description, the author's changelog, the
  *  comments and the licence. Changelog and comments are asked from
@@ -35,15 +20,6 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
   const [postsError, setPostsError] = useState<string | null>(null);
   const [morePosts, setMorePosts] = useState(false);
   const key = `${details.model}:${details.id}`;
-
-  // Another mod in the same dialog starts again at the description.
-  useEffect(() => {
-    setTab("description");
-    setNotes(null);
-    setNotesError(null);
-    setPosts(null);
-    setPostsError(null);
-  }, [key]);
 
   useEffect(() => {
     if (tab !== "changelog" || notes || notesError) return;
@@ -84,7 +60,6 @@ export function ModPageTabs({ details }: { details: GbDetails }) {
     // Turned off by the author: GameBanana refuses to list them.
     if (details.commentsHidden) return;
     if (tab === "comments" && !posts && !postsError && !morePosts) loadPosts(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, posts, postsError]);
 
   const terms = details.licenseTerms;

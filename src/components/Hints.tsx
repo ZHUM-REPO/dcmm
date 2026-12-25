@@ -112,13 +112,13 @@ export function Hints() {
       setShown((s) => (s && (s.box.top !== box.top || s.box.left !== box.left || s.box.width !== box.width) ? { ...s, box } : s));
     };
     const timer = window.setInterval(follow, 120);
-    const escape = (e: KeyboardEvent) => e.key === "Escape" && leave();
-    document.addEventListener("keydown", escape);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && leave();
+    document.addEventListener("keydown", onKey);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", onKey);
     };
-  }, [shown?.hint.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown?.hint.id]);
 
   if (!shown) return null;
   const { hint, control, box } = shown;

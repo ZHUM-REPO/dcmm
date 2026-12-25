@@ -66,20 +66,20 @@ function Miniature({ theme }: { theme: Theme }) {
   );
 }
 
-interface ColourFieldProps {
+interface ColorFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
 }
 
-function ColourField({ label, value, onChange }: ColourFieldProps) {
+function ColorField({ label, value, onChange }: ColorFieldProps) {
   const [text, setText] = useState(value);
   // Keep the text box in step when the picker (or a preset) changes the value.
   if (isHexColor(text) && text.toLowerCase() !== value.toLowerCase()) setText(value);
   return (
-    <label className="colour-field">
+    <label className="color-field">
       <span>{label}</span>
-      <input type="color" value={value} aria-label={`${label} colour`} onChange={(e) => { setText(e.target.value); onChange(e.target.value); }} />
+      <input type="color" value={value} aria-label={`${label} color`} onChange={(e) => { setText(e.target.value); onChange(e.target.value); }} />
       <input
         className="input mono"
         value={text}
@@ -137,7 +137,7 @@ export function Themes() {
     }
     const theme = parseTheme(parsed);
     if (!theme) {
-      toast("error", "That JSON is not a DCMM theme (it needs name, bg, surface, text and accent colours).");
+      toast("error", "That JSON is not a DCMM theme (it needs name, bg, surface, text and accent colors).");
       return;
     }
     const unique = { ...theme, id: `custom-${Date.now().toString(36)}` };
@@ -163,6 +163,7 @@ export function Themes() {
           </span>
           <span className="theme-swatches" aria-hidden>
             {[theme.bg, theme.surface, theme.text, theme.accent].map((c, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two colors of a theme can be the same
               <span key={`${c}-${i}`} style={{ background: c }} />
             ))}
           </span>
@@ -207,7 +208,7 @@ export function Themes() {
     <div className="page-inner">
       <PageHead
         title="Themes"
-        sub="Pick a look, tweak one, or build your own from four colours."
+        sub="Pick a look, tweak one, or build your own from four colors."
         actions={
           <>
             <Button icon={<ClipboardPaste size={15} aria-hidden />} onClick={() => setImporting(true)}>
@@ -268,10 +269,10 @@ export function Themes() {
                   onChange={(mode) => edit({ mode })}
                 />
               </div>
-              <ColourField label="Background" value={draft.bg} onChange={(bg) => edit({ bg })} />
-              <ColourField label="Surface" value={draft.surface} onChange={(surface) => edit({ surface })} />
-              <ColourField label="Text" value={draft.text} onChange={(text) => edit({ text })} />
-              <ColourField label="Accent" value={draft.accent} onChange={(accent) => edit({ accent })} />
+              <ColorField label="Background" value={draft.bg} onChange={(bg) => edit({ bg })} />
+              <ColorField label="Surface" value={draft.surface} onChange={(surface) => edit({ surface })} />
+              <ColorField label="Text" value={draft.text} onChange={(text) => edit({ text })} />
+              <ColorField label="Accent" value={draft.accent} onChange={(accent) => edit({ accent })} />
               <label className="slider-row">
                 <span>Corners</span>
                 <input type="range" min={0} max={20} step={1} value={draft.radius} onChange={(e) => edit({ radius: Number(e.target.value) })} />
@@ -285,7 +286,7 @@ export function Themes() {
                 <Notice tone="warning">Text on this background has low contrast ({readable.toFixed(1)}:1). Aim for 4.5:1 or more.</Notice>
               )}
               {accentVisible < 2.5 && (
-                <Notice tone="warning">The accent is hard to tell apart from the surface colour ({accentVisible.toFixed(1)}:1).</Notice>
+                <Notice tone="warning">The accent is hard to tell apart from the surface color ({accentVisible.toFixed(1)}:1).</Notice>
               )}
             </div>
             <div className="builder-preview" style={themeVariables(draft) as CSSProperties}>

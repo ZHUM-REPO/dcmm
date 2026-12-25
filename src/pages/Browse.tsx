@@ -237,7 +237,6 @@ export function Browse() {
   const keep = useMemo(() => {
     const now = Math.floor(Date.now() / 1000);
     return (mod: GbSummary) => keeps(mod, effective, outdatedBefore, now, likelyOn);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrowKey, outdatedBefore, likelyOn]);
   const live = useAsync<StorePage | null>(
     // Favorites are already here: nothing is asked from GameBanana for them.
@@ -294,7 +293,6 @@ export function Browse() {
       leftAt = { key: listKey, top };
     });
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results.data]);
   const setNarrow = (patch: Partial<Narrowing>) => change({ narrow: { ...narrow, ...patch } });
   const toggleName = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);

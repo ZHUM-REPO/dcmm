@@ -233,7 +233,7 @@ export const launchingActions = (set: SetApp, get: GetApp) =>
     },
     cancelLaunch: async () => {
       const launching = get().launching;
-      if (!launching || launching.outcome !== "working" || launching.cancelling) return;
+      if (launching?.outcome !== "working" || launching.cancelling) return;
       const waiting = launching.steps.find((s) => (s.id === "wait" || s.id === "map") && s.state === "active");
       if (waiting) {
         // Steam has the request already: all that can stop is the waiting.

@@ -35,7 +35,6 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], label = "
         if (current === request.current) setLoading(false);
       });
     // The loader closes over `deps`; listing it would reload on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);

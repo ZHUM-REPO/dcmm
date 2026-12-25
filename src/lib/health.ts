@@ -6,7 +6,7 @@ export const isOld = (h: ModHealth) => h.outdatedText.length + h.outdatedModels.
 /** When all the files a mod lacks are there, but switched off: what to say
  *  of it. Then no update is needed. */
 export function needsWhat(h: ModHealth | undefined): string | null {
-  if (!h || h.status !== "needsUpdate" || isOld(h) || !h.lostFiles.every((f) => f.heldBy)) return null;
+  if (h?.status !== "needsUpdate" || isOld(h) || !h.lostFiles.every((f) => f.heldBy)) return null;
   return h.lostFiles.every((f) => f.heldBy === h.modId) ? "Needs another file" : "Needs another mod";
 }
 

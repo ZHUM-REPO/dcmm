@@ -19,6 +19,7 @@ use dcmm_core::model::InstalledMod;
 use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -80,6 +81,9 @@ pub struct AppState {
     pub live: Mutex<crate::commands::live::Watched>,
     /// DCMM's own login to the player's Steam account, for match data.
     pub steam_account: crate::services::steam_account::SteamAccount,
+    /// Documents of the window that could not be read. They are not written
+    /// either: what is in them would be lost.
+    pub unread: Mutex<BTreeSet<&'static str>>,
     /// Held while match data is looked for and given on.
     pub match_data: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.

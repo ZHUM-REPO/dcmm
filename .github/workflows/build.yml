@@ -72,6 +72,8 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run lint
+
       - run: npm run build
 
       - name: Interface checks

@@ -71,10 +71,12 @@ function Question({ question }: { question: SkinQuestion }) {
             </Notice>
           ))}
           <p className="skin-ask">Where both change the same file, the game should show</p>
-          <ul className="skin-options" role="radiogroup" aria-label="Which skin counts where both change the same file">
-            {row(mod.name, "The one you are switching on", [mod], true)}
-            {row(others.length === 1 ? others[0]!.mod.name : others.map((o) => o.mod.name).join(", "), others.length === 1 ? "On right now" : "The ones that are on right now", others.map((o) => o.mod), false)}
-          </ul>
+          <div role="radiogroup" aria-label="Which skin counts where both change the same file">
+            <ul className="skin-options">
+              {row(mod.name, "The one you are switching on", [mod], true)}
+              {row(others.length === 1 ? others[0]!.mod.name : others.map((o) => o.mod.name).join(", "), others.length === 1 ? "On right now" : "The ones that are on right now", others.map((o) => o.mod), false)}
+            </ul>
+          </div>
           {covered.map(({ hidden, by }) => (
             <p key={`${hidden.id} ${by.id}`} className="small skin-covered">
               Nothing of {quoted(hidden)} would be left to see then: {quoted(by)} changes everything it changes.

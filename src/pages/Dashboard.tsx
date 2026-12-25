@@ -195,7 +195,7 @@ function RandomHeroChip({ heroes }: { heroes: Hero[] }) {
 }
 
 /** The newest mods on GameBanana, as a short list. */
-function LatestMods({ mods, loading, onSeeAll }: { mods: GbSummary[]; loading: boolean; onSeeAll: () => void }) {
+function LatestMods({ mods, loading, failed, onSeeAll }: { mods: GbSummary[]; loading: boolean; failed: boolean; onSeeAll: () => void }) {
   const showMod = useApp((s) => s.showMod);
   const veil = useVeil();
   return (
@@ -211,7 +211,7 @@ function LatestMods({ mods, loading, onSeeAll }: { mods: GbSummary[]; loading: b
       {loading ? (
         <Spinner label="Loading from GameBanana…" />
       ) : mods.length === 0 ? (
-        <p className="muted">GameBanana listed no new mods just now.</p>
+        <p className="muted">{failed ? "The newest mods could not be loaded." : "GameBanana listed no new mods just now."}</p>
       ) : (
         <ul className="latest-list">
           {mods.map((mod) => (
@@ -447,7 +447,7 @@ export function Dashboard() {
       })}
 
       <div className="dash-grid">
-        <LatestMods mods={(latest.data?.records ?? []).filter(allowed).slice(0, 5)} loading={latest.loading && !latest.data} onSeeAll={() => browseStore({ sort: "newest" })} />
+        <LatestMods mods={(latest.data?.records ?? []).filter(allowed).slice(0, 5)} loading={latest.loading && !latest.data} failed={latest.error !== null} onSeeAll={() => browseStore({ sort: "newest" })} />
         <section className="card">
           <div className="card-head">
             <h2>Updates</h2>

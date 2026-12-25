@@ -168,7 +168,7 @@
   align-items: start;
 }
 
-.colour-field {
+.color-field {
   display: grid;
   grid-template-columns: 100px 38px 1fr;
   align-items: center;

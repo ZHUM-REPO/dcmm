@@ -5,6 +5,7 @@ import { AppError, EVENTS, api, describeError, on, setCommandTracing } from "../
 import { upToDateLine } from "../lib/appUpdate";
 import { readBackdropOptions, saveBackdropOptions } from "../lib/backdrop";
 import { newerOf, planWhatsNew, releasesUpTo } from "../lib/changelog";
+import { canTell, DAMAGED_NAMES } from "../lib/damage";
 import { gameWatch } from "../lib/launchTiming";
 import { logger } from "../lib/log";
 import { applyNsfwBlur } from "../lib/mature";
@@ -12,7 +13,7 @@ import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
-import type { AppUpdateStatus, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, ToastMessage } from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
@@ -172,11 +173,14 @@ export const useApp = create<AppStore>((set, get) => ({
         on<OneClick>(EVENTS.installLink, (link) =>
           set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } }),
         ),
+        on<Damage>(EVENTS.damaged, (damage) => {
+          if (canTell(damage)) set((s) => ({ damaged: [...s.damaged, damage] }));
+        }),
         on<ToastMessage & { whilePlaying?: boolean }>(EVENTS.toast, (t) => get().toast(t.level, t.message, undefined, t.whilePlaying)),
         // The shell reports each step of a launch as it happens.
         on<LaunchProgress>(EVENTS.launch, ({ step, state, detail }) => {
           const launching = get().launching;
-          if (!launching || launching.outcome !== "working") return;
+          if (launching?.outcome !== "working") return;
           logger.debug(`launch: ${step} ${state}${detail ? ` (${detail})` : ""}`);
           // Events and the command's answer travel separately, so an event
           // can arrive late: a step never goes back (done stays done).
@@ -211,20 +215,29 @@ export const useApp = create<AppStore>((set, get) => ({
       }
 
       const boot = await api.bootstrap();
-      const stored = (await api.storeGet<unknown[]>("themes").catch(() => null)) ?? [];
+      // The window's own lists. What cannot be read is told once the window is there.
+      const unread: string[] = [];
+      const kept = (name: Damage["what"]) =>
+        api.storeGet<unknown>(name).catch((error: unknown) => {
+          logger.warn(`the list "${name}" could not be read`, error);
+          const title = DAMAGED_NAMES[name]?.title;
+          if (title) unread.push(title);
+          return null;
+        });
+      const stored = await kept("themes");
       const customThemes = (Array.isArray(stored) ? stored : [])
         .map(parseTheme)
         .filter((t): t is Theme => t !== null);
-      const favorites = parseFavorites(await api.storeGet<unknown>("favorites").catch(() => null));
+      const favorites = parseFavorites(await kept("favorites"));
       if (favorites.length > 0) logger.info(`${favorites.length} favorite(s) loaded`);
       const player = await api.player().catch((error) => {
         logger.warn("the connected Steam account could not be read", error);
         return null;
       });
       if (player) logger.info(`a Steam account is connected (${player.connectedBy})`);
-      set({ player, favorites, downloadCounts: parseCounts(await api.storeGet<unknown>("counts").catch(() => null)) });
-      if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await api.storeGet<unknown>("nsfw-choices").catch(() => null)) });
-      set({ shortcutChanges: parseChanges(await api.storeGet<unknown>("shortcuts").catch(() => null)) });
+      set({ player, favorites, downloadCounts: parseCounts(await kept("counts")) });
+      if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await kept("nsfw-choices")) });
+      set({ shortcutChanges: parseChanges(await kept("shortcuts")) });
       applyNsfwBlur(boot.settings.nsfwBlur);
       applyTheme(findTheme(boot.settings.theme, customThemes));
       // The picture behind the app is not needed to start: it follows.
@@ -254,8 +267,10 @@ export const useApp = create<AppStore>((set, get) => ({
         library: boot.library,
         customThemes,
         welcomeOpen: !boot.settings.onboarded,
-        damaged: boot.damaged,
+        // The window's own lists were read before this.
+        damaged: [...boot.damaged, ...get().damaged],
       });
+      for (const title of unread) get().toast("error", `${title} could not be read. Nothing is saved over it: close DCMM and open it again.`);
       // A search for a broken mod goes on where it was.
       set({ search: await api.searchState().catch(() => null) });
       // A crash while DCMM was closed, or one that was not answered.
@@ -271,7 +286,11 @@ export const useApp = create<AppStore>((set, get) => ({
         `ready: ${boot.library.mods.length} mod(s), game ${boot.game.found ? "found" : "not found"}`,
       );
 
-      const links = await api.uiReady();
+      // The window is open: from here on nothing that fails takes it away again.
+      const links = await api.uiReady().catch((error: unknown) => {
+        logger.error("install links could not be asked for", error);
+        return [] as OneClick[];
+      });
       const last = links.at(-1);
       if (last) set({ openMod: { model: last.model, id: last.itemId, fileId: last.fileId } });
 
@@ -523,6 +542,18 @@ export const useApp = create<AppStore>((set, get) => ({
     return job;
   },
 
+  alterSettings: (change) => {
+    const job = settingsQueue.then(async () => {
+      const done = await change();
+      if (!done) return false;
+      set({ settings: done.settings, ...(done.game ? { game: done.game } : {}) });
+      if (done.library) get().setLibrary(done.library);
+      return true;
+    });
+    settingsQueue = job.catch(() => false);
+    return job;
+  },
+
   setCustomThemes: async (customThemes) => {
     set({ customThemes });
     await get().run("themes", () => api.storeSet("themes", customThemes));
@@ -534,6 +565,7 @@ export const useApp = create<AppStore>((set, get) => ({
       get().setFollows(await api.follows());
     } catch (error) {
       logger.warn("the mods that are being made could not be read", error);
+      get().toast("error", `What you follow could not be read: ${describeError(error)}`);
       set({ follows: [] });
     }
   },

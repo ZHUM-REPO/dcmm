@@ -54,7 +54,7 @@ export function MatchDialog({ match, accountId, heroes, onClose }: Props) {
   const sharing = useApp((s) => s.settings.shareMatches);
   const openSettings = useApp((s) => s.openSettings);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new try asks again
+  // A new try asks again.
   useEffect(() => {
     let gone = false;
     setProblem(null);

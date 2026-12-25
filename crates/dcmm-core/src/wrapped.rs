@@ -354,10 +354,10 @@ pub fn medals(hero_stats: &Value) -> Medals {
     let mut out = Medals::default();
     for row in hero_stats.as_array().into_iter().flatten() {
         let count = |i: usize| row.get("mvp_rank_counts").and_then(|c| c.get(i)).and_then(Value::as_u64).unwrap_or(0);
-        out.first += count(0);
-        out.second += count(1);
-        out.third += count(2);
-        out.matches += row.get("mvp_rated_matches").and_then(Value::as_u64).unwrap_or(0);
+        out.first = out.first.saturating_add(count(0));
+        out.second = out.second.saturating_add(count(1));
+        out.third = out.third.saturating_add(count(2));
+        out.matches = out.matches.saturating_add(row.get("mvp_rated_matches").and_then(Value::as_u64).unwrap_or(0));
     }
     out
 }

@@ -427,6 +427,9 @@ pub struct Match {
     pub badge: Option<u32>,
 }
 
+/// When a match can have been: from 1970 to 2100, in seconds.
+const POSSIBLE: std::ops::Range<i64> = 0..4_102_444_800;
+
 /// Reads the match history, newest first. Matches against bots, private
 /// lobbies, tutorials and matches that were not scored are left out.
 pub fn parse_matches(v: &Value) -> Vec<Match> {
@@ -449,7 +452,7 @@ pub fn parse_matches(v: &Value) -> Vec<Match> {
             }
             Some(Match {
                 id: m.get("match_id")?.as_u64()?,
-                start: int("start_time")?,
+                start: int("start_time").filter(|t| POSSIBLE.contains(t))?,
                 duration_s: count("match_duration_s"),
                 hero_id: count("hero_id"),
                 kind,
@@ -514,9 +517,9 @@ pub fn record<'a>(matches: impl IntoIterator<Item = &'a Match>) -> Record {
     for m in matches {
         r.matches += 1;
         r.wins += u32::from(m.won);
-        r.kills += m.kills;
-        r.deaths += m.deaths;
-        r.assists += m.assists;
+        r.kills = r.kills.saturating_add(m.kills);
+        r.deaths = r.deaths.saturating_add(m.deaths);
+        r.assists = r.assists.saturating_add(m.assists);
         r.souls += u64::from(m.souls);
         r.time_s += u64::from(m.duration_s);
         run = match (m.won, run) {
@@ -535,9 +538,9 @@ pub fn record<'a>(matches: impl IntoIterator<Item = &'a Match>) -> Record {
         let h = heroes.entry(m.hero_id).or_insert_with(|| HeroRecord { hero_id: m.hero_id, ..HeroRecord::default() });
         h.matches += 1;
         h.wins += u32::from(m.won);
-        h.kills += m.kills;
-        h.deaths += m.deaths;
-        h.assists += m.assists;
+        h.kills = h.kills.saturating_add(m.kills);
+        h.deaths = h.deaths.saturating_add(m.deaths);
+        h.assists = h.assists.saturating_add(m.assists);
         h.souls += u64::from(m.souls);
         h.last_hits += u64::from(m.last_hits);
         h.denies += u64::from(m.denies);

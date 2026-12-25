@@ -501,7 +501,7 @@ fn update_notes_and_comments_are_parsed() {
         "_aMetadata": {"_nRecordCount": 12, "_nPerpage": 10, "_bIsComplete": false},
         "_aRecords": [
             {"_idRow": 2, "_sName": "Second release", "_sVersion": "4.2", "_tsDateAdded": 200, "_sText": "<p>Fixes</p>",
-             "_aChangeLog": [{"text": "Fixed the hat", "cat": "Bugfix"}, {"text": "New colours"}, {"cat": "Addition"}]},
+             "_aChangeLog": [{"text": "Fixed the hat", "cat": "Bugfix"}, {"text": "New colors"}, {"cat": "Addition"}]},
             {"_idRow": 1, "_tsDateAdded": 100, "_bIsTrashed": true},
             {"_idRow": 3, "_tsDateAdded": 50}
         ]
@@ -536,7 +536,7 @@ fn parses_details_with_files_links_and_credits() {
     let mut v = sample_record();
     let extra = json!({
         "_sText": "<p>Glowing <b>skin</b></p><script>alert(1)</script>",
-        "_sDescription": "A neon recolour",
+        "_sDescription": "A neon recolor",
         "_sVersion": "1.2",
         // The live API sends the licence as HTML: a badge image plus a link.
         "_sLicense": "<a rel=\"license\" href=\"http://creativecommons.org/licenses/by-nc-nd/4.0/\"><img alt=\"Creative Commons License\" src=\"https://i.creativecommons.org/l/by-nc-nd/4.0/88x31.png\" /></a><br />This work is licensed under a <a rel=\"license\" href=\"http://creativecommons.org/licenses/by-nc-nd/4.0/\">Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License</a>.",

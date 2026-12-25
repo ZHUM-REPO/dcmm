@@ -1,12 +1,12 @@
 import { ArrowLeft, Download, ExternalLink, Heart, Layers, Search } from "lucide-react";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import { ModCard } from "../components/ModCard";
+import { Rich } from "../components/Rich";
 import { Badge, Button, Empty, Notice, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatCount, formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
 import { logger } from "../lib/log";
-import { sanitizeHtml } from "../lib/sanitize";
 import { dayStart, updatedAt } from "../lib/storeFilter";
 import type { GbCollection, GbCollectionPage, GbSort, GbSummary, NsfwMode } from "../lib/types";
 import { useVeil } from "../lib/useMature";
@@ -193,15 +193,6 @@ function CollectionList({ nsfwMode }: { nsfwMode: NsfwMode }) {
   );
 }
 
-/** Links inside a description must never navigate the app window. */
-function openLinksOutside(event: MouseEvent<HTMLDivElement>) {
-  const anchor = (event.target as HTMLElement).closest("a");
-  if (!anchor) return;
-  event.preventDefault();
-  const href = anchor.getAttribute("href");
-  if (href) void api.openExternal(href).catch((e: Error) => logger.warn("could not open link", e));
-}
-
 function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
   const veil = useVeil(nsfwMode);
   const setView = useApp((s) => s.setCollectionsView);
@@ -224,7 +215,7 @@ function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
   const [outcome, setOutcome] = useState<CollectionDownload | null>(null);
 
   // The items come 15 to a page: read to the end, showing them as they arrive.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt restarts the read
+  // Attempt restarts the read.
   useEffect(() => {
     let cancelled = false;
     setItems([]);
@@ -270,7 +261,6 @@ function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
   // With nothing ticked, the button stands for everything that is not installed yet.
   const targets = (chosen.length > 0 ? chosen : usable).filter((m) => !inLibrary(m));
   const have = usable.filter(inLibrary).length;
-  const description = useMemo(() => sanitizeHtml(details.data?.descriptionHtml ?? ""), [details.data]);
 
   const download = async () => {
     if (targets.length === 0) return;
@@ -336,7 +326,7 @@ function CollectionPage({ id, nsfwMode }: { id: number; nsfwMode: NsfwMode }) {
               {c.nsfw && <Badge tone="danger">NSFW</Badge>}
             </div>
           )}
-          {description.trim() && <div className="rich collection-description" onClick={openLinksOutside} dangerouslySetInnerHTML={{ __html: description }} />}
+          <Rich html={c?.descriptionHtml ?? ""} className="collection-description" />
         </div>
         {c && (
           <Button size="sm" variant="ghost" icon={<ExternalLink size={14} aria-hidden />} onClick={() => void api.openExternal(c.profileUrl)}>

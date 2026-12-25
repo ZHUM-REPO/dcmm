@@ -172,7 +172,10 @@ export function along(curve: [number, number, number, number][], x: number, leas
 
 /** A color of a gradient, each part from 0 to 1. */
 export function shade(stops: number[][], t: number, out: Vec): void {
-  if (stops.length === 0) return void (out[0] = out[1] = out[2] = 1);
+  if (stops.length === 0) {
+    out.fill(1, 0, 3);
+    return;
+  }
   let end = 0;
   while (end < stops.length && stops[end]![0]! < t) end++;
   const a = stops[Math.max(0, end - 1)]!;

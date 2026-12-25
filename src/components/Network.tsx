@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, copyText, EVENTS, on } from "../lib/api";
 import { useAsync, useDraft } from "../lib/hooks";
 import { logger } from "../lib/log";
-import type { Finding, Proxy, ServerTime } from "../lib/types";
+import type { Finding, ProxySettings, ServerTime } from "../lib/types";
 import { useApp } from "../store/app";
 import { Button, Field, Notice, Segmented } from "./ui";
 
@@ -202,7 +202,7 @@ function DownloadServer({ servers }: { servers: string[] }) {
   );
 }
 
-const KINDS: { value: Proxy["kind"]; label: string }[] = [
+const KINDS: { value: ProxySettings["kind"]; label: string }[] = [
   { value: "http", label: "HTTP" },
   { value: "https", label: "HTTPS" },
   { value: "socks5", label: "SOCKS5" },
@@ -212,12 +212,13 @@ function ProxyForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: ()
   const saved = useApp((s) => s.settings.proxy);
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
-  const [draft, setDraft, send] = useDraft<Proxy>(saved);
+  const alterSettings = useApp((s) => s.alterSettings);
+  const [draft, setDraft, send] = useDraft<ProxySettings>(saved);
   /** null: the saved password stays. */
   const [password, setPassword] = useState<string | null>(null);
   const [tested, setTested] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const set = (change: Partial<Proxy>) => {
+  const set = (change: Partial<ProxySettings>) => {
     setDraft((now) => ({ ...now, ...change }));
     setTested(null);
   };
@@ -233,11 +234,13 @@ function ProxyForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: ()
       setTested({ ok: false, text });
     }
   };
-  const save = (proxy: Proxy) =>
+  const save = (proxy: ProxySettings) =>
     send(proxy, async () => {
-      const settings = await run("network-save", () => api.networkSave(proxy, password), "Network settings saved");
-      if (!settings) return false;
-      useApp.setState({ settings });
+      const saved = await alterSettings(async () => {
+        const settings = await run("network-save", () => api.networkSave(proxy, password), "Network settings saved");
+        return settings && { settings };
+      });
+      if (!saved) return false;
       setPassword(null);
       onSaved();
       return true;
@@ -263,7 +266,7 @@ function ProxyForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: ()
         <div className="net-proxy">
           <label className="field">
             <span className="field-label">Kind</span>
-            <select className="input" aria-label="Proxy kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Proxy["kind"] })}>
+            <select className="input" aria-label="Proxy kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value as ProxySettings["kind"] })}>
               {KINDS.map((k) => (
                 <option key={k.value} value={k.value}>
                   {k.label}

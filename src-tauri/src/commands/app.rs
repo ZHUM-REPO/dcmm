@@ -5,7 +5,7 @@ use crate::services::{links, system_notice};
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::OneClick;
-use dcmm_core::keeping::Damage;
+use dcmm_core::keeping::{self, Damage};
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
 use dcmm_core::presence::{self, Facts, Phase, Preset, Shown, Usual};
@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter as _, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// Everything the UI needs to draw its first frame.
@@ -298,28 +298,50 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
 const STORES: [&str; 8] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts"];
 const MAX_STORE_BYTES: usize = 1024 * 1024;
 
+/// A document that was damaged when the window asked for it.
+const DAMAGED: &str = "store://damaged";
+
 fn store_path(state: &AppState, name: &str) -> CmdResult<PathBuf> {
-    if !STORES.contains(&name) {
-        return Err(CmdError::invalid(format!("unknown store: {name}")));
-    }
-    Ok(state.data_dir.join("store").join(format!("{name}.json")))
+    Ok(state.data_dir.join("store").join(format!("{}.json", store_name(name)?)))
+}
+
+fn store_name(name: &str) -> CmdResult<&'static str> {
+    STORES.into_iter().find(|known| *known == name).ok_or_else(|| CmdError::invalid(format!("unknown store: {name}")))
 }
 
 /// Reads one of the small JSON documents owned by the UI.
 #[tauri::command]
-pub fn store_get(state: State<'_, AppState>, name: String) -> CmdResult<Option<Value>> {
-    let path = store_path(&state, &name)?;
-    util::read_json::<Value>(&path).map_err(CmdError::from)
+pub fn store_get(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<Option<Value>> {
+    let what = store_name(&name)?;
+    let read = keeping::read_document(&store_path(&state, what)?, what);
+    let mut unread = state.unread.lock().unwrap_or_else(|e| e.into_inner());
+    match read {
+        Ok((value, damage)) => {
+            unread.remove(what);
+            if let Some(damage) = damage {
+                app.emit(DAMAGED, damage).map_err(CmdError::internal)?;
+            }
+            Ok(value)
+        }
+        Err(e) => {
+            log::error!("{what}: could not be read, so nothing is saved over it: {e}");
+            unread.insert(what);
+            Err(e.into())
+        }
+    }
 }
 
 #[tauri::command]
 pub fn store_set(state: State<'_, AppState>, name: String, value: Value) -> CmdResult<()> {
-    let path = store_path(&state, &name)?;
+    let what = store_name(&name)?;
+    if state.unread.lock().unwrap_or_else(|e| e.into_inner()).contains(what) {
+        return Err(CmdError::new("unread", "This was not saved: what was there before could not be read, and saving would replace it. Close DCMM, open it again and try once more."));
+    }
     let size = serde_json::to_vec(&value).map(|v| v.len()).unwrap_or(usize::MAX);
     if size > MAX_STORE_BYTES {
         return Err(CmdError::invalid("that is too much data to save"));
     }
-    util::write_json(&path, &value).map_err(CmdError::from)
+    util::write_json(&store_path(&state, what)?, &value).map_err(CmdError::from)
 }
 
 /// Exports the library as a Mod Interchange bundle, which other mod managers

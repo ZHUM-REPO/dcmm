@@ -46,7 +46,7 @@ export function PerformancePage() {
       });
   }, []);
   // The game's file is written when Deadlock closes: look again then.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `running` is what changes the answer
+  // `running` is what changes the answer.
   useEffect(load, [load, running]);
 
   const change = async (key: string, action: () => Promise<PerfView>, done?: (next: PerfView) => string | undefined) => {

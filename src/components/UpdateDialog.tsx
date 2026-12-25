@@ -10,7 +10,7 @@ import { logger } from "../lib/log";
 import { pendingFiles } from "../lib/modFiles";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
-import { Rich } from "./ModPageTabs";
+import { Rich } from "./Rich";
 import { Badge, Button, Modal, Spinner } from "./ui";
 import { ModThumb } from "./ModThumb";
 

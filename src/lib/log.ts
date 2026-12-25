@@ -1,7 +1,7 @@
 // Frontend logging. In the desktop app everything goes to the same log file
 // as the Rust side (Settings > Logs), so a bug report shows both halves.
 
-import { isTauri } from "./api";
+import { AppError, isTauri } from "./api";
 
 type Level = "error" | "warn" | "info" | "debug";
 
@@ -45,8 +45,12 @@ export const logger = {
   debug: (message: string, detail?: unknown) => void write("debug", message, detail),
 };
 
-/** Catches everything that would otherwise only show up in a devtools console. */
-export function installGlobalErrorLogging() {
+/**
+ * Catches everything that would otherwise only show up in a devtools console.
+ * `tell` gets what the backend refused and nobody waited for, such as a page
+ * or a folder that could not be opened: a click that does nothing says why.
+ */
+export function installGlobalErrorLogging(tell: (refused: Error) => void) {
   window.addEventListener("error", (event) => {
     logger.error(
       `uncaught error: ${event.message} (${event.filename}:${event.lineno}:${event.colno})`,
@@ -54,6 +58,13 @@ export function installGlobalErrorLogging() {
     );
   });
   window.addEventListener("unhandledrejection", (event) => {
-    logger.error("unhandled promise rejection", event.reason);
+    const reason: unknown = event.reason;
+    if (reason instanceof AppError) {
+      event.preventDefault();
+      logger.warn("a request failed", reason);
+      tell(reason);
+      return;
+    }
+    logger.error("unhandled promise rejection", reason);
   });
 }
