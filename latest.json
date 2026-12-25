@@ -1,12 +1,12 @@
 {
-  "version": "0.123.0",
-  "notes": "Clean-up for 1.0, part 2: saved servers, favorites, crosshairs and themes are safe when something goes wrong, and settings no longer undo each other.",
+  "version": "0.124.0",
+  "notes": "Clean-up for 1.0, part 3: small windows, every size of text, easier to read colors, and lists that are found again where you left them.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.123.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.123.0-setup.exe",
-    "size": 6263319,
-    "sha256": "32367f083e2329f6346f085dc1185be22d522d4759e26e86aa03c7f0694bae4c"
+    "name": "DCMM-0.124.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.124.0-setup.exe",
+    "size": 6262843,
+    "sha256": "09793a92948216a155dfc54bb3b8260b0fe00d124fdfbdb0a6fbfbfa6939b48e"
   },
-  "signature": "e+Qoyium0TQUgXTBRuykXhW0Zy5o8ulliuox8ZibwSfel6JkKhXkGjg7CN/usFeaQpEZBko4/ic1viRwgiOfCg=="
+  "signature": "fVNmnRSM8jSRkLBXbwMUmBAQU4AYjFVjuvPhGwPjSNwPmZ3np+jDPIvphd6/ByyCFsRwoIAzqxjLAnlhYhFYBg=="
 }
