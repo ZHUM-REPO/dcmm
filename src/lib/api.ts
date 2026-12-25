@@ -3,6 +3,7 @@
 // without building the desktop app.
 
 import { readPictures } from "./heroPictures";
+import { commandWatch } from "./launchTiming";
 import type { Moves } from "./moves";
 import type {
   AppUpdateStatus,
@@ -157,28 +158,40 @@ function getInvoke(): Promise<Invoke> {
   return invokeImpl;
 }
 
-let tracing = false;
+/** How a command of the interface went, for the log. */
+export interface CommandEnd {
+  command: string;
+  /** How long it took, or has taken so far. */
+  ms: number;
+  /** It has not answered yet. */
+  waiting?: boolean;
+  error?: AppError;
+  /** How many there are in a list it answered with. */
+  entries?: number;
+}
 
-/**
- * With the log level on "Debug" (or more), every command the UI sends is
- * written to the log with how long it took, so a bug report shows the exact
- * sequence of actions that led to a problem. Arguments are not logged.
- */
-export function setCommandTracing(on: boolean) {
-  tracing = on;
+let tell: (how: CommandEnd) => void = () => {};
+
+/** `listener` hears how every command went; `logCommands` writes it down. */
+export function watchCommands(listener: (how: CommandEnd) => void) {
+  tell = listener;
 }
 
 export async function call<T>(command: string, args?: Given): Promise<T> {
   const invoke = await getInvoke();
-  const started = tracing ? performance.now() : 0;
+  const started = performance.now();
+  const ms = () => Math.round(performance.now() - started);
+  const late = window.setTimeout(() => tell({ command, ms: ms(), waiting: true }), commandWatch.waitingMs);
   try {
     const result = await invoke<T>(command, args);
-    if (tracing) void trace(`command ${command} ok (${Math.round(performance.now() - started)} ms)`);
+    tell({ command, ms: ms(), entries: Array.isArray(result) ? result.length : undefined });
     return result;
   } catch (raw) {
     const error = toAppError(raw, command);
-    if (tracing) void trace(`command ${command} failed after ${Math.round(performance.now() - started)} ms: ${error.code}`);
+    tell({ command, ms: ms(), error });
     throw error;
+  } finally {
+    window.clearTimeout(late);
   }
 }
 
@@ -187,19 +200,6 @@ async function bytesOf(command: string, args: Given): Promise<ArrayBuffer> {
   const bytes = await call<ArrayBuffer | number[]>(command, args);
   // Where Windows blocks the fast way, they arrive as a list of numbers.
   return bytes instanceof ArrayBuffer ? bytes : (new Uint8Array(bytes).buffer as ArrayBuffer);
-}
-
-async function trace(line: string) {
-  try {
-    if (isTauri) {
-      const log = await import("@tauri-apps/plugin-log");
-      await log.debug(line); // the log file tags UI lines itself
-    } else {
-      console.debug(`[ui] ${line}`);
-    }
-  } catch {
-    // Tracing must never break the command it describes.
-  }
 }
 
 /** Subscribes to a backend event; resolves to an unsubscribe function. */
@@ -238,7 +238,8 @@ export const api = {
   saveSettings: (settings: Settings) => call<SettingsSaved>("save_settings", { settings }),
   uiReady: () => call<OneClick[]>("ui_ready"),
   /** A notification of the system. An error says why it stays unseen. */
-  notify: (title: string, body: string) => call<void>("notify", { title, body }),
+  /** `true`: Windows only lists it in its notification center ("Do not disturb"). */
+  notify: (title: string, body: string) => call<boolean>("notify", { title, body }),
   openFolder: (kind: string) => call<void>("open_folder", { kind }),
   openExternal: (url: string) => call<void>("open_external", { url }),
 
@@ -740,7 +741,7 @@ export async function onMaximizedChange(handler: (maximized: boolean) => void): 
     win
       .isMaximized()
       .then(handler)
-      .catch(() => {});
+      .catch((raw: unknown) => tell({ command: "window.isMaximized", ms: 0, error: toAppError(raw, "window.isMaximized") }));
   report();
   return win.onResized(report);
 }

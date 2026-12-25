@@ -224,7 +224,7 @@ impl Manager {
         let expired = util::now_unix() - plan.made_at > PLAN_DAYS * 86_400;
         if expired || !self.profiles.profiles.iter().any(|p| p.id == plan.profile_id) {
             log::info!("the plan of an imported profile is given up ({})", if expired { "too old" } else { "its profile is gone" });
-            let _ = util::remove_file_if_exists(&file);
+            util::discard_file(&file);
             return None;
         }
         Some(plan)
@@ -269,7 +269,7 @@ impl Manager {
         }
         if placed.iter().all(Option::is_some) {
             log::info!("imported profile: complete");
-            let _ = util::remove_file_if_exists(&file);
+            util::discard_file(&file);
         }
     }
 }

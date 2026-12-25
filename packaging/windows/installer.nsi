@@ -265,7 +265,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${IDENTIFIER}"
 
   ${IfNot} ${Silent}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your ${SHORT_NAME} data?$\r$\n$\r$\nThat is your installed mods, profiles, settings, backups and logs in:$\r$\n  $APPDATA\${IDENTIFIER}$\r$\n  $LOCALAPPDATA\${IDENTIFIER}$\r$\n$\r$\nChoose No to keep them for a later reinstall." IDNO keep_data
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your ${SHORT_NAME} data?$\r$\n$\r$\nThat is your installed mods, profiles, settings, backups and logs in:$\r$\n  $APPDATA\${IDENTIFIER}$\r$\n  $LOCALAPPDATA\${IDENTIFIER}$\r$\n$\r$\nMod files you moved to another folder (Settings > Storage) stay there.$\r$\n$\r$\nChoose No to keep them for a later reinstall." IDNO keep_data
     RMDir /r "$APPDATA\${IDENTIFIER}"
     RMDir /r "$LOCALAPPDATA\${IDENTIFIER}"
     keep_data:

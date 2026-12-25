@@ -3,7 +3,7 @@
 // the text shows the value the file gives it and changes that line.
 
 import { Check, Plus, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { lastSetting, removeCommand, setCommand } from "../lib/autoexecText";
 import { COMMANDS, COMMAND_CATEGORIES, fits, type CommandCategory, type ConsoleCommand } from "../lib/commandLibrary";
@@ -30,7 +30,7 @@ function CommandRow({ command, inFile, unknown, build, onSet, onRemove }: RowPro
   const shown = inFile === null ? null : fits(command, inFile);
   // What the control shows: the file's value when it has a usable one.
   const [draft, setDraft] = useState(shown ?? command.value);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (shown !== null) setDraft(shown);
   }, [shown]);
 

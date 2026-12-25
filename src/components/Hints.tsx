@@ -100,7 +100,11 @@ export function Hints() {
   useEffect(() => {
     if (!shown) return;
     const { hint, control } = shown;
+    let gone = false;
     const leave = () => {
+      // The next look can come before the page is drawn without the hint.
+      if (gone) return;
+      gone = true;
       logger.info(`hint "${hint.id}" went without an answer`);
       changeProgress((p) => ({ ignored: { ...p.ignored, [hint.id]: (p.ignored[hint.id] ?? 0) + 1 } }));
       setShown(null);

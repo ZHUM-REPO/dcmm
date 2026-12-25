@@ -18,3 +18,13 @@ pub mod transfer;
 pub mod updater;
 #[cfg(windows)]
 pub mod windows;
+
+/// Removes a file nobody needs any more. When that does not work nothing is
+/// lost, and the log says so.
+pub async fn discard_file(path: impl AsRef<std::path::Path>) {
+    let path = path.as_ref();
+    match tokio::fs::remove_file(path).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => log::warn!("left behind: {} ({e})", path.display()),
+        _ => {}
+    }
+}

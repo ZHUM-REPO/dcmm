@@ -2994,6 +2994,47 @@ try {
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));
 
+  // ---- what the log holds ---------------------------------------------------------------
+  const written = [];
+  page = await openApp(browser, "?stuck=storage_state", [], (line) => written.push(line));
+  await check("log: every command, action, page and message leaves a line, also a command that fails or never answers; less of it if somebody wants less", async () => {
+    const line = (what) => soon(() => written.some((l) => what.test(l)), `a line like ${what}`).catch((e) => Promise.reject(new Error(`${e.message} after ${written.slice(-8).join(" / ")}`)));
+    await line(/^\[ui\] command bootstrap ok \(\d+ ms\)$/);
+    await nav(page, "Mods Library");
+    await line(/page: library/);
+    await page.locator(".mod-card .toggle, .mod-row .toggle").first().click();
+    await line(/command set_mod_enabled ok/);
+    await line(/action ".*" done/);
+    // What is asked every few seconds stays out while all is well.
+    await page.waitForTimeout(1500);
+    expect(!written.some((l) => l.includes("command game_running")), "nothing about looking whether the game runs");
+    // A slider that is dragged: a few lines, then how many more there were.
+    await nav(page, "Crosshairs");
+    await line(/page: crosshair/);
+    const slider = page.locator('.page-inner input[type="range"]').first();
+    await slider.focus();
+    for (let i = 0; i < 12; i++) await slider.press("ArrowRight");
+    await line(/command crosshair_code ok, and [4-9] more like it/);
+    // One that never answers says so, once.
+    await settingsSection(page, "Storage");
+    await line(/command storage_state: no answer yet after 1[2-9]\d\d ms/);
+    // Less: only what went wrong.
+    await settingsSection(page, "Logging");
+    await page.locator('label:has-text("Detail level") select').selectOption("error");
+    await line(/command save_settings ok/);
+    const before = written.length;
+    await nav(page, "Mods Library");
+    await page.locator(".mod-card .toggle, .mod-row .toggle").first().click();
+    await page.waitForTimeout(600);
+    expect(written.length === before, `no more lines: ${written.slice(before).join(" / ")}`);
+    // One that fails says why.
+    await page.context().close();
+    page = await openApp(browser, "?launchfails", [], (l) => written.push(l));
+    await page.click('.titlebar button:has-text("Launch without mods")');
+    await line(/command launch_\w+ failed after \d+ ms: \w+$/);
+  });
+  await page.context().close();
+
   // ---- troubleshooting ------------------------------------------------------------------
   page = await openApp(browser, "?dumps", problems);
   await check("troubleshooting: a bundle is saved and says what it holds, with the game's crash report if ticked; the crash reports are counted and shown", async () => {
@@ -5956,6 +5997,13 @@ try {
     await page.click('.toggle[aria-label="Notifications"]');
     await page.locator('.notice:has-text("Windows has notifications")').waitFor({ state: "detached" });
     problems.splice(0, problems.length, ...problems.filter((p) => !p.includes("a notification could not be shown")));
+  });
+  await page.context().close();
+  page = await openApp(browser, "?notices=quiet", problems);
+  await check("notifications: when Windows is not to disturb, that is said as well", async () => {
+    await settingsSection(page, "Application");
+    await page.click('button:has-text("Show one")');
+    await page.locator('.notice:has-text("Do not disturb")').waitFor();
   });
   await page.context().close();
 

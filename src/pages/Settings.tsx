@@ -173,7 +173,7 @@ function NotificationsToggle() {
   const show = (title: string) =>
     api
       .notify(title, "DCMM tells you here when something is done or needs you while you look at another window.")
-      .then(() => setProblem(null))
+      .then((quiet) => setProblem(quiet ? "\"Do not disturb\" is on in Windows, so it only went to the notification center (Windows key + N). Windows also switches this on by itself during a game." : null))
       .catch((error) => setProblem(describeError(error)));
   return (
     <>
@@ -853,7 +853,7 @@ export function SettingsPage() {
         <p className="muted small">
           DCMM writes what it does, and every error, to a log file. Attach it when you report a problem.
         </p>
-        <Field inline label="Detail level" hint="Debug records every step; use it while reproducing a bug.">
+        <Field inline label="Detail level" hint="Normal has a line for everything you do in DCMM and how it went. Debug adds the small steps in between.">
           <select className="input" value={settings.logLevel} onChange={(e) => void saveSettings({ logLevel: e.target.value as LogLevel })}>
             <option value="error">Errors only</option>
             <option value="warn">Warnings</option>

@@ -397,7 +397,7 @@ pub fn join(parts: &[(PathBuf, Vec<PathBuf>)], out: &Path) -> Result<Joined> {
         file.flush().ctx("write", &temp)
     };
     if let Err(e) = write().and_then(|()| util::patiently(|| std::fs::rename(&temp, out)).ctx("rename", out)) {
-        let _ = std::fs::remove_file(&temp);
+        util::discard_file(&temp);
         return Err(e);
     }
     done.size = size + 28 + head.len() as u64;

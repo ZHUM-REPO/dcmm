@@ -89,7 +89,7 @@ pub fn keep_copy(dir: &Path, name: &str, ext: &str, text: &str, most: usize) -> 
         }
     };
     for old in copies.iter().rev().skip(most) {
-        let _ = fs::remove_file(old);
+        discard_file(old);
     }
     Ok(copy)
 }
@@ -166,7 +166,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         f.sync_all().ctx("flush", &tmp)?;
     }
     if let Err(e) = patiently(|| fs::rename(&tmp, path)) {
-        let _ = fs::remove_file(&tmp);
+        discard_file(&tmp);
         // Some players protect autoexec.cfg like that.
         if fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) {
             return Err(Error::invalid(format!("{} is write-protected. Take \"Read-only\" off in the file's properties and try again.", path.display())));
@@ -302,6 +302,29 @@ pub fn remove_dir_if_exists(path: &Path) -> Result<()> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(Error::io("delete folder", path, e)),
+    }
+}
+
+/// Removes a file nobody needs any more. When that does not work nothing is
+/// lost, and the log says so.
+pub fn discard_file(path: impl AsRef<Path>) {
+    if let Err(e) = remove_file_if_exists(path.as_ref()) {
+        log::warn!("left behind: {e}");
+    }
+}
+
+/// The same for a folder.
+pub fn discard_dir(path: impl AsRef<Path>) {
+    if let Err(e) = remove_dir_if_exists(path.as_ref()) {
+        log::warn!("left behind: {e}");
+    }
+}
+
+/// Gives a file or folder its name back after the next step went wrong.
+pub fn put_back(moved: &Path, original: &Path) {
+    match patiently(|| fs::rename(moved, original)) {
+        Ok(()) => log::info!("put back: {}", original.display()),
+        Err(e) => log::error!("{} could not be put back; it is still called {}: {e}", original.display(), moved.display()),
     }
 }
 

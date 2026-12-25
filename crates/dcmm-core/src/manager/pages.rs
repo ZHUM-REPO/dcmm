@@ -283,7 +283,7 @@ impl Manager {
             }
             if let Err(e) = util::link_or_copy(&pair.0, &pair.1, true) {
                 for (_, to) in &done {
-                    let _ = util::remove_file_if_exists(to);
+                    util::discard_file(to);
                 }
                 return Err(e);
             }

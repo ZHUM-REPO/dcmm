@@ -1,5 +1,5 @@
 import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, FileQuestion, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
@@ -339,13 +339,13 @@ export function InstalledModal() {
   const [filesError, setFilesError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setName(mod?.name ?? "");
     setNotes(mod?.notes ?? "");
     // Reset only when a different mod is opened, not on every library refresh.
   }, [mod?.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setFiles(null);
     setFilesError(null);
     setFilter("");

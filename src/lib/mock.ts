@@ -9,7 +9,7 @@ import { heroKey } from "./format";
 import { canReplace } from "./health";
 import { hintTiming } from "./hints";
 import { LAUNCH_SWITCHES } from "./launchOptions";
-import { gameWatch, launchTiming } from "./launchTiming";
+import { commandWatch, gameWatch, launchTiming } from "./launchTiming";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
   EffectChoices,
@@ -462,6 +462,7 @@ const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
 // never asks (so it can be made to launch while the game is open).
 Object.assign(gameWatch, { everyMs: params.has("nowatch") ? 0 : 700 });
+if (params.has("stuck")) Object.assign(commandWatch, { waitingMs: 1200 });
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
 const countQueries: { model: string; ids: number[] }[] = [];
@@ -3610,6 +3611,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   notify: async ({ title, body }: { title: string; body: string }) => {
     if (params.get("notices") === "off") throw { code: "notifications", message: "Windows has notifications of DCMM switched off (Windows Settings > System > Notifications)" };
     notified.push({ title, body });
+    return params.get("notices") === "quiet";
   },
   live_view: async (): Promise<LiveView> => {
     await delay(20);
@@ -4017,6 +4019,8 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
   await delay(latency > 0 ? 5 + roll() * latency : 30);
   // ?slowsave: a busy disk.
   if (params.has("slowsave") && /^(save_|network_save)/.test(command)) await delay(700);
+  // ?stuck=<command>: one that never answers.
+  if (params.get("stuck") === command) await new Promise(() => {});
   if (flaky > 0 && !SURE.test(command) && roll() * 100 < flaky) throw { code: "network", message: `Preview: ${command} failed on purpose` };
   const result = await handler(args as Args);
   return (result === undefined ? null : structuredClone(result)) as T;

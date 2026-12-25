@@ -9,3 +9,6 @@ export const launchTiming = { waitMs: 120_000, giveUpMs: 1_200_000, askMs: 5000,
 /** How often the interface asks whether Deadlock is running: the title bar
  *  shows Stop game instead of the launch buttons while it does. 0 = never. */
 export const gameWatch = { everyMs: 4000 };
+
+/** A command that has not answered after this time may never do so: the log gets a line. */
+export const commandWatch = { waitingMs: 10_000 };

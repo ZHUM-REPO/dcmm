@@ -18,7 +18,7 @@ impl Manager {
             self.search = Some(search);
         } else {
             log::warn!("the search for a broken mod cannot go on: its mods or its profile are gone");
-            let _ = util::remove_file_if_exists(&file);
+            util::discard_file(&file);
         }
     }
 

@@ -270,7 +270,7 @@ async fn fetch_piece(
         // Longer than the piece: not to be trusted. It counted as complete.
         log::warn!("piece {} of file {} is too long; fetching it again", index + 1, job.file_id);
         received.fetch_sub(piece.size(), Ordering::SeqCst);
-        let _ = tokio::fs::remove_file(&path).await;
+        crate::services::discard_file(&path).await;
         have = 0;
     }
     if have == piece.size() && open.is_none() {
@@ -392,7 +392,7 @@ async fn piece_try(
                 let n = chunk.len() as u64;
                 if *have + n > piece.size() {
                     drop(file);
-                    let _ = tokio::fs::remove_file(&path).await;
+                    crate::services::discard_file(&path).await;
                     received.fetch_sub(*have, Ordering::SeqCst);
                     *have = 0;
                     return Err(PieceProblem::Server {

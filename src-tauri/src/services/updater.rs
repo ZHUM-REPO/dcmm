@@ -398,7 +398,7 @@ impl Updater {
             received += chunk.len() as u64;
             if received > expected {
                 drop(file);
-                let _ = tokio::fs::remove_file(&part).await;
+                crate::services::discard_file(&part).await;
                 return Err(format!("the server sent more than the announced {expected} bytes"));
             }
             file.write_all(&chunk)
@@ -416,7 +416,7 @@ impl Updater {
         tokio::task::spawn_blocking(move || -> Result<(), String> {
             let checked = selfupdate::check_file(&check_part, &record.sha256, record.size);
             if let Err(e) = checked {
-                let _ = std::fs::remove_file(&check_part);
+                util::discard_file(&check_part);
                 return Err(e.to_string());
             }
             util::remove_file_if_exists(&check_target).map_err(|e| e.to_string())?;

@@ -310,7 +310,7 @@ async fn save_response(
 ) -> CmdResult<u64> {
     let result = write_body(response, path, max_bytes, cancelled, progress).await;
     if result.is_err() {
-        let _ = tokio::fs::remove_file(path).await;
+        crate::services::discard_file(path).await;
     }
     result
 }

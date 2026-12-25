@@ -841,6 +841,42 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.126.0: clean-up for 1.0, part 5: the log, damaged files, a slow PC.**
+Asked for on 26 December 2026: a line in the log for everything, to see that it
+works, and no error without one.
+- *Commands.* Errors were in the log already, successes only where the Rust side
+  mentions them, or at detail level "Debug". Every command the interface sends
+  now leaves a line at every level from "Normal" on: `call` in `lib/api.ts` tells
+  how each one went (`watchCommands`), and `logCommands` in `lib/log.ts` writes it
+  down, with the time it took, why it failed, or that it has not answered after
+  ten seconds. The two questions that are asked every four seconds only get a
+  line when they are slow or fail, and the same command many times in a row, as a
+  dragged slider sends it, is counted after the fifth. Actions that finished, pages and the messages
+  somebody saw have lines, too. "Warnings" and "Errors only" now also hold for the
+  interface's lines, which ignored them.
+- *Errors nobody heard of.* Some forty places removed a file that was not needed
+  any more and did not look whether that worked. They go through
+  `util::discard_file` and `discard_dir` now, which say in the log what was left
+  behind; two places that give a file its old name back after a failed change
+  (`util::put_back`) say so either way.
+- *Damaged files, once more*, now also whole mods as the 3D preview
+  and the colors read them. A program outside of this repository changed bytes in
+  real files, at random and where sizes and counts stand, and gave them to every
+  reader of `dcmm-core`, compiled with its checks for overflows on. Of some
+  80,000 files none made a reader panic, hang or ask for an unreasonable amount
+  of memory.
+- *A slow PC.* All interface checks ran at a third of the speed while a Windows
+  build ran beside them. `useDraft` filled a form one picture too late, so the
+  autoexec page began empty and "not saved"; forms are filled before the page is
+  painted now. A hint could be counted as ignored twice, because the timer that
+  follows it fired again before the page was drawn without it.
+- *Notifications.* Windows 11 puts them into its notification center without
+  showing them while "Do not disturb" is on, which it also switches on by itself
+  during a game. `notify` tells that to the interface (`NotificationMode`).
+- *Setup.* The uninstaller says that mod files moved to another folder stay.
+  Installing and uninstalling was run again in Wine: files, shortcuts and
+  registry entries come and go, the data stays unless somebody agrees.
+
 **0.125.0: clean-up for 1.0, part 4: every window looked at.**
 Some sixty pictures of pages, tabs and windows were gone through by eye, and the
 style sheets were searched for names that two parts of the window share.

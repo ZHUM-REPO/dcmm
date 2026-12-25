@@ -118,7 +118,7 @@ pub(super) async fn fetch(
         .await
         .map_err(|e| failed(format!("the download stopped unexpectedly: {e}"), true))?
         .map_err(|e| failed(format!("could not move the download into place: {e}"), true))?;
-    let _ = tokio::fs::remove_file(&record).await;
+    crate::services::discard_file(&record).await;
     state.downloads.update(id, |item| {
         item.received = size;
         item.total = size;

@@ -307,7 +307,7 @@ impl Manager {
         let (mut units, index, added_off, fresh_alternatives) = match assembled {
             Ok(v) => v,
             Err(e) => {
-                let _ = util::remove_dir_if_exists(&staging_dir);
+                util::discard_dir(&staging_dir);
                 return Err(e);
             }
         };
@@ -331,7 +331,7 @@ impl Manager {
         let replaced = match self.move_aside(&final_dir, previous.as_ref().filter(|_| keep)) {
             Ok(replaced) => replaced,
             Err(e) => {
-                let _ = util::remove_dir_if_exists(&staging_dir);
+                util::discard_dir(&staging_dir);
                 return Err(e);
             }
         };
@@ -339,7 +339,7 @@ impl Manager {
             if let Some(aside) = &replaced {
                 self.move_back(aside, &final_dir);
             }
-            let _ = util::remove_dir_if_exists(&staging_dir);
+            util::discard_dir(&staging_dir);
             return Err(Error::io("move into place", &final_dir, e));
         }
 

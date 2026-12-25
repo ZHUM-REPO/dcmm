@@ -201,7 +201,7 @@ fn take(app: &AppHandle, state: &AppState, follow: &Follow, mark: Mark) -> Taken
     let work = state.data_dir.join("tmp").join(util::new_id("follow"));
     let packed = follow::pack(follow.kind, path, &work);
     if follow::mark(follow.kind, path).ok() != Some(mark) {
-        let _ = util::remove_dir_if_exists(&work);
+        util::discard_dir(&work);
         return Taken::Changed;
     }
     let done = packed.and_then(|vpk| {

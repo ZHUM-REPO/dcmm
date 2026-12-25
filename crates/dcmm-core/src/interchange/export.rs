@@ -63,7 +63,7 @@ pub fn export(manager: &Manager, destination: &Path, options: &ExportOptions) ->
         ),
         Err(e) => {
             log::warn!("interchange: the export failed, removing {}: {e}", folder.display());
-            let _ = util::remove_dir_if_exists(&folder);
+            util::discard_dir(&folder);
         }
     }
     result

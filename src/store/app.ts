@@ -1,13 +1,13 @@
 // Application state. Pages read from here and call the actions below; every
 // action that can fail reports through a toast and the log file.
 import { create } from "zustand";
-import { AppError, EVENTS, api, describeError, on, setCommandTracing } from "../lib/api";
+import { AppError, EVENTS, api, describeError, on } from "../lib/api";
 import { upToDateLine } from "../lib/appUpdate";
 import { readBackdropOptions, saveBackdropOptions } from "../lib/backdrop";
 import { newerOf, planWhatsNew, releasesUpTo } from "../lib/changelog";
 import { canTell, DAMAGED_NAMES } from "../lib/damage";
 import { gameWatch } from "../lib/launchTiming";
-import { logger } from "../lib/log";
+import { logger, setLogLevel } from "../lib/log";
 import { applyNsfwBlur } from "../lib/mature";
 import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
@@ -250,7 +250,7 @@ export const useApp = create<AppStore>((set, get) => ({
           set({ backdrop });
         })
         .catch((error) => logger.warn("the background picture could not be read", error));
-      setCommandTracing(boot.settings.logLevel === "debug" || boot.settings.logLevel === "trace");
+      setLogLevel(boot.settings.logLevel);
 
       set({
         phase: "ready",
@@ -330,7 +330,10 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  navigate: (page) => set({ page }),
+  navigate: (page) => {
+    if (page !== get().page) logger.debug(`page: ${page}`);
+    set({ page });
+  },
   setSidebarCollapsed: (sidebarCollapsed) => {
     writePref("sidebar", sidebarCollapsed ? "collapsed" : "open");
     set({ sidebarCollapsed });
@@ -419,6 +422,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   toast: (level, message, action, whilePlaying) => {
     const id = ++toastId;
+    logger.debug(`message shown (${level}): ${message}`);
     // At most three at a time, so a burst of messages cannot cover the page,
     // and the same one is not there twice.
     set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message).slice(-2), { id, level, message, action }] }));
@@ -507,6 +511,7 @@ export const useApp = create<AppStore>((set, get) => ({
     set((s) => ({ busy: { ...s.busy, [key]: true } }));
     try {
       const result = await action();
+      logger.info(`action "${key}" done`);
       if (success) get().toast("success", success);
       return result;
     } catch (error) {
@@ -530,7 +535,7 @@ export const useApp = create<AppStore>((set, get) => ({
       const next = { ...get().settings, ...patch };
       const saved = await get().run("settings", () => api.saveSettings(next));
       if (!saved) return false;
-      setCommandTracing(saved.settings.logLevel === "debug" || saved.settings.logLevel === "trace");
+      setLogLevel(saved.settings.logLevel);
       set({ settings: saved.settings, game: saved.game });
       // A new default order shows in the store at once.
       if (patch.storeDefaultSort !== undefined) get().setStoreFilters({ sort: saved.settings.storeDefaultSort, page: 1 });

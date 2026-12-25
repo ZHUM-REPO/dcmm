@@ -160,7 +160,7 @@ impl<'a> Sink<'a> {
             .map_err(|e| self.err(format!("could not extract {member}: {e}")))?;
         if written > remaining {
             drop(file);
-            let _ = fs::remove_file(&path);
+            crate::util::discard_file(&path);
             return Err(self.err("the archive expands beyond the size limit"));
         }
         self.record(member, path, written);
@@ -251,7 +251,7 @@ fn copy_member(sink: &mut Sink<'_>, member: &str, path: &Path) -> Result<()> {
     let target = sink.next_path(member)?;
     let size = fs::copy(path, &target).ctx("copy", &target)?;
     if sink.total + size > sink.limits.max_total_bytes {
-        let _ = fs::remove_file(&target);
+        crate::util::discard_file(&target);
         return Err(sink.err("the files are larger than the size limit"));
     }
     sink.record(member, target, size);

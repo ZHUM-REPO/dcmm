@@ -284,7 +284,7 @@ pub async fn link_compare(
     let count = plan.fetch.len();
     for (n, file) in plan.fetch.iter().enumerate() {
         if cancelled() {
-            let _ = util::remove_dir_if_exists(&work_dir);
+            util::discard_dir(&work_dir);
             return Err(stopped());
         }
         // The address is rebuilt from the file's id; nothing else is trusted
@@ -300,7 +300,7 @@ pub async fn link_compare(
             .await;
         if let Err(e) = fetched {
             if e.code == CANCELLED {
-                let _ = util::remove_dir_if_exists(&work_dir);
+                util::discard_dir(&work_dir);
                 return Err(stopped());
             }
             log::warn!("comparison: {} could not be downloaded: {}", file.name, e.message);
@@ -323,8 +323,8 @@ pub async fn link_compare(
                 .map_err(CmdError::internal)?
         };
         // Downloads can be large; each is removed as soon as it has been read.
-        let _ = std::fs::remove_file(&archive);
-        let _ = util::remove_dir_if_exists(&extract_dir);
+        util::discard_file(&archive);
+        util::discard_dir(&extract_dir);
         match read {
             Ok(units) => {
                 let comparison = linking::compare(&index.units, &units);
@@ -364,7 +364,7 @@ pub async fn link_compare(
             }
         }
     }
-    let _ = util::remove_dir_if_exists(&work_dir);
+    util::discard_dir(&work_dir);
     if cancelled() {
         return Err(stopped());
     }

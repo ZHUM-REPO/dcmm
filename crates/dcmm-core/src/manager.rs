@@ -201,7 +201,7 @@ impl Manager {
                 fs::create_dir_all(&dir).ctx("create folder", &dir)?;
             }
             // Temp folders never survive a restart.
-            let _ = util::remove_dir_if_exists(&paths.tmp_dir());
+            util::discard_dir(paths.tmp_dir());
             crate::storage::finish_cleanup(&paths);
         } else {
             log::error!(

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.125.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.126.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -69,10 +69,16 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 Every operation that changes files or state writes a line to `dcmm.log`
 (installs, removals, enable/disable, reorder, profile changes, deployments,
 `gameinfo.gi` and `autoexec.cfg` changes, backups, launches, server queries),
-and every error is logged where it is created. Interface errors go to the same
-file, tagged `[ui]`. Times are local. At detail level "Debug" each command the
-interface sends is logged with its duration. A Rust panic is logged with a
-backtrace.
+and every error is logged where it is created. The interface writes to the same
+file, tagged `[ui]`: every command it sends, with how long it took, or why it
+failed, or that it has not answered after ten seconds; every action that
+finished; the page that was opened; and every message somebody saw. What is
+asked every few seconds (whether the game runs) only gets a line when it is slow
+or fails, and the same command many times in a row (a slider that is dragged) is
+counted after the fifth; detail level "Debug" writes them all, and adds the
+finer lines of the Rust side. Small helper functions have no lines of their own: they hand their
+errors on, and the operation that called them writes the line. Times are local.
+A Rust panic is logged with a backtrace.
 
 ## How it is checked
 
@@ -82,7 +88,7 @@ backtrace.
 | `cargo test -p dcmm` | 80 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 305 interface checks pass |
+| `npm run test:ui` | 307 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

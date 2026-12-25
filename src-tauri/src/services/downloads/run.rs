@@ -114,7 +114,7 @@ pub(super) async fn run(
                     held = None;
                 }
                 Waited::Cancelled => {
-                    let _ = tokio::fs::remove_file(&path).await;
+                    crate::services::discard_file(&path).await;
                     log::info!("waiting update for \"{existing}\" cancelled");
                     state.downloads.update(&id, |item| item.note = None);
                     finish(&app, &id, Status::Cancelled, None, None);
@@ -229,7 +229,7 @@ pub(super) async fn run(
         Ok::<_, dcmm_core::Error>(Installed::Mod { id: installed.id, held_off: held_off.then_some(release), kept_off, joined, library: Box::new(library), config })
     })
     .await;
-    let _ = tokio::fs::remove_file(&path).await;
+    crate::services::discard_file(&path).await;
 
     // A config in the file is kept in mind, for when the player looks at it.
     let has_config = |files: Vec<perf_files::File>, only: bool| {

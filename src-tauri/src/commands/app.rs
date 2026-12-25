@@ -124,9 +124,10 @@ pub async fn save_settings(
     Ok(saved)
 }
 
-/// Shows a notification of the system. An error says why it stays unseen.
+/// Shows a notification of the system. `true`: it only goes to Windows'
+/// notification center. An error says why it stays unseen.
 #[tauri::command]
-pub async fn notify(app: AppHandle, state: State<'_, AppState>, title: String, body: String) -> CmdResult<()> {
+pub async fn notify(app: AppHandle, state: State<'_, AppState>, title: String, body: String) -> CmdResult<bool> {
     let paths = state.run(|m| Ok(m.paths().clone())).await?;
     log::info!("notifications: \"{title}\"");
     let shown = tauri::async_runtime::spawn_blocking(move || system_notice::show(&app, &paths, &title, &body)).await.map_err(CmdError::internal)?;

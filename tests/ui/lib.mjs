@@ -85,8 +85,9 @@ export async function launchBrowser() {
 /**
  * Opens the app in a fresh browser context. `query` selects a scenario of the
  * stand-in backend: ?welcome ?nogame ?vanilla ?pending ?unmanaged ?downloads ?theme=<id>
+ * `heard` gets every line the app writes to its log (here: the console).
  */
-export async function openApp(browser, query = "", problems = []) {
+export async function openApp(browser, query = "", problems = [], heard = () => {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
   context.setDefaultTimeout(10_000);
   // The checks never reach the internet: YouTube's still pictures and the two
@@ -97,6 +98,7 @@ export async function openApp(browser, query = "", problems = []) {
   await context.route(/^https:\/\/(www\.youtube-nocookie\.com|player\.vimeo\.com)\//, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>player</title><p>player</p>" }));
   const page = await context.newPage();
   page.on("console", (m) => {
+    heard(m.text());
     if (m.type() === "error") problems.push(`[console] ${m.text()}`);
   });
   page.on("pageerror", (e) => problems.push(`[page error] ${e.message}`));

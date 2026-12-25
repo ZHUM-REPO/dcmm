@@ -190,8 +190,8 @@ fn same_drive(from: &Path, to: &Path) -> bool {
     let name = format!(".dcmm-probe-{}", util::new_id("p"));
     let (a, b) = (from.join(&name), to.join(&name));
     let ok = fs::write(&a, b"").is_ok() && fs::rename(&a, &b).is_ok();
-    let _ = fs::remove_file(&a);
-    let _ = fs::remove_file(&b);
+    util::discard_file(&a);
+    util::discard_file(&b);
     ok
 }
 
@@ -313,9 +313,9 @@ fn delete_parts(folder: &Path, keep_folder: bool) -> bool {
         }
     }
     if clean && !keep_folder {
-        let _ = util::remove_dir_if_exists(&folder.join("tmp"));
-        let _ = fs::remove_file(folder.join(FILES_MARKER));
-        let _ = fs::remove_file(folder.join(MOVING));
+        util::discard_dir(folder.join("tmp"));
+        util::discard_file(folder.join(FILES_MARKER));
+        util::discard_file(folder.join(MOVING));
         let _ = fs::remove_dir(folder);
     }
     clean
@@ -365,12 +365,12 @@ pub(crate) fn finish_cleanup(paths: &AppPaths) {
     let Ok(Some(cleanup)) = util::read_json::<Cleanup>(&record) else { return };
     if cleanup.folder == paths.files() {
         // Moved back in the meantime: these files are in use again.
-        let _ = fs::remove_file(&record);
+        util::discard_file(&record);
         return;
     }
     if !cleanup.folder.exists() || delete_parts(&cleanup.folder, cleanup.folder == paths.root()) {
         log::info!("deleted the files that were left in {} after a move", cleanup.folder.display());
-        let _ = fs::remove_file(&record);
+        util::discard_file(&record);
     }
 }
 
@@ -432,7 +432,7 @@ impl Manager {
         let made = !to.exists();
         fs::create_dir_all(&to).ctx("create folder", &to)?;
         let marker = Marker { note: "Deadlock Custom Mod Manager keeps its mods in this folder. Move it in DCMM: Settings > Storage.".into() };
-        let _ = util::remove_dir_if_exists(&self.paths.tmp_dir());
+        util::discard_dir(self.paths.tmp_dir());
 
         let undo = |why: &str| {
             log::info!("the move was undone: {why}");
@@ -441,9 +441,9 @@ impl Manager {
                     log::warn!("could not delete a copied folder: {e}");
                 }
             }
-            let _ = fs::remove_file(to.join(MOVING));
+            util::discard_file(to.join(MOVING));
             if made {
-                let _ = fs::remove_file(to.join(FILES_MARKER));
+                util::discard_file(to.join(FILES_MARKER));
                 let _ = fs::remove_dir(&to);
             }
         };
@@ -492,7 +492,7 @@ impl Manager {
             }
             return Err(e);
         }
-        let _ = fs::remove_file(to.join(MOVING));
+        util::discard_file(to.join(MOVING));
         for dir in [self.paths.mods_dir(), self.paths.backups_dir()] {
             fs::create_dir_all(&dir).ctx("create folder", &dir)?;
         }

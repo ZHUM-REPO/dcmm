@@ -306,7 +306,7 @@ impl Manager {
             Ok(entries)
         };
         let entries = write().map_err(|reason| {
-            let _ = fs::remove_file(&path);
+            util::discard_file(&path);
             Error::invalid(format!("the bundle could not be written to {}: {reason}", path.display()))
         })?;
         let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);

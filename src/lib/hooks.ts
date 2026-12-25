@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { logger } from "./log";
 
 interface AsyncState<T> {
@@ -78,7 +78,9 @@ export function useDraft<T>(saved: T): [T, Dispatch<SetStateAction<T>>, (to: T, 
   /** What the draft started from. */
   const from = useRef(key);
   const latest = useRef(key);
-  useEffect(() => {
+  // Before the page is painted: a form must not show an empty draft next to
+  // what was just read, with a Save button that would write it.
+  useLayoutEffect(() => {
     const before = from.current;
     from.current = latest.current = key;
     setDraft((now) => (JSON.stringify(now) === before ? (JSON.parse(key) as T) : now));

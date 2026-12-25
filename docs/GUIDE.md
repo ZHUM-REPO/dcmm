@@ -543,6 +543,10 @@ the game is closed.
   settings have copies that take over when one is damaged. A VPK that another
   mod manager put in the place of one of DCMM's is left alone. A virus scanner
   that holds a file for a moment stops nothing.
+- **The log**: Settings > Logging shows it. Everything you do in DCMM leaves a
+  line that says how it went and how long it took, or why it failed; also a
+  step that never ends, every message you saw, and a crash with the place in
+  the program. "Debug" adds the small steps in between.
 - **Troubleshooting bundle**: Settings > Logging saves one zip with DCMM's logs,
   your list of mods and the state of the game folder, to send to someone who
   helps you. Your Steam account, proxy, notes and pictures are left out and your
@@ -702,7 +706,10 @@ the game is closed.
 - **Notifications**: Settings > Application > Notifications. What DCMM has to
   say while another window is in front (a finished download, an update, a
   problem) also comes as a notification of Windows; a click on it opens DCMM.
-  During a game it waits, and comes in one when you close Deadlock.
+  It is off until you switch it on. During a game it waits, and comes in one
+  when you close Deadlock, unless DCMM is what you see then. **Show one** tries
+  it, and says so if Windows has "Do not disturb" on: then notifications only
+  go to its notification center (Windows key + N).
 - **Did you know?**: now and then a small hint at something that is easy to
   miss, right beside it, at most one in twelve hours. What you have used is not
   pointed at. Settings > Application switches the hints off.

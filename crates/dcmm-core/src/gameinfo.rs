@@ -628,7 +628,7 @@ fn backup(path: &Path, original: &str, backup_dir: &Path) {
         existing.push(target);
         while existing.len() > MAX_BACKUPS {
             let oldest = existing.remove(0);
-            let _ = fs::remove_file(oldest);
+            util::discard_file(oldest);
         }
         Ok(())
     };

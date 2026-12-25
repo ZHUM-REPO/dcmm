@@ -1,5 +1,5 @@
 import { ClipboardPaste, Copy, Gamepad2, Save, Trash2, Undo2, Wand2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal, Notice, PageHead, Segmented, Toggle } from "../components/ui";
 import { api, copyText } from "../lib/api";
 import { BUILT_IN, complete, draw, followsWeapon, fromHex, GAME_DEFAULT, hex, type Preset, reach, WEAPONS } from "../lib/crosshair";
@@ -80,7 +80,7 @@ function Slider({ label, value, min, max, percent, onChange }: SliderProps) {
 function ColorRow({ label, rgb, onChange }: { label: string; rgb: [number, number, number]; onChange: (rgb: [number, number, number]) => void }) {
   const value = hex(...rgb);
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  useLayoutEffect(() => setText(value), [value]);
   const set = (next: string) => {
     setText(next);
     const read = fromHex(next);

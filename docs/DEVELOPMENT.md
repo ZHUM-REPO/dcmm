@@ -178,7 +178,7 @@ The interface never touches files or the network itself. It calls commands in
 ```bash
 cargo test -p dcmm-core     # 605 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 81 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 305 interface checks in a real browser
+npm run test:ui             # 307 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -202,7 +202,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 0.125.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 0.126.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 
@@ -368,8 +368,22 @@ traced after the fact:
 - Times are local time. Lines tagged `[ui]` come from the interface, all
   others from the Rust side.
 - Settings > Logs shows the log, copies it, and opens the folder.
-- "Detail level: Debug" additionally records every command the interface
-  sends and how long it took.
+- Every command the interface sends leaves a line, so the order of what was
+  done and where it stopped can be read:
+
+```text
+[2026-12-26][02:10:04][DEBUG][ui] page: library
+[2026-12-26][02:10:06][DEBUG][ui] command set_mod_enabled ok (31 ms)
+[2026-12-26][02:10:06][INFO][ui] action "mod:gb-5004-9001" done
+[2026-12-26][02:10:09][WARN][ui] command launch_modded failed after 12 ms: game_not_found
+[2026-12-26][02:10:21][INFO][ui] command storage_state: no answer yet after 10000 ms
+```
+
+- "Detail level: Debug" adds the finer lines of the Rust side and what the
+  interface asks every few seconds; "Warnings" and "Errors only" leave out the
+  rest.
+- A new command needs nothing for this: `call` in `src/lib/api.ts` reports how
+  each one went, and an error is logged where `CmdError` is made.
 - The file is rotated at 4 MB; the last 4 files are kept.
 - A crash (Rust panic) is written to the log with a backtrace before the app
   exits.

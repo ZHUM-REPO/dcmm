@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ErrorBoundary } from "./components/Overlays";
-import { installGlobalErrorLogging } from "./lib/log";
+import { installGlobalErrorLogging, logCommands } from "./lib/log";
 import { behaveLikeAnApp } from "./lib/notAPage";
 import { readPref } from "./lib/prefs";
 import { applyTheme, DEFAULT_THEME } from "./lib/themes";
@@ -17,6 +17,7 @@ import "./styles/pages.css";
 import "./styles/wrapped.css";
 
 installGlobalErrorLogging((refused) => useApp.getState().toast("error", refused.message));
+logCommands();
 behaveLikeAnApp();
 // Paint with the default theme right away; the saved one is applied after start-up.
 applyTheme(DEFAULT_THEME);

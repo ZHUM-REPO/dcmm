@@ -216,11 +216,11 @@ impl Manager {
         if let Err(e) = swap() {
             // Put the backup back where it was.
             if parked.exists() {
-                let _ = util::patiently(|| fs::rename(&parked, &backup_dir));
+                util::put_back(&parked, &backup_dir);
             }
             return Err(e);
         }
-        let _ = fs::remove_file(live_dir.join(MOD_RECORD));
+        util::discard_file(live_dir.join(MOD_RECORD));
 
         match self.mods.iter_mut().find(|m| m.id == restored.id) {
             Some(slot) => *slot = restored.clone(),
@@ -351,7 +351,7 @@ impl Manager {
             Ok(())
         };
         if let Err(e) = copy() {
-            let _ = util::remove_dir_if_exists(&dir);
+            util::discard_dir(&dir);
             return Err(e);
         }
         let snapshot = Snapshot {

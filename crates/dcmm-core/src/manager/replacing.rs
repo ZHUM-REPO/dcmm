@@ -37,7 +37,7 @@ impl Manager {
             log::error!("{} could not go back to its place: {e}; DCMM tries again at its next start", aside.display());
             return;
         }
-        let _ = fs::remove_file(folder.join(MOD_RECORD));
+        util::discard_file(folder.join(MOD_RECORD));
     }
 
     /// The new files are in the library: the old ones become a backup, or go.

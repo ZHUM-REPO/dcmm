@@ -1,7 +1,7 @@
 // Toasts, the confirm dialog, the first-run welcome and the crash screen.
 
 import { CircleAlert, CircleCheck, Download, FolderOpen, Info, Search, TriangleAlert, Wand2, X } from "lucide-react";
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { api, pickFolder } from "../lib/api";
 import { logger } from "../lib/log";
 import { progressOf } from "../store/downloading";
@@ -69,7 +69,7 @@ export function ConfirmDialog() {
   const send = useApp((s) => s.answer);
   const [ticked, setTicked] = useState(false);
   // Every question starts without the tick.
-  useEffect(() => setTicked(false), [request]);
+  useLayoutEffect(() => setTicked(false), [request]);
   if (!request) return null;
   const answer = (choice: Parameters<typeof send>[0]) => {
     if (ticked && choice !== false && choice !== "cancel") request.onTick?.();
@@ -77,7 +77,8 @@ export function ConfirmDialog() {
   };
   return (
     <Modal
-      size="sm"
+      // Three buttons side by side need the room.
+      size={request.altLabel ? "md" : "sm"}
       title={request.title}
       onClose={() => answer(false)}
       footer={

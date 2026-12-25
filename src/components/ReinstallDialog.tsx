@@ -3,7 +3,7 @@
 // replaces a mod only once its download has arrived, so nothing is lost.
 
 import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
@@ -37,7 +37,7 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
     return mod ? [{ row, mod }] : [];
   });
   const can = rows.filter(({ row }) => row.files.length > 0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (plan.data) setPicked(new Set(plan.data.filter((r) => r.files.length > 0).map((r) => r.modId)));
   }, [plan.data]);
 

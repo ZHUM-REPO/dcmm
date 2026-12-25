@@ -57,7 +57,7 @@ pub async fn follow_add(app: AppHandle, state: State<'_, AppState>, request: Fol
             let apply_error = apply_if_auto(&mut m);
             Ok((made.id, snapshot(&mut m, apply_error)))
         });
-        let _ = util::remove_dir_if_exists(&work);
+        util::discard_dir(&work);
         let (id, library) = made?;
         let mut follow = Follow::new(&id, &request.path, request.kind);
         follow.note(mark, util::now_unix(), None);

@@ -543,7 +543,7 @@ fn run(
                 for (from, temp) in mv.from.files.iter().zip(&mv.temp) {
                     let (original, moved) = (addons.join(from), addons.join(temp));
                     if moved.exists() && !original.exists() {
-                        let _ = fs::rename(&moved, &original);
+                        util::put_back(&moved, &original);
                     }
                 }
                 first_error = Some(e);
@@ -561,7 +561,7 @@ fn run(
             }
             Err(e) => {
                 for temp in &mv.temp {
-                    let _ = fs::remove_file(addons.join(temp));
+                    util::discard_file(addons.join(temp));
                 }
                 first_error.get_or_insert(e);
             }
@@ -589,7 +589,7 @@ fn run(
                 }
                 Err(e) => {
                     for name in placed {
-                        let _ = fs::remove_file(addons.join(name));
+                        util::discard_file(addons.join(name));
                     }
                     return Err(e);
                 }
@@ -624,7 +624,7 @@ fn place(addons: &Path, source: &Path, name: &str, prefer_link: bool) -> Result<
         Ok(how)
     });
     if placed.is_err() {
-        let _ = fs::remove_file(&temp);
+        util::discard_file(&temp);
     }
     placed
 }
@@ -642,7 +642,7 @@ fn clean_temp_files(addons: &Path) {
     if let Ok(read) = fs::read_dir(addons) {
         for entry in read.flatten() {
             if entry.file_name().to_string_lossy().starts_with(TMP_PREFIX) {
-                let _ = fs::remove_file(entry.path());
+                util::discard_file(entry.path());
             }
         }
     }

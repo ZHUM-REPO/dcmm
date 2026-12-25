@@ -42,7 +42,7 @@ pub fn read(folder: &Path, mods: &HashSet<String>) -> Vec<Cover> {
         let keep = if mods.contains(&mod_id) { STATES } else { 0 };
         for (i, (_, mark, path)) in states.into_iter().enumerate() {
             if i >= keep {
-                let _ = fs::remove_file(&path);
+                util::discard_file(&path);
             } else if let Ok(jpeg) = fs::read(&path) {
                 out.push(Cover { mod_id: mod_id.clone(), mark, jpeg });
             }

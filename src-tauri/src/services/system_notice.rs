@@ -20,9 +20,10 @@ fn icon(paths: &AppPaths) -> Option<PathBuf> {
     Some(file)
 }
 
-/// Shows a notification; a click on it brings DCMM to the front. An error says
-/// why the player will not see it. Blocks for a moment.
-pub fn show(app: &AppHandle, paths: &AppPaths, title: &str, body: &str) -> Result<(), String> {
+/// Shows a notification; a click on it brings DCMM to the front. `true`: with
+/// "Do not disturb" on, Windows only lists it in its notification center. An
+/// error says why the player will not see it. Blocks for a moment.
+pub fn show(app: &AppHandle, paths: &AppPaths, title: &str, body: &str) -> Result<bool, String> {
     let icon = icon(paths);
     let clicked = {
         let app = app.clone();
@@ -47,7 +48,7 @@ mod system {
     use windows::core::HSTRING;
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
-    use windows::UI::Notifications::{NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification, ToastNotificationManager};
+    use windows::UI::Notifications::{NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification, ToastNotificationManager, ToastNotificationMode};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     /// A click is only told while the notification is held on to.
@@ -69,12 +70,18 @@ mod system {
         Ok(())
     }
 
-    pub fn show(id: &str, icon: Option<&Path>, title: &str, body: &str, clicked: impl Fn() + Send + 'static) -> Result<(), String> {
+    pub fn show(id: &str, icon: Option<&Path>, title: &str, body: &str, clicked: impl Fn() + Send + 'static) -> Result<bool, String> {
         introduce(id, icon).map_err(|e| format!("Windows could not be told about DCMM ({e})"))?;
         raise(id, title, body, clicked).unwrap_or_else(|e| Err(format!("Windows did not take the notification ({})", e.message())))
     }
 
-    fn raise(id: &str, title: &str, body: &str, clicked: impl Fn() + Send + 'static) -> windows::core::Result<Result<(), String>> {
+    /// "Do not disturb" of Windows 11, which also comes on by itself during a
+    /// game. Windows 10 does not tell.
+    fn is_quiet() -> bool {
+        ToastNotificationManager::GetDefault().and_then(|all| all.NotificationMode()).is_ok_and(|mode| mode != ToastNotificationMode::Unrestricted)
+    }
+
+    fn raise(id: &str, title: &str, body: &str, clicked: impl Fn() + Send + 'static) -> windows::core::Result<Result<bool, String>> {
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id))?;
         // Before the first one Windows has nothing to say about the program.
         match notifier.Setting() {
@@ -105,13 +112,15 @@ mod system {
             log::warn!("notifications: Windows did not show one: {:?}", args.as_ref().map(|args| args.ErrorCode()));
             Ok(())
         }))?;
+        let quiet = is_quiet();
         notifier.Show(&toast)?;
+        log::info!("notifications: Windows has it{}", if quiet { ", but \"Do not disturb\" is on: it only goes to the notification center" } else { "" });
         if let Ok(mut shown) = SHOWN.lock() {
             shown.push(toast);
             let over = shown.len().saturating_sub(HELD);
             shown.drain(..over);
         }
-        Ok(Ok(()))
+        Ok(Ok(quiet))
     }
 
     pub fn forget(id: &str) {
@@ -131,7 +140,7 @@ mod system {
 
     /// The desktop's notifications (`org.freedesktop.Notifications`). A click
     /// is not followed: not every desktop tells of one.
-    pub fn show(id: &str, icon: Option<&Path>, title: &str, body: &str, _clicked: impl Fn() + Send + 'static) -> Result<(), String> {
+    pub fn show(id: &str, icon: Option<&Path>, title: &str, body: &str, _clicked: impl Fn() + Send + 'static) -> Result<bool, String> {
         let (place, path) = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications");
         let icon = icon.map(|i| i.display().to_string()).unwrap_or_default();
         let hints = HashMap::from([("desktop-entry", Value::from(id))]);
@@ -139,7 +148,7 @@ mod system {
         let body = super::escaped(body);
         Connection::session()
             .and_then(|bus| bus.call_method(Some(place), path, Some(place), "Notify", &(NAME, 0u32, icon.as_str(), title, body.as_str(), Vec::<&str>::new(), hints, -1i32)))
-            .map(drop)
+            .map(|_| false)
             .map_err(|e| format!("this desktop did not take the notification ({e})"))
     }
 
@@ -150,7 +159,7 @@ mod system {
 mod system {
     use std::path::Path;
 
-    pub fn show(_id: &str, _icon: Option<&Path>, _title: &str, _body: &str, _clicked: impl Fn() + Send + 'static) -> Result<(), String> {
+    pub fn show(_id: &str, _icon: Option<&Path>, _title: &str, _body: &str, _clicked: impl Fn() + Send + 'static) -> Result<bool, String> {
         Err("notifications are not there on this system".into())
     }
 

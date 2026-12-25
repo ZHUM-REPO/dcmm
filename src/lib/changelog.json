@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.126.0",
+    "date": "2026-12-25",
+    "added": [
+      "The log (Settings > Logging) has a line for everything you do in DCMM: that it worked and how long it took, or why it did not. A step that never ends is named as well, and every message you saw.",
+      "\"Show one\" under Settings > Application > Notifications says when Windows has \"Do not disturb\" on, so that notifications only go to its notification center."
+    ],
+    "changed": [
+      "Fifth and last part of the clean-up for 1.0. Tens of thousands of damaged mod files were given to DCMM, and none of them could stop it.",
+      "A question with three answers has its buttons side by side."
+    ],
+    "fixed": [
+      "Settings > Autoexec.cfg was empty for a moment, with \"Not saved yet\" below it, before your commands showed.",
+      "On a slow PC a \"Did you know\" hint that went away by itself could count twice and never came back.",
+      "A file that DCMM could not clean up, or could not put back after a failed change, is named in the log instead of being passed over."
+    ]
+  },
+  {
     "version": "0.125.0",
     "date": "2026-12-25",
     "added": [],

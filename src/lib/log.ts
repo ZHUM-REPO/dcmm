@@ -1,9 +1,26 @@
 // Frontend logging. In the desktop app everything goes to the same log file
 // as the Rust side (Settings > Logs), so a bug report shows both halves.
 
-import { AppError, isTauri } from "./api";
+import { AppError, isTauri, watchCommands } from "./api";
+import type { LogLevel } from "./types";
 
-type Level = "error" | "warn" | "info" | "debug";
+const LEVELS = ["error", "warn", "info", "debug"] as const;
+type Level = (typeof LEVELS)[number];
+
+/** The least important lines that are written. */
+let least: Level = "debug";
+/** Also what is asked every few seconds. */
+let everything = false;
+
+/**
+ * Settings > Logs. "Errors only" and "Warnings" leave out what is below them,
+ * here as in the Rust half. From "Normal" on, all lines of the interface are
+ * written: they show what was done, one step after the other.
+ */
+export function setLogLevel(level: LogLevel) {
+  least = level === "error" || level === "warn" ? level : "debug";
+  everything = level === "debug" || level === "trace";
+}
 
 function describe(detail: unknown): string {
   if (detail === undefined) return "";
@@ -24,6 +41,7 @@ function describe(detail: unknown): string {
 }
 
 async function write(level: Level, message: string, detail?: unknown) {
+  if (LEVELS.indexOf(level) > LEVELS.indexOf(least)) return;
   const line = `${message}${describe(detail)}`;
   if (!isTauri) {
     console[level](`[ui] ${line}`);
@@ -44,6 +62,41 @@ export const logger = {
   info: (message: string, detail?: unknown) => void write("info", message, detail),
   debug: (message: string, detail?: unknown) => void write("debug", message, detail),
 };
+
+/** Asked every few seconds while the window is open: a line only if one is slow or fails. */
+const REGULAR = new Set(["game_running", "game_update"]);
+const SLOW_MS = 1000;
+/** So many of the same in a row have a line each. A slider that is dragged sends a hundred. */
+const IN_A_ROW = 5;
+let row = { command: "", times: 0, ends: 0 };
+
+function endRow() {
+  window.clearTimeout(row.ends);
+  if (row.times > IN_A_ROW) logger.debug(`command ${row.command} ok, and ${row.times - IN_A_ROW} more like it`);
+  row = { command: "", times: 0, ends: 0 };
+}
+
+/** Whether this one, which went well, gets a line of its own. */
+function standsOut(command: string): boolean {
+  if (row.command !== command) endRow();
+  window.clearTimeout(row.ends);
+  row = { command, times: row.times + 1, ends: window.setTimeout(endRow, SLOW_MS) };
+  return row.times <= IN_A_ROW;
+}
+
+/**
+ * Every command the interface sends gets a line: that it worked and how long
+ * it took, or why not, or that it has not answered. So the log shows what was
+ * done, in which order, and where it stopped. What a command was given is not
+ * written.
+ */
+export function logCommands() {
+  watchCommands(({ command, ms, waiting, error, entries }) => {
+    if (waiting) logger.info(`command ${command}: no answer yet after ${ms} ms`);
+    else if (error) logger[error.code === "cancelled" ? "info" : "warn"](`command ${command} failed after ${ms} ms: ${error.code}`);
+    else if (everything || ms >= SLOW_MS || (!REGULAR.has(command) && standsOut(command))) logger.debug(`command ${command} ok (${ms} ms${entries === undefined ? "" : `, entries: ${entries}`})`);
+  });
+}
 
 /**
  * Catches everything that would otherwise only show up in a devtools console.
