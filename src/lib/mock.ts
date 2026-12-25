@@ -79,6 +79,7 @@ import type {
   LocalPart,
   LocalPreview,
   MadeMod,
+  MatchData,
   MatchKind,
   MatchPlayer,
   MatchView,
@@ -267,6 +268,7 @@ let settings: Settings = {
   heroConflictWarning: true,
   // ?discord: switched on, with texts of the player's own for matches.
   liveView: params.has("live"),
+  shareMatches: false,
   notifications: params.has("notices"),
   serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, party: true, texts: params.has("discord") ? { match: discordOwn({ top: "Losing as {hero}" }) } : {}, buttons: [], inList: "name", presets: [] },
@@ -520,7 +522,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
     emit("game://running", on);
   },
   /** The program has something to say. */
-  say: (level: string, message: string) => emit("app://toast", { level, message }),
+  say: (level: string, message: string, whilePlaying?: boolean) => emit("app://toast", { level, message, whilePlaying }),
   /** Notifications that the system would have shown. */
   notified,
   follows: () => followView(),
@@ -1029,6 +1031,9 @@ function discordShown(of: DiscordSettings, phase: DiscordPhase, hero: string): D
     inList: of.inList,
   };
 }
+/** ?nocache: Steam has kept nothing yet; ?sharefail: the service is away. */
+let matchData: MatchData = { cache: !params.has("nocache"), total: 0, sent: null, looked: null };
+
 /** ?nodiscord: the Discord app does not run. ?refused: it runs and does not
  *  take what it is told. */
 function discordStatus(): DiscordStatus {
@@ -3578,6 +3583,14 @@ const commands: Record<string, (args: Args) => unknown> = {
     const phases = Object.keys(DISCORD_USUAL) as DiscordPhase[];
     return { usual: DISCORD_USUAL, examples: Object.fromEntries(phases.map((phase) => [phase, discordShown(a.settings, phase, a.hero)])) as DiscordTexts["examples"], gamePicture: art(200, "Deadlock") };
   },
+  match_data_state: () => matchData,
+  match_data_look: async () => {
+    await delay(250);
+    if (params.has("sharefail")) throw { code: "network", message: "Could not connect to deadlock-api.com. Check your internet connection." };
+    const now = Math.floor(Date.now() / 1000);
+    matchData = params.has("nocache") ? { ...matchData, looked: now } : { cache: true, total: matchData.total + (matchData.looked ? 0 : 12), sent: matchData.sent ?? now, looked: now };
+    return matchData;
+  },
   discord_preset_code: (a: { preset: DiscordPreset }) => `DCMMD1.${btoa(encodeURIComponent(JSON.stringify(a.preset)))}`,
   discord_preset_read: async (a: { code: string }): Promise<DiscordPreset> => {
     await delay(60);
@@ -3898,6 +3911,8 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
   const handler = commands[command];
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
   await delay(30);
+  // ?slowsave: a busy disk.
+  if (params.has("slowsave") && /^(save_|network_save)/.test(command)) await delay(700);
   const result = await handler(args as Args);
   return (result === undefined ? null : structuredClone(result)) as T;
 }

@@ -54,6 +54,16 @@ export interface MatchPlayer {
 
 export type Building = "guardian" | "walker" | "baseGuardian" | "shrine";
 
+/** What was given on to deadlock-api.com so far. */
+export interface MatchData {
+  /** Steam has a download cache on this PC. */
+  cache: boolean;
+  total: number;
+  /** Seconds since 1970. */
+  sent: number | null;
+  looked: number | null;
+}
+
 export interface MatchDetails {
   id: number;
   start: number;

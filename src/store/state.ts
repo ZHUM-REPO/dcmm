@@ -26,7 +26,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "discord" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
 
@@ -271,6 +271,7 @@ export const DEFAULT_SETTINGS: Settings = {
   heroConflictWarning: true,
   discord: { enabled: false, manager: true, hero: true, mods: true, party: true, texts: {}, buttons: [], inList: "name", presets: [] },
   liveView: false,
+  shareMatches: false,
   notifications: false,
   serverPresets: [],
   skinsTogether: true,
@@ -427,7 +428,9 @@ export interface AppStore {
   /** Closes the bar; the version is installed at the next start. */
   putOffAppUpdate: () => void;
   installAppUpdate: () => Promise<void>;
-  toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"]) => void;
+  /** `whilePlaying`: it is only true until Deadlock is closed, so it is not
+   *  told again afterwards. */
+  toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"], whilePlaying?: boolean) => void;
   /** Says that these files are on their way, and how far, in one message. What
    *  is said when the last of them is done takes its place. */
   downloadToast: (message: string, files: number[]) => void;

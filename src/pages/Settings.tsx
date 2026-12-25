@@ -6,6 +6,7 @@ import { GameInfoTools } from "../components/GameInfoTools";
 import { LaunchOptions } from "../components/LaunchOptions";
 import { About } from "../components/About";
 import { DiscordPart } from "../components/Discord";
+import { MatchDataPart } from "../components/MatchDataPart";
 import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
@@ -823,6 +824,10 @@ export function SettingsPage() {
 
       <Section id="discord" title="Discord" sub="Shows your friends in Discord what you are playing.">
         <DiscordPart />
+      </Section>
+
+      <Section id="matches" title="Match data" sub="Helps the service behind the Stats pages to know more matches, yours among them.">
+        <MatchDataPart />
       </Section>
 
       <Section id="network" title="Network" sub="How DCMM reaches GameBanana and the other services it uses.">

@@ -4,7 +4,7 @@
 import { Activity, Check, CircleAlert, CircleX, Copy, Gauge, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, copyText, EVENTS, on } from "../lib/api";
-import { useAsync } from "../lib/hooks";
+import { useAsync, useDraft } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { Finding, Proxy, ServerTime } from "../lib/types";
 import { useApp } from "../store/app";
@@ -212,11 +212,10 @@ function ProxyForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: ()
   const saved = useApp((s) => s.settings.proxy);
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
-  const [draft, setDraft] = useState<Proxy>(saved);
+  const [draft, setDraft, send] = useDraft<Proxy>(saved);
   /** null: the saved password stays. */
   const [password, setPassword] = useState<string | null>(null);
   const [tested, setTested] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setDraft(saved), [saved]);
 
   const set = (change: Partial<Proxy>) => {
     setDraft((now) => ({ ...now, ...change }));
@@ -234,13 +233,15 @@ function ProxyForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: ()
       setTested({ ok: false, text });
     }
   };
-  const save = async (proxy: Proxy) => {
-    const settings = await run("network-save", () => api.networkSave(proxy, password), "Network settings saved");
-    if (!settings) return;
-    useApp.setState({ settings });
-    setPassword(null);
-    onSaved();
-  };
+  const save = (proxy: Proxy) =>
+    send(proxy, async () => {
+      const settings = await run("network-save", () => api.networkSave(proxy, password), "Network settings saved");
+      if (!settings) return false;
+      useApp.setState({ settings });
+      setPassword(null);
+      onSaved();
+      return true;
+    });
   const own = draft.mode === "own";
   return (
     <>

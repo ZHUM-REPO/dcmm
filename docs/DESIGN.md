@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.120.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.121.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 591 tests pass (590 without RAR support) |
+| `cargo test -p dcmm-core` | 597 tests pass (596 without RAR support) |
 | `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 290 interface checks pass |
+| `npm run test:ui` | 294 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,36 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.121.0: sharing match data, without an account.** Valve keeps a file about
+every match; its address has a number in it, the salt, which only the game is
+told. deadlock-api.com reads a match once it has the salt. DMM collects them in
+two ways; this is the first (`match_keys.rs`, `services/match_data.rs`):
+- *Steam's download cache* (`appcache/httpcache`) keeps what the game loaded when
+  a match or a replay was opened, with the address within the first 200 bytes of
+  the file: `replay404.valve.net`, then `/1422450/<match>_<salt>.meta.bz2` for the
+  details or `.dem.bz2` for the replay. DCMM reads the first 1024 bytes of files
+  that were written since its last look, and takes nothing else from them.
+- *What goes out* is `match_id`, `cluster_id` and the salts, a hundred at a time,
+  to `POST /v1/matches/salts`, with "DCMM" as the name of the sender. When the
+  service refuses a package, its keys are sent one by one, and one that is
+  refused by itself is not offered again.
+- *Matches that just ended* are named in the console log ("Lobby … for Match …
+  destroyed"). The service is asked for each; it looks for one that it does not
+  know, and that it has none yet is the usual answer.
+- *When:* 25 seconds after DCMM opened, when Deadlock closes, and on a click. What
+  was given on is kept in `store/shared-matches.json`; after a failure the same
+  files are looked at again.
+
+It is off until the player switches it on, in Settings or from a match without
+details. DMM has it on from the start.
+
+*Forms.* A form that is changed first and saved then keeps its draft with
+`useDraft` (`lib/hooks.ts`): a new saved value takes the draft's place only while
+nothing was changed since it was sent. Before, what was typed while an earlier
+change was still being saved was thrown away when the answer came, in the
+autoexec editor, the proxy and the Discord status. The checks of 0.120.0 found it
+on a slow machine; `?slowsave` makes the preview as slow.
 
 **0.120.0: a Discord status of one's own.** DMM's next version lets its status
 be set up: pictures, buttons, the list of members, presets. In DCMM
@@ -3712,7 +3742,7 @@ The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: other
 languages, plugins and other mod sources; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports. Left
-out on purpose: next-match skins and match data sharing.
+out on purpose: next-match skins.
 
 ## Not tried yet with the real thing
 

@@ -614,6 +614,8 @@ pub struct Settings {
     /// The game's top bar writes what it shows into the console log, for the
     /// live view of a match.
     pub live_view: bool,
+    /// The keys to the data of matches go to deadlock-api.com.
+    pub share_matches: bool,
     /// Messages of DCMM while another window is in front are shown by the
     /// system as well.
     pub notifications: bool,
@@ -716,6 +718,7 @@ impl Default for Settings {
             launch: crate::launch::LaunchOptions::default(),
             discord: Default::default(),
             live_view: false,
+            share_matches: false,
             notifications: false,
             server_presets: Vec::new(),
             launch_options: String::new(),

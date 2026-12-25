@@ -1,9 +1,8 @@
 import { FolderOpen, RotateCcw, Save } from "lucide-react";
-import { useEffect, useState } from "react";
 import { CommandLibrary } from "../components/CommandLibrary";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
-import { useAsync } from "../lib/hooks";
+import { useAsync, useDraft } from "../lib/hooks";
 import { useApp } from "../store/app";
 
 const BLOCK_NAMES: Record<string, string> = {
@@ -17,18 +16,16 @@ export function Autoexec() {
   const openSettings = useApp((s) => s.openSettings);
 
   const file = useAsync(() => (game.found ? api.readAutoexec() : Promise.resolve(null)), [game.found], "autoexec");
-  const [text, setText] = useState("");
   const saved = file.data?.userContent ?? "";
+  const [text, setText, send] = useDraft(saved);
   const dirty = text !== saved;
 
-  useEffect(() => {
-    setText(file.data?.userContent ?? "");
-  }, [file.data]);
-
-  const save = async () => {
-    const updated = await run("autoexec", () => api.saveAutoexec(text), "autoexec.cfg saved");
-    if (updated) file.setData(updated);
-  };
+  const save = () =>
+    send(text, async () => {
+      const updated = await run("autoexec", () => api.saveAutoexec(text), "autoexec.cfg saved");
+      if (updated) file.setData(updated);
+      return updated !== undefined;
+    });
 
   if (!game.found) {
     return (

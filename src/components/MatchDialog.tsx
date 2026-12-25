@@ -7,6 +7,7 @@ import { api, AppError } from "../lib/api";
 import { formatDateTime, matchLength, percent, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import type { Building, Hero, MatchDetails, MatchPerson, MatchPlayer, MatchSoulsAt, MatchView, PlayerMatch, Purchase, ShopItem, ShopSlot } from "../lib/types";
+import { useApp } from "../store/app";
 import { BalanceChart } from "./BalanceChart";
 import { Button, Empty, Modal, Spinner } from "./ui";
 
@@ -50,6 +51,8 @@ export function MatchDialog({ match, accountId, heroes, onClose }: Props) {
   const [view, setView] = useState<MatchView | null>(null);
   const [problem, setProblem] = useState<{ code: string; message: string } | null>(null);
   const [tries, setTries] = useState(0);
+  const sharing = useApp((s) => s.settings.shareMatches);
+  const openSettings = useApp((s) => s.openSettings);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new try asks again
   useEffect(() => {
@@ -92,11 +95,18 @@ export function MatchDialog({ match, accountId, heroes, onClose }: Props) {
         <>
           <Empty
             title={problem.code === "not_found" ? "No details of this match yet" : "The details could not be loaded"}
-            actions={<Button onClick={() => setTries((n) => n + 1)}>Try again</Button>}
+            actions={
+              <>
+                <Button onClick={() => setTries((n) => n + 1)}>Try again</Button>
+                {problem.code === "not_found" && !sharing && <Button onClick={() => openSettings("matches")}>Share match data...</Button>}
+              </>
+            }
           >
-            {problem.code === "not_found"
-              ? "The Deadlock API knows that you played it, but has not received the match's record. It gets one when somebody who was in the match shares it, so it can still appear later."
-              : problem.message}
+            {problem.code !== "not_found"
+              ? problem.message
+              : `The Deadlock API knows that you played it, but has not received the match's record. It gets one when somebody who was in the match shares its key, so it can still appear later. ${
+                  sharing ? "You can help: open this match in Deadlock, and DCMM shares its key when you close the game." : "That can be you."
+                }`}
           </Empty>
           <dl className="match-known">
             {[

@@ -27,7 +27,7 @@ const REPEAT_EVERY: Duration = Duration::from_secs(45);
 /// Where Discord loads DCMM's own picture from.
 const LOGO: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/src-tauri/icons/icon.png";
 /// Deadlock's own, as Steam shows it in the library.
-pub const GAME: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/library_600x900.jpg";
+pub const GAME: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/logo.png";
 /// More than this is no answer of Discord's.
 const MAX_ANSWER: u32 = 256 * 1024;
 

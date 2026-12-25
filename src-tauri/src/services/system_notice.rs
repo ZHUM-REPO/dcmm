@@ -47,7 +47,7 @@ mod system {
     use windows::core::HSTRING;
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
-    use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
+    use windows::UI::Notifications::{NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification, ToastNotificationManager};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     /// A click is only told while the notification is held on to.
@@ -88,6 +88,21 @@ mod system {
         let toast = ToastNotification::CreateToastNotification(&document)?;
         toast.Activated(&TypedEventHandler::new(move |_, _| {
             clicked();
+            Ok(())
+        }))?;
+        // Windows shows it or not without a word; what it did is in the log.
+        toast.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(|_, args| {
+            let how = match args.as_ref().map(|args| args.Reason()) {
+                Some(Ok(ToastDismissalReason::TimedOut)) => "was seen for its time",
+                Some(Ok(ToastDismissalReason::UserCanceled)) => "was closed by the player",
+                Some(Ok(ToastDismissalReason::ApplicationHidden)) => "was taken back",
+                _ => "is gone",
+            };
+            log::info!("notifications: one {how}");
+            Ok(())
+        }))?;
+        toast.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(|_, args| {
+            log::warn!("notifications: Windows did not show one: {:?}", args.as_ref().map(|args| args.ErrorCode()));
             Ok(())
         }))?;
         notifier.Show(&toast)?;

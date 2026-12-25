@@ -60,6 +60,7 @@ pub mod matches;
 pub mod material;
 pub mod mesh;
 pub mod meshopt;
+pub mod match_keys;
 pub mod model;
 pub mod modelfix;
 pub mod oldtables;

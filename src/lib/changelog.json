@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.121.0",
+    "date": "2026-12-25",
+    "added": [
+      "Share match data (Settings > Match data): when you open a match or a replay in Deadlock, Steam keeps the key to its data on your PC. DCMM can pass it on to deadlock-api.com, where the Stats pages get their numbers from, and ask for the matches you just played, so that yours get complete details. It is off until you switch it on, and nothing about you or your account is sent."
+    ],
+    "changed": [
+      "A match without details says how to help it get some.",
+      "Discord: \"Deadlock\" as a picture is the game's logo now; the one before was hard to make out at that size."
+    ],
+    "fixed": [
+      "The notification after a game no longer repeats what was only true while you played, such as \"will be installed when you close Deadlock\".",
+      "What you type while an earlier change is still being saved is no longer lost (autoexec, proxy and Discord settings)."
+    ]
+  },
+  {
     "version": "0.120.0",
     "date": "2026-12-25",
     "added": [

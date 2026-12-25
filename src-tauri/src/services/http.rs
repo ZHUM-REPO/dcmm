@@ -204,6 +204,26 @@ impl Http {
 }
 
 impl Http {
+    /// Sends a JSON document to one of DCMM's known hosts. The status and the
+    /// text of the answer are for the caller to judge.
+    pub async fn post_json(&self, url: &str, body: &impl serde::Serialize) -> CmdResult<(u16, String)> {
+        if !is_allowed_host(url) {
+            return Err(CmdError::new("invalid", format!("{url} is not an address DCMM talks to")));
+        }
+        let response = self.client().post(url).timeout(Duration::from_secs(30)).json(body).send().await.map_err(|e| describe(&e, url))?;
+        let status = response.status().as_u16();
+        Ok((status, response.text().await.map_err(|e| describe(&e, url))?))
+    }
+
+    /// Whether an address of a known host is there; what it holds is not read.
+    pub async fn ask(&self, url: &str) -> CmdResult<u16> {
+        if !is_allowed_host(url) {
+            return Err(CmdError::new("invalid", format!("{url} is not an address DCMM talks to")));
+        }
+        let response = self.client().get(url).timeout(Duration::from_secs(30)).send().await.map_err(|e| describe(&e, url))?;
+        Ok(response.status().as_u16())
+    }
+
     /// Asks Steam whether a sign-in answer is its own (`form` is what
     /// `openid::read_answer` made of it). Steam is contacted for nothing
     /// else, so its address is not one of the allowed hosts; it is fixed here.

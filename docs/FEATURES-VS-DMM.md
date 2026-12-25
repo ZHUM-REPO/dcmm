@@ -123,7 +123,7 @@ Marks used below:
 | Performance configs: community `gameinfo.gi` tunings with an editor, history and `video.txt` handling (**L**, **R** experimental) | since 0.77.0: paste or open a config, look at every setting next to the game's value, use one at a time; it survives game updates and comes out without a trace. Since 0.79.0 values can be changed, settings added, and a history undoes the last step or brings older versions back. Since 0.80.0 settings for `video.txt` as well, with the game's own names; what is changed in the game since is kept or taken back. Since 0.81.0 from archives and GameBanana pages, and downloads with a config in them say so. DMM's own presets are not taken over |
 | Mod Foundry: recolor and edit hero skins, 3D preview, export a VPK; Modding page with live test (**L**) | since 0.82.0: other colors for a skin or a hero's own look, picked on the 3D model and saved as a mod of its own, which can be changed again. Since 0.83.0: pictures of your own for a hero's card, portrait, minimap and top bar icon and weapon, placed in the game's frames. Since 0.84.0: sounds of your own, or silence, for everything a hero is heard with. Since 0.85.0: hiding parts of a model, found by pointing at them. Since 0.86.0: colors of the effects of each ability and of the weapon. Since 0.87.0: any mod saved as one VPK. Since 0.90.0: twelve patterns in place of a color, shown on the model before they are saved. Since 0.91.0: the 3D preview shows a hero in all of the game's animations. VPK inspector. Since 0.96.0 the page **Making Mods** follows the VPK an editor writes, or a folder of compiled files, and takes each new state into the library and the game (not into a running game, as DMM's next-match skins do). Since 0.112.0 cloth swings in the 3D preview, since 0.113.0 the effects a model always has move there, since 0.114.0 those of abilities |
 | Stats: match overview, heroes, items, party, live match (**L**; live view needs a HUD mod) | hero win and pick rates; since 0.50.0 a player profile, since 0.51.0 Deadlock Wrapped (not in DMM), since 0.73.0 match details with builds over time, since 0.74.0 tabs for heroes, items and people. Since 0.109.0 **Stats > Live match** shows the match while it goes on, through a script in the top bar that DCMM builds of the layout in use; DMM also looks up the other players' records, DCMM does not |
-| Match data sharing through the Steam login stored on the PC | not planned: it acts through the Steam account |
+| Match data sharing: from Steam's download cache, for matches that ended, and (after 2.4) through the Steam account | since 0.121.0: **Settings > Match data**, off until switched on; the way through the Steam account follows |
 | Server Browser with a public directory, required maps and addons check, join flow, map launch and invites (**S** for the directory) | a list you keep yourself, with live status; since 0.75.0 map mods open their map and give friends the command to join; since 0.76.0 whether you have a server's map and which mod brings it, and who is playing. No public directory (**S**) |
 | Server Picker: block relay locations to steer matchmaking | since 0.107.0, together with the user's own Deadlock Server Blocker: Valve's places by region with ping and the matches played there, blocks for single places, regions, a ping limit or own choices, for Deadlock alone; Windows asks for each change. DCMM takes over the Server Blocker's rules. The Server Blocker's connection analyzer (jitter, traceroute, bufferbloat) and its self-test stay there |
 | Hints at features that are easy to miss | since 0.108.0: twelve of DCMM's own, one at a time beside the control, at most one in twelve hours; **Settings > Application** switches them off |
@@ -142,9 +142,8 @@ Marks used below:
   crosshairs, squads, announcements and the mod of the week. Using that API
   from another application needs the DMM team's permission. Where a
   server-less form makes sense it is named in the table.
-- Next-match skins and match data sharing touch the running game or the Steam
-  account; DMM's own pages carry warnings for both. They are left out unless
-  asked for explicitly.
+- Next-match skins touch the running game; DMM's own page carries a warning.
+  They are left out unless asked for explicitly.
 
 ## Suggested order
 
@@ -197,8 +196,8 @@ preview, 0.113.0 shows the effects there that a model always has, and 0.114.0
 those of abilities. 0.115.0 is the first part of the clean-up for 1.0, and
 0.116.0 puts crosshairs into the game's own settings. 0.117.0 puts right what
 real downloads and a day of tests in the game found. 0.118.0 has notifications
-of the system, 0.119.0 lets the place of messages be chosen, and 0.120.0 has a
-Discord status of one's own. Next:
+of the system, 0.119.0 lets the place of messages be chosen, 0.120.0 has a
+Discord status of one's own, and 0.121.0 shares match data. Next:
 
 1. Plugins and other sources of mods.
 

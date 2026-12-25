@@ -3052,6 +3052,42 @@ try {
   });
   await page.context().close();
 
+  // ---- match data -------------------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("match data: nothing is shared until it is switched on; then it is looked at once, and what was shared is said", async () => {
+    await settingsSection(page, "Match data");
+    const toggle = page.locator('.toggle[aria-label="Share match data"]');
+    expect((await toggle.getAttribute("aria-checked")) === "false", "nothing goes out unasked");
+    expect((await page.locator('button:has-text("Look now")').count()) === 0, "and nothing can be looked for");
+    await toggle.click();
+    await page.locator('[role="status"]:has-text("12 matches shared so far, the last just now.")').waitFor();
+    await page.click('button:has-text("Look now")');
+    await page.locator('button:has-text("Look now"):not([aria-busy="true"])').waitFor();
+    await page.locator('[role="status"]:has-text("12 matches")').waitFor();
+    await toggle.click();
+    await page.locator('button:has-text("Look now")').waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?nocache", problems);
+  await check("match data: without anything in Steam's cache it says where a key comes from", async () => {
+    await settingsSection(page, "Match data");
+    await page.locator('.toggle[aria-label="Share match data"]').click();
+    await page.locator('[role="status"]:has-text("Steam has not kept anything of the game on this PC yet.")').waitFor();
+  });
+  await page.context().close();
+  // The service cannot be reached: that is one error, and it is expected.
+  const shareLog = [];
+  page = await openApp(browser, "?sharefail", shareLog);
+  await check("match data: when the service is away the switch stays on, and it is tried again later", async () => {
+    await settingsSection(page, "Match data");
+    await page.locator('.toggle[aria-label="Share match data"]').click();
+    await page.locator('.toast:has-text("Could not connect to deadlock-api.com")').waitFor();
+    await page.locator('.toggle[aria-label="Share match data"][aria-checked="true"]').waitFor();
+    await page.locator('[role="status"]:has-text("Not looked yet.")').waitFor();
+  });
+  problems.push(...shareLog.filter((line) => !line.includes("Could not connect to deadlock-api.com")));
+  await page.context().close();
+
   // ---- the library by hero ----------------------------------------------------------------
   page = await openApp(browser, "?heronames", problems);
   await check("library: the hero filter goes by the category and by the name, so effects of a hero are found as well", async () => {
@@ -3816,6 +3852,48 @@ try {
   });
   await page.context().close();
 
+  // ---- typing while something is being saved --------------------------------------------
+  page = await openApp(browser, "?slowsave", problems);
+  await check("forms: what is typed while an earlier change is still being saved stays", async () => {
+    // Longer than saving takes there.
+    const saved = () => page.waitForTimeout(1200);
+    await nav(page, "Autoexec Config");
+    const editor = page.locator("textarea.editor");
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("\ncl_first 1");
+    await page.keyboard.press("Control+S");
+    await page.keyboard.type("\ncl_second 1");
+    await page.locator('.toast:has-text("autoexec.cfg saved")').waitFor();
+    await saved();
+    expect((await editor.inputValue()).endsWith("cl_first 1\ncl_second 1"), "the autoexec editor keeps the second line");
+    expect(await page.locator(".page-head button.btn-primary").isEnabled(), "and it can be saved");
+
+    // Another setting of the same page is saved while the proxy is not yet.
+    await settingsSection(page, "Network");
+    await page.locator('[role="radiogroup"][aria-label="Proxy"] button:has-text("My own")').click();
+    await page.fill('input[aria-label="Proxy host"]', "proxy.example.com");
+    await page.selectOption('select[aria-label="Download server"]', { index: 1 });
+    await saved();
+    expect((await page.inputValue('input[aria-label="Proxy host"]')) === "proxy.example.com", "the proxy's host stays");
+
+    await settingsSection(page, "Discord");
+    await page.fill('input[aria-label="Upper line"]', "One");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.fill('input[aria-label="Lower line"]', "Two");
+    await saved();
+    const lines = async () => [await page.inputValue('input[aria-label="Upper line"]'), await page.inputValue('input[aria-label="Lower line"]')].join();
+    expect((await lines()) === "One,Two", `both lines are there: ${await lines()}`);
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    expect((await lines()) === "One,", `the first was saved, the second not: ${await lines()}`);
+    // "Back to the usual" empties the fields at once.
+    await page.getByRole("button", { name: "Back to the usual", exact: true }).click();
+    await page.fill('input[aria-label="Lower line"]', "Three");
+    await saved();
+    expect((await lines()) === ",Three", `the usual, and what was typed since: ${await lines()}`);
+  });
+  await page.context().close();
+
   // ---- the player profile --------------------------------------------------------------
   page = await openApp(browser, "", problems);
   await check("player profile: signing in through Steam can be cancelled, connects the account and shows its matches", async () => {
@@ -3966,6 +4044,14 @@ try {
     await page.locator('.modal:has-text("No details of this match yet")').waitFor();
     expect((await page.locator(".match-known > div").count()) === 5, "the numbers of the match history are shown");
     expect((await page.locator(".toast").count()) === 0, "that is no error");
+    // The way out of it: sharing match data. Once it is on, what helps is said.
+    await page.locator('.modal button:has-text("Share match data...")').click();
+    await page.locator('.toggle[aria-label="Share match data"]').click();
+    await page.locator('[role="status"]:has-text("12 matches shared so far")').waitFor();
+    await toProfile();
+    await page.locator(".match-open").first().click();
+    await page.locator('.modal:has-text("open this match in Deadlock, and DCMM shares its key")').waitFor();
+    expect((await page.locator('.modal button:has-text("Share match data...")').count()) === 0, "it is not offered again");
   });
   await page.context().close();
   page = await openApp(browser, "?player&matchfail", problems);
@@ -5607,6 +5693,9 @@ try {
     expect((await page.locator('.toast:has-text("Something is done")').count()) === 1, "the same message is not there twice");
     await say("error", "Something went wrong: the reason");
     await page.locator('.toast:has-text("Something went wrong")').waitFor();
+    // Over as soon as the game is: that is not told afterwards.
+    await page.evaluate(() => window.__dcmmPreview.say("info", "Installed when you close Deadlock", true));
+    await page.locator('.toast:has-text("Installed when you close Deadlock")').waitFor();
     expect((await notified()).length === 2, "nothing during the game");
     await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
     await page.locator('button:has-text("Launch modded")').waitFor();

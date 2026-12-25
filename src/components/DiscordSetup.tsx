@@ -1,10 +1,10 @@
 // The player's own status: texts and pictures for every part of the game, for
 // one of them or for one hero, two buttons, and the list of members.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { EVERYWHERE, heroOfScope, isUsual, MAX_LABEL, MAX_TEXT, ownOf, PHASES, phaseOfScope, placeholdersOf, problemOf, sameSetup, scopeName, scopeOfHero, setupOf, withButton, withOwn } from "../lib/discord";
-import { useAsync } from "../lib/hooks";
+import { useAsync, useDraft } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { DiscordPicture, DiscordSettings, DiscordSetup } from "../lib/types";
 import { useApp } from "../store/app";
@@ -27,13 +27,9 @@ type Line = "top" | "bottom" | "largeText" | "smallText";
 export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSettings; onSave: (change: Partial<DiscordSettings>) => Promise<boolean> }) {
   const heroNames = useApp((s) => s.boot?.heroNames);
   const [scope, setScope] = useState<string>(EVERYWHERE);
-  const [draft, setDraft] = useState<DiscordSetup>(() => setupOf(settings));
+  const [draft, setDraft, send] = useDraft<DiscordSetup>(setupOf(settings));
   const [line, setLine] = useState<Line>("top");
   const inputs = { top: useRef<HTMLInputElement>(null), bottom: useRef<HTMLInputElement>(null), largeText: useRef<HTMLInputElement>(null), smallText: useRef<HTMLInputElement>(null) };
-  // Saved from somewhere else, or tidied up while saving. The same setup once
-  // more, as after any other switch, leaves alone what is being typed.
-  const saved = JSON.stringify(setupOf(settings));
-  useEffect(() => setDraft(JSON.parse(saved) as DiscordSetup), [saved]);
 
   const heroName = heroOfScope(scope) ?? EXAMPLE_HERO;
   const heroes = useAsync(() => api.getHeroes(), [], "hero list");
@@ -118,9 +114,9 @@ export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSett
       {draft.texts[id] ? " (yours)" : ""}
     </option>
   );
-  const store = (setup: DiscordSetup) => {
+  const store = (setup: DiscordSetup, more: Partial<DiscordSettings> = {}) => {
     logger.info(`discord: own setup for ${Object.keys(setup.texts).join(", ") || "nothing"}, ${setup.buttons.length} button(s), list of members: ${setup.inList}`);
-    return onSave(setup);
+    return send(setup, () => onSave({ ...more, ...setup }));
   };
 
   return (
@@ -214,7 +210,7 @@ export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSett
           </div>
         )}
       </div>
-      <DiscordPresets settings={settings} draft={draft} usable={problem === null} unsaved={changed} onSave={onSave} />
+      <DiscordPresets settings={settings} draft={draft} usable={problem === null} unsaved={changed} onSave={onSave} onUse={store} />
     </>
   );
 }

@@ -112,6 +112,8 @@ export interface Settings {
   discord: DiscordSettings;
   /** The game's top bar writes what it shows into the log. */
   liveView: boolean;
+  /** The keys to the data of matches go to deadlock-api.com. */
+  shareMatches: boolean;
   /** Messages while another window is in front are shown by the system as well. */
   notifications: boolean;
   /** Choices of places for the Server Picker. */

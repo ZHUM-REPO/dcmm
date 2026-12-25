@@ -263,6 +263,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         steam_log: Default::default(),
         discord,
         live: Mutex::default(),
+        match_data: Default::default(),
         seen_configs: Default::default(),
         data_dir: data_dir.clone(),
         log_dir,
@@ -321,6 +322,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Ok(None) => {}
         Err(e) => log::warn!("could not read the launch link: {e}"),
     }
+
+    services::match_data::look_soon(&handle, "DCMM was opened");
 
     // The game was running when DCMM was last closed: watch it on, or look at
     // how it ended.
@@ -497,6 +500,8 @@ fn main() {
             commands::app::discord_preset_code,
             commands::app::discord_preset_read,
             commands::live::live_view,
+            commands::matches::match_data_state,
+            commands::matches::match_data_look,
             commands::relays::relay_places,
             commands::relays::relay_apply,
             commands::relays::relay_ping,

@@ -20,9 +20,11 @@ interface Props {
   usable: boolean;
   unsaved: boolean;
   onSave: (change: Partial<DiscordSettings>) => Promise<boolean>;
+  /** Puts a setup into the fields and saves it, with whatever else changes. */
+  onUse: (setup: DiscordSetup, more?: Partial<DiscordSettings>) => Promise<boolean>;
 }
 
-export function DiscordPresets({ settings, draft, usable, unsaved, onSave }: Props) {
+export function DiscordPresets({ settings, draft, usable, unsaved, onSave, onUse }: Props) {
   const toast = useApp((s) => s.toast);
   const run = useApp((s) => s.run);
   const ask = useApp((s) => s.ask);
@@ -36,7 +38,7 @@ export function DiscordPresets({ settings, draft, usable, unsaved, onSave }: Pro
     const sure = !unsaved || (await ask({ title: `Use "${preset.name}"?`, message: "What you changed above and did not save is lost.", confirmLabel: "Use it" }));
     if (!sure) return;
     logger.info(`discord: preset "${preset.name}" in use`);
-    await onSave(setupOf(preset));
+    await onUse(setupOf(preset));
   };
   const keep = async (event: FormEvent) => {
     event.preventDefault();
@@ -120,7 +122,8 @@ export function DiscordPresets({ settings, draft, usable, unsaved, onSave }: Pro
           onClose={() => setAdding(false)}
           onAdd={async (preset, now) => {
             logger.info(`discord: preset "${preset.name}" added from a code, ${linksOf(preset).length} link(s)${now ? ", in use" : ""}`);
-            if (await onSave({ presets: [...presets, preset], ...(now ? setupOf(preset) : {}) })) setAdding(false);
+            const added = { presets: [...presets, preset] };
+            if (await (now ? onUse(setupOf(preset), added) : onSave(added))) setAdding(false);
           }}
         />
       )}

@@ -64,6 +64,7 @@ import type {
   LocalModRequest,
   LocalPreview,
   MadeMod,
+  MatchData,
   MatchKind,
   MatchView,
   ModFont,
@@ -262,7 +263,8 @@ export const api = {
   storeGet: <T>(name: string) => call<T | null>("store_get", { name }),
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
   discordStatus: () => call<DiscordStatus>("discord_status"),
-  /** The usual texts, and how these settings would look. */
+  matchDataState: () => call<MatchData>("match_data_state"),
+  matchDataLook: () => call<MatchData>("match_data_look"),
   /** The usual texts, and how these settings would look with this hero. */
   discordTexts: (settings: DiscordSettings, hero: string) => call<DiscordTexts>("discord_texts", { settings, hero }),
   discordPresetCode: (preset: DiscordPreset) => call<string>("discord_preset_code", { preset }),

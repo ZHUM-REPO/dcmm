@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "./log";
 
 interface AsyncState<T> {
@@ -50,4 +50,35 @@ export function useDebounced<T>(value: T, delay: number): T {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
+}
+
+/**
+ * What is being changed in a form, next to what is saved. A new saved value
+ * takes the place of the draft while nothing was changed since it was sent;
+ * what somebody types while an earlier change is still being saved stays.
+ *
+ * `send` saves `to`: the form shows it right away and goes on from there. If
+ * it could not be saved it counts as changed, until somebody decides.
+ */
+export function useDraft<T>(saved: T): [T, Dispatch<SetStateAction<T>>, (to: T, save: () => Promise<boolean>) => Promise<boolean>] {
+  const key = JSON.stringify(saved);
+  const [draft, setDraft] = useState(saved);
+  const [sent, setSent] = useState(0);
+  /** What the draft started from. */
+  const from = useRef(key);
+  const latest = useRef(key);
+  useEffect(() => {
+    const before = from.current;
+    from.current = latest.current = key;
+    setDraft((now) => (JSON.stringify(now) === before ? (JSON.parse(key) as T) : now));
+  }, [key, sent]);
+  const send = async (to: T, save: () => Promise<boolean>) => {
+    from.current = JSON.stringify(to);
+    setDraft(to);
+    const done = await save();
+    if (done) setSent((n) => n + 1);
+    else from.current = latest.current;
+    return done;
+  };
+  return [draft, setDraft, send];
 }

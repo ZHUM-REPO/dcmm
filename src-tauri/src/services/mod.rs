@@ -7,6 +7,7 @@ pub mod game_watch;
 pub mod hold;
 pub mod http;
 pub mod links;
+pub mod match_data;
 pub mod net;
 pub mod sessions;
 pub mod steam_login;

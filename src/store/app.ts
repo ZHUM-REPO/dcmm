@@ -121,7 +121,7 @@ export const useApp = create<AppStore>((set, get) => ({
               // Deadlock is running: the update is installed once it is closed.
               announcedWaiting.add(item.id);
               logger.info(`update for "${item.name}" waits until Deadlock is closed`);
-              get().toast("info", `The update for "${item.name}" will be installed when you close Deadlock`);
+              get().toast("info", `The update for "${item.name}" will be installed when you close Deadlock`, undefined, true);
             }
             if (announced.has(item.id)) continue;
             const batch = batches.get(item.fileId);
@@ -155,7 +155,7 @@ export const useApp = create<AppStore>((set, get) => ({
                 // Added switched off because the game is running: say that
                 // instead of the usual "Installed".
                 logger.info(`"${item.name}": ${item.note}`);
-                get().toast("info", `"${item.name}": ${item.note}`, config?.only ? look : undefined);
+                get().toast("info", `"${item.name}": ${item.note}`, config?.only ? look : undefined, true);
               } else {
                 get().toast("success", `${item.isUpdate ? "Updated" : "Installed"} "${item.name}"`);
               }
@@ -172,7 +172,7 @@ export const useApp = create<AppStore>((set, get) => ({
         on<OneClick>(EVENTS.installLink, (link) =>
           set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } }),
         ),
-        on<ToastMessage>(EVENTS.toast, (t) => get().toast(t.level, t.message)),
+        on<ToastMessage & { whilePlaying?: boolean }>(EVENTS.toast, (t) => get().toast(t.level, t.message, undefined, t.whilePlaying)),
         // The shell reports each step of a launch as it happens.
         on<LaunchProgress>(EVENTS.launch, ({ step, state, detail }) => {
           const launching = get().launching;
@@ -390,7 +390,7 @@ export const useApp = create<AppStore>((set, get) => ({
   downloadToast: (message, files) => {
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id: ++toastId, level: "info", message, files }] }));
   },
-  toast: (level, message, action) => {
+  toast: (level, message, action, whilePlaying) => {
     const id = ++toastId;
     // At most three at a time, so a burst of messages cannot cover the page,
     // and the same one is not there twice.
@@ -398,7 +398,7 @@ export const useApp = create<AppStore>((set, get) => ({
     const lifetime = action ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
     // Behind another window nobody has seen it yet.
     whenLookedAt(() => window.setTimeout(() => get().dismissToast(id), lifetime));
-    get().tell(level, message);
+    if (!(whilePlaying && get().gameRunning)) get().tell(level, message);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 

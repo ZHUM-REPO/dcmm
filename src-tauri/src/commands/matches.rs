@@ -1,6 +1,7 @@
 //! One match in detail, for the match window.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::match_data::{self, MatchData};
 use crate::state::AppState;
 use dcmm_core::matches::{self, MatchDetails, ShopItem};
 use dcmm_core::player::{self, RankBadge};
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// The shop changes with game updates: its list is asked for once a day.
 const SHOP_FRESH_S: i64 = 24 * 3600;
@@ -148,3 +149,16 @@ pub async fn match_details(state: State<'_, AppState>, id: u64) -> CmdResult<Mat
     }
     Ok(view)
 }
+
+/// How many matches' keys were given on so far, for Settings.
+#[tauri::command]
+pub fn match_data_state(state: State<'_, AppState>) -> MatchData {
+    match_data::state(&state)
+}
+
+/// Looks for keys right now.
+#[tauri::command]
+pub async fn match_data_look(app: AppHandle) -> CmdResult<MatchData> {
+    match_data::look(&app, "asked for in Settings").await
+}
+
