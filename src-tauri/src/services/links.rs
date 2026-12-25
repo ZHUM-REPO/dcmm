@@ -100,6 +100,11 @@ pub fn mod_files_in_args(args: &[String], cwd: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether DCMM was started for a link or a mod file.
+pub fn brings_something(args: &[String], cwd: Option<&Path>) -> bool {
+    args.iter().any(|arg| arg.to_ascii_lowercase().starts_with("dcmm:")) || !mod_files_in_args(args, cwd).is_empty()
+}
+
 /// Installs mod files handed over by a second instance ("Open with DCMM").
 pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&Path>) {
     let files = mod_files_in_args(args, cwd);

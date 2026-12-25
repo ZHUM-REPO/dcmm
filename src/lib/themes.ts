@@ -95,13 +95,6 @@ function inkOn(color: string): string {
   return contrast(color, "#14100b") >= contrast(color, "#ffffff") ? "#14100b" : "#ffffff";
 }
 
-/** `color`, as dark as it has to be for white letters. */
-function solid(color: string): string {
-  let dark = color;
-  for (let step = 1; contrast(dark, "#ffffff") < 4.5 && step < 20; step++) dark = mix(color, "#000000", step / 20);
-  return dark;
-}
-
 function rgba(hex: string, alpha: number): string {
   const [r, g, b] = parse(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
@@ -145,7 +138,7 @@ export function themeVariables(theme: Theme): Record<string, string> {
     "--on-nav-active": onHighlight,
     "--danger": danger,
     // Behind white letters.
-    "--danger-solid": solid(danger),
+    "--danger-solid": "#d0392b",
     "--danger-soft": dark ? "rgba(240, 112, 95, 0.14)" : "rgba(191, 59, 40, 0.1)",
     "--success": success,
     "--on-success": inkOn(success),

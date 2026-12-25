@@ -461,6 +461,34 @@ try {
     expect(back === all, `after clearing the search ${back} of ${all} rows are listed (the field holds "${await field.inputValue()}")`);
   });
 
+  await check("library: its search and filters are still there after leaving it; Reset and the status bar take them back", async () => {
+    await toLibraryList(page);
+    const rows = () => page.locator(".mod-row").count();
+    const all = await rows();
+    const search = page.locator('input[aria-label="Search installed mods"]');
+    const chosen = () => page.locator('.segmented[aria-label="Filter"] [aria-checked="true"]').innerText();
+    await search.fill("haze");
+    await page.selectOption('select[aria-label="Kind"]', "skin");
+    const few = await rows();
+    expect(few > 0 && few < all, `${few} of ${all} rows after the search`);
+    await nav(page, "Dashboard");
+    await nav(page, "Mods Library");
+    expect((await search.inputValue()) === "haze" && (await rows()) === few, "the search is still there");
+    await page.click('.toolbar button:has-text("Reset")');
+    expect((await search.inputValue()) === "" && (await rows()) === all, "Reset lists every mod");
+    expect((await page.locator('.toolbar button:has-text("Reset")').count()) === 0, "nothing to reset any more");
+    // What the status bar counts is what the library shows after a click on it.
+    await search.fill("nothing has this name");
+    await page.waitForSelector('.empty button:has-text("Show all mods")');
+    await nav(page, "Dashboard");
+    await page.click('.status-item:has-text("conflict")');
+    await page.waitForSelector(".mod-row");
+    expect((await chosen()).startsWith("Conflicts") && (await search.inputValue()) === "", `the filter is ${await chosen()}`);
+    await page.click('.status-item:has-text("update")');
+    await soon(async () => (await chosen()).startsWith("Updates"), "the status bar's updates");
+    await page.click('.toolbar button:has-text("Reset")');
+  });
+
   await check("library: Recently downloaded lists the newest download first, keeps the load order, and is remembered", async () => {
     const loadOrder = await rowNames();
     // name -> position in the load order, in a fixed order so two lists compare.
@@ -2278,6 +2306,17 @@ try {
     await page.click('.tabs [role="tab"]:text-is("Mods")');
     await page.waitForSelector('.pager:has-text("Page 1 of")');
     await storeShows("the usual first page", (cards) => cards.length === 24);
+  });
+
+  await check("store: the ticks of the Filters panel stand side by side, as wide as their words", async () => {
+    await page.click(".narrow-button");
+    const boxes = await page.locator(".narrow-panel .pick").evaluateAll((list) => list.map((e) => e.getBoundingClientRect()).map((b) => ({ top: Math.round(b.top), width: Math.round(b.width) })));
+    const widest = Math.max(...boxes.map((b) => b.width));
+    const rows = new Set(boxes.map((b) => b.top)).size;
+    expect(boxes.length > 15 && widest < 420, `${boxes.length} ticks, the widest ${widest} px`);
+    expect(rows <= 8, `${boxes.length} ticks in ${rows} rows`);
+    await page.click(".narrow-button");
+    await page.waitForSelector(".narrow-panel", { state: "detached" });
   });
 
   await check("mod page: a video plays in the gallery only after a click, in a sandbox; comments link to GameBanana or say they are off", async () => {

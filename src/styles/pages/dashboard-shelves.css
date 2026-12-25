@@ -1,9 +1,5 @@
 /* Dashboard: banner, counters, shelves. */
 
-.mod-card .thumb {
-  aspect-ratio: 16 / 11;
-}
-
 .featured {
   display: flex;
   flex-direction: column;
@@ -357,6 +353,3 @@
   transform: translateY(-2px);
 }
 
-.dash-grid {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-}

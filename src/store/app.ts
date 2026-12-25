@@ -20,7 +20,7 @@ import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { searchingActions } from "./searching";
-import { type AppStore, type Choice, DEFAULT_SETTINGS, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
+import { ALL_MODS, type AppStore, type Choice, DEFAULT_SETTINGS, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
 import { storefrontActions } from "./storefront";
 
 /** Tail of the chain of settings saves (see saveSettings). */
@@ -49,6 +49,7 @@ export const useApp = create<AppStore>((set, get) => ({
   quickQueued: {},
   sidebarCollapsed: readPref("sidebar") === "collapsed",
   libraryView: readPref("library-view") === "list" ? "list" : "grid",
+  libraryFilters: ALL_MODS,
   storeView: readPref("store-view") === "list" ? "list" : "grid",
   collectionsView: { open: null, search: "", sort: "default", minItems: 0, page: 1 },
   settingsSection: "game",
@@ -337,6 +338,12 @@ export const useApp = create<AppStore>((set, get) => ({
   openSettings: (settingsSection) => {
     set({ settingsSection });
     get().navigate("settings");
+  },
+  setLibraryFilters: (patch) => set((s) => ({ libraryFilters: { ...s.libraryFilters, ...patch } })),
+  openLibrary: (status) => {
+    logger.debug(`mods library: opened on "${status}"`);
+    set({ libraryFilters: { ...ALL_MODS, status } });
+    get().navigate("library");
   },
   setLibraryView: (libraryView) => {
     writePref("library-view", libraryView);

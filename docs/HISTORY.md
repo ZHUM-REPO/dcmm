@@ -841,6 +841,27 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.125.0: clean-up for 1.0, part 4: every window looked at.**
+Some sixty pictures of pages, tabs and windows were gone through by eye, and the
+style sheets were searched for names that two parts of the window share.
+- *Filters panel.* The ticks for categories and heroes were as wide as the panel
+  and stood below each other. Since 0.23.0 the window for picking files had its
+  own rule for `.pick-list`, a name the panel used already. The panel has a name
+  of its own now, and fits on one screen again. Four more rules that were
+  written twice are written once.
+- *The store's tabs* stood below the heading or to the right of it, depending on
+  how long the line beside them was. They have a row of their own.
+- *The library* forgot its search and filters whenever it was left, which the
+  store had been cured of in 0.5.0. They are kept in the app's state now, for as
+  long as DCMM is open, with a Reset button and the place in the list
+  (`libraryFilters`, `usePlace`). What the status bar counts, conflicts and
+  updates, is what a click on it lists (`openLibrary`).
+- *Updates.* A start through a `dcmm:` link or with a mod file installed a waiting
+  update and lost the link or file, because the installer cannot hand it on. The
+  update now waits for the next plain start (`at_start` in `updater.rs`).
+- The stand-in for Steam in the checks waits until the window had time to show
+  each step, so that a busy computer does not fail them.
+
 **0.124.0: clean-up for 1.0, part 3: small windows, large text, the keyboard.**
 Every page and most dialogs were looked at in the smallest window (1024×640), at
 120 % and at 160 %, the largest size there is, which leaves 640×400; and the

@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModSearch, Player, Settings, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Settings, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -29,6 +29,19 @@ export type PageId =
 export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
+
+/** Which mods the library lists: all, or those in one state. */
+type LibraryStatus = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local" | "outdated" | "missing";
+
+interface LibraryFilters {
+  text: string;
+  status: LibraryStatus;
+  kind: ModKind | "all";
+  /** A hero's key, "" for every mod, or "none" for mods without a hero. */
+  hero: string;
+}
+
+export const ALL_MODS: LibraryFilters = { text: "", status: "all", kind: "all", hero: "" };
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
  *  store and coming back finds it as it was. */
@@ -316,6 +329,9 @@ export interface AppStore {
   sidebarCollapsed: boolean;
   /** How the library lists mods: cards, or rows in load order. */
   libraryView: LibraryView;
+  /** What the library is narrowed to. Kept while DCMM is open, but not longer:
+   *  a filter from yesterday would look like missing mods. */
+  libraryFilters: LibraryFilters;
   /** Which part of the Settings page is open. */
   settingsSection: SettingsSection;
   /** Section, search, category, order and page of the Mods Store. */
@@ -407,6 +423,9 @@ export interface AppStore {
   navigate: (page: PageId) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setLibraryView: (view: LibraryView) => void;
+  setLibraryFilters: (patch: Partial<LibraryFilters>) => void;
+  /** Opens the library on the mods in one state, whatever it was narrowed to before. */
+  openLibrary: (status: LibraryStatus) => void;
   openSettings: (section: SettingsSection) => void;
   browseFor: (search: string, model?: GbModel) => void;
   /** Opens the store on the mods for one hero. */

@@ -1,9 +1,5 @@
 /* Settings. */
 
-.settings {
-  max-width: 900px;
-}
-
 .settings-section {
   display: flex;
   flex-direction: column;

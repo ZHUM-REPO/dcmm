@@ -25,7 +25,8 @@ export function useFromTop(what: unknown) {
 
 /**
  * Keeps the place in a list. `key` says which list it is, `data` is what has
- * arrived for it (null while there is nothing to see).
+ * arrived for it (null while there is nothing to see; the key itself for a list
+ * that does not have to be loaded).
  *
  * A list that is opened again stands where it was left. One that turned into
  * another (its next page, another order, a search) is shown from its beginning

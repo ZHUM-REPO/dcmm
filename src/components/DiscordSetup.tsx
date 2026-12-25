@@ -46,7 +46,7 @@ export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSett
   /** In gray: what stands there when the line is left empty. */
   const usual = (which: Line) => {
     if (scope !== EVERYWHERE && wider[which]) return wider[which];
-    if (which === "largeText" || which === "smallText") return "What the picture shows";
+    if (which === "largeText" || which === "smallText") return "Its caption";
     return isPhase ? (texts.data?.usual[phase][which] ?? "") : "As for each part of the game";
   };
   const change = (part: Parameters<typeof withOwn>[2]) => setDraft((now) => withOwn(now, scope, part));
@@ -163,7 +163,8 @@ export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSett
                       type="url"
                       spellCheck={false}
                       value={button.link}
-                      placeholder="https://… (what it opens)"
+                      placeholder="https://…"
+                      title="The page it opens"
                       aria-label={`Address of button ${index + 1}`}
                       onChange={(e) => setDraft((now) => withButton(now, index, { link: e.target.value }))}
                     />

@@ -1,6 +1,6 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, Search, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button, Empty, Notice, PageHead, Segmented } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
@@ -16,18 +16,18 @@ import { effectsOf } from "../lib/health";
 import { heroesOf, heroNamesOf } from "../lib/heroOf";
 import { logger } from "../lib/log";
 import { modListText, type ListedMod } from "../lib/modlist";
+import { usePlace } from "../lib/place";
 import { readPref, writePref } from "../lib/prefs";
 import { isResolved } from "../lib/tables";
 import type { InstalledMod, ModKind, VpkReport } from "../lib/types";
 import { useApp } from "../store/app";
 import { orderedMods, updateCount } from "../store/selectors";
+import { ALL_MODS } from "../store/state";
 import { Card } from "../components/library/Card";
 import { Row } from "../components/library/Row";
 import { VpkInspector } from "../components/library/VpkInspector";
 import type { Selecting } from "../components/library/marks";
 import { isOutdated } from "../components/library/words";
-
-type StatusFilter = "all" | "enabled" | "disabled" | "updates" | "conflicts" | "local" | "outdated" | "missing";
 
 /** How the mods are listed: the load order, or newest download first. */
 type LibraryOrder = "load" | "recent";
@@ -55,11 +55,8 @@ export function Library() {
   const view = useApp((s) => s.libraryView);
   const setView = useApp((s) => s.setLibraryView);
 
-  const [text, setText] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [kind, setKind] = useState<ModKind | "all">("all");
-  /** A hero's key, "" for every mod, or "none" for mods without a hero. */
-  const [hero, setHero] = useState("");
+  const { text, status, kind, hero } = useApp((s) => s.libraryFilters);
+  const setFilters = useApp((s) => s.setLibraryFilters);
   // Remembered between visits and restarts.
   const [order, setOrderState] = useState<LibraryOrder>(() => (readPref(ORDER_PREF) === "recent" ? "recent" : "load"));
   const setOrder = (next: LibraryOrder) => {
@@ -118,8 +115,8 @@ export function Library() {
   }, [library, bootHeroes]);
   // The last mod of the chosen hero is gone: every mod is listed again.
   useEffect(() => {
-    if (hero && hero !== "none" && !heroOptions.some((h) => h.key === hero)) setHero("");
-  }, [hero, heroOptions]);
+    if (hero && hero !== "none" && !heroOptions.some((h) => h.key === hero)) setFilters({ hero: "" });
+  }, [hero, heroOptions, setFilters]);
 
   const localCount = ordered.filter(({ mod }) => mod.source.type === "local").length;
   const needle = text.trim().toLowerCase();
@@ -140,6 +137,9 @@ export function Library() {
     if (status === "missing") return missing.has(mod.id);
     return true;
   });
+  // The mods are here already, so the list is in place as soon as it is chosen.
+  const place = ["library", needle, status, kind, hero, order, view].join("|");
+  usePlace(place, place);
   const recent = order === "recent";
   // Newest download (or update) first; the load order itself is unchanged.
   const shown = recent ? [...matching].sort((a, b) => b.mod.updatedAt - a.mod.updatedAt || b.mod.installedAt - a.mod.installedAt) : matching;
@@ -306,7 +306,7 @@ export function Library() {
           tone="danger"
           actions={
             status !== "missing" && (
-              <Button size="sm" variant="ghost" onClick={() => setStatus("missing")}>
+              <Button size="sm" variant="ghost" onClick={() => setFilters({ status: "missing" })}>
                 Show {missing.size === 1 ? "it" : "them"}
               </Button>
             )
@@ -336,7 +336,7 @@ export function Library() {
                 Fix {plural(fixable.length, "mod")}
               </Button>
               {status !== "outdated" && (
-                <Button size="sm" variant="ghost" onClick={() => setStatus("outdated")}>
+                <Button size="sm" variant="ghost" onClick={() => setFilters({ status: "outdated" })}>
                   Show {fixable.length === 1 ? "it" : "them"}
                 </Button>
               )}
@@ -386,13 +386,13 @@ export function Library() {
                 placeholder="Search by name, author or hero…"
                 aria-label="Search installed mods"
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => setFilters({ text: e.target.value })}
               />
             </div>
             <Segmented
               label="Filter"
               value={status}
-              onChange={setStatus}
+              onChange={(next) => setFilters({ status: next })}
               options={[
                 { value: "all", label: "All" },
                 { value: "enabled", label: "Enabled" },
@@ -411,7 +411,7 @@ export function Library() {
               <option value="load">Load order</option>
               <option value="recent">Recently downloaded</option>
             </select>
-            <select className="input" aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as ModKind | "all")}>
+            <select className="input" aria-label="Kind" value={kind} onChange={(e) => setFilters({ kind: e.target.value as ModKind | "all" })}>
               <option value="all">All kinds</option>
               {kinds.map((k) => (
                 <option key={k} value={k}>
@@ -426,7 +426,7 @@ export function Library() {
               value={hero}
               onChange={(e) => {
                 logger.debug(`mods library: hero filter "${e.target.value || "all"}"`);
-                setHero(e.target.value);
+                setFilters({ hero: e.target.value });
               }}
             >
               <option value="">All heroes</option>
@@ -447,6 +447,11 @@ export function Library() {
             >
               {selecting ? "Done" : "Select"}
             </Button>
+            {filtering && (
+              <Button icon={<RotateCcw size={15} aria-hidden />} title="List every mod again" onClick={() => setFilters(ALL_MODS)}>
+                Reset
+              </Button>
+            )}
             <div className="view-toggle" role="group" aria-label="View">
               <button
                 type="button"
@@ -539,7 +544,9 @@ export function Library() {
           )}
 
           {shown.length === 0 ? (
-            <Empty title="No mods match">Try a different search or filter.</Empty>
+            <Empty title="No mods match" actions={<Button onClick={() => setFilters(ALL_MODS)}>Show all mods</Button>}>
+              Try a different search or filter.
+            </Empty>
           ) : view === "grid" ? (
             <ul className="mod-grid">
               {shown.map(({ mod, enabled }) => (

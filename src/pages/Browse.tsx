@@ -327,41 +327,39 @@ export function Browse() {
       <PageHead
         title="Mods Store"
         sub={author ? `Everything ${author.name} has published for Deadlock on GameBanana.` : "Browse everything the Deadlock community has published on GameBanana."}
-        actions={
-          <div className="tabs" role="tablist" aria-label="Section">
-            {tabs.map((tab) => {
-              const selected = !filters.collections && model === tab.model && maps === tab.maps;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  className={`tab${selected ? " active" : ""}`}
-                  onClick={() => change({ model: tab.model, maps: tab.maps, rootId: null, subId: null, collections: false })}
-                >
-                  {tab.icon}
-                  {tab.label}
-                </button>
-              );
-            })}
+      />
+      <div className="tabs" role="tablist" aria-label="Section">
+        {tabs.map((tab) => {
+          const selected = !filters.collections && model === tab.model && maps === tab.maps;
+          return (
             <button
+              key={tab.key}
               type="button"
               role="tab"
-              aria-selected={filters.collections}
-              className={`tab${filters.collections ? " active" : ""}`}
-              onClick={() => {
-                // A second click on the tab goes back from a collection to the list.
-                if (filters.collections) useApp.getState().setCollectionsView({ open: null });
-                change({ collections: true, author: null });
-              }}
+              aria-selected={selected}
+              className={`tab${selected ? " active" : ""}`}
+              onClick={() => change({ model: tab.model, maps: tab.maps, rootId: null, subId: null, collections: false })}
             >
-              <Layers size={15} aria-hidden />
-              Collections
+              {tab.icon}
+              {tab.label}
             </button>
-          </div>
-        }
-      />
+          );
+        })}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filters.collections}
+          className={`tab${filters.collections ? " active" : ""}`}
+          onClick={() => {
+            // A second click on the tab goes back from a collection to the list.
+            if (filters.collections) useApp.getState().setCollectionsView({ open: null });
+            change({ collections: true, author: null });
+          }}
+        >
+          <Layers size={15} aria-hidden />
+          Collections
+        </button>
+      </div>
 
       {filters.collections ? (
         <Collections nsfwMode={nsfwMode} />
@@ -477,7 +475,7 @@ export function Browse() {
         <section className="narrow-panel" aria-label="More filters">
           <div className="narrow-group">
             <h3>Show only</h3>
-            <div className="narrow-picks pick-list">
+            <div className="narrow-picks tick-list">
               <label className={`pick${filters.featured ? " on" : ""}`} title="What GameBanana's staff picked as a featured submission">
                 <input type="checkbox" checked={filters.featured} onChange={() => change({ featured: !filters.featured })} />
                 Featured by GameBanana
@@ -500,7 +498,7 @@ export function Browse() {
           {!maps && (categories.data?.length ?? 0) > 0 && (
             <div className="narrow-group">
               <h3>{narrow.mode === "include" ? "Only these categories" : "Leave out categories"}</h3>
-              <div className="pick-list">
+              <div className="tick-list">
                 {(categories.data ?? []).map((c) => (
                   <label key={c.id} className={`pick${narrow.categories.includes(c.name) ? " on" : ""}`}>
                     <input type="checkbox" checked={narrow.categories.includes(c.name)} onChange={() => setNarrow({ categories: toggleName(narrow.categories, c.name) })} />
@@ -513,7 +511,7 @@ export function Browse() {
           {heroNames.length > 0 && !maps && (
             <div className="narrow-group">
               <h3>{narrow.mode === "include" ? "Only these heroes" : "Leave out heroes"}</h3>
-              <div className="pick-list pick-scroll">
+              <div className="tick-list pick-scroll">
                 {heroNames.map((name) => (
                   <label key={name} className={`pick${narrow.heroes.includes(name) ? " on" : ""}`}>
                     <input type="checkbox" checked={narrow.heroes.includes(name)} onChange={() => setNarrow({ heroes: toggleName(narrow.heroes, name) })} />

@@ -82,7 +82,7 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 - Heroes, your matches with details, a live view of the match you play, and
   Deadlock Wrapped, from the community's Deadlock API.
 
-**And**: eight themes and your own, shortcuts, notifications, a status for
+**And**: ten themes and your own, shortcuts, notifications, a status for
 Discord, and a log that records what DCMM does.
 
 ## What it touches, and what goes out

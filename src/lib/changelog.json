@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.125.0",
+    "date": "2026-12-25",
+    "added": [],
+    "changed": [
+      "Fourth part of the clean-up for 1.0: every page and window was gone through by eye.",
+      "The Mods Store's tabs always stand below the heading.",
+      "The Mods Library keeps its search, its filters and its place in the list until you close DCMM, and has a Reset button. A click on \"1 conflict\" or \"1 update\" in the status bar shows just those mods."
+    ],
+    "fixed": [
+      "The Filters panel of the Mods Store fits on the screen again: its ticks were stretched over the whole width, one below the other.",
+      "Opening a mod file or a dcmm: link while an update was waiting installed the update and lost the file or link. The update now waits for the next normal start."
+    ]
+  },
+  {
     "version": "0.124.0",
     "date": "2026-12-25",
     "added": [],

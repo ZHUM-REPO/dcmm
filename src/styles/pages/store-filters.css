@@ -14,7 +14,7 @@
   margin: 0 0 6px;
 }
 
-.pick-list {
+.tick-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

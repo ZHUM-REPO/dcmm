@@ -48,6 +48,7 @@ export function StatusBar() {
   const library = useApp((s) => s.library);
   const busy = useApp((s) => s.busy);
   const navigate = useApp((s) => s.navigate);
+  const openLibrary = useApp((s) => s.openLibrary);
   const openSettings = useApp((s) => s.openSettings);
   const appUpdate = useApp((s) => s.appUpdate);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
@@ -107,8 +108,8 @@ export function StatusBar() {
           tone="warn"
           icon={<Swords size={13} />}
           label={plural(conflicts, "conflict")}
-          title="Mods that replace the same game files. Open the library to see which one wins."
-          onClick={() => navigate("library")}
+          title="Mods that replace the same game files. The library shows them, and which one wins."
+          onClick={() => openLibrary("conflicts")}
         />
       )}
       <span className="grow" />
@@ -137,8 +138,8 @@ export function StatusBar() {
           tone="warn"
           icon={<ArrowUpCircle size={13} />}
           label={plural(updates, "update")}
-          title="Newer files are available on GameBanana"
-          onClick={() => navigate("library")}
+          title="Newer files are available on GameBanana. The library shows for which mods."
+          onClick={() => openLibrary("updates")}
         />
       )}
       <Item

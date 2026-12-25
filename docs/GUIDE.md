@@ -168,9 +168,11 @@ Everything, by subject. The short list is in the [README](../README.md).
 - **Mods Library** as cards or as a list (the list is where you drag to
   reorder), listed in load order or by **Recently downloaded** (newest download
   or update first, with how long ago; the load order itself does not change, and
-  the choice is remembered). **Select** picks several mods (tick boxes, a click on the mod,
-  Shift-click for a range, Select all) to enable, disable, update or remove
-  together. **Copy enabled mods**, **Copy all mods** and the selection's
+  the choice is remembered). The search, the filters and the place in the list
+  stay until you close DCMM; **Reset** lists every mod again. A click on the
+  conflicts or updates in the status bar lists just those mods. **Select** picks
+  several mods (tick boxes, a click on the mod, Shift-click for a range, Select
+  all) to enable, disable, update or remove together. **Copy enabled mods**, **Copy all mods** and the selection's
   **Copy** put a list of names and GameBanana pages on the clipboard, to share
   what you play with.
 - **The library by hero**: a list of your mods' heroes beside "All kinds" shows
@@ -787,11 +789,11 @@ private key, cannot make DCMM install anything. An update that fails to
 install is tried twice and then dropped, so a broken download can never keep
 DCMM from starting; the log says what happened.
 
-**Limits.** If DCMM is started through a `dcmm:` link or with a mod file
-while an update is waiting, that start installs the update and the link or
-file is not carried over; open it again. A check that fails (no connection)
-is repeated on the next of these occasions. "Check for Updates" in the
-status bar is about mods; DCMM's own check is in Settings > Application.
+A start through a `dcmm:` link or with a mod file does not install a waiting
+update, because the link or file would be lost; the next plain start does. A
+check that fails (no connection) is repeated on the next of these occasions.
+"Check for Updates" in the status bar is about mods; DCMM's own check is in
+Settings > Application.
 
 **Getting DCMM.** The [page of the `updates` branch](https://github.com/ZHUM-REPO/dcmm/tree/updates)
 links the setup program of the newest Stable version and of the newest one.

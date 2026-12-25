@@ -194,9 +194,15 @@ pub struct StartOutcome {
     pub problem: Option<String>,
 }
 
+/// Whether the update in this folder is newer than the running version.
+fn waits_for(dir: &Path, current: &str) -> bool {
+    matches!(Pending::load(dir), Ok(Some(pending)) if Version::parse(&pending.version) > Version::parse(current))
+}
+
 /// Runs before the window exists. Installs a waiting update, or tidies up
-/// after one.
-pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool, channel: Channel) -> StartOutcome {
+/// after one. A start that brings a link or a mod file (`errand`) leaves the
+/// update for the next one: the installer could not hand them on.
+pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool, channel: Channel, errand: bool) -> StartOutcome {
     let dir = data_dir.join(UPDATES_DIR);
     let current = env!("CARGO_PKG_VERSION");
     if !enabled || !kind.can_install() {
@@ -223,6 +229,10 @@ pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool, channel: Cha
             }
         }
         return outcome;
+    }
+    if errand && waits_for(&dir, current) {
+        log::info!("selfupdate: an update waits for the next start; this one was for a link or a file");
+        return StartOutcome::default();
     }
     match selfupdate::on_start(&dir, current, selfupdate::PUBLIC_KEY, channel) {
         StartAction::Nothing => StartOutcome::default(),
@@ -555,7 +565,7 @@ impl Updater {
             return Err("This copy of DCMM does not install updates by itself.".into());
         }
         let data_dir = self.dir.parent().map(Path::to_path_buf).unwrap_or_default();
-        let outcome = at_start(&data_dir, &InstallKind::Installed, true, chosen_channel(app));
+        let outcome = at_start(&data_dir, &InstallKind::Installed, true, chosen_channel(app), false);
         if outcome.exit {
             log::info!("selfupdate: closing so the installer can replace the program");
             app.exit(0);
@@ -667,14 +677,38 @@ mod tests {
         let dir = tmp.path().join(UPDATES_DIR);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("DCMM-9.9.9-setup.exe.part"), b"half").unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Other("test".into()), true, Channel::Stable);
+        let outcome = at_start(tmp.path(), &InstallKind::Other("test".into()), true, Channel::Stable, false);
         assert!(!outcome.exit);
         assert!(outcome.problem.is_none());
         assert!(!dir.exists());
         // Switched off: the same, even for an installed copy.
         std::fs::create_dir_all(&dir).unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Installed, false, Channel::Experimental);
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, false, Channel::Experimental, false);
         assert!(!outcome.exit);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_start_for_a_link_or_a_file_leaves_the_update_to_the_next_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(UPDATES_DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Not a real update: whoever looks closer throws it away.
+        let pending = r#"{ "version": "9.9.9", "file": "DCMM-9.9.9-setup.exe", "size": 4, "sha256": "", "signature": "" }"#;
+        std::fs::write(dir.join("pending.json"), pending).unwrap();
+        std::fs::write(dir.join("DCMM-9.9.9-setup.exe"), b"none").unwrap();
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        for (given, errand) in [(args(&["dcmm:install?id=5"]), true), (args(&["--quiet", "nothing.vpk"]), false), (args(&[]), false)] {
+            assert_eq!(crate::services::links::brings_something(&given, Some(tmp.path())), errand, "{given:?}");
+        }
+        std::fs::write(tmp.path().join("skin.vpk"), b"vpk").unwrap();
+        assert!(crate::services::links::brings_something(&args(&["skin.vpk"]), Some(tmp.path())));
+
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, true, Channel::Experimental, true);
+        assert!(!outcome.exit && outcome.problem.is_none());
+        assert!(dir.join("DCMM-9.9.9-setup.exe").is_file(), "it waits");
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, true, Channel::Experimental, false);
+        assert!(!outcome.exit && outcome.problem.is_some(), "the next plain start looks at it");
         assert!(!dir.exists());
     }
 
@@ -713,7 +747,7 @@ mod tests {
     #[test]
     fn an_installed_copy_with_nothing_waiting_starts_normally() {
         let tmp = tempfile::tempdir().unwrap();
-        let outcome = at_start(tmp.path(), &InstallKind::Installed, true, Channel::Experimental);
+        let outcome = at_start(tmp.path(), &InstallKind::Installed, true, Channel::Experimental, false);
         assert!(!outcome.exit && outcome.problem.is_none() && outcome.updated_from.is_none());
     }
 }

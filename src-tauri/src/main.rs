@@ -222,7 +222,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // DCMM's own updates. A downloaded update is installed here, before any
     // window exists: the installer replaces the program and starts it again.
     let install_kind = updater::install_kind(portable_dir().is_some());
-    let update_start = updater::at_start(&data_dir, &install_kind, manager.settings().auto_update_app, manager.settings().update_channel);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().ok();
+    let errand = links::brings_something(&args, cwd.as_deref());
+    let update_start = updater::at_start(&data_dir, &install_kind, manager.settings().auto_update_app, manager.settings().update_channel, errand);
     if update_start.exit {
         log::info!("leaving so the update can be installed");
         std::process::exit(0);
@@ -286,8 +289,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     // Mod files passed on the command line ("Open with DCMM"); they are
     // installed once the UI is ready to show the result.
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let cwd = std::env::current_dir().ok();
     if let Ok(mut startup) = state.startup_files.lock() {
         *startup = links::mod_files_in_args(&args, cwd.as_deref());
         if !startup.is_empty() {
