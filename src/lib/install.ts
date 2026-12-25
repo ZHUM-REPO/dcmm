@@ -39,7 +39,8 @@ export function buildDownloadRequest(
     thumbnail: details.thumbnail,
     images: details.images.slice(0, 6),
     description: details.shortDescription ?? (htmlToText(details.descriptionHtml) || null),
-    version: details.version,
+    // The page's version is that of its present files.
+    version: file.archived ? null : details.version,
     nsfw: details.nsfw,
     replaceModId: replace?.modId ?? null,
     replacesFile: replace?.fileKey ?? null,

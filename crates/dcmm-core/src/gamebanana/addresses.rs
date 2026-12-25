@@ -218,9 +218,9 @@ pub fn details_url(model: &str, id: u64) -> Result<String> {
 /// works in progress, whose profile page carries no files).
 pub fn files_url(model: &str, id: u64) -> Result<String> {
     let model = check_model(model)?;
-    // A work in progress has no version of its own; asking for one is an
-    // error there (checked against the live API on 17 December 2026).
-    let version = if model == "Wip" { "" } else { "_sVersion," };
+    // Only mods have a version of their own. Asking for that of a sound or a
+    // work in progress is an error (seen on GameBanana in December 2026).
+    let version = if model == "Mod" { "_sVersion," } else { "" };
     Ok(format!(
         "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
     ))

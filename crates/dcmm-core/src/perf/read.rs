@@ -17,6 +17,28 @@ pub struct Found {
     /// It was a whole gameinfo.gi: only what differs from the game's file
     /// was taken.
     pub whole_file: bool,
+    /// Names of settings (and of engine settings) that are not the author's:
+    /// the game's own values from before an update.
+    pub former: Vec<String>,
+    /// The day of the game's file that it was made from, when that is not
+    /// the installed one: `2026-10-13`.
+    pub made_from: Option<String>,
+}
+
+impl Found {
+    fn is_own(&self, name: &str) -> bool {
+        !self.former.iter().any(|f| f.eq_ignore_ascii_case(name))
+    }
+
+    /// The settings that are the author's.
+    pub fn own(&self) -> impl Iterator<Item = &Setting> {
+        self.settings.iter().filter(|s| self.is_own(&s.name))
+    }
+
+    /// Whether anything for `gameinfo.gi` in it is the author's.
+    pub fn has_own(&self) -> bool {
+        self.own().next().is_some() || self.engine.iter().any(|e| self.is_own(&e.name()))
+    }
 }
 
 /// Console commands, which `gameinfo.gi` has no place for.
@@ -44,6 +66,9 @@ pub fn read(text: &str, game: Option<&str>) -> Result<Found> {
     }
     let shared = video::take(&remove(text.trim_start_matches('\u{feff}')));
     let mut found = if shared.rest.contains('{') { read_blocks(&shared.rest, game)? } else { read_lines(&shared.rest) };
+    if let (true, Some(game)) = (found.whole_file, game) {
+        former::mark(&mut found, &read_blocks(&shared.rest, None)?, &read_blocks(&remove(game), None)?);
+    }
     found.video = shared.settings;
     found.left_out.extend(shared.of_the_pc);
     if found.settings.is_empty() && found.engine.is_empty() && found.video.is_empty() {
@@ -53,10 +78,18 @@ pub fn read(text: &str, game: Option<&str>) -> Result<Found> {
             "No settings were found. Paste a gameinfo.gi, its ConVars block, a video.txt, or lines such as \"fps_max 240\"."
         }));
     }
+    if let (Some(day), true) = (&found.made_from, !found.has_own() && found.video.is_empty()) {
+        return Err(Error::invalid(format!("This is the game's own gameinfo.gi of {}, from before an update. It has no settings of its own.", in_words(day))));
+    }
     if found.settings.len() + found.engine.len() + found.video.len() > MAX_SETTINGS {
         return Err(Error::invalid("This text has more settings than a performance config can have."));
     }
     Ok(found)
+}
+
+/// `2026-10-13`: 13 October 2026.
+fn in_words(day: &str) -> String {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_or_else(|_| day.to_string(), |d| d.format("%-d %B %Y").to_string())
 }
 
 /// Adds a setting; the last one of a name counts, as in the game.

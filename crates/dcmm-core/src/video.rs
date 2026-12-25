@@ -43,6 +43,16 @@ const OF_THE_PC: [&str; 18] = [
     "useadvanced",
 ];
 
+/// The switch "Advanced settings" of the game's menu. While it is off, the
+/// game puts the values of its quality preset back at every start.
+const ADVANCED: &str = "useadvanced";
+
+/// What has to stand in the file for these settings to count.
+fn needed(wanted: &[Setting]) -> Vec<Setting> {
+    let switch = (!wanted.is_empty()).then(|| Setting { name: ADVANCED.into(), value: "1".into(), more: Vec::new() });
+    switch.into_iter().chain(wanted.iter().cloned()).collect()
+}
+
 /// The name can stand in the file and is about the picture, not the PC.
 pub(crate) fn is_shared(name: &str) -> bool {
     !OF_THE_PC.iter().any(|o| o.eq_ignore_ascii_case(name))
@@ -380,6 +390,7 @@ impl Keeper {
 
     /// How the wanted settings stand in the game's file.
     pub fn view(&self, file: Option<&Path>, wanted: &[Setting]) -> VideoView {
+        let wanted = &needed(wanted)[..];
         let record = self.load();
         let mut view = VideoView { file: file.is_some(), saved_at: record.saved.as_ref().filter(|s| s.copy.is_file()).map(|s| s.at), ..VideoView::default() };
         let Some(path) = file else {
@@ -400,7 +411,7 @@ impl Keeper {
         for w in &now {
             let current = value_of(&have, &w.name);
             if current.is_some_and(|c| same(c, &w.value)) {
-                view.written += 1;
+                view.written += usize::from(w.name != ADVANCED);
             } else if !w.kept && !edits.iter().any(|(n, _)| n.eq_ignore_ascii_case(&w.name)) {
                 view.changed.push(Changed { name: w.name.clone(), ours: w.value.clone(), now: current.map(str::to_string) });
             }
@@ -412,6 +423,7 @@ impl Keeper {
     /// and gives back what a config before had changed. `true` when a file
     /// was changed. Not while Deadlock runs.
     pub fn sync(&self, file: Option<&Path>, wanted: &[Setting]) -> Result<bool> {
+        let wanted = &needed(wanted)[..];
         let mut record = self.load();
         let old = record.clone();
         let mut changed = false;
@@ -445,7 +457,16 @@ impl Keeper {
             return Ok(changed);
         }
         let text = read_file(path)?;
-        let (edits, now) = plan(&settings(&text), &record.written, wanted);
+        let have = settings(&text);
+        let off = !value_of(&have, ADVANCED).is_some_and(|v| same(v, "1"));
+        if off && !wanted.is_empty() && !record.written.iter().any(|w| w.name == ADVANCED) {
+            // Written by DCMM before 0.117.0, without the switch: where the
+            // file has another value now, the game put its preset's there.
+            for w in record.written.iter_mut().filter(|w| !w.kept) {
+                w.value = value_of(&have, &w.name).unwrap_or_default().to_string();
+            }
+        }
+        let (edits, now) = plan(&have, &record.written, wanted);
         if !edits.is_empty() {
             let after = edit(&text, &edits)?;
             if record.written.is_empty() {

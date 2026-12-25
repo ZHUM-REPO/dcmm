@@ -143,9 +143,10 @@ fn choice(file: String, video_file: Option<String>, found: Found, before: &[Choi
 
 /// Whether a mod that comes with these files brings a performance config
 /// along: a `gameinfo.gi` that changes settings. One that only names other
-/// folders for mods, or a lone `video.txt`, does not count.
+/// folders for mods, or a lone `video.txt`, does not count, and neither do
+/// the game's own values from before an update.
 pub fn come_with_config(files: &[File], game: Option<&str>) -> bool {
-    files.iter().filter(|(p, _)| p.to_ascii_lowercase().ends_with(".gi")).any(|f| perf::read(&text_of(f), game).is_ok_and(|found| !found.settings.is_empty() || !found.engine.is_empty()))
+    files.iter().filter(|(p, _)| p.to_ascii_lowercase().ends_with(".gi")).any(|f| perf::read(&text_of(f), game).is_ok_and(|found| found.has_own()))
 }
 
 #[cfg(test)]

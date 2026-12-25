@@ -173,7 +173,10 @@ fn other_urls() {
         details_url("Mod", 7).unwrap(),
         "https://gamebanana.com/apiv11/Mod/7/ProfilePage"
     );
-    assert!(files_url("Sound", 9).unwrap().contains("/Sound/9?_csvProperties=_idRow"));
+    // Only a mod has a version: the question for anything else would be refused.
+    assert!(files_url("Mod", 9).unwrap().contains("/Mod/9?_csvProperties=_idRow,_sName,_sVersion,_aFiles,"));
+    assert!(files_url("Sound", 9).unwrap().contains("/Sound/9?_csvProperties=_idRow,_sName,_aFiles,"));
+    assert!(files_url("Wip", 9).unwrap().contains("/Wip/9?_csvProperties=_idRow,_sName,_aFiles,"));
     assert_eq!(
         categories_url("mod").unwrap(),
         "https://gamebanana.com/apiv11/Util/ModCategory/NestedStructure?_idGameRow=20948"

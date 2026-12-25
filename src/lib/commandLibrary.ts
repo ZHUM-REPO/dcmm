@@ -8,6 +8,11 @@
 // text the game stores next to the name, or from gameinfo.gi. The wording is
 // DCMM's own. DCMM checks the names against the installed game when the
 // library is shown (console.rs), because updates add and remove commands.
+//
+// A name in the files is not enough: the game hides some from players, and
+// others are overruled after autoexec.cfg has run. Every command here was
+// written into autoexec.cfg with another value and seen to count in the
+// running game (build 6961).
 
 export type CommandCategory = "performance" | "network" | "hud" | "mouse" | "controls" | "shop" | "sound" | "comms" | "access" | "other";
 
@@ -65,19 +70,7 @@ const LIBRARY: Record<CommandCategory, Entry[]> = {
     number("fps_max", "240", 0, 1000, 1, "The highest frame rate in a match. 0 removes the limit.", { unit: "fps", ...MENU }),
     number("fps_max_ui", "120", 0, 1000, 1, "The highest frame rate in the menus. 0 removes the limit.", { unit: "fps", ...MENU }),
     number("engine_no_focus_sleep", "0", 0, 100, 1, "How long the game rests on every frame while its window is in the background. 0 keeps the full frame rate when you switch to another window.", { unit: "ms" }),
-    choice(
-      "r_low_latency",
-      "1",
-      [
-        { value: "0", label: "Off" },
-        { value: "1", label: "On" },
-        { value: "2", label: "On, with boost" },
-      ],
-      "Low latency mode (NVIDIA Reflex, or AMD Anti-Lag 2 on AMD cards), which cuts the delay between your input and the picture. Boost may cost a few frames per second.",
-      MENU,
-    ),
     toggle("engine_low_latency_sleep_after_client_tick", "1", "With low latency mode on, the game waits after its own simulation step instead of before it, on frames that have one."),
-    number("r_fullscreen_gamma", "2.2", 1.6, 2.6, 0.01, "Brightness in full screen mode. A lower number is brighter; 2.2 is the usual value.", MENU),
   ],
   network: [
     number("rate", "1000000", 133120, 1000000, 1, "The most data per second the game takes from the server, in bytes. The game starts at 786432; 1000000 is the highest it accepts."),
@@ -114,19 +107,6 @@ const LIBRARY: Record<CommandCategory, Entry[]> = {
       "Adds the damage you deal to one target up into a single number.",
       MENU,
     ),
-    toggle("citadel_damage_text_show_effectiveness", "1", "Shows with every damage number how effective the hit was."),
-    toggle("citadel_damage_text_show_unit_health", "1", "The large number shows the health the target has left instead of the damage dealt."),
-    choice(
-      "citadel_hud_objective_health_enabled",
-      "1",
-      [
-        { value: "0", label: "Off" },
-        { value: "1", label: "Shrines, Patron, Mid Boss" },
-        { value: "2", label: "Tier 1 and tier 2" },
-        { value: "3", label: "Barracks" },
-      ],
-      "Health bars of objectives on the HUD, and for which of them.",
-    ),
     toggle("citadel_unit_status_show_health_value", "1", "Shows health as a number in health bars.", MENU),
     toggle("citadel_unit_status_show_ally_health_value", "1", "Shows a number on your teammates' health bars when they take damage.", MENU),
     toggle("citadel_unit_status_show_critical_state", "1", "Shows text and movement on the health bars of enemies who are nearly dead.", MENU),
@@ -141,7 +121,6 @@ const LIBRARY: Record<CommandCategory, Entry[]> = {
       "What stands above other heroes' health bars.",
       MENU,
     ),
-    toggle("citadel_new_ping_minimap_left_click", "1", "A left click on the minimap opens the ping wheel, like the ping key. An ability that targets the minimap keeps the click."),
     toggle("citadel_streaming_mode_enabled", "1", "Streamer mode: hides player names in matches and in the menus.", MENU),
     toggle("speedometer_ui_enable", "1", "Shows a speedometer for your hero.", MENU),
     toggle("citadel_21x9_clamp_hud", "1", "On a 21:9 screen, keeps the HUD in the middle instead of at the edges.", MENU),
@@ -207,7 +186,6 @@ const LIBRARY: Record<CommandCategory, Entry[]> = {
     toggle("cl_citadel_auto_mantle_forward", "1", "Climbs onto a ledge you walk into forwards, without the jump key.", MENU),
     toggle("cl_citadel_auto_mantle_backward", "1", "Climbs onto a ledge you back into, without the jump key.", MENU),
     toggle("cl_citadel_auto_mantle_in_air", "1", "Climbs onto a ledge you move into while in the air, without the jump key.", MENU),
-    toggle("r_light_sensitivity_mode", "1", "Reduces flashing and strobing effects. It does not remove all of them.", MENU),
     toggle("citadel_custom_ui_colors", "1", "Uses colorblind-friendly colors and the colors you chose for enemies in the game's settings.", MENU),
     toggle("closecaption", "1", "Shows subtitles for what is said in the match.", MENU),
     number("citadel_subtitles_font_size", "20", 12, 32, 1, "Size of the subtitles.", { unit: "px", ...MENU }),

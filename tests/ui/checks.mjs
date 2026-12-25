@@ -1096,16 +1096,16 @@ try {
       for (let i = 0; i < data.length; i += 4) if (data[i + 3]) first = Math.min(first, (i / 4) % width);
       return width / 2 - first;
     });
-    const wide = await lit();
+    // 4 + 4 + 8 for the line, 1 for its border; with Abrams' weapon 22 more.
+    const ratio = await page.evaluate(() => window.devicePixelRatio);
+    const zoom = async () => Number((await page.locator(".xhair-zoom").nth(1).innerText()).replace("×", ""));
+    const ends = async (at) => Math.abs((await lit()) - at * (await zoom()) * ratio) <= 2;
+    await soon(() => ends(39), "the lines to end where Abrams' weapon puts them");
     await page.click('.toggle[aria-label="Lines move"]');
     await same.click();
     await page.waitForSelector('.segmented[aria-label="Weapon"]', { state: "detached" });
-    // 4 + 4 + 8 for the line, 1 for its border; with Abrams' weapon 22 more.
-    const near = await lit();
-    const zooms = await page.locator(".xhair-zoom").allInnerTexts();
-    expect(zooms.join() === "1×,4×", `the zoom is ${zooms}`);
-    const ratio = await page.evaluate(() => window.devicePixelRatio);
-    expect(Math.abs(near - 17 * 4 * ratio) <= 2 && [2, 3, 4].some((zoom) => Math.abs(wide - 39 * zoom * ratio) <= 2), `the lines end at ${near} and ${wide}`);
+    await soon(async () => (await zoom()) === 4 && (await ends(17)), "the lines near the middle at 4×");
+    expect((await page.locator(".xhair-zoom").first().innerText()) === "1×", "the small preview is zoomed");
   });
 
   await check("autoexec: edit, save with Ctrl+S, text is still there later", async () => {
@@ -3216,16 +3216,16 @@ try {
     await page.waitForFunction(() => /version 6916: 2 not in it/.test(document.querySelector(".command-head")?.textContent ?? ""));
     expect((await row("zoom_sensitivity_ratio").innerText()).includes("not in your game") && !(await row("sensitivity").innerText()).includes("not in your game"), "only the missing commands are marked");
 
-    await page.fill("textarea.editor", 'fps_max 144; rate 786432 // both\n  r_low_latency 7 // my card\nSENSITIVITY "2.5"\nfps_max_ui');
+    await page.fill("textarea.editor", 'fps_max 144; rate 786432 // both\n  cl_hud_telemetry_ping_show 7 // my card\nSENSITIVITY "2.5"\nfps_max_ui');
     // Two commands on one line: the line stays, the new value goes below it, where it wins.
     expect((await row("rate").locator("input").inputValue()) === "786432", "a value on a shared line is read");
     await row("rate").locator("input").fill("1000000");
     expect((await editor()).startsWith("fps_max 144; rate 786432 // both\n") && (await editor()).endsWith("\nrate 1000000"), `the shared line is left alone: ${await editor()}`);
     expect((await row("rate").locator("input").inputValue()) === "1000000", "the row shows the value that wins");
     // A value that is none of the choices is named; choosing one replaces it, comment and indentation kept.
-    expect((await row("r_low_latency").innerText()).includes("Your file sets it to 7"), "the unknown value is named");
-    await row("r_low_latency").locator("select").selectOption("2");
-    expect((await editor()).includes("\n  r_low_latency 2 // my card\n"), `the line keeps its comment: ${await editor()}`);
+    expect((await row("cl_hud_telemetry_ping_show").innerText()).includes("Your file sets it to 7"), "the unknown value is named");
+    await row("cl_hud_telemetry_ping_show").locator("select").selectOption("2");
+    expect((await editor()).includes("\n  cl_hud_telemetry_ping_show 2 // my card\n"), `the line keeps its comment: ${await editor()}`);
     // Upper case and quotes are understood; a bare name sets nothing.
     expect((await row("sensitivity").locator("input").inputValue()) === "2.5", "a quoted value under another spelling is read");
     expect(!(await row("fps_max_ui").getAttribute("class")).includes("in-file"), "a name without a value is not a setting");
@@ -3399,8 +3399,11 @@ try {
     await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "90 %");
     await page.keyboard.press("Control+0");
     await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "100 %");
-    for (let i = 0; i < 8; i += 1) await page.locator('.zoom-row button[aria-label="Larger"]').click({ force: true });
-    await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "160 %");
+    // One step after the other: the button moves with every one of them.
+    for (const step of [110, 120, 130, 140, 150, 160]) {
+      await page.locator('.zoom-row button[aria-label="Larger"]').click();
+      await page.waitForFunction((value) => document.querySelector(".zoom-value")?.textContent?.trim() === `${value} %`, step);
+    }
     expect(await page.locator('.zoom-row button[aria-label="Larger"]').isDisabled(), "160 % is the limit");
     await page.locator('.zoom-row button:has-text("Normal size")').click();
     await page.waitForFunction(() => document.querySelector(".zoom-value")?.textContent?.trim() === "100 %");
@@ -4867,6 +4870,19 @@ try {
     await page.locator("text=No performance config is in use").waitFor();
     expect((await perfRow("Night config").locator('button:has-text("Use")').count()) === 1, "it is kept for the next time");
   });
+  await check("performance: what the game itself had before an update is not taken for the author's", async () => {
+    await page.click('.page-head button:has-text("Import config")');
+    await page.fill('textarea[aria-label="Config text"]', 'GameInfo\n{\nConVars\n{\n"fps_max" "240"\n"sv_minrate" "98304"\n}\n}');
+    const dialog = page.locator(".modal");
+    await dialog.locator('button:has-text("Review")').click();
+    await dialog.locator('.notice:has-text("made from the game\'s file of Oct 13, 2026. 1 setting is the game\'s own from then")').waitFor();
+    const line = (name) => dialog.locator(`.perf-rows li:has-text("${name}")`);
+    await line("sv_minrate").locator('.badge:text-is("game\'s old value")').waitFor();
+    const ticked = async (name) => line(name).locator('input[type="checkbox"]').isChecked();
+    expect(!(await ticked("sv_minrate")) && (await ticked("fps_max")), "only the author's own setting is ticked");
+    await dialog.locator('button[aria-label="Close"]').click();
+    await dialog.waitFor({ state: "detached" });
+  });
   await check("performance: a file is read, and deleting the config in use takes it out", async () => {
     await nextPickGlobal(["C:\\Downloads\\Potato PC.cfg"]);
     await page.click('.page-head button:has-text("Import config")');
@@ -5035,10 +5051,19 @@ try {
     await nav(page, "Dashboard");
     await nav(page, "Performance");
     const notice = page.locator('.notice:has-text("You changed 2 video settings in the game")');
-    await notice.locator("text=Shadow quality Low → High, Post process bloom 0 → 1").waitFor();
+    await notice.locator("text=Shadow quality Low → High and Post process bloom 0 → 1").waitFor();
     await notice.locator('button:has-text("Use the config\'s")').click();
     await notice.waitFor({ state: "detached" });
     expect((await inGame("r_citadel_shadow_quality")) === "0", "the config's value again");
+    // One of the game's quality presets, chosen in its menu.
+    await inGame("useadvanced", "0");
+    await inGame("r_citadel_shadow_quality", "3");
+    await nav(page, "Dashboard");
+    await nav(page, "Performance");
+    const preset = page.locator('.notice:has-text("quality preset counts there and not the config")');
+    await preset.locator('button:has-text("Use the config\'s")').click();
+    await preset.waitFor({ state: "detached" });
+    expect((await inGame("useadvanced")) === "1" && (await inGame("r_citadel_shadow_quality")) === "0", "the switch is on again, and the config's value counts");
     await inGame("r_citadel_shadow_quality", "1");
     await nav(page, "Dashboard");
     await nav(page, "Performance");
@@ -5152,8 +5177,12 @@ try {
     const name = await getMod();
     const toast = page.locator('.toast:has-text("This is a performance config, not a mod")');
     await toast.waitFor({ timeout: 60_000 });
+    // With a mod's page open, that one makes room.
+    await page.locator(".mod-grid .mod-card .mod-card-open").first().click();
+    await page.waitForSelector(".gb-details");
     await toast.locator('button:has-text("Look at the config")').click();
     await page.locator('.modal h2:has-text("2 configs in it")').waitFor();
+    await page.waitForSelector(".gb-details", { state: "detached" });
     await page.locator(".modal .perf-choices button").first().click();
     expect((await page.locator('.modal input[placeholder="My config"]').inputValue()).startsWith(name), "named after the page");
     await page.click('.modal button[aria-label="Close"]');

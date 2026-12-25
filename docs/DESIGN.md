@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.116.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.117.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 578 tests pass (577 without RAR support) |
+| `cargo test -p dcmm-core` | 585 tests pass (584 without RAR support) |
 | `cargo test -p dcmm` | 78 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 279 interface checks pass |
+| `npm run test:ui` | 280 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1251,6 +1251,61 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.117.0: tried with the real thing; the clean-up for 1.0, part 2.** Things that
+only checks had seen until now were tried on a Windows PC with Deadlock: the
+search for a broken mod, the skin shuffle, "Stop game", keyboard shortcuts, one
+VPK of a mod, a background picture from a link, a damaged list of mods, the live
+view with its chart, a movement with its effects in the 3D preview, and the video
+settings of a performance config. All but the last did what they should.
+
+*Video settings.* A config set the render quality to 0.6. After one run of the
+game it was 0.5 again, and DCMM said the player had changed it. The game had:
+while "Advanced settings" is off in its menu (`setting.useadvanced`), it puts the
+values of the chosen quality preset back at every start. With the switch on, 0.6
+stayed. So a config's video settings now switch it on, and off again when they go
+out. When the player goes back to a preset in the game, DCMM names that instead
+of a list of values. Configs that were put in before 0.117.0 are put right at the
+next start, unless the switch is on in the file, in which case a changed value
+really is the player's.
+
+*The command library.* The crosshair commands were still named in the game's
+files, though the game hides them from players (`cvarlist` does not list them,
+and typing one gets no answer). So all 80 commands of the library were written
+into `autoexec.cfg`, each with another value than the game had, and after one run
+the values were read from the files the game saves and from `cvarlist`. 73
+counted. `r_low_latency`, `r_fullscreen_gamma` and `r_light_sensitivity_mode` are
+overruled by `video.txt`, where a performance config can set them, and four are
+hidden: `citadel_damage_text_show_effectiveness`, `..._show_unit_health`,
+`citadel_hud_objective_health_enabled` and `citadel_new_ping_minimap_left_click`.
+These seven are gone from the library.
+
+*Real downloads.* Files that authors have on GameBanana (a skin in RAR archives,
+nine sound files, a HUD mod with an older version, a config in a 7z archive) went
+through the test copy, with a pause, a restart in between and an update. What was
+wrong:
+- *Sounds never got updates.* DCMM asked for the version of a submission, which
+  only mods have; for a sound GameBanana refuses the whole question. The same
+  question is behind Reinstall.
+- *Every mod with a `gameinfo.gi` seemed to bring a performance config.* Many
+  authors put their own one beside the VPK for its search paths, and an update of
+  the game changes the file, so an older one always differs. `perf/former.rs`
+  knows what the game's file has said since August 2024 (`data/former-settings.txt`,
+  made from the public history of the game's files). The version that a shared
+  file differs least from is the one it was made from, and what is as in that one
+  is the game's, not the author's. Such settings are not ticked when a config is
+  looked at, and a file with nothing else is no config.
+- *Files of that time could not be read at all:* the game wrote conditions with
+  spaces (`[ $LINUX || $OSX ]`) until March 2026.
+- *A copy that an author kept* (`yamato_backup.vmdl_c`) made the skin "outdated".
+  A model or material that neither the game has nor any file in use names is never
+  loaded, so it is left alone (`needs::Names::is_left_over`). That is only said of
+  copies beside a model in use; else DCMM may just not know the place.
+- The button "Look at the config" opened the window behind the mod's page, and an
+  older file was called by the version of the present one.
+
+Fonts of a mod were seen in the game, and gone again without a trace. A search for
+blocks that touch, after every click of the interface checks, found eleven places.
 
 **0.116.0: crosshairs in the game's own settings, and its codes.** DCMM wrote a
 crosshair as `citadel_crosshair_*` commands into `autoexec.cfg`. Tried in the
@@ -3590,21 +3645,18 @@ application code was involved.
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
-[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: moving
-effects and cloth in the 3D preview, other languages,
-plugins and other mod sources; and what
-needs a server: community crosshairs, cloud backup, a server directory,
-squads, broken-mod reports. Left out on purpose: next-match skins and match
-data sharing.
+[FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: other
+languages, plugins and other mod sources; and what needs a server: community
+crosshairs, cloud backup, a server directory, squads, broken-mod reports. Left
+out on purpose: next-match skins and match data sharing.
 
 ## Not tried yet with the real thing
 
 Each of these is covered by automatic checks, but has not been seen working
 with Deadlock itself or on more than one PC:
 
-- a search for a broken mod (0.56.0) and the skin shuffle (0.66.0);
-- a friend joining a map (0.75.0), the video settings of a performance config
-  (0.80.0), and how sounds of your own (0.84.0) sound in the game;
+- a friend joining a map (0.75.0), and how sounds of your own (0.84.0) sound in
+  the game;
 - moving the mods to another drive (0.58.0), a proxy (0.60.0), sharing a
   profile between two PCs (0.68.0);
 - the uninstaller, and an update that fails half way.

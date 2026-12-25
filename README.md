@@ -436,11 +436,11 @@ compared with side by side on Windows:
   How strongly it shows and how much it is blurred can be set, and the
   sidebar and the bars can let it through as well. DCMM keeps its own copy;
   a link is fetched once.
-- **Command library** (since 0.69.0): below the autoexec editor, 80 console
+- **Command library** (since 0.69.0): below the autoexec editor, 73 console
   commands with what each does, in ten groups and with a search. Set a value
   and press Add; a command that is in your file shows the value the file
-  gives it and changes that line. Every name was found in the game's own
-  files, and DCMM looks again in your installed game: a command it lacks is
+  gives it and changes that line. Each was seen to count in the running game,
+  and DCMM looks for the names in your installed game: a command it lacks is
   marked.
 - **Share a profile** (since 0.68.0): the profile menu makes a code (or a
   file) of the mods that are on, in their order. A friend pastes it into DCMM
@@ -1276,9 +1276,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 578 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 585 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 79 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 279 interface checks in a real browser
+npm run test:ui             # 280 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1297,7 +1297,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.116.0. The test suites above pass, and the real application was run in
+Version 0.117.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,

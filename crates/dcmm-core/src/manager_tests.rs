@@ -3081,6 +3081,26 @@ fn a_skin_from_before_the_update_gets_its_footsteps_back() {
 }
 
 #[test]
+fn a_copy_that_an_author_kept_beside_the_model_in_use_is_left_alone() {
+    use crate::health::HealthStatus;
+    let mut w = World::new();
+    let (path, backup) = ("models/heroes_staging/haze/haze.vmdl_c", "models/heroes_staging/haze/haze_backup.vmdl_c");
+    let old = hero_model("{\n\tCitadelTaggedSoundSettings_t = \n\t{\n\t\tm_taggedSounds = [ ]\n\t}\n}\n");
+    let present = hero_model("{\n\tTaggedSoundSettings_t = \n\t{\n\t\tm_taggedSounds = [ ]\n\t}\n}\n");
+    fs::write(w.game.citadel().join("pak01_dir.vpk"), crate::testutil::build_vpk(&[(path, &present)])).unwrap();
+    let both = w.install("With a copy", &[(path, &present), (backup, &old)]);
+    let used = w.install("The old one in use", &[(path, &old), (backup, &old)]);
+    let alone = w.install("Only that", &[(backup, &old)]);
+    let health = w.manager.mod_health();
+    let of = |id: &str| health.iter().find(|h| h.mod_id == id).unwrap();
+    assert_eq!(of(&both.id).status, HealthStatus::Works, "{:?}", of(&both.id));
+    let models: Vec<&str> = of(&used.id).outdated_models.iter().map(|m| m.path.as_str()).collect();
+    assert_eq!((of(&used.id).status, models), (HealthStatus::Fixable, vec![path]));
+    // With none in use beside it, DCMM may just not know the place.
+    assert_eq!(of(&alone.id).status, HealthStatus::Fixable);
+}
+
+#[test]
 fn a_skin_that_nothing_moves_gets_the_games_animations() {
     use crate::health::{FixChoice, HealthStatus};
     use crate::revive::testing as hero;

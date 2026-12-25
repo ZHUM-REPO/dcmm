@@ -76,16 +76,24 @@ impl Tokens<'_> {
                         }
                         end += 1;
                     }
-                    self.pos = end;
-                    let word = &self.text[start..end];
-                    // `[$WIN32]` after a value: for which system it counts.
-                    if word.starts_with("[$") || word.starts_with("[!$") {
+                    // `[$WIN32]` or `[ $LINUX || $OSX ]` after a value: for
+                    // which systems it counts.
+                    if let Some(condition) = self.condition(start) {
+                        self.pos = condition;
                         continue;
                     }
-                    return Ok(Some(Token::Word { text: word.to_string(), start, end }));
+                    self.pos = end;
+                    return Ok(Some(Token::Word { text: self.text[start..end].to_string(), start, end }));
                 }
             }
         }
+    }
+
+    /// Where a condition that starts at `at` ends.
+    fn condition(&self, at: usize) -> Option<usize> {
+        let line = self.text[at..].lines().next()?;
+        let close = line.strip_prefix('[')?.find(']')? + 1;
+        line[..close].contains('$').then_some(at + close + 1)
     }
 
     fn broken(&self, at: usize, what: &str) -> Error {

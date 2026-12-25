@@ -91,7 +91,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | Community crosshair library; publish your own (**S**, account) | editor, presets, and since 0.116.0 the game's own settings and share codes (a community library needs a server) |
-| Autoexec command library to pick commands from | since 0.69.0: 80 commands in ten groups with what each does, checked against the installed game |
+| Autoexec command library to pick commands from | since 0.69.0: 73 commands in ten groups with what each does, each tried in the game (0.117.0) and checked against the installed one |
 | Background image behind the app (URL or file, opacity, blur) | since 0.70.0: from a file or a link, with strength and blur; themes and the theme builder were there before |
 | 18 interface languages | English |
 | Customizable keyboard shortcuts (**2.4**), menu bar, zoom | since 0.71.0: shortcuts for pages, settings, launching and the window, each can be changed; zoom from 70 to 160 %. No menu bar |

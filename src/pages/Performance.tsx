@@ -8,7 +8,7 @@ import { ImportConfig } from "../components/PerfImport";
 import { PerfSettings } from "../components/PerfSettings";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner } from "../components/ui";
 import { api, copyText } from "../lib/api";
-import { formatDate, formatDateTime, plural } from "../lib/format";
+import { formatDate, formatDateTime, listed, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import { allValues, draftOf, isChanged, menuLabel, offNames, valueWords, writable } from "../lib/perfDraft";
@@ -299,6 +299,7 @@ function VideoState({ view, running, busy, onAnswer }: VideoStateProps) {
   if (video.problem) return <Notice tone="warning">The video settings are not in the game: {video.problem}</Notice>;
   if (video.waiting && !video.file) return <Notice tone="info">The config's video settings wait: Deadlock has not written its video.txt yet. Start the game once and close it, then they go in.</Notice>;
   if (video.changed.length === 0) return null;
+  const preset = video.changed.some((c) => c.name === "useadvanced");
   return (
     <Notice
       tone="info"
@@ -313,12 +314,18 @@ function VideoState({ view, running, busy, onAnswer }: VideoStateProps) {
         </>
       }
     >
-      You changed {plural(video.changed.length, "video setting")} in the game since the config set {video.changed.length === 1 ? "it" : "them"}:{" "}
-      {video.changed
-        .slice(0, 5)
-        .map((c) => `${label(c.name)} ${valueWords(`video/${c.name}`, c.ours)} → ${c.now === null ? "not there" : valueWords(`video/${c.name}`, c.now)}`)
-        .join(", ")}
-      {video.changed.length > 5 && ` and ${video.changed.length - 5} more`}.
+      {preset ? (
+        '"Advanced settings" is off in the game\'s video settings, so its quality preset counts there and not the config.'
+      ) : (
+        <>
+          You changed {plural(video.changed.length, "video setting")} in the game since the config set {video.changed.length === 1 ? "it" : "them"}:{" "}
+          {listed(
+            video.changed.map((c) => `${label(c.name)} ${valueWords(`video/${c.name}`, c.ours)} → ${c.now === null ? "not there" : valueWords(`video/${c.name}`, c.now)}`),
+            5,
+          )}
+          .
+        </>
+      )}
     </Notice>
   );
 }

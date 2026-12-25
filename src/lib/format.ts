@@ -24,6 +24,9 @@ export function formatDate(unixSeconds: number): string {
   });
 }
 
+/** "2026-10-13", a day of the calendar: Oct 13, 2026. */
+export const dayInWords = (day: string): string => formatDate(Date.parse(`${day}T12:00:00`) / 1000);
+
 export function formatDateTime(unixSeconds: number): string {
   if (!unixSeconds) return "unknown";
   return new Date(unixSeconds * 1000).toLocaleString(undefined, {

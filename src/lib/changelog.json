@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.117.0",
+    "date": "2026-12-25",
+    "added": [],
+    "changed": [
+      "Tried on a real PC with Deadlock for 1.0: real downloads and updates from GameBanana, fonts of mods, the search for a broken mod, the skin shuffle, the live match view, video settings and more."
+    ],
+    "fixed": [
+      "Performance: a config's video settings stay. Deadlock put its own quality preset back at the next start as long as \"Advanced settings\" was off in its video settings; DCMM switches that on now, and off again with the config.",
+      "Autoexec: seven commands that do nothing in the present game are gone from the command library. Each of the other 73 was tried in the game and works.",
+      "Sounds from GameBanana get updates now, and can be reinstalled. The question DCMM asked for them was refused every time.",
+      "Performance: a config's settings that are only the game's own from before an update are not ticked any more, and DCMM says which version of the game's file it was made from. A skin that comes with an old gameinfo.gi no longer counts as a performance config.",
+      "Performance: configs made from the game's file of before March 2026 can be read.",
+      "Mod check: a spare copy of a model that the author left in the mod, and that the game never loads, no longer makes the mod \"outdated\".",
+      "\"Look at the config\" shows the config also when a mod's page is open, and an older file of a mod is no longer called by the newest version.",
+      "Spacing in several windows, and questions show the whole name of the mod they are about."
+    ]
+  },
+  {
     "version": "0.116.0",
     "date": "2026-12-25",
     "added": [

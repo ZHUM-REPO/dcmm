@@ -5,7 +5,7 @@
 import { Archive, Check, FilePlus2, FileUp, Gauge, Globe } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api, pickConfigFile } from "../lib/api";
-import { formatBytes, formatDate, plural } from "../lib/format";
+import { dayInWords, formatBytes, formatDate, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { allValues, countOn, draftOf, lower, NOTHING, offNames, type PerfDraft, writable } from "../lib/perfDraft";
 import { groupOf } from "../lib/perfGroups";
@@ -203,8 +203,9 @@ function Review({ review, from, onBack, onClose, onKept }: ReviewProps) {
   const variant = "file" in review ? variantOf(review as PerfChoice) : "";
   const [name, setName] = useState(from.name && variant && !from.name.toLowerCase().includes(variant.toLowerCase()) ? `${from.name}: ${variant}`.slice(0, 80) : from.name);
   const [author, setAuthor] = useState(from.author);
-  // What changes the view of a match is off until it is wanted.
-  const [draft, setDraft] = useState<PerfDraft>(() => draftOf({ ...NOTHING, settings: found.settings, engine: found.engine, video: found.video, videoOn: found.video.length > 0, off: found.settings.filter((s) => groupOf(s.name).care).map((s) => s.name) }));
+  // What changes the view of a match is off until it is wanted, and so is what
+  // only an update of the game changed.
+  const [draft, setDraft] = useState<PerfDraft>(() => draftOf({ ...NOTHING, settings: found.settings, engine: found.engine, video: found.video, videoOn: found.video.length > 0, off: [...found.settings.filter((s) => groupOf(s.name).care).map((s) => s.name), ...found.former] }));
   const [keeping, setKeeping] = useState(false);
   const keep = async (use: boolean) => {
     setKeeping(true);
@@ -268,7 +269,12 @@ function Review({ review, from, onBack, onClose, onKept }: ReviewProps) {
           </ul>
         </details>
       )}
-      <PerfSettings draft={draft} onDraft={setDraft} rows={review.rows} came={Object.fromEntries(allValues(found))} />
+      {found.former.length > 0 && found.madeFrom && (
+        <Notice tone="info">
+          This config was made from the game's file of {dayInWords(found.madeFrom)}. {plural(found.former.length, "setting is", "settings are")} the game's own from then, which an update changed since, so {found.former.length === 1 ? "it is" : "they are"} not ticked.
+        </Notice>
+      )}
+      <PerfSettings draft={draft} onDraft={setDraft} rows={review.rows} came={Object.fromEntries(allValues(found))} former={found.former} />
     </Modal>
   );
 }

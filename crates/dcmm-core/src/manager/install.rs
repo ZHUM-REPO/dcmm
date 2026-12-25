@@ -78,6 +78,8 @@ impl Manager {
                 m.size,
                 if enable_new { "" } else { "; a new mod starts switched off" }
             ),
+            // A performance config, for one, has none; whoever asked for this says what that means.
+            Err(e @ Error::NoVpkFound(_)) => log::info!("nothing to install: {e}"),
             Err(e) => log::error!("installing {} failed: {e}", source.display()),
         }
         if let Ok(installed) = &result {

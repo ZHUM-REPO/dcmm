@@ -1,6 +1,6 @@
 use super::*;
 
-const MINE: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"20\"\r\n\t\"VendorID\"\t\t\"4318\"\r\n\t\"setting.defaultres\"\t\t\"2560\"\r\n\t\"setting.r_citadel_shadow_quality\"\t\t\"3\"\r\n\t\"setting.mat_viewportscale\"\t\t\"1.000000\"\r\n\t\"setting.r_post_bloom\"\t\t\"true\"\r\n}\r\n";
+const MINE: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"20\"\r\n\t\"VendorID\"\t\t\"4318\"\r\n\t\"setting.defaultres\"\t\t\"2560\"\r\n\t\"setting.r_citadel_shadow_quality\"\t\t\"3\"\r\n\t\"setting.mat_viewportscale\"\t\t\"1.000000\"\r\n\t\"setting.r_post_bloom\"\t\t\"true\"\r\n\t\"setting.useadvanced\"\t\t\"0\"\r\n}\r\n";
 
 fn set(name: &str, value: &str) -> Setting {
     Setting { name: name.into(), value: value.into(), more: Vec::new() }
@@ -43,7 +43,7 @@ impl Desk {
 fn shared_files_are_read_in_every_form() {
     let whole = take(MINE);
     assert_eq!(whole.settings, [set("r_citadel_shadow_quality", "3"), set("mat_viewportscale", "1.000000"), set("r_post_bloom", "true")]);
-    assert_eq!((whole.of_the_pc, whole.rest.as_str()), (vec!["defaultres 2560".to_string()], ""));
+    assert_eq!((whole.of_the_pc, whole.rest.as_str()), (vec!["defaultres 2560".to_string(), "useadvanced 0".to_string()], ""));
     // Without its first lines, with only the bracket at the end.
     let part = take("\t\"setting.fps_max\"\t\t\"0\"\n\t\"SETTING.r_shadows\" \"1\"\n\t\"setting.R_Shadows\" \"0\" // off\n}\n");
     assert_eq!((part.settings, part.rest.as_str()), (vec![set("fps_max", "0"), set("R_Shadows", "0")], ""));
@@ -71,8 +71,8 @@ fn settings_go_in_and_the_file_comes_back_as_it_was() {
     let wanted = [set("r_citadel_shadow_quality", "0"), set("r_post_bloom", "1"), set("r_texture_stream_mip_bias", "4")];
     assert!(d.view(&wanted).waiting && d.view(&wanted).file && d.view(&wanted).saved_at.is_none());
     assert!(d.sync(&wanted));
-    let want = MINE.replace("quality\"\t\t\"3\"", "quality\"\t\t\"0\"").replace("}\r\n", "\t\"setting.r_texture_stream_mip_bias\"\t\t\"4\"\r\n}\r\n");
-    assert_eq!(d.text(), want, "one value changed, one added, one meant the same already");
+    let want = MINE.replace("quality\"\t\t\"3\"", "quality\"\t\t\"0\"").replace("advanced\"\t\t\"0\"", "advanced\"\t\t\"1\"").replace("}\r\n", "\t\"setting.r_texture_stream_mip_bias\"\t\t\"4\"\r\n}\r\n");
+    assert_eq!(d.text(), want, "one value changed, one added, one meant the same already, and the switch for all of them");
     let view = d.view(&wanted);
     assert!(view.written == 3 && !view.waiting && view.changed.is_empty() && view.saved_at.is_some() && view.problem.is_none());
     assert!(!d.sync(&wanted), "nothing more to do");
@@ -114,6 +114,53 @@ fn what_the_player_changes_in_the_game_is_theirs() {
     d.in_game("mat_viewportscale", "0.8");
     d.sync(&[]);
     assert_eq!([d.value("r_citadel_shadow_quality"), d.value("mat_viewportscale"), d.value("fps_max")], [Some("3".into()), Some("0.8".into()), None]);
+}
+
+#[test]
+fn the_games_preset_does_not_take_the_settings_back() {
+    let d = Desk::new(MINE);
+    let wanted = [set("mat_viewportscale", "0.6"), set("r_citadel_shadow_quality", "0")];
+    d.sync(&wanted);
+    assert_eq!(d.value("useadvanced").as_deref(), Some("1"));
+    // The player chooses a preset in the game: the switch is off, and the
+    // preset has values of its own.
+    d.in_game("useadvanced", "0");
+    d.in_game("mat_viewportscale", "0.5");
+    let view = d.view(&wanted);
+    assert_eq!(view.changed.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["useadvanced", "mat_viewportscale"]);
+    assert!(view.written == 1 && !d.sync(&wanted));
+    let names: Vec<String> = view.changed.into_iter().map(|c| c.name).collect();
+    d.keeper.answer(&names, false, &settings(&d.text())).unwrap();
+    assert!(d.sync(&wanted));
+    assert_eq!((d.value("useadvanced").as_deref(), d.value("mat_viewportscale").as_deref()), (Some("1"), Some("0.6")));
+    d.sync(&[]);
+    assert_eq!(d.text(), MINE);
+}
+
+#[test]
+fn settings_written_without_the_switch_are_written_again() {
+    // As DCMM before 0.117.0 left it: the game put its preset's value back.
+    let d = Desk::new(MINE);
+    let wanted = [set("mat_viewportscale", "0.6")];
+    d.sync(&wanted);
+    let mut record = d.keeper.load();
+    record.written.retain(|w| w.name != ADVANCED);
+    d.keeper.save(&record).unwrap();
+    d.in_game("useadvanced", "0");
+    d.in_game("mat_viewportscale", "0.5");
+    assert!(d.view(&wanted).waiting && d.sync(&wanted));
+    assert_eq!(d.value("mat_viewportscale").as_deref(), Some("0.6"));
+    d.sync(&[]);
+    assert_eq!(d.value("mat_viewportscale").as_deref(), Some("1.000000"), "what was there before the config");
+
+    // With the switch on, a changed value is the player's.
+    d.sync(&wanted);
+    let mut record = d.keeper.load();
+    record.written.retain(|w| w.name != ADVANCED);
+    d.keeper.save(&record).unwrap();
+    d.in_game("mat_viewportscale", "0.9");
+    d.sync(&wanted);
+    assert_eq!(d.value("mat_viewportscale").as_deref(), Some("0.9"));
 }
 
 #[test]

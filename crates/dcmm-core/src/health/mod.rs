@@ -47,7 +47,7 @@ use crate::heromodels::{self, Former};
 use crate::langfile::{self, LangFile};
 use crate::layouts::{self, History, OutdatedLayout};
 use crate::modelfix::{self, ModelReport};
-use crate::needs::{self, Need};
+use crate::needs::{self, Names, Need};
 use crate::preview::{compiled, references};
 use crate::revive::{self, Present};
 use crate::tables::{self, Compared, Own};
@@ -60,7 +60,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Bumped when the checks or the fixes change, so fixes are built again.
-pub const RULES_VERSION: u32 = 7;
+pub const RULES_VERSION: u32 = 8;
 
 /// The id the fixes VPK is deployed under. Library ids never start with a dot.
 pub const FIXES_ID: &str = ".dcmm-fixes";
@@ -449,7 +449,7 @@ struct Kept {
     rules: u32,
     models: BTreeMap<String, (With, Models)>,
     skeletons: BTreeMap<String, (With, Skeletons)>,
-    needs: BTreeMap<String, (Sig, Vec<Need>)>,
+    names: BTreeMap<String, (Sig, Names)>,
     layouts: BTreeMap<String, (Beside, Vec<OutdatedLayout>)>,
 }
 
@@ -459,7 +459,7 @@ impl Kept {
         let of = |key: &str| is(key.rsplit_once('#').map_or(key, |(id, _)| id));
         self.models.retain(|key, _| of(key));
         self.skeletons.retain(|key, _| of(key));
-        self.needs.retain(|key, _| of(key));
+        self.names.retain(|key, _| of(key));
         self.layouts.retain(|key, _| of(key));
     }
 }

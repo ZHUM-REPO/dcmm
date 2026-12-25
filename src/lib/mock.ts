@@ -308,7 +308,7 @@ if (params.has("mapmod")) Object.assign(launchTiming, { pollMs: 400, mapMs: 3000
 let openedMap: { name: string; readyAt: number } | null = null;
 // -- performance configs --
 /** What the pretend game's own gameinfo.gi says. */
-const GAME_CONVARS: Record<string, string> = { rate: "786432", fps_max: "400", fps_max_ui: "120", cl_interp_ratio: "0", cl_updaterate: "128", snd_steamaudio_enable_reverb: "0", cl_aggregate_particles: "true", panorama_js_minidumps: "1", r_particle_batch_collections: "1" };
+const GAME_CONVARS: Record<string, string> = { sv_minrate: "133120", rate: "786432", fps_max: "400", fps_max_ui: "120", cl_interp_ratio: "0", cl_updaterate: "128", snd_steamaudio_enable_reverb: "0", cl_aggregate_particles: "true", panorama_js_minidumps: "1", r_particle_batch_collections: "1" };
 /** What the pretend game's own video.txt says; ?novideo: it has not written one. */
 const gameVideo = new Map(params.has("novideo") ? [] : Object.entries({ r_citadel_shadow_quality: "3", r_citadel_ssao_quality: "4", mat_viewportscale: "1.000000", fps_max: "240", r_post_bloom: "1", mat_vsync: "0" }));
 const GAME_ENGINE: Record<string, string> = { "SceneSystem/MaxAutoPartitions": "8", "RenderSystem/LowLatency": "1" };
@@ -365,6 +365,7 @@ function videoView(chosen: PerfConfig | null): PerfView["video"] {
 function videoSync(chosen: PerfConfig | null) {
   if (gameVideo.size === 0 || params.has("videolocked")) return;
   const wanted = videoWanted(chosen);
+  if (wanted.length > 0) wanted.unshift({ name: "useadvanced", value: "1" } as PerfConfig["video"][number]);
   if (videoOurs.size === 0 && wanted.length > 0) videoSaved = { at: now(), copy: [...gameVideo] };
   for (const [name, o] of videoOurs) {
     if (wanted.some((s) => s.name === name)) continue;
@@ -404,7 +405,7 @@ function perfSync(): PerfView {
 }
 /** A much simpler reader than the real one: one setting a line. */
 function perfReview(text: string): PerfReview {
-  const found: PerfReview["found"] = { settings: [], engine: [], video: [], leftOut: [], wholeFile: /^\s*"?GameInfo"?/i.test(text) };
+  const found: PerfReview["found"] = { settings: [], engine: [], video: [], leftOut: [], wholeFile: /^\s*"?GameInfo"?/i.test(text), former: [], madeFrom: null };
   let section = "";
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\/\/.*$/, "").trim();
@@ -422,6 +423,7 @@ function perfReview(text: string): PerfReview {
     else if (/^(SceneSystem|RenderSystem)$/.test(section)) found.engine.push({ path: [section, name], value });
     else if (!found.wholeFile || GAME_CONVARS[name] !== value) found.settings.push({ name, value });
   }
+  if (found.wholeFile && found.settings.some((s) => s.name === "sv_minrate" && s.value === "98304")) Object.assign(found, { former: ["sv_minrate"], madeFrom: "2026-10-13" });
   if (found.settings.length + found.engine.length + found.video.length === 0) throw { code: "invalid", message: 'No settings were found. Paste a gameinfo.gi, its ConVars block, a video.txt, or lines such as "fps_max 240".' };
   return { found, rows: perfRowsOf({ ...found, off: [] }) };
 }

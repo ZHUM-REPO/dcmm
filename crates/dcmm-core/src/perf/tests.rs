@@ -157,6 +157,16 @@ fn a_whole_file_is_reduced_to_what_it_changes() {
 }
 
 #[test]
+fn conditions_after_a_value_are_no_settings() {
+    // As the game's own file had them until March 2026.
+    let text = "ConVars\n{\n\t\"a_b\" \"1\"\t[ !$OSX ]\n\t\"c_d\" \"2\" [ $LINUX || $OSX ] // only there\n\t\"e_f\" \"3\" [$WIN32]\n\t\"g_h\" \"4\"\n}";
+    let found = read(text, None).unwrap();
+    assert_eq!(found.settings, [set("a_b", "1"), set("c_d", "2"), set("e_f", "3"), set("g_h", "4")]);
+    // Brackets that are something else stay a word.
+    assert_eq!(read("ConVars\n{\n\"a_b\" [1\n}", None).unwrap().settings, [set("a_b", "[1")]);
+}
+
+#[test]
 fn blocks_and_lines_are_read_in_every_form() {
     let names = |t: &str| read(t, Some(&game())).unwrap().settings.into_iter().map(|s| (s.name, s.value)).collect::<Vec<_>>();
     let expected = vec![("fps_max".to_string(), "400".to_string()), ("r_shadows".to_string(), "0".to_string())];
@@ -403,10 +413,12 @@ fn steps_can_be_undone_and_older_versions_brought_back() {
 
 #[test]
 fn a_config_brings_its_video_settings_along() {
-    const VIDEO: &str = "\"video.cfg\"\n{\n\t\"Version\"\t\t\"20\"\n\t\"setting.defaultres\"\t\t\"2560\"\n\t\"setting.fps_max\"\t\t\"400\"\n\t\"setting.r_shadows\"\t\t\"1\"\n}\n";
+    const VIDEO: &str = "\"video.cfg\"\n{\n\t\"Version\"\t\t\"20\"\n\t\"setting.defaultres\"\t\t\"2560\"\n\t\"setting.fps_max\"\t\t\"400\"\n\t\"setting.useadvanced\"\t\t\"0\"\n\t\"setting.r_shadows\"\t\t\"1\"\n}\n";
     let (_dir, game, mut m) = world();
     let video = game.citadel().join("cfg").join("video.txt");
     let now = || std::fs::read_to_string(&video).unwrap();
+    // Without the game's own preset, which would put its values back.
+    let advanced = VIDEO.replace("advanced\"\t\t\"0\"", "advanced\"\t\t\"1\"");
 
     // Shared as one text: lines for gameinfo.gi and a video.txt.
     let text = "fps_max 240\n\"video.cfg\"\n{\n\"VendorID\" \"1\"\n\"setting.defaultres\" \"800\"\n\"setting.fps_max\" \"0\"\n\"setting.r_shadows\" \"0\"\n}\n";
@@ -423,7 +435,7 @@ fn a_config_brings_its_video_settings_along() {
     std::fs::create_dir_all(video.parent().unwrap()).unwrap();
     std::fs::write(&video, VIDEO).unwrap();
     assert!(m.perf_view().in_game == InGame::No && m.perf_sync().unwrap());
-    assert_eq!(now(), VIDEO.replace("\"400\"", "\"0\"").replace("\"1\"\n}", "\"0\"\n}"));
+    assert_eq!(now(), advanced.replace("\"400\"", "\"0\"").replace("\"1\"\n}", "\"0\"\n}"));
     let view = m.perf_view();
     assert!(view.in_game == InGame::Yes && view.video.written == 2 && view.video.saved_at.is_some());
     let mark = m.setup().unwrap().performance.unwrap();
@@ -434,7 +446,7 @@ fn a_config_brings_its_video_settings_along() {
     assert_eq!(rows.video, [Row { name: "fps_max".into(), value: "0".into(), game: Some("400".into()), on: true }, Row { name: "r_shadows".into(), value: "0".into(), game: Some("1".into()), on: true }]);
     m.perf_change(&id, Change { off: Some(vec!["video/fps_max".into()]), ..Change::default() }).unwrap();
     m.perf_sync().unwrap();
-    assert_eq!((now(), value_in(&std::fs::read_to_string(game.gameinfo()).unwrap(), "fps_max").as_deref()), (VIDEO.replace("\"1\"\n}", "\"0\"\n}"), Some("240")), "only the one in video.txt");
+    assert_eq!((now(), value_in(&std::fs::read_to_string(game.gameinfo()).unwrap(), "fps_max").as_deref()), (advanced.replace("\"1\"\n}", "\"0\"\n}"), Some("240")), "only the one in video.txt");
     assert_ne!(m.setup().unwrap().performance.unwrap(), mark, "the crash check sees it");
     assert_eq!(m.perf_history()[0].diffs, [Diff { name: "video/fps_max".into(), before: Some("0".into()), after: None }]);
     // Shared again, without the one that is off.
@@ -463,7 +475,8 @@ fn a_config_brings_its_video_settings_along() {
     assert!(m.perf_change(&only.id, bad).unwrap_err().to_string().contains("r_shadows"));
     // Changed in the game: named, and left or taken back.
     std::fs::write(&video, VIDEO).unwrap();
-    assert_eq!(m.perf_view().video.changed.len(), 1);
-    m.video_answer(&["r_shadows".into()], false).unwrap();
+    let changed: Vec<String> = m.perf_view().video.changed.into_iter().map(|c| c.name).collect();
+    assert_eq!(changed, ["useadvanced", "r_shadows"]);
+    m.video_answer(&changed, false).unwrap();
     assert!(m.perf_sync().unwrap() && m.perf_view().video.changed.is_empty() && now() != VIDEO);
 }

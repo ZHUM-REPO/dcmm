@@ -439,6 +439,21 @@ input[type="color"] {
   background: var(--danger-soft);
 }
 
+/* What follows a list, a text box or another notice keeps its distance. */
+.unit-list + p,
+.conflict-list + p,
+.code-box + p,
+.share-code + p,
+.preset-new + p,
+.plain-list + .btn,
+.game-version-list + .btn,
+.backdrop-settings .field + p,
+.manage-files-head + .notice,
+.link-search + .notice,
+.modal-body > .notice + .notice {
+  margin-top: 8px;
+}
+
 /* ---- cards -------------------------------------------------------------- */
 
 .card {
@@ -650,6 +665,12 @@ input[type="color"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A question names what it is about: all of it. */
+.modal-sm .modal-head h2 {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .modal-body {

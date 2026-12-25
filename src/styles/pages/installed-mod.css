@@ -154,6 +154,7 @@
 /* The fonts a mod brings, each with a line in it. */
 .mod-fonts-head {
   justify-content: space-between;
+  margin: 18px 0 8px;
 }
 
 .mod-fonts-head h3 {

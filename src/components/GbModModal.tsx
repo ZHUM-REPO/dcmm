@@ -249,6 +249,8 @@ export function GbModModal() {
                 ...details.embeds.slice(0, 4).map((video) => ({ kind: "video" as const, video })),
               ];
               const current = media[Math.min(image, Math.max(0, media.length - 1))];
+              // A sound without a picture: only its player.
+              if (!current && !details.thumbnail && details.audioUrl) return null;
               return (
                 <>
                   <div className="gb-main-image">

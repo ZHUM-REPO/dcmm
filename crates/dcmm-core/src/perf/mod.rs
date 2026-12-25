@@ -12,6 +12,7 @@
 //! A config can carry video settings along as well; [`crate::video`] puts
 //! those into the game's `video.txt`.
 
+mod former;
 mod read;
 mod saved;
 #[cfg(test)]

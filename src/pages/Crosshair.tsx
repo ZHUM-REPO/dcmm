@@ -1,6 +1,6 @@
 import { ClipboardPaste, Copy, Gamepad2, Save, Trash2, Undo2, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, Modal, Notice, PageHead, Segmented, Toggle } from "../components/ui";
+import { Button, Modal, Notice, PageHead, Segmented, Toggle } from "../components/ui";
 import { api, copyText } from "../lib/api";
 import { BUILT_IN, complete, draw, followsWeapon, fromHex, GAME_DEFAULT, hex, type Preset, reach, WEAPONS } from "../lib/crosshair";
 import { listed } from "../lib/format";
@@ -357,7 +357,7 @@ export function CrosshairPage() {
             ))}
           </div>
           <form
-            className="row"
+            className="row preset-new"
             onSubmit={(e) => {
               e.preventDefault();
               const name = presetName.trim();
@@ -372,7 +372,7 @@ export function CrosshairPage() {
               Save preset
             </Button>
           </form>
-          {presets.length === 0 && <Badge>Your saved presets appear next to the built-in ones</Badge>}
+          {presets.length === 0 && <p className="faint small">Your saved presets appear next to the built-in ones.</p>}
         </section>
       </div>
 

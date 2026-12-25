@@ -319,7 +319,8 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   showMod: (openMod) => set({ openMod }),
   showInstalled: (openInstalled) => set({ openInstalled }),
-  showConfigIn: (configSource) => set(configSource ? { configSource, page: "performance" } : { configSource }),
+  // A mod's page would lie on top of the window that shows it.
+  showConfigIn: (configSource) => set(configSource ? { configSource, page: "performance", openMod: null, openInstalled: null } : { configSource }),
   showPreview: (previewing) => {
     if (previewing) logger.debug(`preview: opened for ${previewing.modId ?? previewing.hero}${previewing.unit === undefined ? "" : `, VPK ${previewing.unit + 1}`}${previewing.colors ? ", to change its colors" : ""}`);
     set({ previewing });

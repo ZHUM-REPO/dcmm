@@ -26,11 +26,13 @@ interface PerfSettingsProps {
   rows: PerfRows;
   /** What a setting came with, by name; the start of the "changed" mark. */
   came: Record<string, string>;
+  /** Names of those that are the game's own values of before an update. */
+  former?: string[];
 }
 
 type Show = "all" | "changed" | "differs" | "missing";
 
-export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) {
+export function PerfSettings({ draft, onDraft, rows, came, former }: PerfSettingsProps) {
   const [filter, setFilter] = useState("");
   const [show, setShow] = useState<Show>("all");
   const names = useMemo(() => draft.settings.map((s) => s.name), [draft.settings]);
@@ -46,6 +48,7 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
     [rows, asked],
   );
   const first = useMemo(() => new Map(Object.entries(came).map(([name, value]) => [lower(name), value])), [came]);
+  const old = useMemo(() => new Set(former?.map(lower)), [former]);
 
   const row = (name: string, value: string): PerfRow => ({ name, value, game: game.get(lower(name)) ?? null, on: !draft.off.has(lower(name)) });
   const settings = draft.settings.map((s) => row(s.name, s.value));
@@ -79,6 +82,11 @@ export function PerfSettings({ draft, onDraft, rows, came }: PerfSettingsProps) 
           {bare(r.name)}
         </span>
       </label>
+      {old.has(lower(r.name)) && !isOther(r) && (
+        <Badge tone="muted" title="The game had this value itself before an update. The author did not choose it">
+          game's old value
+        </Badge>
+      )}
       {missing.has(r.name) && (
         <Badge tone="warning" title="Your version of Deadlock has no setting of this name and ignores it">
           not in your game

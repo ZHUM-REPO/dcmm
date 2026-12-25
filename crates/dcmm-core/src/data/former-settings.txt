@@ -1,0 +1,209 @@
+# The settings in the game's own gameinfo.gi, version by version.
+@2024-08-10	5044
+@2024-08-15	5059
+@2024-09-13	5136
+@2024-09-14	5151
+@2024-09-16	5165
+@2024-09-26	5201
+@2024-10-04	5237
+@2024-11-07	5339
+@2024-11-22	5375
+@2024-11-23	5395
+@2024-12-06	5413
+@2024-12-14	5433
+@2025-02-25	5496
+@2025-02-27	5506
+@2025-04-04	5524
+@2025-05-08	5554
+@2025-05-09	5576
+@2025-08-18	5747
+@2025-08-25	5835
+@2025-08-28	5864
+@2025-08-28	5865
+@2025-08-29	5869
+@2025-10-23	5952
+@2025-10-24	5953
+@2026-01-22	6127
+@2026-02-11	6281
+@2026-03-06	6359
+@2026-03-14	6395
+@2026-03-26	6416
+@2026-04-28	6462
+@2026-07-30	6652
+@2026-09-29	6711
+@2026-10-20	6801
+@2026-11-18	6863
+@2026-12-10	6905
+Engine2/Capable64Bit	0=1
+Engine2/DefensiveConCommands	0=1
+Engine2/DisableLoadingPlaque	18=1
+Engine2/HasModAppSystems	0=1
+Engine2/LocalServerClientAccess	30=1
+Engine2/MapMaxCoord	31=32768
+Engine2/PauseOnCtrlConsole	31=0
+Engine2/PauseSinglePlayerOnGameOverlay	0=1
+Engine2/RenderingPipeline/DistanceField	0=1
+Engine2/RenderingPipeline/SupportsMSAA	0=0
+Engine2/RenderingPipeline/Tonemapping_UseLogLuminance	0=1	15-
+Engine2/URLName	0=citadel
+MaterialSystem2/RenderModes/tools	0=ToolsUtil
+NetworkSystem/BetaUniverse/FakeJitter	0=off
+NetworkSystem/BetaUniverse/FakeLag	0=40
+NetworkSystem/BetaUniverse/FakeLoss	0=.1
+NetworkSystem/BetaUniverse/FakeReorderDelay	0=0
+NetworkSystem/BetaUniverse/FakeReorderPct	0=0
+NetworkSystem/SkipRedundantChangeCallbacks	13=1
+Particles/BindlessParticleShader	31=1
+Particles/EnableParticleShaderFeatureBranching	0=1
+Particles/Features	6=non_homogenous_forward_layer_only
+Particles/Float16HDRBackBuffer	0=1
+Particles/PET_SupportFadingOpaqueModels	0=1
+Particles/ParticlePixelCBSlot	0=4	12-
+Particles/ParticleVertexCBSlot	0=4	12-
+RenderSystem/AlwaysPreloadTexturesInGame	5=0	24-
+RenderSystem/GraphicsPipelineLibrary	0=1	31-
+RenderSystem/IndexBufferPoolSizeMB	0=32
+RenderSystem/LowLatency	11=1
+RenderSystem/MinStreamingPoolSizeMB	0=1024
+RenderSystem/MinStreamingPoolSizeMBTools	8=2048
+RenderSystem/SwapChainSampleableDepth	0=1	31-
+RenderSystem/Use32BitDepthBuffer	0=1	24=0
+RenderSystem/Use32BitDepthBufferWithoutStencil	0=1	24=0
+RenderSystem/UseReverseDepth	0=1
+RenderSystem/VulkanAdditionalShaderCache	0=vulkan_shader_cache.foz	31-
+RenderSystem/VulkanDefrag	0=1
+RenderSystem/VulkanMutableSwapchain	0=1
+RenderSystem/VulkanOnly	0=1	28-
+RenderSystem/VulkanOnlyTestProbability	0=0
+RenderSystem/VulkanOnly_Linux	28=1	31-
+RenderSystem/VulkanRequireDescriptorIndexing	0=1
+RenderSystem/VulkanRequireSubgroupWaveOpSupport	0=1
+RenderSystem/VulkanStagingPMBSizeLimitMB	0=128	5=384
+RenderSystem/VulkanSteamAppShaderCache	0=1	31-
+RenderSystem/VulkanSteamDownloadedShaderCache	0=1	31-
+RenderSystem/VulkanSteamShaderCache	0=1	31-
+SceneSystem/CSMCascadeResolution	0=2048
+SceneSystem/ComputeShaderSkinning	0=1
+SceneSystem/CubemapFog	0=1
+SceneSystem/DefaultShadowTextureHeight	0=6144
+SceneSystem/DefaultShadowTextureWidth	0=6144
+SceneSystem/DisableLateAllocatedTransformBuffer	0=1	31-
+SceneSystem/DynamicShadowResolution	0=1
+SceneSystem/FogCachedShadowAtlasHeight	0=3072	2=1024	17=2048	32-
+SceneSystem/FogCachedShadowAtlasHeightTools	32=2048
+SceneSystem/FogCachedShadowAtlasWidth	0=3072	2=1024	17=2048	32-
+SceneSystem/FogCachedShadowAtlasWidthTools	32=2048
+SceneSystem/FogCachedShadowTileSize	0=256	24=128	32-
+SceneSystem/FogCachedShadowTileSizeTools	32=128
+SceneSystem/FrameBufferCopyFormat	0=R11G11B10F
+SceneSystem/GpuLightBinner	0=1
+SceneSystem/GpuLightBinnerSunLightFastPath	0=1
+SceneSystem/LayerBatchThresholdFullsort	0=20	31-
+SceneSystem/NonTexturedGradientFog	0=1
+SceneSystem/SunLightManagerCount	0=0
+SceneSystem/SunLightManagerCountTools	0=0
+SceneSystem/SunLightMaxCascadeSize	0=4
+SceneSystem/SunLightShadowRenderMode	0=Depth
+SceneSystem/Tonemapping	15=0
+SceneSystem/TransformTextureRowCount	0=2048	24=1024
+SceneSystem/TransformTextureRowCountToolsMode	24=6144
+SceneSystem/VolumetricFog	0=1
+SceneSystem/WellKnownLightCookies/blank	0=materials/effects/lightcookies/blank.vtex
+SceneSystem/WellKnownLightCookies/flashlight	0=materials/effects/lightcookies/flashlight.vtex
+WorldRenderer/BindlessSceneObjectDesc	0=CitadelBindlessDesc
+WorldRenderer/EnvironmentMapCacheSize	0=175	17-
+WorldRenderer/EnvironmentMapCacheSizeTools	0=300
+WorldRenderer/EnvironmentMapColorSpace	0=linear
+WorldRenderer/EnvironmentMapFaceSize	0=256
+WorldRenderer/EnvironmentMapFormat	0=BC6H
+WorldRenderer/EnvironmentMapMipProcessor	0=GGXCubeMapBlur
+WorldRenderer/EnvironmentMapPreviewFormat	0=BC6H
+WorldRenderer/EnvironmentMapRenderSize	0=1024
+WorldRenderer/EnvironmentMapUseCubeArray	0=1
+WorldRenderer/EnvironmentMaps	0=1
+WorldRenderer/GrassCastsShadows	0=1
+always_perform_full_spatial_partition_update	31=1
+audio_enclosure_calc_enabled	31=0
+citadel_enable_vdata_sound_preload	12=true
+citadel_match_data_interval	22=10	23-
+cl_aggregate_particles	19=true	20-	21=true
+cl_async_usercmd_send	12=false
+cl_async_usercmd_send_disabled_recvmargin_min	24=0.5
+cl_clock_buffer_ticks	7=1
+cl_disconnect_soundevent	0=citadel.convar.stop_all_game_layer_soundevents
+cl_interp_parallel	31=1
+cl_interp_ratio	10=0
+cl_joystick_enabled	0=0
+cl_max_particle_pvs_aabb_edge_length	3=1024	4=100
+cl_poll_network_early	9=0
+cl_tickpacket_desired_queuelength	0=1	24=0	31=1
+cl_tickpacket_recvmargin_desired	24=5
+cl_updaterate	31=128
+cl_usesocketsforloopback	0=1
+cloth_filter_transform_stateless	0=1	8=0
+cq_buffer_bloat_msecs_max	0=120
+disable_source_soundscape_trace	0=1
+fps_max	0=400
+fps_max_ui	0=120
+in_button_double_press_window	0=0.3
+iv_parallel_restore	25=1
+lb_cubemap_normalization_max	31=1
+nav_gen_connect_dist_a	31=2.0
+net_gather_child_fields_only	31=1
+panorama_classes_perf_warning_threshold_ms	0=0.75
+panorama_disable_render_target_cache	12=0
+panorama_joystick_enabled	0=0
+panorama_js_minidumps	0=1
+panorama_skip_composition_layer_content_paint	16=1
+parallel_perform_invalidate_physics	31=1
+parallel_update_surrounding_bounds_in_spatial_partition_update	31=1
+phys_agg_world_compounds	31=0
+phys_cull_internal_mesh_contacts	34=1
+r_add_views_in_pre_output	29=1
+r_particle_allowprerender	26=false	27-
+r_particle_batch_collections	31=1
+rate	0=786432
+reset_voice_on_input_stallout	0=0
+sc_layer_batch_threshold_fullsort	31=20
+snd_envelope_rate	0=100.0
+snd_event_browser_default_stack	0=citadel_default_3d
+snd_event_browser_focus_events	1=true
+snd_report_audio_nan	10=1
+snd_sos_max_event_base_depth	24=10
+snd_soundmixer	0=Default_Mix
+snd_soundmixer_update_maximum_frame_rate	0=0
+snd_steamaudio_active_hrtf	0=0
+snd_steamaudio_baked_dimensions_probelookup_usealternate	31=1
+snd_steamaudio_custombake_dimensions_outsidefield_bake_enabled	31=0
+snd_steamaudio_custombake_dimensions_size_and_inout_bake_enabled	31=1
+snd_steamaudio_custombake_dimensions_smallsizefield_bake_enabled	31=0
+snd_steamaudio_dimensions_grid_height_max	31=100
+snd_steamaudio_dimensions_max_ray_length	31=2500
+snd_steamaudio_enable_custom_hrtf	0=0
+snd_steamaudio_enable_pathing	0=0
+snd_steamaudio_enable_reverb	31=0
+snd_steamaudio_invalid_path_length	0=0.0
+snd_steamaudio_ir_duration	0=1.0	31-
+snd_steamaudio_load_dimensions_data	31=1
+snd_steamaudio_load_materials_data	31=0
+snd_steamaudio_load_occlusion_data	31=0
+snd_steamaudio_load_pathing_data	0=0
+snd_steamaudio_load_reverb_data	0=0
+snd_steamaudio_max_probes_customdata_dimensions	31=100000
+snd_steamaudio_pathing_order	31=3
+snd_steamaudio_pathing_order_rendering	31=3
+snd_steamaudio_reverb_level_db	31=-6
+snd_steamaudio_reverb_update_rate	0=10.0	31-
+snd_ui_positional	0=1
+snd_ui_spatialization_spread	0=2.4
+sos_use_guid_filter	24=1
+speaker_config	0=0
+sv_lagcomp_filterbyviewangle	15=false
+sv_maxunlag	0=0.200	14=0.500
+sv_maxunlag_player	14=0.200
+sv_minrate	0=98304	33=133120
+sv_parallel_checktransmit	31=2
+update_all_keyframed_in_spatial_partition_update	31=0
+voice_always_sample_mic	0=0
+voice_in_process	0=1
+voice_input_stallout	0=0.5

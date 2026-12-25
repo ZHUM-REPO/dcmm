@@ -113,7 +113,7 @@
   text-transform: none;
 }
 
-.perf-rows section > header > :last-child {
+.perf-rows section > header > :last-child:not(h3) {
   margin-left: auto;
 }
 

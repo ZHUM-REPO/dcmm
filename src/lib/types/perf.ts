@@ -46,7 +46,17 @@ export interface PerfRows {
 }
 
 export interface PerfReview {
-  found: { settings: PerfSetting[]; engine: PerfEngineSetting[]; video: PerfSetting[]; leftOut: string[]; wholeFile: boolean };
+  found: {
+    settings: PerfSetting[];
+    engine: PerfEngineSetting[];
+    video: PerfSetting[];
+    leftOut: string[];
+    wholeFile: boolean;
+    /** Names of settings that are the game's own of before an update, not the author's. */
+    former: string[];
+    /** The day of the game's file it was made from, when that is an older one: "2026-10-13". */
+    madeFrom: string | null;
+  };
   rows: PerfRows;
 }
 

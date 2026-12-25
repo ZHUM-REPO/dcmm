@@ -207,7 +207,8 @@ impl Checker {
         if let Some((_, models)) = self.kept.models.get(&key).filter(|(then, _)| *then == with) {
             return Ok(models.clone());
         }
-        let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).collect();
+        let left_over = citadel.map(|citadel| self.left_over(citadel, m, unit)).unwrap_or_default();
+        let wanted: HashSet<&str> = unit.model_paths.iter().map(String::as_str).filter(|p| !left_over.contains(*p)).collect();
         let files = vpk::read_files(&unit.dir_file, &unit.chunk_files, |p| wanted.contains(p), MAX_MODEL_BYTES)
             .map_err(|e| e.to_string())?;
         let old = citadel.map(|citadel| self.old_skeletons(citadel, m)).unwrap_or_default();
@@ -233,6 +234,41 @@ impl Checker {
         Ok(reports)
     }
 
+    /// Which files of one of a mod's VPKs name which.
+    fn names(&mut self, m: &CheckMod, unit: &CheckUnit) -> Names {
+        let Some(s) = sig(&unit.dir_file) else { return Names::default() };
+        let key = key_of(m, unit);
+        if let Some((_, names)) = self.kept.names.get(&key).filter(|(then, _)| *then == s) {
+            return names.clone();
+        }
+        let names = needs::of(&unit.dir_file, &unit.chunk_files).unwrap_or_else(|e| {
+            log::warn!("health: what the files of mod {} need could not be read: {e}", m.id);
+            Names::default()
+        });
+        self.kept.names.insert(key, (s, names.clone()));
+        self.news = true;
+        names
+    }
+
+    /// The hero models of a mod that the game never loads, such as a copy
+    /// that its author kept beside the one in use.
+    fn left_over(&mut self, citadel: &Path, m: &CheckMod, unit: &CheckUnit) -> HashSet<String> {
+        if unit.model_paths.len() < 2 {
+            return HashSet::new();
+        }
+        let gone = self.tables.missing(citadel, unit.model_paths.clone());
+        let there = |path: &str| heromodels::hero_of(path).is_some() || !gone.iter().any(|g| g == path);
+        if unit.model_paths.iter().all(|p| there(p)) {
+            return HashSet::new();
+        }
+        let names = self.names(m, unit);
+        let out: HashSet<String> = unit.model_paths.iter().filter(|p| names.is_left_over(p, &there)).cloned().collect();
+        for path in &out {
+            log::info!("health: nothing leads the game to {path} in mod {}, so it is not looked at", m.id);
+        }
+        out
+    }
+
     /// The files each of these mods names that are not in the VPK that names
     /// them, nor in the game.
     pub fn lost(&mut self, citadel: &Path, mods: &[CheckMod]) -> Vec<Vec<Need>> {
@@ -241,32 +277,13 @@ impl Checker {
             log::debug!("health: the engine's own files were not found, so mods are not checked for lost files");
             return vec![Vec::new(); mods.len()];
         }
-        let mut all: Vec<Vec<Need>> = Vec::with_capacity(mods.len());
-        for m in mods {
-            let mut needs: Vec<Need> = Vec::new();
-            for unit in &m.units {
-                let Some(s) = sig(&unit.dir_file) else { continue };
-                let key = key_of(m, unit);
-                let kept = self.kept.needs.get(&key).filter(|(then, _)| *then == s).map(|(_, needs)| needs.clone());
-                let found = match kept {
-                    Some(found) => found,
-                    None => {
-                        let found = needs::of(&unit.dir_file, &unit.chunk_files).unwrap_or_else(|e| {
-                            log::warn!("health: what the files of mod {} need could not be read: {e}", m.id);
-                            Vec::new()
-                        });
-                        self.kept.needs.insert(key, (s, found.clone()));
-                        self.news = true;
-                        found
-                    }
-                };
-                needs.extend(found);
-            }
-            all.push(needs);
-        }
-        let asked: HashSet<&String> = all.iter().flatten().map(|n| &n.file).collect();
+        let names: Vec<Vec<Names>> = mods.iter().map(|m| m.units.iter().map(|unit| self.names(m, unit)).collect()).collect();
+        // Of a VPK that lacks something it also counts which of its own files are in use.
+        let lacking = || names.iter().flatten().filter(|n| !n.lacks.is_empty());
+        let asked: HashSet<&String> = lacking().flat_map(|n| n.lacks.keys().chain(n.own.keys())).collect();
         let gone: HashSet<String> = self.tables.missing(citadel, asked.into_iter().cloned().collect()).into_iter().collect();
-        all.iter_mut().for_each(|needs| needs.retain(|n| gone.contains(&n.file)));
+        let there = |path: &str| heromodels::hero_of(path).is_some() || !gone.contains(path);
+        let mut all: Vec<Vec<Need>> = names.iter().map(|units| units.iter().flat_map(|n| n.needs(&there)).filter(|n| gone.contains(&n.file)).collect()).collect();
 
         // Some of the game's own files name what is not there, either.
         let pak = citadel.join(PAK);
