@@ -189,7 +189,8 @@ NSFW mods. 0.104.0 puts right what the test in the running game found, and
 has the server picker, 0.108.0 "Did you know" hints, and 0.109.0 the live
 match. 0.110.0 carries a mod's own animations over to the game's present
 skeleton, the last of DMM's repairs for old models that was left, and has the
-first part of the clean-up for 1.0. Next:
+first part of the clean-up for 1.0. 0.111.0 puts right what the tests of 0.109.0
+and 0.110.0 in the running game showed. Next:
 
 1. Effects and cloth that move in the 3D preview.
 2. Plugins and other sources of mods.

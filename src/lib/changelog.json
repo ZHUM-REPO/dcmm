@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.111.0",
+    "date": "2026-12-25",
+    "added": [],
+    "changed": [],
+    "fixed": [
+      "Live match: the chart of the lead could jump for a moment when both teams' numbers changed at the same time."
+    ]
+  },
+  {
     "version": "0.110.0",
     "date": "2026-12-24",
     "added": [

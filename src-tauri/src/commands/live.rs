@@ -66,7 +66,7 @@ fn look(app: &AppHandle) -> LiveView {
         // Closed in the middle of a match or after it: the match stays.
         _ => {
             if let Some(game) = watched.last.as_mut().and_then(|live| live.game.as_mut()) {
-                game.over = true;
+                game.end();
             }
             out.live = watched.last.clone();
         }

@@ -266,7 +266,7 @@ impl Follower {
                 // until there is more of it, or another one.
                 if seen.map != map {
                     if let Some(game) = game {
-                        game.over = true;
+                        game.end();
                     }
                 }
             }
@@ -285,8 +285,31 @@ impl LiveMatch {
         !back && (!self.over || !before.players.is_empty() && report.team.players.iter().all(|p| before.players.iter().any(|q| q.name == p.name)))
     }
 
+    /// The player has left it, or the game was closed.
+    pub fn end(&mut self) {
+        self.over = true;
+        if let Some(at) = self.clock {
+            self.moment(at);
+        }
+    }
+
+    /// A point of the chart for this time of the clock, when the last one is
+    /// long enough ago.
+    fn moment(&mut self, at: u32) {
+        if self.friends.players.is_empty() || self.moments.last().is_some_and(|last| at < last.at + STEP) {
+            return;
+        }
+        let mine = self.friends.players.iter().find(|p| p.me).and_then(|p| p.souls);
+        self.moments.push(Moment { at, lead: i64::from(self.friends.souls) - i64::from(self.enemies.souls), mine });
+    }
+
     fn take(&mut self, Report { friends, clock, open, mut team }: Report) {
         self.over = false;
+        // The two teams write one after the other. Once the clock has gone
+        // on, both have said how it was before.
+        if let Some(was) = self.clock.filter(|was| clock.is_some_and(|now| now != *was)) {
+            self.moment(was);
+        }
         self.clock = clock.or(self.clock);
         if open {
             self.counted = self.clock;
@@ -300,12 +323,6 @@ impl LiveMatch {
             }
         }
         *before = team;
-        let Some(at) = self.clock else { return };
-        if self.friends.players.is_empty() || self.moments.last().is_some_and(|last| at < last.at + STEP) {
-            return;
-        }
-        let mine = self.friends.players.iter().find(|p| p.me).and_then(|p| p.souls);
-        self.moments.push(Moment { at, lead: i64::from(self.friends.souls) - i64::from(self.enemies.souls), mine });
     }
 }
 
@@ -405,7 +422,7 @@ mod tests {
         let (me, gone, enemy) = (&game.friends.players[0], &game.friends.players[1], &game.enemies.players[0]);
         assert!(me.me && me.back_in.is_none() && gone.disconnected && enemy.dead && enemy.back_in == Some(12), "{game:?}");
         assert_eq!((me.hero.as_str(), me.level, me.assists, me.objective_damage), ("Haze", Some(7), Some(3), Some(450)));
-        assert_eq!(game.moments, [Moment { at: 10, lead: 900, mine: Some(500) }, Moment { at: 20, lead: 1200, mine: Some(2000) }], "one every few seconds");
+        assert_eq!(game.moments, [Moment { at: 10, lead: -300, mine: Some(500) }], "one every few seconds, once both teams have said how it was");
 
         // Back in the hideout: how it was at last stays to be seen, whoever
         // stands around there.
@@ -414,6 +431,7 @@ mod tests {
         fs::write(&log, &text).unwrap();
         let live = follower.look(&heroes, 0).unwrap();
         assert!(live.scene.phase == Phase::Hideout && live.game.as_ref().is_some_and(|g| g.over && g.friends.souls == 2400));
+        assert_eq!(live.game.unwrap().moments.last(), Some(&Moment { at: 20, lead: 1200, mine: Some(2000) }), "how it ended is the last point");
         // Coming back into the same match goes on with it.
         text += "12/24 20:41:00 [Client] Map: \"dl_midtown\"\n";
         fs::write(&log, &text).unwrap();
@@ -421,19 +439,19 @@ mod tests {
         text += &line("TeamFriendly", "1:30", &[("Haze", "4.0k", "m"), ("Abrams", "400", "x")]);
         fs::write(&log, &text).unwrap();
         let game = follower.look(&heroes, 0).unwrap().game.unwrap();
-        assert_eq!((game.over, game.moments.len(), game.enemies.souls), (false, 3, 1200));
+        assert_eq!((game.over, game.moments.len(), game.enemies.souls), (false, 2, 1200));
         // The next one begins at nothing.
         text += "12/24 20:49:00 [Client] Map: \"<empty>\"\n12/24 20:50:00 [Client] Map: \"dl_midtown\"\n";
         text += &line("TeamFriendly", "0:05", &[("Ivy", "10", "m")]);
         fs::write(&log, &text).unwrap();
         let game = follower.look(&heroes, 0).unwrap().game.unwrap();
-        assert!(!game.over && game.moments.len() == 1 && game.enemies.players.is_empty(), "{game:?}");
+        assert!(!game.over && game.moments.is_empty() && game.enemies.players.is_empty(), "{game:?}");
         // Later, but with others: another one as well.
         text += "12/24 20:58:00 [Client] Map: \"dl_hideout\"\n12/24 20:59:00 [Client] Map: \"dl_midtown\"\n";
         text += &line("TeamFriendly", "0:20", &[("Haze", "10", "m")]);
         fs::write(&log, &text).unwrap();
         let game = follower.look(&heroes, 0).unwrap().game.unwrap();
-        assert_eq!((game.moments.len(), game.friends.players[0].hero.as_str()), (1, "Haze"));
+        assert_eq!((game.moments.len(), game.friends.players[0].hero.as_str()), (0, "Haze"));
     }
 
     #[test]

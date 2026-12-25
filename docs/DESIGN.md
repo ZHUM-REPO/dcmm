@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.110.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.111.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -1251,6 +1251,16 @@ manager test that exports variants, a GameBanana mod, a mod switched off
 and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
+
+**0.111.0: what the tests in the running game showed.** 0.109.0's exe was run against the real game before
+it was published: DCMM made its VPK of the game's top bar, the game ran the
+script, and the page showed both teams, the clock, the note about the
+scoreboard, and after Tab the kills, deaths and assists; back in the hideout and
+with the game closed the match stayed as it ended. One thing showed: the two
+teams write their lines one after the other, and a point of the chart was taken
+after the first, so the lead jumped for a moment when both changed at once. A
+point is now taken once the clock has gone on (`LiveMatch::moment`), and how a
+match ended is its last point.
 
 **0.110.0: a mod's own animations go along.** 0.94.0 puts the game's own
 skeleton in the place of a mod's old copy, and stopped where the mod has
