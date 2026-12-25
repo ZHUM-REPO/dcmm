@@ -1,12 +1,12 @@
 {
-  "version": "0.118.0",
-  "notes": "Notifications: what DCMM has to say while another window is in front, and during a game all of it in one when you are done. Switch them on in Settings > Application.",
+  "version": "0.119.0",
+  "notes": "Choose where DCMM's messages appear in the window (Settings > Application), and one message per download that shows how far it is.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.118.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.118.0-setup.exe",
-    "size": 6129725,
-    "sha256": "ed85e71ff4bf9838c1598686f8a31fd4cfdce22fd5ec72d960990bdd3a2377ab"
+    "name": "DCMM-0.119.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.119.0-setup.exe",
+    "size": 6129231,
+    "sha256": "4b605571194472c5b743d7a7ab9d96ca1842646558301987b7f979d71f9a66f8"
   },
-  "signature": "2Ys5Qh8h7869tkGykOaUzw/5wUWg1kARrWjzfLuggwmxb+hQIFzK8GtWCQ7hbVmHLhBEJgWSxqs6tzgYLX7fCw=="
+  "signature": "njbGL2fI4zJH57nk30PQMomgp9KqUfchaQYVn5vQbSJdIhLZXrimBrMrSifNAffTHdlnGKGjaa5QlS0MTFYsCw=="
 }
