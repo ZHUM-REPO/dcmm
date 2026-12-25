@@ -186,6 +186,15 @@ const hangs = () => page.evaluate(() => document.querySelector(".preview-stage c
 const hangsAs = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.cloth ?? "") === w, want, { timeout: 15_000 });
 /** "seen", "none" (nothing to be seen just now), "off", or "" for a model without. */
 const effectsAre = (want) => page.waitForFunction((w) => (document.querySelector(".preview-stage canvas")?.dataset.effects ?? "") === w, want, { timeout: 15_000 });
+/** Looks until the picture shows this: a slow machine draws few of them in a second. */
+const until = async (shows, what) => {
+  let seen = await colors();
+  for (let i = 0; i < 25 && !shows(seen); i++) {
+    await page.waitForTimeout(200);
+    seen = await colors();
+  }
+  expect(shows(seen), `${what}: ${JSON.stringify(seen)}`);
+};
 /** A button over the 3D preview. */
 const switchOf = (label) => page.locator(`.preview-tools button[aria-label="${label}"]`);
 
@@ -5698,8 +5707,7 @@ try {
     const [one, two] = [JSON.stringify(await colors()), JSON.stringify(await colors())];
     expect(one === two, `they hold still: ${one} ${two}`);
     await switchOf("Let it move").click();
-    await page.waitForTimeout(350);
-    expect(JSON.stringify(await colors()) !== one, "and go on");
+    await until((now) => JSON.stringify(now) !== one, "and go on");
     // They would be in the way of what is to be picked.
     await page.click('.preview-side [role="radio"]:has-text("Colors")');
     await effectsAre("off");
@@ -5754,9 +5762,7 @@ try {
     expect(offered.join("|") === "With the movement|Shield (changed by a mod)|Cast|Muzzle flash", `what there is: ${offered.join("|")}`);
     await effect.selectOption({ label: "Shield (changed by a mod)" });
     await page.locator("text=Plays again and again on the hero").waitFor();
-    await page.waitForTimeout(500);
-    const seen = await colors();
-    expect(seen.of.gold > 0.001 && seen.of.blue < 0.001, `gold dots in the place of the blue ones: ${JSON.stringify(seen)}`);
+    await until(({ of }) => of.gold > 0.001 && of.blue < 0.001, "gold dots in the place of the blue ones");
     // Hidden effects come back with the choice of another one.
     await switchOf("Hide the effects").click();
     await page.locator("text=Effects are hidden.").waitFor();
@@ -5778,8 +5784,7 @@ try {
     await page.locator("text=Plays again and again on the hero").waitFor();
     expect((await page.locator('.preview-side label:has-text("Effect") select').inputValue()) === "particles/mock/shield.vpcf_c", "the one it changes is chosen");
     expect((await page.locator('.preview-side [role="radio"]:has-text("Colors")').count()) === 0, "there are no colors of a model to change");
-    await page.waitForTimeout(500);
-    expect((await colors()).of.gold > 0.001, "it plays");
+    await until(({ of }) => of.gold > 0.001, "it plays");
     // To compare: the same effect as the game has it.
     await page.click('.preview-with button:has-text("No mods")');
     await page.waitForFunction(() => window.__dcmmPreview.effectsAsked.filter((a) => a === "particles/mock/shield.vpcf_c").length === 2);
