@@ -1,12 +1,12 @@
 {
-  "version": "0.114.0",
-  "notes": "A hero's movements in the 3D preview come with the effects of their abilities, and each effect can be looked at by itself, also those a mod changes.",
+  "version": "0.115.0",
+  "notes": "Your files are safer when something goes wrong: cut-off changes are put right at the next start, the lists of mods and profiles have copies, and other mod managers' files are left alone.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.114.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.114.0-setup.exe",
-    "size": 6042310,
-    "sha256": "46bb702427e2c2fe7e99bc7a1781b95513ac4979f139777caf1a6f66829660d3"
+    "name": "DCMM-0.115.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.115.0-setup.exe",
+    "size": 6045946,
+    "sha256": "d0ac036f976359cb7275d60104e34aca8057a328fe054f5fa95917e48f680441"
   },
-  "signature": "6go3ji9vUg/WLu5IM78mZktRPtDrRfzrbQ6h1aVmXfeG47Orq4JGnq/AGpiwTv2T3bvog6wwRHzMD1sx4dkhAQ=="
+  "signature": "xHgLa5f6jkparc01eJp2WBuRkXJBqW/Tf6xYUQBGWmx1Zf1MTGX1MD/bg+6Q3Ufex0nJQN1tfqWvE30dG+3ZCg=="
 }
