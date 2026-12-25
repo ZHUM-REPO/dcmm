@@ -1,12 +1,12 @@
 {
-  "version": "0.117.0",
-  "notes": "Fixes from real downloads and a day in the game: sounds from GameBanana get updates again, and performance configs do what they say.",
+  "version": "0.118.0",
+  "notes": "Notifications: what DCMM has to say while another window is in front, and during a game all of it in one when you are done. Switch them on in Settings > Application.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.117.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.117.0-setup.exe",
-    "size": 6107053,
-    "sha256": "6617ad4aaf31b41b8caad42047dd09ee4bb4d3403a5a8c1af30de16f5d091430"
+    "name": "DCMM-0.118.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.118.0-setup.exe",
+    "size": 6129725,
+    "sha256": "ed85e71ff4bf9838c1598686f8a31fd4cfdce22fd5ec72d960990bdd3a2377ab"
   },
-  "signature": "u6wuCJE7qFO9Qrwf4rY0yhxr8+akWReR8hhBjPjUTLqfy2DGIHV2Zd837SID5B4kK/sxKJzTVkTnwAao2f9zCw=="
+  "signature": "2Ys5Qh8h7869tkGykOaUzw/5wUWg1kARrWjzfLuggwmxb+hQIFzK8GtWCQ7hbVmHLhBEJgWSxqs6tzgYLX7fCw=="
 }
