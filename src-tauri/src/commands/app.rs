@@ -8,7 +8,7 @@ use dcmm_core::gamebanana::OneClick;
 use dcmm_core::keeping::Damage;
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
-use dcmm_core::presence::{self, Lines, Phase, Shown};
+use dcmm_core::presence::{self, Facts, Phase, Preset, Shown, Usual};
 use dcmm_core::vpk::{self, Joined};
 use dcmm_core::util;
 use serde::Serialize;
@@ -554,17 +554,32 @@ pub fn discord_status(state: State<'_, AppState>) -> crate::services::discord::D
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscordTexts {
-    usual: BTreeMap<Phase, Lines>,
+    usual: BTreeMap<Phase, Usual>,
     examples: BTreeMap<Phase, Shown>,
+    game_picture: &'static str,
 }
 
+/// `hero` is the one the examples are played with.
 #[tauri::command]
-pub async fn discord_texts(state: State<'_, AppState>, settings: presence::Settings) -> CmdResult<DiscordTexts> {
+pub async fn discord_texts(state: State<'_, AppState>, settings: presence::Settings, hero: String) -> CmdResult<DiscordTexts> {
     state
         .run(move |m| {
             let modded = m.game_status().gameinfo.is_some_and(|g| g.patched);
-            let mods_on = modded.then(|| m.profiles().active().enabled_count());
-            Ok(DiscordTexts { usual: presence::usual(), examples: presence::examples(&settings, mods_on) })
+            let profile = m.profiles().active();
+            let facts = Facts { mods_on: modded.then(|| profile.enabled_count()), profile: profile.name.clone(), portrait: true, since: 0 };
+            Ok(DiscordTexts { usual: presence::usual(), examples: presence::examples(&settings.sanitized(), &hero, &facts), game_picture: crate::services::discord::GAME })
         })
         .await
+}
+
+/// A preset for Discord as a code to give away.
+#[tauri::command]
+pub fn discord_preset_code(preset: Preset) -> CmdResult<String> {
+    Ok(preset.code()?)
+}
+
+/// What is in a code somebody gave the player; nothing is kept yet.
+#[tauri::command]
+pub fn discord_preset_read(code: String) -> CmdResult<Preset> {
+    Ok(Preset::from_code(&code)?)
 }

@@ -7,7 +7,7 @@
 
 use crate::services::game_process::{self, Running};
 use crate::state::{lock, AppState};
-use dcmm_core::presence::{self, Follower, Phase, Scene, Shown};
+use dcmm_core::presence::{self, Facts, Follower, InList, Phase, Picture, Scene, Shown};
 use dcmm_core::util;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -26,6 +26,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 const REPEAT_EVERY: Duration = Duration::from_secs(45);
 /// Where Discord loads DCMM's own picture from.
 const LOGO: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/src-tauri/icons/icon.png";
+/// Deadlock's own, as Steam shows it in the library.
+pub const GAME: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps/1422450/library_600x900.jpg";
 /// More than this is no answer of Discord's.
 const MAX_ANSWER: u32 = 256 * 1024;
 
@@ -54,6 +56,8 @@ pub struct DiscordStatus {
     pub user: Option<String>,
     pub scene: Option<Scene>,
     pub shown: Option<Shown>,
+    /// Why Discord did not take the last one, in its own words.
+    pub refused: Option<String>,
 }
 
 /// Wakes the thread when the settings change.
@@ -133,8 +137,9 @@ fn receive(stream: &mut impl Read) -> io::Result<(u32, Value)> {
     Ok((kind, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
-/// The next answer to something DCMM asked.
-fn answer(stream: &mut (impl Read + Write)) -> io::Result<Value> {
+/// The next answer to something DCMM asked. The inner error is Discord's: it
+/// does not take what it was told, and goes on listening.
+fn answer(stream: &mut (impl Read + Write)) -> io::Result<Result<Value, String>> {
     loop {
         match receive(stream)? {
             (PING, body) => send(stream, PONG, &body)?,
@@ -143,10 +148,9 @@ fn answer(stream: &mut (impl Read + Write)) -> io::Result<Value> {
                 return Err(io::Error::other(why));
             }
             (_, body) if body["evt"] == "ERROR" => {
-                let why = body["data"]["message"].as_str().unwrap_or("Discord refused it").to_string();
-                return Err(io::Error::other(why));
+                return Ok(Err(body["data"]["message"].as_str().unwrap_or("no reason given").to_string()));
             }
-            (_, body) => return Ok(body),
+            (_, body) => return Ok(Ok(body)),
         }
     }
 }
@@ -160,7 +164,7 @@ struct Connection {
 impl Connection {
     fn open() -> Option<Connection> {
         let mut stream = (0..10).find_map(|number| open(number).ok())?;
-        let hello = send(&mut stream, HANDSHAKE, &json!({ "v": 1, "client_id": APPLICATION })).and_then(|()| answer(&mut stream));
+        let hello = send(&mut stream, HANDSHAKE, &json!({ "v": 1, "client_id": APPLICATION })).and_then(|()| answer(&mut stream)?.map_err(io::Error::other));
         match hello {
             Ok(ready) => {
                 let user = &ready["data"]["user"];
@@ -176,29 +180,45 @@ impl Connection {
     }
 
     /// Shows an activity, or nothing any more.
-    fn show(&mut self, activity: Option<&Value>) -> io::Result<()> {
+    fn show(&mut self, activity: Option<&Value>) -> io::Result<Result<(), String>> {
         self.number += 1;
         let request = json!({ "cmd": "SET_ACTIVITY", "nonce": self.number.to_string(), "args": { "pid": std::process::id(), "activity": activity } });
         send(&mut self.stream, FRAME, &request)?;
-        answer(&mut self.stream).map(drop)
+        Ok(answer(&mut self.stream)?.map(drop))
     }
 }
 
-/// What Discord gets for two lines.
-fn activity(lines: &Shown, scene: &Scene, since: i64, portrait: Option<&str>) -> Value {
-    let mut out = json!({
-        "timestamps": { "start": since },
-        "assets": { "large_image": LOGO, "large_text": "Deadlock Custom Mod Manager" },
-        "instance": false,
-    });
-    if let Some(top) = &lines.top {
-        out["details"] = json!(top);
+/// What Discord gets. What is empty is left out: Discord refuses it.
+fn activity(shown: &Shown, since: i64, portrait: Option<&str>) -> Value {
+    let mut out = json!({ "timestamps": { "start": since }, "assets": {}, "instance": false });
+    for (name, line) in [("details", &shown.top), ("state", &shown.bottom)] {
+        if let Some(line) = line {
+            out[name] = json!(line);
+        }
     }
-    if let Some(bottom) = &lines.bottom {
-        out["state"] = json!(bottom);
+    for (name, picture, text) in [("large", &shown.large, &shown.large_text), ("small", &shown.small, &shown.small_text)] {
+        let address = match picture {
+            Picture::Hero => portrait,
+            Picture::Logo => Some(LOGO),
+            Picture::Game => Some(GAME),
+            Picture::Link(link) => Some(link.as_str()),
+            Picture::Usual | Picture::None => None,
+        };
+        if let Some(address) = address {
+            out["assets"][format!("{name}_image")] = json!(address);
+            if let Some(text) = text {
+                out["assets"][format!("{name}_text")] = json!(text);
+            }
+        }
     }
-    if let (Some(portrait), Some(hero)) = (portrait, &scene.hero) {
-        out["assets"] = json!({ "large_image": portrait, "large_text": hero, "small_image": LOGO, "small_text": "Deadlock Custom Mod Manager" });
+    if !shown.buttons.is_empty() {
+        out["buttons"] = shown.buttons.iter().map(|b| json!({ "label": b.label, "url": b.link })).collect();
+    }
+    // Older apps do not know this one, so the usual is not said.
+    match shown.in_list {
+        InList::Name => {}
+        InList::Bottom => out["status_display_type"] = json!(1),
+        InList::Top => out["status_display_type"] = json!(2),
     }
     out
 }
@@ -213,15 +233,17 @@ struct Watch {
 }
 
 impl Watch {
-    /// Where the player is now; `None` when nothing is to be shown.
-    fn look(&mut self, app: &AppHandle, settings: &presence::Settings) -> Option<(Scene, i64, Option<usize>)> {
+    /// Where the player is now, and what else can be told; `None` when nothing
+    /// is to be shown.
+    fn look(&mut self, app: &AppHandle, settings: &presence::Settings) -> Option<(Scene, Facts)> {
         let state = app.state::<AppState>();
         let still = self.game.as_ref().is_some_and(|game| game_process::is_alive(game.pid, game.started));
-        let (citadel, root, heroes, mods_on) = {
+        let (citadel, root, heroes, mods_on, profile) = {
             let mut m = lock(&state.manager);
             let game = m.game().ok();
             let modded = m.game_status().gameinfo.is_some_and(|g| g.patched);
-            (game.as_ref().map(|g| g.citadel()), game.map(|g| g.root().to_path_buf()), m.heroes().clone(), modded.then(|| m.profiles().active().enabled_count()))
+            let profile = m.profiles().active();
+            (game.as_ref().map(|g| g.citadel()), game.map(|g| g.root().to_path_buf()), m.heroes().clone(), modded.then(|| profile.enabled_count()), profile.name.clone())
         };
         if !still {
             self.game = game_process::running(root.as_deref());
@@ -248,7 +270,7 @@ impl Watch {
             },
         };
         self.phase = Some((clock, since));
-        Some((scene, since, mods_on))
+        Some((scene, Facts { mods_on, profile, portrait: false, since }))
     }
 }
 
@@ -275,19 +297,20 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
         let mut watch = Watch::default();
         let mut connection: Option<Connection> = None;
         let mut last: Option<(Value, Instant)> = None;
+        let mut refused: Option<String> = None;
         loop {
             let settings = lock(&state.manager).settings().discord.clone();
             if settings.enabled {
                 let seen = watch.look(&app, &settings);
-                let portrait = seen.as_ref().and_then(|(scene, ..)| scene.hero.clone()).filter(|_| settings.hero).and_then(|name| {
+                let portrait = seen.as_ref().and_then(|(scene, _)| scene.hero.clone()).and_then(|name| {
                     let heroes = state.heroes.lock().unwrap_or_else(|e| e.into_inner());
                     heroes.iter().find(|h| h.name == name).and_then(|h| h.card.clone().or(h.icon.clone()))
                 });
-                let lines = seen.as_ref().map(|(scene, _, mods)| presence::shown(&settings, scene, *mods));
-                let wanted = seen.as_ref().zip(lines.as_ref()).map(|((scene, since, _), lines)| activity(lines, scene, *since, portrait.as_deref()));
+                let shown = seen.as_ref().map(|(scene, facts)| (presence::shown(&settings, scene, &Facts { portrait: portrait.is_some(), ..facts.clone() }), facts.since));
+                let wanted = shown.as_ref().map(|(shown, since)| activity(shown, *since, portrait.as_deref()));
                 if connection.is_none() {
                     connection = Connection::open();
-                    last = None;
+                    (last, refused) = (None, None);
                 }
                 if let Some(discord) = &mut connection {
                     let news = match (&last, &wanted) {
@@ -297,16 +320,20 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
                     };
                     if news {
                         match discord.show(wanted.as_ref()) {
-                            Ok(()) => {
-                                if last.as_ref().map(|(before, _)| before) != wanted.as_ref() {
-                                    log::debug!("discord: shows {:?}", lines.as_ref().map(|l| (&l.top, &l.bottom)));
+                            Ok(taken) => {
+                                let new = last.as_ref().map(|(before, _)| before) != wanted.as_ref();
+                                refused = taken.err();
+                                match &refused {
+                                    Some(why) if new => log::warn!("discord: it did not take {}: {why}", wanted.clone().unwrap_or_default()),
+                                    None if new => log::debug!("discord: shows {:?}", shown.as_ref().map(|(s, _)| (&s.top, &s.bottom))),
+                                    _ => {}
                                 }
                                 last = wanted.map(|now| (now, Instant::now()));
                             }
                             Err(e) => {
                                 log::info!("discord: the connection ended: {e}");
                                 connection = None;
-                                last = None;
+                                (last, refused) = (None, None);
                             }
                         }
                     }
@@ -316,8 +343,9 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
                     DiscordStatus {
                         state: if connection.is_some() { State::Connected } else { State::Waiting },
                         user: connection.as_ref().and_then(|c| c.user.clone()),
-                        scene: seen.map(|(scene, ..)| scene),
-                        shown: lines,
+                        scene: seen.map(|(scene, _)| scene),
+                        shown: shown.map(|(shown, _)| shown),
+                        refused: refused.clone(),
                     },
                 );
             } else {
@@ -325,7 +353,7 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
                 if let Some(mut discord) = connection.take() {
                     let _ = discord.show(None);
                 }
-                last = None;
+                (last, refused) = (None, None);
                 watch = Watch::default();
                 set_status(&app, DiscordStatus::default());
                 // Nothing to do until somebody switches it on.
@@ -382,10 +410,10 @@ mod tests {
     #[test]
     fn messages_are_framed_and_pings_are_answered() {
         let mut discord = fake(&[(PING, json!({ "n": 1 })), (FRAME, json!({ "cmd": "SET_ACTIVITY", "evt": null, "nonce": "1" }))]);
-        assert_eq!(answer(&mut discord).unwrap()["nonce"], "1");
+        assert_eq!(answer(&mut discord).unwrap().unwrap()["nonce"], "1");
         assert_eq!(receive(&mut Cursor::new(discord.heard)).unwrap(), (PONG, json!({ "n": 1 })));
-        let refused = answer(&mut fake(&[(FRAME, json!({ "evt": "ERROR", "data": { "message": "Invalid Client ID" } }))])).unwrap_err();
-        assert_eq!(refused.to_string(), "Invalid Client ID");
+        let refused = answer(&mut fake(&[(FRAME, json!({ "evt": "ERROR", "data": { "message": "Invalid Client ID" } }))]));
+        assert_eq!(refused.unwrap(), Err("Invalid Client ID".to_string()), "refused, and still connected");
         assert!(answer(&mut fake(&[(CLOSE, json!({ "code": 4000, "message": "bye" }))])).unwrap_err().to_string().contains("bye"));
         // Nonsense instead of a length is not believed.
         let mut nonsense = Vec::new();
@@ -395,13 +423,25 @@ mod tests {
     }
 
     #[test]
-    fn a_hero_gives_the_picture() {
-        let lines = Shown { top: Some("In a match as Haze".into()), bottom: None };
-        let scene = Scene { phase: Phase::Match, hero: Some("Haze".into()), map: None };
-        let shown = activity(&lines, &scene, 1_700_000_000, Some("https://example.com/haze.png"));
-        assert_eq!(shown["details"], "In a match as Haze");
-        assert!(shown.get("state").is_none(), "an empty line is left out: Discord refuses it");
-        assert_eq!((&shown["assets"]["large_text"], &shown["timestamps"]["start"]), (&json!("Haze"), &json!(1_700_000_000)));
-        assert_eq!(activity(&lines, &Scene::only(Phase::Menu), 1, None)["assets"]["large_image"], LOGO);
+    fn pictures_buttons_and_the_member_list_reach_discord() {
+        use dcmm_core::presence::Button;
+        let shown = Shown { top: Some("In a match as Haze".into()), large: Picture::Hero, large_text: Some("Haze".into()), small: Picture::Logo, ..Shown::default() };
+        let told = activity(&shown, 1_700_000_000, Some("https://example.com/haze.png"));
+        assert_eq!(told["details"], "In a match as Haze");
+        assert_eq!(told["assets"], json!({ "large_image": "https://example.com/haze.png", "large_text": "Haze", "small_image": LOGO }));
+        assert_eq!(told["timestamps"]["start"], 1_700_000_000);
+        for left_out in ["state", "buttons", "status_display_type"] {
+            assert!(told.get(left_out).is_none(), "{left_out} is empty: Discord refuses that");
+        }
+        let own = Shown {
+            large: Picture::Game,
+            small: Picture::Link("https://example.com/me.png".into()),
+            buttons: vec![Button { label: "My mods".into(), link: "https://example.com/mods".into() }],
+            in_list: InList::Top,
+            ..shown
+        };
+        let told = activity(&own, 1, None);
+        assert_eq!((&told["assets"]["large_image"], &told["assets"]["small_image"]), (&json!(GAME), &json!("https://example.com/me.png")));
+        assert_eq!((&told["buttons"], &told["status_display_type"]), (&json!([{ "label": "My mods", "url": "https://example.com/mods" }]), &json!(2)));
     }
 }

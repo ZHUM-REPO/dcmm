@@ -129,7 +129,7 @@ Marks used below:
 | Hints at features that are easy to miss | since 0.108.0: twelve of DCMM's own, one at a time beside the control, at most one in twelve hours; **Settings > Application** switches them off |
 | Notifications of the system while the app is in the background, waiting during a game (after 2.4) | since 0.118.0: **Settings > Application > Notifications**, off at first; during a game they wait and come in one |
 | Place of messages, and one for each operation with its progress (after 2.4) | since 0.119.0: six places to choose from in **Settings > Application**; a download has one message with its progress |
-| Discord game presence | since 0.106.0: **Settings > Discord** (off until switched on) shows where the player is in Deadlock, the hero with a picture and how many mods are on; own texts with placeholders for each of nine phases. DMM also knows the size of the party, and can leave it out; DCMM does not read it |
+| Discord game presence | since 0.106.0: **Settings > Discord** (off until switched on) shows where the player is in Deadlock, the hero with a picture and how many mods are on. Since 0.120.0 like DMM's next version: the size of the party (can be left out), own texts and pictures for everything, for each of ten parts of the game and for each hero, two buttons, what the list of members says, presets that can be given away as a code, and what Discord refuses is said. DMM also names the kind of match; it guesses it from the number of players, so DCMM leaves it out |
 | Squads and friends (**S**, account) | no |
 | Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links |
 | Telemetry and sign-in | none, on purpose |
@@ -197,7 +197,8 @@ preview, 0.113.0 shows the effects there that a model always has, and 0.114.0
 those of abilities. 0.115.0 is the first part of the clean-up for 1.0, and
 0.116.0 puts crosshairs into the game's own settings. 0.117.0 puts right what
 real downloads and a day of tests in the game found. 0.118.0 has notifications
-of the system, and 0.119.0 lets the place of messages be chosen. Next:
+of the system, 0.119.0 lets the place of messages be chosen, and 0.120.0 has a
+Discord status of one's own. Next:
 
 1. Plugins and other sources of mods.
 

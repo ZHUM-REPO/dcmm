@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "0.119.0"
+version = "0.120.0"
 dependencies = [
  "base64 0.22.1",
  "dcmm-core",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "0.119.0"
+version = "0.120.0"
 dependencies = [
  "base64 0.22.1",
  "bcdec_rs",

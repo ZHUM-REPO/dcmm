@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 0.119.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 0.120.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 The user-facing description is in the [README](../README.md).
 
@@ -76,11 +76,11 @@ backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 585 tests pass (584 without RAR support) |
+| `cargo test -p dcmm-core` | 591 tests pass (590 without RAR support) |
 | `cargo test -p dcmm` | 79 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run build` (type check + bundle) | clean |
-| `npm run test:ui` | 285 interface checks pass |
+| `npm run test:ui` | 290 interface checks pass |
 | Sidebar and dialogs at 1280x760 (default), 1024x640 (minimum) and 1536x771 | everything reachable, dialogs stay inside the window |
 | Real application on Linux under a virtual display, against a simulated Steam library and Deadlock folder | Detection, first-run setup, installs (zip, bare VPK, variants, a non-mod, a path-traversal archive), deploy with hard links, disable, reorder, profiles, variants, vanilla and modded launch (file restored byte for byte, then patched again), crosshair, server query against a local stand-in server, join with password, install links, restart with saved data, portable mode (nothing written outside `dcmm-data`) |
 | Real application on Windows 11 with a real Deadlock installation and the live services | See "Windows test" below |
@@ -1252,6 +1252,34 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**0.120.0: a Discord status of one's own.** DMM's next version lets its status
+be set up: pictures, buttons, the list of members, presets. In DCMM
+(`presence/setup.rs`, `lib/discord.ts`):
+- *Scopes.* Texts and both pictures can be set for everything (`all`), for one of
+  ten parts of the game (`match`) and for one hero (`hero:Haze`). What is empty in
+  the closest scope is taken from the next: hero, part of the game, everything,
+  and then the usual. So a hero can have a picture without the texts being
+  written again.
+- *Pictures* are the hero, DCMM's logo, Deadlock's from Steam, none (the small
+  one) or an address on the web, which Discord loads. A hero that is not known,
+  or not to be told, leaves the logo, and the same picture is not shown twice.
+- *Buttons* (two, as many as Discord takes) and what stands in the list of
+  members are the same in every scope. Addresses have to begin with `https://`.
+- *Texts* also know `{party}`, `{profile}` and `{this|that}`: one of several,
+  chosen by the time the present part of the game began, so it stays for a match.
+- *The party* is read from the log: `CMsgGCToClientPartyEvent` names who came and
+  went, and in the hideout the game counts who is there. `OnGameStateChanged` tells
+  that a match is over, which is a part of the game of its own now.
+- *Presets* are setups under a name. A code (`DCMMD1.`, packed like that of a
+  profile, `codes.rs`) gives one away. What is in a code is checked like
+  anything typed, and seen before it is added: friends see its pictures and can
+  press its buttons under the player's name, so every address is listed, and no
+  picture is loaded until then.
+- *Refused.* Discord answers what it does not take with a reason. That used to
+  count as a lost connection; now it stays connected and Settings says why.
+
+The look in Settings is made by the code that makes the real status.
+
 **0.119.0: messages in the window.** DMM's next version has a place for its
 messages to choose, and one for each operation instead of two. In DCMM:
 - *The place* is one of six, in a small picture of the window under Settings >
@@ -1813,7 +1841,7 @@ again every 45 to notice that Discord was closed. No account is signed in to,
 no key is needed, and nothing goes over the network from DCMM. Discord itself
 loads the two pictures from their addresses: DCMM's logo and the hero.
 
-*Where the player is* (`presence::Follower`) comes from the game's
+*Where the player is* (`presence/seen.rs`) comes from the game's
 `console.log`, which `-condebug` makes it write: the map it opens, the start and
 the end of the queue, the address it connects to (a map of one's own has the
 server on this PC), a replay, and the hero whose camera the game sets up, which
@@ -1822,7 +1850,7 @@ than the running game belongs to an earlier session and is left alone. Without
 the log only "Playing Deadlock" is known, and Settings offers to switch it on.
 
 *The two lines* are made of texts with `{hero}`, `{map}` and `{mods}`, a usual
-pair for each of nine phases or the player's own. What is not known goes with
+pair for each part of the game or the player's own. What is not known goes with
 the word before it: "In a match as {hero}" becomes "In a match". Settings shows
 the result while typing; the program itself makes it, so both are the same.
 

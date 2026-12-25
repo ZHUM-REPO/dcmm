@@ -14,6 +14,9 @@ import { isUnchanged, type Recolor } from "./recolor";
 import type {
   EffectChoices,
   DiscordPhase,
+  DiscordOwn,
+  DiscordPicture,
+  DiscordPreset,
   DiscordSettings,
   DiscordShown,
   DiscordStatus,
@@ -198,6 +201,8 @@ function art(seed: number, label = ""): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+const discordOwn = (own: Partial<DiscordOwn>): DiscordOwn => ({ top: "", bottom: "", large: { kind: "usual" }, largeText: "", small: { kind: "usual" }, smallText: "", ...own });
+
 const HEROES = ["Abrams", "Bebop", "Dynamo", "Haze", "Infernus", "Ivy", "Kelvin", "Lady Geist", "Lash", "McGinnis", "Paradox", "Pocket", "Seven", "Vindicta", "Warden", "Wraith", "Yamato"];
 
 /** Like launch.rs: an own option that DCMM has a switch for becomes that switch. */
@@ -264,7 +269,7 @@ let settings: Settings = {
   liveView: params.has("live"),
   notifications: params.has("notices"),
   serverPresets: [],
-  discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, texts: params.has("discord") ? { match: { top: "Losing as {hero}", bottom: "" } } : {} },
+  discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, party: true, texts: params.has("discord") ? { match: discordOwn({ top: "Losing as {hero}" }) } : {}, buttons: [], inList: "name", presets: [] },
   skinsTogether: true,
   mapModWarning: true,
   crashCheck: true,
@@ -906,10 +911,11 @@ const DISCORD_USUAL: DiscordTexts["usual"] = {
   manager: { top: "Choosing mods", bottom: "{mods}" },
   playing: { top: "Playing Deadlock", bottom: "{mods}" },
   menu: { top: "In the main menu", bottom: "{mods}" },
-  hideout: { top: "In the hideout", bottom: "{mods}" },
-  queue: { top: "Looking for a match", bottom: "{mods}" },
+  hideout: { top: "In the hideout with {party}", bottom: "{mods}" },
+  queue: { top: "Looking for a match with {party}", bottom: "{mods}" },
   practice: { top: "Practicing as {hero}", bottom: "{mods}" },
   match: { top: "In a match as {hero}", bottom: "{mods}" },
+  after: { top: "After a match as {hero}", bottom: "{mods}" },
   ownMap: { top: "On {map} as {hero}", bottom: "{mods}" },
   watching: { top: "Watching a match", bottom: "{mods}" },
 };
@@ -987,23 +993,50 @@ const relayPlaces = (oldBecause: string | null): RelayPlaces => ({
   leftOver: relayLeftOver,
 });
 
-function discordLines(of: DiscordSettings, phase: DiscordPhase): DiscordShown {
+/** Like the core's: the hero's own first, then the part of the game's, then
+ *  what holds everywhere, and in the end the usual. */
+function discordShown(of: DiscordSettings, phase: DiscordPhase, hero: string): DiscordShown {
   const on = activeProfile().entries.filter((e) => e.enabled).length;
+  const played = ["match", "after", "practice", "ownMap"].includes(phase) ? hero : null;
+  const own = [played && of.texts[`hero:${played}`], of.texts[phase], of.texts.all].filter((o): o is DiscordOwn => !!o);
+  const values: Record<string, string | null> = {
+    hero: of.hero ? played : null,
+    map: ["match", "after", "ownMap"].includes(phase) ? "Midtown" : null,
+    party: of.party && ["match", "after", "queue", "hideout"].includes(phase) ? "a party of 3" : null,
+    mods: of.mods ? `With ${on} mods` : null,
+    profile: activeProfile().name,
+  };
   const fill = (text: string) =>
     text
-      .replace(/( as| with)? ?\{hero\}/g, (_, word: string | undefined) => (of.hero && ["match", "practice", "ownMap"].includes(phase) ? `${word ?? ""} Haze` : ""))
-      .replace(/\{map\}/g, "Midtown")
-      .replace(/\{mods\}/g, of.mods ? `With ${on} mods` : "")
+      .replace(/\{([^{}|]*)\|[^{}]*\}/g, "$1")
+      .replace(/( as| with| on)? ?\{(\w+)\}/g, (_, word: string | undefined, name: string) => (values[name] ? `${word ?? ""} ${values[name]}` : ""))
       .trim() || null;
-  const own = of.texts[phase];
-  return { top: fill(own?.top || DISCORD_USUAL[phase].top), bottom: fill(own?.bottom || DISCORD_USUAL[phase].bottom) };
+  const text = (which: "top" | "bottom" | "largeText" | "smallText") => own.map((o) => o[which]).find(Boolean);
+  const picture = (which: "large" | "small"): DiscordPicture => own.map((o) => o[which]).find((p) => p.kind !== "usual") ?? { kind: "usual" };
+  const there = (p: DiscordPicture): DiscordPicture => (p.kind === "hero" && !values.hero ? { kind: "logo" } : p);
+  const large = there(picture("large").kind === "usual" ? { kind: "hero" } : picture("large"));
+  const beside = picture("small").kind === "usual" ? ({ kind: "logo" } as const) : there(picture("small"));
+  const small: DiscordPicture = JSON.stringify(beside) === JSON.stringify(large) ? { kind: "none" } : beside;
+  const about = (p: DiscordPicture) => (p.kind === "hero" ? values.hero : p.kind === "logo" ? "Deadlock Custom Mod Manager" : p.kind === "game" ? "Deadlock" : null);
+  return {
+    top: fill(text("top") ?? DISCORD_USUAL[phase].top),
+    bottom: fill(text("bottom") ?? DISCORD_USUAL[phase].bottom),
+    large,
+    largeText: text("largeText") ? fill(text("largeText")!) : about(large),
+    small,
+    smallText: small.kind === "none" ? null : text("smallText") ? fill(text("smallText")!) : about(small),
+    buttons: of.buttons.filter((b) => b.label && /^https:\/\/\S+\.\S+/.test(b.link)),
+    inList: of.inList,
+  };
 }
-/** ?nodiscord: the Discord app does not run. */
+/** ?nodiscord: the Discord app does not run. ?refused: it runs and does not
+ *  take what it is told. */
 function discordStatus(): DiscordStatus {
   const { discord } = settings;
-  if (!discord.enabled) return { state: "off", user: null, scene: null, shown: null };
-  if (params.has("nodiscord")) return { state: "waiting", user: null, scene: { phase: "manager", hero: null, map: null }, shown: discordLines(discord, "manager") };
-  return { state: "connected", user: "velvetfox", scene: discord.manager ? { phase: "manager", hero: null, map: null } : null, shown: discord.manager ? discordLines(discord, "manager") : null };
+  if (!discord.enabled) return { state: "off", user: null, scene: null, shown: null, refused: null };
+  const shown = discord.manager ? { scene: { phase: "manager", hero: null, map: null, party: null } as const, shown: discordShown(discord, "manager", "Haze") } : { scene: null, shown: null };
+  if (params.has("nodiscord")) return { state: "waiting", user: null, ...shown, refused: null };
+  return { state: "connected", user: "velvetfox", ...shown, refused: params.has("refused") ? 'child "activity" fails because "large_image" is not a valid address' : null };
 }
 
 const activeProfile = () => profiles.profiles.find((p) => p.id === profiles.active) ?? profiles.profiles[0];
@@ -3540,10 +3573,21 @@ const commands: Record<string, (args: Args) => unknown> = {
     relayLeftOver = 0;
     return relayPlaces(null);
   },
-  discord_texts: async (a: { settings: DiscordSettings }): Promise<DiscordTexts> => {
+  discord_texts: async (a: { settings: DiscordSettings; hero: string }): Promise<DiscordTexts> => {
     await delay(40);
     const phases = Object.keys(DISCORD_USUAL) as DiscordPhase[];
-    return { usual: DISCORD_USUAL, examples: Object.fromEntries(phases.map((phase) => [phase, discordLines(a.settings, phase)])) as DiscordTexts["examples"] };
+    return { usual: DISCORD_USUAL, examples: Object.fromEntries(phases.map((phase) => [phase, discordShown(a.settings, phase, a.hero)])) as DiscordTexts["examples"], gamePicture: art(200, "Deadlock") };
+  },
+  discord_preset_code: (a: { preset: DiscordPreset }) => `DCMMD1.${btoa(encodeURIComponent(JSON.stringify(a.preset)))}`,
+  discord_preset_read: async (a: { code: string }): Promise<DiscordPreset> => {
+    await delay(60);
+    const code = a.code.trim();
+    if (!code.startsWith("DCMMD1.")) throw { code: "invalid", message: "this is not a preset code: one starts with DCMMD1." };
+    try {
+      return JSON.parse(decodeURIComponent(atob(code.slice(7)))) as DiscordPreset;
+    } catch {
+      throw { code: "invalid", message: "this preset code is not complete: copy all of it" };
+    }
   },
   network_state: () => ({ hasPassword: proxyPassword !== null, servers: ["filecache20", "filecache39", "filecache41"] }),
   network_save: (a: { proxy: Proxy; password: string | null }) => {

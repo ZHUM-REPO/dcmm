@@ -494,6 +494,8 @@ fn main() {
             commands::app::store_set,
             commands::app::discord_status,
             commands::app::discord_texts,
+            commands::app::discord_preset_code,
+            commands::app::discord_preset_read,
             commands::live::live_view,
             commands::relays::relay_places,
             commands::relays::relay_apply,

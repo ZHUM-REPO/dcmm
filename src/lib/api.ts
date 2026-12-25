@@ -16,6 +16,7 @@ import type {
   CrashReport,
   Crosshair,
   CrosshairView,
+  DiscordPreset,
   DiscordSettings,
   DiscordStatus,
   DiscordTexts,
@@ -262,7 +263,11 @@ export const api = {
   storeSet: (name: string, value: unknown) => call<void>("store_set", { name, value }),
   discordStatus: () => call<DiscordStatus>("discord_status"),
   /** The usual texts, and how these settings would look. */
-  discordTexts: (settings: DiscordSettings) => call<DiscordTexts>("discord_texts", { settings }),
+  /** The usual texts, and how these settings would look with this hero. */
+  discordTexts: (settings: DiscordSettings, hero: string) => call<DiscordTexts>("discord_texts", { settings, hero }),
+  discordPresetCode: (preset: DiscordPreset) => call<string>("discord_preset_code", { preset }),
+  /** What is in a code somebody gave the player; nothing is kept yet. */
+  discordPresetRead: (code: string) => call<DiscordPreset>("discord_preset_read", { code }),
 
   /** How the match is going, read from the game's log. */
   liveView: () => call<LiveView>("live_view"),

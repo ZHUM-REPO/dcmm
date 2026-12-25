@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.120.0",
+    "date": "2026-12-25",
+    "added": [
+      "Your status in Discord can be your own: pictures (your hero, DCMM's logo, Deadlock or one from the web), what stands on them, and up to two buttons that open a page of yours. Set it for everything, for one part of the game or for a single hero (Settings > Discord).",
+      "Discord can show how large your party is, that a match is over, the name of your profile, or one of several texts that changes with each match.",
+      "Presets keep several setups for Discord. With a code you can give one to a friend, who sees what is in it before adding it."
+    ],
+    "changed": [
+      "If Discord does not take a change, DCMM says why."
+    ],
+    "fixed": []
+  },
+  {
     "version": "0.119.0",
     "date": "2026-12-25",
     "added": [

@@ -27,41 +27,79 @@ export type NsfwMode = "hide" | "blur" | "show";
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 
 /** What is going on, for Discord. manager: only DCMM is open; playing: the
- *  game runs and writes no log that says more. */
-export type DiscordPhase = "manager" | "playing" | "menu" | "hideout" | "queue" | "practice" | "match" | "ownMap" | "watching";
+ *  game runs and writes no log that says more; after: a match is over. */
+export type DiscordPhase = "manager" | "playing" | "menu" | "hideout" | "queue" | "practice" | "match" | "after" | "ownMap" | "watching";
 
-export interface DiscordLines {
+/** A picture of the status. usual: the hero with DCMM's logo beside it, and
+ *  without a hero the logo alone. Only the small one can be missing. */
+export type DiscordPicture = { kind: "usual" | "hero" | "logo" | "game" | "none" } | { kind: "link"; link: string };
+
+/** What is wanted in one scope. What is empty is taken from the next wider
+ *  one, and in the end the usual. */
+export interface DiscordOwn {
   top: string;
   bottom: string;
+  large: DiscordPicture;
+  largeText: string;
+  small: DiscordPicture;
+  smallText: string;
 }
 
-export interface DiscordSettings {
+export interface DiscordButton {
+  label: string;
+  link: string;
+}
+
+export interface DiscordSetup {
+  /** By scope: "all", a part of the game, or a hero ("hero:Haze"). */
+  texts: Record<string, DiscordOwn>;
+  buttons: DiscordButton[];
+  /** What stands beside the name in the list of a server's members. */
+  inList: "name" | "top" | "bottom";
+}
+
+export interface DiscordPreset extends DiscordSetup {
+  name: string;
+}
+
+export interface DiscordSettings extends DiscordSetup {
   enabled: boolean;
   /** Also while only DCMM is open. */
   manager: boolean;
+  /** Whether these may be told. */
   hero: boolean;
   mods: boolean;
-  /** The player's own texts; an empty line means the usual one. */
-  texts: Partial<Record<DiscordPhase, DiscordLines>>;
+  party: boolean;
+  presets: DiscordPreset[];
 }
 
-/** The two lines as Discord shows them. */
+/** The status as Discord shows it. */
 export interface DiscordShown {
   top: string | null;
   bottom: string | null;
+  large: DiscordPicture;
+  largeText: string | null;
+  small: DiscordPicture;
+  smallText: string | null;
+  buttons: DiscordButton[];
+  inList: DiscordSetup["inList"];
 }
 
 export interface DiscordStatus {
   state: "off" | "waiting" | "connected";
   /** The Discord account that shows it. */
   user: string | null;
-  scene: { phase: DiscordPhase; hero: string | null; map: string | null } | null;
+  scene: { phase: DiscordPhase; hero: string | null; map: string | null; party: number | null } | null;
   shown: DiscordShown | null;
+  /** Why Discord did not take the last one, in its own words. */
+  refused: string | null;
 }
 
 export interface DiscordTexts {
-  usual: Record<DiscordPhase, DiscordLines>;
+  usual: Record<DiscordPhase, { top: string; bottom: string }>;
   examples: Record<DiscordPhase, DiscordShown>;
+  /** Where Deadlock's own picture is. */
+  gamePicture: string;
 }
 
 export interface Settings {

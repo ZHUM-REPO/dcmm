@@ -16,15 +16,14 @@
 //! its place, until all of them are there. A mod that arrives while Deadlock
 //! runs is held back like any other: it takes its place switched off.
 
+use crate::codes;
 use crate::error::{Error, Result};
 use crate::gamebanana;
 use crate::manager::Manager;
 use crate::model::{InstalledMod, ModSource};
 use crate::profiles::{clean_description, ProfileEntry};
 use crate::util;
-use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
 
 const PREFIX: &str = "DCMM1.";
 /// More than this is not a profile somebody made by hand.
@@ -108,35 +107,13 @@ fn page_of(m: &InstalledMod) -> Option<(String, u64)> {
 
 /// The code for a shared profile.
 pub fn encode(profile: &SharedProfile) -> Result<String> {
-    let json = serde_json::to_vec(profile).map_err(|e| Error::invalid(format!("the profile could not be written: {e}")))?;
-    let mut deflate = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
-    let packed = deflate.write_all(&json).and_then(|()| deflate.finish()).map_err(|e| Error::invalid(format!("the profile could not be packed: {e}")))?;
-    Ok(format!("{PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(packed)))
+    codes::pack(PREFIX, "profile", profile)
 }
 
 /// Reads a shared profile from its code or from the text of its file, and
 /// checks that it is one.
 pub fn decode(text: &str) -> Result<SharedProfile> {
-    let text = text.trim().trim_matches('`').trim();
-    let json: Vec<u8> = if let Some(code) = text.strip_prefix(PREFIX) {
-        let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let packed = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(code.trim_end_matches('='))
-            .map_err(|_| Error::invalid("this profile code is not complete: copy all of it"))?;
-        let mut json = Vec::new();
-        flate2::read::DeflateDecoder::new(packed.as_slice())
-            .take(MAX_BYTES + 1)
-            .read_to_end(&mut json)
-            .map_err(|_| Error::invalid("this profile code is damaged"))?;
-        json
-    } else if text.starts_with('{') {
-        text.as_bytes().to_vec()
-    } else {
-        return Err(Error::invalid("this is not a profile code: one starts with DCMM1."));
-    };
-    if json.len() as u64 > MAX_BYTES {
-        return Err(Error::invalid("this profile is too large"));
-    }
+    let json = codes::unpack(PREFIX, "profile", text, MAX_BYTES)?;
     let mut profile: SharedProfile = serde_json::from_slice(&json).map_err(|e| Error::invalid(format!("this is not a shared profile ({e})")))?;
     if profile.dcmm != 1 {
         return Err(Error::invalid("this profile was made by a newer DCMM: update DCMM to import it"));

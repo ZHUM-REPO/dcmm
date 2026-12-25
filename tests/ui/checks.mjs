@@ -65,7 +65,10 @@ async function check(name, fn) {
     passed += 1;
     console.log(`ok    ${name} (${Date.now() - started} ms)`);
   } catch (e) {
-    const message = String(e?.message ?? e).split("\n")[0];
+    // The first line says what went wrong, the call log below it what was waited for.
+    const [first, ...log] = String(e?.message ?? e).replace(/\u001b\[\d+m/g, "").split("\n");
+    const waited = log.find((line) => line.includes("waiting for"))?.trim().replace(/^- /, "");
+    const message = waited ? `${first} (${waited})` : first;
     problems.push(`[${name}] ${message}`);
     console.log(`FAIL  ${name}: ${message}`);
     // A picture of the moment it went wrong (tests/ui/failures/, not committed).
@@ -1043,14 +1046,15 @@ try {
     const before = await crosshairCode();
     expect(before.startsWith("DL."), "the code to share is one of the game's");
     await page.fill('input[aria-label="Dot size value"]', "33");
-    await page.fill('input[aria-label="Border color code"]', "#ff8800");
     await soon(async () => (await crosshairCode()) !== before, "a new code");
-    await soon(async () => (await crosshairCode()) === (await crosshairCode()) && (await page.inputValue('input[type="color"][aria-label="Border color"]')) === "#ff8800", "the border's color");
+    const larger = await crosshairCode();
+    await page.fill('input[aria-label="Border color code"]', "#ff8800");
+    await soon(async () => (await crosshairCode()) !== larger && (await page.inputValue('input[type="color"][aria-label="Border color"]')) === "#ff8800", "the border's color");
     const code = await crosshairCode();
     await page.click('.preset:has-text("Dot only") button');
     await soon(async () => (await crosshairCode()) !== code, "the preset's code");
     await loadCode(`mine is ${code}`);
-    expect((await page.inputValue('input[aria-label="Dot size value"]')) === "33" && (await page.inputValue('input[aria-label="Border color code"]')) === "#ff8800", "the code of the game was not loaded");
+    await soon(async () => (await page.inputValue('input[aria-label="Dot size value"]')) === "33" && (await page.inputValue('input[aria-label="Border color code"]')) === "#ff8800", "the code of the game to be loaded");
 
     await page.click('button:has-text("Paste a code")');
     await page.fill(".modal textarea", "hello");
@@ -2871,6 +2875,8 @@ try {
 
   // ---- Discord ------------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
+  // A button of this part by exactly its words: there is "Save" and "Save as a preset".
+  const discordButton = (words) => page.locator(".discord-texts").getByRole("button", { name: words, exact: true });
   await check("discord: off until it is switched on; then it says who shows it and what, and offers the console log", async () => {
     await settingsSection(page, "Discord");
     const main = page.locator('.toggle[aria-label="Show what you play in Discord"]');
@@ -2890,34 +2896,159 @@ try {
     await page.locator('.toggle[aria-label="Also while only DCMM is open"]').click();
     await page.locator('.discord-state:has-text("Nothing is shown right now.")').waitFor();
   });
-  await check("discord: the lines of each phase can be the player's own, and are seen before they are saved", async () => {
+  await check("discord: the lines of each part of the game can be the player's own, and are seen before they are saved", async () => {
     const card = page.locator(".discord-card");
+    await page.selectOption('select[aria-label="When"]', "match");
     await card.filter({ hasText: "In a match as Haze" }).waitFor();
     await page.locator('.toggle[aria-label="Say which hero you play"]').click();
     await page.waitForFunction(() => /In a match(?! as)/.test(document.querySelector(".discord-card")?.textContent ?? ""));
+    await page.locator('.discord-picture > [data-picture="logo"]').waitFor();
     await page.locator('.toggle[aria-label="Say which hero you play"]').click();
-    const top = page.locator('input[aria-label="Upper line, In a match"]');
-    expect((await top.getAttribute("placeholder")) === "In a match as {hero}", "the usual text is there in gray");
+    const top = page.locator('input[aria-label="Upper line"]');
+    await soon(async () => (await top.getAttribute("placeholder")) === "In a match as {hero}", "the usual text is there in gray");
     await top.fill("Carrying");
     await page.locator('.discord-lines .chip:text-is("{hero}")').click();
     await card.filter({ hasText: "Carrying Haze" }).waitFor();
     expect((await top.inputValue()) === "Carrying {hero}", `a placeholder goes where the text was typed: ${await top.inputValue()}`);
-    await page.click('button:has-text("Save the texts")');
-    await page.locator('button:has-text("Save the texts")').waitFor({ state: "detached" });
-    await page.locator('.discord-lines option:has-text("In a match (your text)")').waitFor({ state: "attached" });
-    // Placeholders without a value in a phase are not offered there.
+    await discordButton("Save").click();
+    await discordButton("Save").waitFor({ state: "detached" });
+    await page.locator('.discord-lines option:has-text("In a match (yours)")').waitFor({ state: "attached" });
+    // Placeholders without a value in a part of the game are not offered there.
     await page.selectOption('select[aria-label="When"]', "hideout");
-    expect((await page.locator(".discord-lines .chip").allInnerTexts()).join() === "{mods}", "no hero and no map in the hideout");
-    await page.click('button:has-text("Back to the usual texts")');
+    await card.filter({ hasText: "In the hideout with a party of 3" }).waitFor();
+    const chips = (await page.locator(".discord-lines .chip").allInnerTexts()).join();
+    expect(chips === "{party},{mods},{profile},{this|that}", `no hero and no map in the hideout: ${chips}`);
+    await page.locator('.toggle[aria-label="Say how large your party is"]').click();
+    await page.waitForFunction(() => /In the hideout(?! with)/.test(document.querySelector(".discord-card")?.textContent ?? ""));
+    await page.click('button:has-text("Back to the usual")');
     await page.selectOption('select[aria-label="When"]', "match");
     await card.filter({ hasText: "In a match as Haze" }).waitFor();
   });
+  await check("discord: a hero goes before the part of the game, and that before what is set everywhere", async () => {
+    const card = page.locator(".discord-card");
+    const top = page.locator('input[aria-label="Upper line"]');
+    await page.selectOption('select[aria-label="When"]', "all");
+    await top.fill("Everywhere the same");
+    await card.filter({ hasText: "Everywhere the same" }).waitFor();
+    await page.selectOption('select[aria-label="When"]', "match");
+    expect((await top.getAttribute("placeholder")) === "Everywhere the same", "what is taken when the line stays empty is there in gray");
+    await top.fill("In a {long|short} one");
+    await card.filter({ hasText: "In a long one" }).waitFor();
+    await page.selectOption('select[aria-label="When"]', "hero:Vindicta");
+    await top.fill("{hero} time");
+    await card.filter({ hasText: "Vindicta time" }).waitFor();
+    await page.selectOption('select[aria-label="When"]', "queue");
+    await card.filter({ hasText: "Everywhere the same" }).waitFor();
+    await discordButton("Discard").click();
+    await card.filter({ hasText: "Looking for a match" }).waitFor();
+  });
+  await check("discord: pictures and buttons of one's own, and what the list of members says", async () => {
+    await page.selectOption('select[aria-label="When"]', "match");
+    await page.locator('.discord-picture > [data-picture="hero"]').waitFor();
+    await page.locator('.discord-small [data-picture="logo"]').waitFor();
+    const save = discordButton("Save");
+    await page.selectOption('select[aria-label="Large picture"]', "link");
+    const address = page.locator('input[aria-label="Address of the large picture"]');
+    for (const bad of ["", "http://example.com/a.png", "https://nowhere", "https://me@example.com/a.png", "https://example.com/a b.png"]) {
+      await address.fill(bad);
+      await page.locator('.discord-texts [role="alert"]:has-text("In a match: a picture needs an address")').waitFor();
+      expect(await save.isDisabled(), `not saved with "${bad}"`);
+    }
+    await address.fill("https://example.com/me.png");
+    await page.locator('.discord-texts [role="alert"]').waitFor({ state: "detached" });
+    await page.locator('.discord-picture > [data-picture="link"]').waitFor();
+    await page.fill('input[aria-label="Text on the large picture"]', "That is {hero}");
+    await page.locator('.discord-picture > [data-picture="link"][title="That is Haze"]').waitFor();
+    await page.selectOption('select[aria-label="Small picture"]', "none");
+    await page.locator(".discord-small").waitFor({ state: "detached" });
+    // A button is a text and an address.
+    await page.fill('input[aria-label="Text of button 1"]', "My mods");
+    await page.locator('.discord-texts [role="alert"]:has-text("A button needs a text and an address")').waitFor();
+    await page.fill('input[aria-label="Address of button 1"]', "https://gamebanana.com/members/1");
+    await page.locator('.discord-button:text-is("My mods")').waitFor();
+    await page.locator('.discord-member:has-text("Playing Deadlock Custom Mod Manager")').waitFor();
+    await page.click('.discord-lines .segmented button:has-text("Upper line")');
+    await page.locator('.discord-member:has-text("Playing In a match as Haze")').waitFor();
+    await save.click();
+    await save.waitFor({ state: "detached" });
+    // An own one for one hero: the picture of the part of the game goes on.
+    await page.selectOption('select[aria-label="When"]', "hero:Ivy");
+    await page.selectOption('select[aria-label="Small picture"]', "game");
+    await page.locator('.discord-picture > [data-picture="link"][title="That is Ivy"]').waitFor();
+    await page.locator('.discord-small [data-picture="game"][title="Deadlock"]').waitFor();
+    await discordButton("Discard").click();
+  });
+  await check("discord: a setup is kept as a preset, used again, renamed, given away and deleted", async () => {
+    const row = (name) => page.locator(`.discord-presets li:has-text("${name}")`);
+    await page.fill('input[aria-label="Name of a new preset"]', "With my picture");
+    await page.click('button:has-text("Save as a preset")');
+    await row("With my picture").locator('.badge:text-is("In use")').waitFor();
+    await page.click('button:has-text("Back to the usual")');
+    await page.locator('.discord-picture > [data-picture="hero"]').waitFor();
+    await row("With my picture").getByRole("button", { name: "Use", exact: true }).click();
+    await page.locator('.discord-picture > [data-picture="link"]').waitFor();
+    await page.locator('.discord-button:text-is("My mods")').waitFor();
+    // What was typed and not saved is not lost without a question.
+    await page.click('button:has-text("Back to the usual")');
+    await page.selectOption('select[aria-label="When"]', "match");
+    await page.fill('input[aria-label="Lower line"]', "Not saved");
+    await row("With my picture").getByRole("button", { name: "Use", exact: true }).click();
+    await page.locator('.modal:has-text("did not save is lost") button:has-text("Cancel")').click();
+    expect((await page.inputValue('input[aria-label="Lower line"]')) === "Not saved", "still there");
+    // The same name again replaces it, with what stands above.
+    await page.fill('input[aria-label="Name of a new preset"]', "With my picture");
+    await page.locator('button:has-text("Replace it")').waitFor();
+    await page.fill('input[aria-label="Name of a new preset"]', "");
+    await discordButton("Discard").click();
+    await row("With my picture").locator('button[aria-label^="Rename"]').click();
+    await page.fill('input[aria-label="New name of the preset"]', "Mine");
+    await page.keyboard.press("Enter");
+    await row("Mine").locator('button[aria-label^="Copy the code"]').click();
+    await page.locator('.toast:has-text(\'Code of "Mine" copied\')').waitFor();
+    await row("Mine").locator('button[aria-label^="Delete"]').click();
+    await page.locator(".modal").getByRole("button", { name: "Delete", exact: true }).click();
+    await row("Mine").waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  // Text that is no code logs one error; that line is expected.
+  const presetLog = [];
+  page = await openApp(browser, "", presetLog);
+  await check("discord: somebody else's preset shows its addresses before it is added, and loads nothing until then", async () => {
+    await settingsSection(page, "Discord");
+    const asked = [];
+    page.on("request", (request) => asked.push(request.url()));
+    const own = (more) => ({ top: "", bottom: "", large: { kind: "usual" }, largeText: "", small: { kind: "usual" }, smallText: "", ...more });
+    const theirs = { name: "From a friend", texts: { "hero:Haze": own({ top: "Haze again" }), all: own({ large: { kind: "link", link: "https://pictures.example/them.png" } }) }, buttons: [{ label: "Free skins", link: "https://skins.example/free" }], inList: "bottom" };
+    await page.click('button:has-text("Add one from a code...")');
+    const dialog = page.locator(".modal");
+    await dialog.locator("textarea").fill("hello");
+    await dialog.locator('button:has-text("Look at it")').click();
+    await page.locator('.toast:has-text("one starts with DCMMD1.")').waitFor();
+    await dialog.locator("textarea").fill(`DCMMD1.${Buffer.from(encodeURIComponent(JSON.stringify(theirs))).toString("base64")}`);
+    await dialog.locator('button:has-text("Look at it")').click();
+    await dialog.locator('.notice:has-text("these 2 addresses lead")').waitFor();
+    for (const link of ["https://pictures.example/them.png", "https://skins.example/free"]) await dialog.locator(`dd:text-is("${link}")`).waitFor();
+    await dialog.locator('dd:text-is("Haze again")').waitFor();
+    expect(!asked.some((url) => url.includes("pictures.example")), "the picture is not loaded before it is added");
+    await dialog.locator('button:has-text("Add and use")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.locator('.discord-presets li:has-text("From a friend") .badge:text-is("In use")').waitFor();
+    await page.locator('.discord-card:has-text("Haze again")').waitFor();
+    await page.locator('.discord-button:text-is("Free skins")').waitFor();
+  });
+  problems.push(...presetLog.filter((line) => !line.includes("this is not a preset code")));
   await page.context().close();
   page = await openApp(browser, "?discord&nodiscord", problems);
   await check("discord: without the Discord app it says that it waits for it", async () => {
     await settingsSection(page, "Discord");
     await page.locator('.discord-state:has-text("Waiting for the Discord app.")').waitFor();
     await page.locator('.discord-card:has-text("Losing as Haze")').waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?discord&refused", problems);
+  await check("discord: what Discord does not take is said, in its own words", async () => {
+    await settingsSection(page, "Discord");
+    await page.locator('.notice:has-text("Discord did not take the last change"):has-text("is not a valid address")').waitFor();
   });
   await page.context().close();
 

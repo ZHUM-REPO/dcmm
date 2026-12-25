@@ -269,7 +269,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enableNewMods: true,
   makeCovers: true,
   heroConflictWarning: true,
-  discord: { enabled: false, manager: true, hero: true, mods: true, texts: {} },
+  discord: { enabled: false, manager: true, hero: true, mods: true, party: true, texts: {}, buttons: [], inList: "name", presets: [] },
   liveView: false,
   notifications: false,
   serverPresets: [],

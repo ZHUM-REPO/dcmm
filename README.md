@@ -268,10 +268,13 @@ compared with side by side on Windows:
   plays in one place for everybody.
 - **What you play, in Discord** (since 0.106.0): Settings > Discord shows your
   friends where you are in Deadlock (a match, the queue, the hideout, a map of
-  your own), your hero with a picture, and how many mods are on. Every line can
-  be your own text. It is off until you switch it on, and goes only to the
-  Discord app on your PC. The game's place and your hero are read from its
-  console log, which a launch option switches on.
+  your own), your hero with a picture, how many mods are on and how large your
+  party is. It is off until you switch it on, and goes only to the Discord app
+  on your PC. The game's place and your hero are read from its console log,
+  which a launch option switches on. Since 0.120.0 texts and both pictures can
+  be your own: everywhere, for one part of the game, or for one hero. Two
+  buttons can open a page of yours. Setups are kept as presets, and a code gives
+  one to a friend; what is in a code you see before you add it.
 - **HUD mods are checked** (since 0.105.0): a HUD mod brings its own copies of
   the game's layouts. When the game's got new parts since, the mod is marked,
   and its page names what its layouts lack and since when the game has it. What
@@ -1283,9 +1286,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 585 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 591 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 80 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 285 interface checks in a real browser
+npm run test:ui             # 290 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -1304,7 +1307,7 @@ the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 
 ## Status
 
-Version 0.119.0. The test suites above pass, and the real application was run in
+Version 0.120.0. The test suites above pass, and the real application was run in
 two places:
 
 **On Linux**, against a simulated Steam library and Deadlock folder: install,
