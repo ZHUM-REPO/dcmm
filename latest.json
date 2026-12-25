@@ -1,12 +1,12 @@
 {
-  "version": "0.125.0",
-  "notes": "Clean-up for 1.0, part 4: the store's Filters panel fits on the screen again, and the library keeps its search and filters.",
+  "version": "0.126.0",
+  "notes": "Every step in the log, and the last clean-up before 1.0",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.125.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.125.0-setup.exe",
-    "size": 6265509,
-    "sha256": "c842dc73523a3de97929187f364bc843bfa231e15c6ab2201ccd1dfefd31d803"
+    "name": "DCMM-0.126.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.126.0-setup.exe",
+    "size": 6270105,
+    "sha256": "cec028e2adb583353b04989fb4fd54c8240be0c153c5fa1bf1749aa4f507d072"
   },
-  "signature": "bAtiHp9bUQvTu3qPv3H7gk2hX7CPa8055r2pF3Rg750oo7vPQmF3t4XX5ccSzi8ktHB5VPDlKAB9hrphM4vgDw=="
+  "signature": "cmgT7tV4t1tXSvqDqym0NfFUZ2VjrA86zLl+nmrzcYVEg8B2nL3BMMv/DaNUGIC3pY/UnPs3mkry+PJKjI+fCw=="
 }
