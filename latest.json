@@ -1,12 +1,12 @@
 {
-  "version": "0.110.0",
-  "notes": "Skins with animations of their own for an old skeleton are fixed now.",
-  "published": "2026-12-24",
+  "version": "0.111.0",
+  "notes": "Live match: the chart of the lead no longer jumps for a moment when both teams' numbers change at once.",
+  "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.110.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.110.0-setup.exe",
-    "size": 5888890,
-    "sha256": "7f3bfcbe70f49b97938f6177bd9dd947bcf14f9be91240ce2eb57eb174744b4e"
+    "name": "DCMM-0.111.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.111.0-setup.exe",
+    "size": 5890929,
+    "sha256": "9333808e56900174429852cd50a0032ca4474f95b61696a4066a84309324764d"
   },
-  "signature": "nWoYBK6UgMa6/+melt8OKOr8Q+zcrDclOSENeo2SPhoo8UtPDonmiMrJIRxuewZ4mYRDoWqsAS0gx+SasV+HCw=="
+  "signature": "9pERrUBAWw3XAyTe1HZnYWXgCvTWZg63hQfQhp0ux0s9Zn4Q2lzgn0BTFMCQpd4Q8lwz7WnJCiQJaQsSoyKdBw=="
 }
