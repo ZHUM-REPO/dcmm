@@ -1,12 +1,12 @@
 {
-  "version": "0.119.0",
-  "notes": "Choose where DCMM's messages appear in the window (Settings > Application), and one message per download that shows how far it is.",
+  "version": "0.120.0",
+  "notes": "Your Discord status can be your own: pictures, buttons, a text for each hero or part of the game, and presets you can share with a code.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.119.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.119.0-setup.exe",
-    "size": 6129231,
-    "sha256": "4b605571194472c5b743d7a7ab9d96ca1842646558301987b7f979d71f9a66f8"
+    "name": "DCMM-0.120.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.120.0-setup.exe",
+    "size": 6164512,
+    "sha256": "e5a039a1eab5353c2669708a4f3b4b197c539cc7877c8c5ad44a3fbb7fd5c8f0"
   },
-  "signature": "njbGL2fI4zJH57nk30PQMomgp9KqUfchaQYVn5vQbSJdIhLZXrimBrMrSifNAffTHdlnGKGjaa5QlS0MTFYsCw=="
+  "signature": "tnLGI+mqR+UdxGovQxYirZjhnNH0EOwqoc5Y+l8jaPLSZdqZQZjHxHHbbq04DX+JsNbPjFaKnX6YFQy2ZFibDw=="
 }
