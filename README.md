@@ -2,7 +2,7 @@
 
 | Channel | Windows setup program | |
 |---|---|---|
-| **Experimental** | [DCMM 0.121.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.121.0-setup.exe) | the newest version, as soon as it is built |
+| **Experimental** | [DCMM 0.122.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.122.0-setup.exe) | the newest version, as soon as it is built |
 
 The first Stable version will be 1.0.
 

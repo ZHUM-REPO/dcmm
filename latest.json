@@ -1,12 +1,12 @@
 {
-  "version": "0.121.0",
-  "notes": "Share match data: DCMM passes on the keys Steam keeps when you open a match or replay, so your matches get complete details. Off until you switch it on.",
+  "version": "0.122.0",
+  "notes": "Sign in to your Steam account with a QR code, and DCMM gets the keys to your own matches, so they get complete details without opening each one.",
   "published": "2026-12-25",
   "installer": {
-    "name": "DCMM-0.121.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.121.0-setup.exe",
-    "size": 6191583,
-    "sha256": "87deaf504b9722406465e1325788b906137dbbfe537ca1cec10769df9b970343"
+    "name": "DCMM-0.122.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.122.0-setup.exe",
+    "size": 6262281,
+    "sha256": "0e482161a76a54a2face2cf0b691fbf0ea08234bcbb435a972fc7489efc878f6"
   },
-  "signature": "JPt5LQc7nZmXQkEWfWJc1x1FzkyvpSckRhsS5v/uobGmLPvkrtJIAz1s9/OLCX9S9gqxOSJE+gjcdeIrQCTODw=="
+  "signature": "Zzg3pB5cPTaONDxOBz0R5A7VH5s9MRhQGrclu8vjCpQfzdQmoQyfyPZmY0gYEFawiCyokDIGzk6LzYNd86ySBw=="
 }
