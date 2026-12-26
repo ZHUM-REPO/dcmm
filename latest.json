@@ -1,12 +1,12 @@
 {
-  "version": "1.2.0",
-  "notes": "Updates for mods from other sites.",
+  "version": "1.3.0",
+  "notes": "Plugins: small programs that add a page to DCMM, closed off from everything they do not ask for.",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.2.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0-setup.exe",
-    "size": 6402222,
-    "sha256": "7651f2cd058fbb9f27dfb1d0001210bb84df375ccc3562c7c5464e5e951d64eb"
+    "name": "DCMM-1.3.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.3.0-setup.exe",
+    "size": 6470673,
+    "sha256": "5031b2361c4614cf334d761c35f68d0de6f19925199f9d3b94aa6946b7ceeae7"
   },
-  "signature": "Q3jYbsTSxRCmmjqB2C2hnz8IPEAZ6mObh3lKRoLsYEVsBSSsJjDrvLVoPbkWVPvOLElRGLX2XMHK9GpPhl0KDg=="
+  "signature": "vi4nlPbmqpcVu/p/uMfqd1zJe5VnlPmxs3bWgujfwp6VS74hHJj1tEBnvOMYRDCmUndMF1Ea/lPfMjC7GV7yBw=="
 }
