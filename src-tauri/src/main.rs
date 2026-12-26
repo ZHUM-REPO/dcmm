@@ -720,6 +720,7 @@ fn main() {
             commands::making::follow_end,
             commands::making::follow_show,
             commands::perf::perf_state,
+            commands::perf::perf_outside,
             commands::perf::perf_read,
             commands::perf::perf_read_file,
             commands::perf::perf_read_gb,

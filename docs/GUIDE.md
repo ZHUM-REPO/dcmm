@@ -658,6 +658,10 @@ the game is closed.
   come back when the config is turned off; what you change in the game in the
   meantime stays yours, and the file from before the first config is kept and
   can be put back.
+- **Changes you make in `gameinfo.gi` yourself**, by hand or with another program,
+  are lost with the next game update. DCMM notices them, says so when it starts and on
+  the Performance page, and keeps them as a config with one click: then it writes them
+  again after every update. Or leave them as they are, and it does not ask again.
 - **Performance configs from GameBanana**: open an archive with configs in it or
   paste the address of its GameBanana page; when there are several, you choose
   one, and its `video.txt`, author and link come along. "Find configs" on the

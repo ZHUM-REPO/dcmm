@@ -256,6 +256,61 @@ fn world() -> (tempfile::TempDir, crate::game::GamePaths, Manager) {
 }
 
 #[test]
+fn changes_made_outside_can_be_kept_as_a_config() {
+    let (_dir, game, mut m) = world();
+    let text = || std::fs::read_to_string(game.gameinfo()).unwrap();
+    let edit = |from: &str, to: &str| {
+        assert!(text().contains(from), "{from}");
+        std::fs::write(game.gameinfo(), text().replace(from, to)).unwrap();
+    };
+    let names = |m: &mut Manager| m.perf_view().outside.map(|o| o.settings.iter().map(|s| format!("{} {}", s.name, s.value)).collect::<Vec<_>>());
+    std::fs::write(game.citadel().join("steam.inf"), "ClientVersion=6942\r\nVersionDate=Dec 22 2026\r\n").unwrap();
+    assert_eq!(names(&mut m), None, "the first look only takes note");
+
+    // Nothing that DCMM does is a change from outside.
+    let fast = m.perf_add(config(vec![set("r_shadows", "0")])).unwrap();
+    m.perf_choose(Some(&fast.id)).unwrap();
+    m.perf_sync().unwrap();
+    m.enable_mods().unwrap();
+    assert_eq!(names(&mut m), None);
+    // Nor is a comment.
+    std::fs::write(game.gameinfo(), format!("{}// mine\n", text())).unwrap();
+    assert_eq!(names(&mut m), None);
+
+    // A value changed by hand is, with the mods and a config in the same file.
+    edit("786432", "500000");
+    assert_eq!(names(&mut m), Some(vec!["rate 500000".to_string()]));
+    // Left as it is, it is not asked about again, and going back is no change either.
+    m.perf_outside_accept().unwrap();
+    assert_eq!(names(&mut m), None);
+    edit("500000", "786432");
+    assert_eq!(names(&mut m), None);
+
+    // Kept, it is one more config. The one in use stays.
+    edit("786432", "400000");
+    let kept = m.perf_outside_keep().unwrap();
+    assert!(kept.name.starts_with("My changes of ") && kept.settings.len() == 1 && kept.settings[0].name == "rate" && kept.settings[0].value == "400000", "{kept:?}");
+    assert_eq!((names(&mut m), m.perf_view().active), (None, Some(fast.id.clone())));
+    assert!(m.perf_outside_keep().unwrap_err().to_string().contains("no changes"));
+
+    // A game update brings another file: that is nobody's change.
+    std::fs::write(game.citadel().join("steam.inf"), "ClientVersion=6943\r\nVersionDate=Dec 23 2026\r\n").unwrap();
+    std::fs::write(game.gameinfo(), STOCK_GAMEINFO.replace("786432", "900000")).unwrap();
+    assert_eq!(names(&mut m), None);
+    // With no config in use, the kept one is used at once, and written after an update.
+    m.perf_choose(None).unwrap();
+    m.perf_sync().unwrap();
+    edit("900000", "300000");
+    let mine = m.perf_outside_keep().unwrap();
+    assert_eq!(m.perf_view().active, Some(mine.id));
+    std::fs::write(game.citadel().join("steam.inf"), "ClientVersion=6944\r\nVersionDate=Dec 24 2026\r\n").unwrap();
+    std::fs::write(game.gameinfo(), STOCK_GAMEINFO).unwrap();
+    m.perf_sync().unwrap();
+    assert_eq!(value_in(&text(), "rate").as_deref(), Some("300000"));
+    assert_eq!(names(&mut m), None);
+}
+
+#[test]
 fn the_chosen_config_is_kept_in_the_game_through_updates_and_mod_switches() {
     let (_dir, game, mut m) = world();
     let text = || std::fs::read_to_string(game.gameinfo()).unwrap();

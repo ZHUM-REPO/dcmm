@@ -207,6 +207,13 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
 /// the crosshair. Says what was written. Not while Deadlock runs.
 pub fn write_game_settings(m: &mut Manager) -> Vec<&'static str> {
     let mut written = Vec::new();
+    // Before anything is written: the file as the game has it is noted here,
+    // so that what somebody changes in it later can be told apart.
+    match m.perf_outside() {
+        Ok(Some(outside)) => log::info!("gameinfo.gi: {} setting(s) were changed outside DCMM", outside.settings.len() + outside.engine.len()),
+        Ok(None) => {}
+        Err(e) => log::info!("gameinfo.gi: whether somebody changed it could not be seen: {e}"),
+    }
     match m.perf_sync() {
         Ok(true) => written.push("your change of the performance config is in gameinfo.gi"),
         Ok(false) => {}

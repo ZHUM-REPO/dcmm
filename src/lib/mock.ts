@@ -376,10 +376,12 @@ const perfRowsOf = (c: Pick<PerfConfig, "settings" | "engine" | "video" | "off">
   engine: c.engine.map((s) => ({ name: s.path.join("/"), value: s.value, game: GAME_ENGINE[s.path.join("/")] ?? null, on: true })),
   video: c.video.map((s) => ({ name: s.name, value: s.value, game: gameVideo.get(s.name) ?? null, on: !c.off.includes(`video/${s.name}`) })),
 });
+/** ?edited: somebody changed gameinfo.gi outside DCMM. */
+let perfOutside: PerfView["outside"] = params.has("edited") ? { settings: [{ name: "r_shadows", value: "0", more: [] }, { name: "fps_max", value: "300", more: [] }], engine: [] } : null;
 function perfView(): PerfView {
   const chosen = perfConfigs.find((c) => c.id === perfActive) ?? null;
   const want = chosen ? inFile(chosen) : null;
-  return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null, video: videoView(chosen) };
+  return { configs: perfConfigs, active: chosen?.id ?? null, inGame: want === perfInFile ? (chosen ? "yes" : "none") : "no", written: chosen ? perfOn(chosen).length + (chosen.engineOn ? chosen.engine.length : 0) : 0, skipped: [], problem: null, video: videoView(chosen), outside: perfOutside };
 }
 /** Video settings that were written, with what was there before. */
 let videoOurs = new Map<string, { value: string; before: string | null; kept: boolean }>();
@@ -4007,6 +4009,15 @@ const commands: Record<string, (args: Args) => unknown> = {
       const map = address.startsWith("jump.") ? "maps/dl_jump_school" : address.startsWith("arena.") ? "rooftop_arena" : i === 0 ? "dl_midtown" : "dl_practice";
       return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map, folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
     });
+  },
+  perf_outside: async (a: { keep: boolean }) => {
+    await delay(120);
+    if (a.keep && perfOutside) {
+      const kept = (await commands.perf_add!({ config: { name: "My changes of 26 December 2026", settings: perfOutside.settings, engine: perfOutside.engine } })) as PerfConfig;
+      if (!perfActive) perfActive = kept.id;
+    }
+    perfOutside = null;
+    return gameRunning ? perfView() : perfSync();
   },
   perf_state: async () => {
     await delay(100);

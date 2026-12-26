@@ -124,6 +124,11 @@ impl Manager {
     /// Puts a kept copy of gameinfo.gi back (the current file is kept first).
     pub fn gameinfo_restore(&mut self, name: &str) -> Result<()> {
         let game = self.game()?;
-        gameinfo::restore(&game, &self.gameinfo_backup_dir(), name)
+        gameinfo::restore(&game, &self.gameinfo_backup_dir(), name)?;
+        // What came back with it is nobody's change from outside.
+        if let Err(e) = self.perf_outside_accept() {
+            log::info!("gameinfo.gi: the restored file could not be noted: {e}");
+        }
+        Ok(())
     }
 }

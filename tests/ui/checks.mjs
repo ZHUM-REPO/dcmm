@@ -8462,6 +8462,27 @@ try {
     await page.waitForSelector(':text("Who wants to play what?")');
   });
 
+  // ---- gameinfo.gi changed outside DCMM -----------------------------------------------
+  await check("performance: settings somebody changed in gameinfo.gi by hand are told at the start, and become a config or stay as they are", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?edited", problems);
+    await page.click('.toast:has-text("gameinfo.gi was changed outside DCMM (2 settings)") button:has-text("Look at it")');
+    const notice = page.locator('.notice:has-text("gameinfo.gi was changed outside DCMM")');
+    await notice.waitFor();
+    expect((await notice.innerText()).includes("r_shadows 0, fps_max 300"), await notice.innerText());
+    await notice.locator('button:has-text("Keep as a config")').click();
+    await page.waitForSelector('.toast:has-text("My changes of 26 December 2026")');
+    await notice.waitFor({ state: "detached" });
+    expect((await page.locator(".page-inner").innerText()).includes("My changes of 26 December 2026"), "it is in the list");
+    // The other answer: nothing is kept.
+    await page.context().close();
+    page = await openApp(browser, "?edited", problems);
+    await nav(page, "Performance");
+    await page.click('.notice button:has-text("Leave it")');
+    await page.waitForSelector('.notice:has-text("changed outside")', { state: "detached" });
+    expect(!(await page.locator(".page-inner").innerText()).includes("My changes"), "nothing is kept");
+  });
+
   // ---- extras -----------------------------------------------------------------------
   await check("extras: one that is put away leaves the menu, its shortcut and its settings stay out of the way, and what is in the game is named", async () => {
     await page.context().close();

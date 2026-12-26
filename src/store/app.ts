@@ -5,6 +5,8 @@ import { AppError, EVENTS, api, describeError, on } from "../lib/api";
 import { upToDateLine } from "../lib/appUpdate";
 import { readBackdropOptions, saveBackdropOptions } from "../lib/backdrop";
 import { newerOf, planWhatsNew, releasesUpTo } from "../lib/changelog";
+import { inMenu } from "../lib/extras";
+import { plural } from "../lib/format";
 import { canTell, DAMAGED_NAMES } from "../lib/damage";
 import { gameWatch } from "../lib/launchTiming";
 import { logger, setLogLevel } from "../lib/log";
@@ -321,6 +323,20 @@ export const useApp = create<AppStore>((set, get) => ({
 
       if (boot.settings.checkUpdatesOnStart && boot.library.mods.length > 0) {
         void get().checkUpdates(true);
+      }
+
+      // Somebody changed gameinfo.gi by hand since the last time.
+      if (boot.game.found && inMenu(boot.settings, "performance")) {
+        void api
+          .perfState()
+          .then(({ outside }) => {
+            if (!outside) return;
+            get().toast("info", `gameinfo.gi was changed outside DCMM (${plural(outside.settings.length + outside.engine.length, "setting")}). It can be kept as a performance config.`, {
+              label: "Look at it",
+              run: () => get().navigate("performance"),
+            });
+          })
+          .catch((error: unknown) => logger.debug("whether gameinfo.gi was changed could not be seen", error));
       }
 
       // DCMM's own updates: what the start found, then live through the event.

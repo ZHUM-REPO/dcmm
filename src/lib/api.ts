@@ -581,6 +581,8 @@ export const api = {
   /** Which of these console names the installed game's files contain. */
   consoleKnown: (names: string[]) => call<ConsoleKnown>("console_known", { names }),
   perfState: () => call<PerfView>("perf_state"),
+  /** Changes made outside DCMM become a config, or are left as they are. */
+  perfOutside: (keep: boolean) => call<PerfView>("perf_outside", { keep }),
   /** Reads a shared text; nothing is kept or written. */
   perfRead: (text: string) => call<PerfReview>("perf_read", { text }),
   /** The configs in a gameinfo.gi, video.txt, .cfg or an archive. */

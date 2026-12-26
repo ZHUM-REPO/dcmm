@@ -98,7 +98,7 @@ pub(super) fn put(list: &mut Vec<Setting>, setting: Setting) {
     list.push(setting);
 }
 
-fn read_blocks(text: &str, game: Option<&str>) -> Result<Found> {
+pub(super) fn read_blocks(text: &str, game: Option<&str>) -> Result<Found> {
     // A block copied without its name.
     let body = text.trim();
     let nodes = match body.strip_prefix('{').and_then(|b| b.strip_suffix('}')) {

@@ -841,6 +841,15 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.13.0: `gameinfo.gi` changed outside DCMM.** `perf/outside.rs` keeps the game's file
+without DCMM's lines and with the version of the game it belongs to. What differs from
+that in the same version, compared setting by setting as a shared config is, was changed
+by somebody; another version brings a file of its own, and comments and the order of
+lines say nothing. Keeping it leaves the file as it is: the config has the same values,
+so there is nothing to write until an update puts the game's own file there. The text
+from before an accepted change is kept as well, because going back to it (by hand or
+with Steam's check of the files) is no change that anybody wants to keep.
+
 **1.12.0: extras that can be put away.** `lib/extras.ts` lists what DCMM does beside
 looking after mods, by page. One that is put away has no entry in the menu and no
 shortcut; what leads to it from somewhere else still opens it, so there are no dead

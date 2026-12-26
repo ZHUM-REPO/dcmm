@@ -69,6 +69,8 @@ export interface PerfView {
   skipped: string[];
   problem: string | null;
   video: PerfVideo;
+  /** What was changed in gameinfo.gi outside DCMM since it last looked. */
+  outside: { settings: PerfSetting[]; engine: PerfEngineSetting[] } | null;
 }
 
 /** One of the configs in a file or an archive. */

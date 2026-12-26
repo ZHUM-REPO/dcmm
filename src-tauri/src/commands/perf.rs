@@ -188,6 +188,14 @@ pub async fn perf_use(app: AppHandle, state: State<'_, AppState>, id: Option<Str
     sync(&app, &state).await
 }
 
+/// What was changed in gameinfo.gi outside DCMM becomes a config (`keep`), or
+/// is taken as it is.
+#[tauri::command]
+pub async fn perf_outside(app: AppHandle, state: State<'_, AppState>, keep: bool) -> CmdResult<View> {
+    state.run(move |m| if keep { m.perf_outside_keep().map(|_| ()) } else { m.perf_outside_accept() }).await?;
+    sync(&app, &state).await
+}
+
 /// What was done with the configs, newest first.
 #[tauri::command]
 pub async fn perf_history(state: State<'_, AppState>) -> CmdResult<Vec<Step>> {

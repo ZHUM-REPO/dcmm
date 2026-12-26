@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-12-26",
+    "added": [
+      "Settings that you or another program changed in gameinfo.gi are noticed. DCMM can keep them as a performance config, so that the next game update does not take them away."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.12.0",
     "date": "2026-12-26",
     "added": [

@@ -43,6 +43,8 @@ pub struct View {
     pub problem: Option<String>,
     /// How its video settings stand.
     pub video: VideoView,
+    /// What was changed in the game's file outside DCMM since it last looked.
+    pub outside: Option<super::Outside>,
 }
 
 /// A change to a kept config; what is `None` stays.
@@ -290,7 +292,12 @@ impl Manager {
         let video = self.video_keeper().view(file.as_deref(), &chosen.map(Config::video_wanted).unwrap_or_default());
         // Without a video.txt there is nothing to wait for but the game.
         let in_game = if video.waiting && video.file { InGame::No } else { in_game };
-        View { active: chosen.map(|c| c.id.clone()), configs: saved.configs, in_game, written, skipped, problem, video }
+        let active = chosen.map(|c| c.id.clone());
+        let outside = self.perf_outside().unwrap_or_else(|e| {
+            log::info!("gameinfo.gi: whether somebody changed it could not be seen: {e}");
+            None
+        });
+        View { active, configs: saved.configs, in_game, written, skipped, problem, video, outside }
     }
 
     /// The `video.txt` the game reads.
@@ -341,6 +348,11 @@ impl Manager {
         };
         let ours: Vec<&str> = text.split(BEGIN).skip(1).filter_map(|part| part.split(END).next()).collect();
         Some((name, format!("{:08x}", crc32fast::hash((ours.concat() + &video).as_bytes()))))
+    }
+
+    /// Whether a config is chosen.
+    pub(super) fn perf_in_use(&self) -> bool {
+        self.perf_saved().active.is_some()
     }
 
     fn perf_active_name(&self) -> Option<String> {

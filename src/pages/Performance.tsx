@@ -125,6 +125,13 @@ export function PerformancePage() {
       {!view && !problem && <Spinner label="Looking at gameinfo.gi…" />}
       {view && (
         <>
+          {view.outside && (
+            <Outside
+              outside={view.outside}
+              busy={!!busy["perf:outside"]}
+              onAnswer={(keep) => void change("perf:outside", () => api.perfOutside(keep), (next) => (keep ? `Kept as "${next.configs[0]?.name}"${next.active === next.configs[0]?.id ? "" : ". Another config is in use, so it is only in the list"}.` : "It stays as it is."))}
+            />
+          )}
           <Status view={view} active={active} running={running} busy={!!busy["perf:none"] || !!busy["perf:again"]} onOff={() => void use(null)} onAgain={() => void change("perf:again", api.perfAgain, () => "Written into gameinfo.gi again.")} />
           <VideoState
             view={view}
@@ -397,5 +404,28 @@ function ConfigDetails({ config, onClose, onSave, onCopy }: ConfigDetailsProps) 
       </div>
       {rows.data ? <PerfSettings draft={draft} onDraft={setDraft} rows={rows.data} came={came} /> : rows.error ? <Notice tone="warning">{rows.error}</Notice> : <Spinner />}
     </Modal>
+  );
+}
+
+/** Somebody changed gameinfo.gi by hand or with another program. */
+function Outside({ outside, busy, onAnswer }: { outside: NonNullable<PerfView["outside"]>; busy: boolean; onAnswer: (keep: boolean) => void }) {
+  const names = [...outside.settings.map((s) => `${s.name} ${s.value}`), ...outside.engine.map((e) => `${e.path.at(-1)} ${e.value}`)];
+  return (
+    <Notice
+      tone="info"
+      actions={
+        <>
+          <Button size="sm" variant="primary" busy={busy} onClick={() => onAnswer(true)}>
+            Keep as a config
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAnswer(false)}>
+            Leave it
+          </Button>
+        </>
+      }
+    >
+      <strong>gameinfo.gi was changed outside DCMM:</strong> {plural(names.length, "setting")} (<span className="mono">{names.slice(0, 4).join(", ")}</span>
+      {names.length > 4 && ` and ${names.length - 4} more`}). The next game update takes that away. As a config, DCMM puts it in again.
+    </Notice>
   );
 }

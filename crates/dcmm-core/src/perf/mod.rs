@@ -13,12 +13,14 @@
 //! those into the game's `video.txt`.
 
 mod former;
+mod outside;
 mod read;
 mod saved;
 #[cfg(test)]
 mod tests;
 mod text;
 
+pub use outside::Outside;
 pub use read::*;
 pub use saved::*;
 use text::*;
