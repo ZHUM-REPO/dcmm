@@ -841,6 +841,15 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.9.0: line-ups of a party.** `lineups.rs` takes the API's record of every two heroes
+on one team and the win rates of the heroes alone. In log-odds, a line-up is the sum of
+its heroes plus what each two of them add to that; for two heroes this comes back to
+their own record. A pair is drawn towards what its heroes do apart by a weight of 200
+matches, so that ten lucky ones say little. Records of three heroes exist as well, but
+the answer has 900 KB and most rows a handful of matches. The advice tries every free
+hero in each place of a player and compares the means over all line-ups, because nobody
+knows which one the queue will make.
+
 **1.8.0: statistics by time.** `Which` (kind, since, until) replaces the bare kind of
 match in the commands of the player page: the history is filtered here, and the numbers
 per hero, item and person are asked with the API's own limits (its last second counts,

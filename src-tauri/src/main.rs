@@ -736,6 +736,7 @@ fn main() {
             commands::online::playable_maps,
             commands::online::get_heroes,
             commands::online::get_hero_stats,
+            commands::online::party_rate,
             commands::online::get_patches,
         ])
         .run(tauri::generate_context!());

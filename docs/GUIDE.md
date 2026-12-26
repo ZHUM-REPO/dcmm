@@ -681,6 +681,13 @@ the game is closed.
   often the game named you the best player, and how you play compared with
   everyone's matches. The last chapter is a picture (wide or tall) to save or
   copy. Open it from the profile page or its menu.
+- **Party**: Stats > Party rates what you and your friends queue with. Each player
+  gets up to three heroes they offer, and DCMM shows every line-up the queue can
+  make of them, best first, with the share of matches such a one wins, for the days
+  and ranks you choose. For two players that is how often these two heroes won
+  together. Larger line-ups were hardly ever played twice, so they are estimated from
+  how their heroes do alone and two by two. It also names the one change per player
+  that would help most.
 - **Live match**: Stats > Live match shows your match while you play, for
   example on a second screen: souls, levels, kills and damage of all twelve
   players, how the lead went, and your own pace. A small script in the bar at

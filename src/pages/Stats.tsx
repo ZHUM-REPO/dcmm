@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { LiveMatch } from "../components/LiveMatch";
+import { PartyPlanner } from "../components/PartyPlanner";
 import { Button, Empty, PageHead, Segmented, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatCount, percent } from "../lib/format";
@@ -25,6 +26,7 @@ const kda = (s: HeroStat) => (s.avgKills + s.avgAssists) / Math.max(1, s.avgDeat
 
 const TABS = [
   { id: "heroes", label: "Heroes" },
+  { id: "party", label: "Party" },
   { id: "live", label: "Live match" },
 ] as const;
 
@@ -52,8 +54,48 @@ export function Stats() {
           </button>
         ))}
       </div>
-      {tab === "heroes" ? <HeroStats /> : <LiveMatch />}
+      {tab === "heroes" ? <HeroStats /> : tab === "party" ? <PartyStats /> : <LiveMatch />}
     </div>
+  );
+}
+
+/** Which matches count: how long ago, and from which rank on. */
+function Which({ period, rank, onPeriod, onRank }: { period: Period; rank: number; onPeriod: (p: Period) => void; onRank: (r: number) => void }) {
+  return (
+    <>
+      <Segmented
+        label="Period"
+        value={period}
+        onChange={onPeriod}
+        options={[
+          { value: "7", label: "7 days" },
+          { value: "14", label: "14 days" },
+          { value: "30", label: "30 days" },
+        ]}
+      />
+      <select className="input" aria-label="Rank" value={rank} onChange={(e) => onRank(Number(e.target.value))}>
+        {RANKS.map((r, index) => (
+          <option key={r.label} value={index}>
+            {r.label}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+function PartyStats() {
+  const [period, setPeriod] = useState<Period>("30");
+  const [rank, setRank] = useState(0);
+  return (
+    <>
+      <PageHead
+        title="Party"
+        sub="Each player offers up to three heroes in the queue and gets one of them. See how every line-up you can get does."
+        actions={<Which period={period} rank={rank} onPeriod={setPeriod} onRank={setRank} />}
+      />
+      <PartyPlanner days={Number(period)} minBadge={RANKS[rank].min} />
+    </>
   );
 }
 
@@ -106,23 +148,7 @@ function HeroStats() {
         sub={stats.data ? `About ${formatCount(totalMatches)} matches in the selected window. Data: deadlock-api.com` : "Win and pick rates from public match data."}
         actions={
           <>
-            <Segmented
-              label="Period"
-              value={period}
-              onChange={setPeriod}
-              options={[
-                { value: "7", label: "7 days" },
-                { value: "14", label: "14 days" },
-                { value: "30", label: "30 days" },
-              ]}
-            />
-            <select className="input" aria-label="Rank" value={rank} onChange={(e) => setRank(Number(e.target.value))}>
-              {RANKS.map((r, index) => (
-                <option key={r.label} value={index}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+            <Which period={period} rank={rank} onPeriod={setPeriod} onRank={setRank} />
             <Button variant="ghost" icon={<RefreshCw size={15} aria-hidden />} busy={stats.loading} onClick={stats.reload}>
               Refresh
             </Button>

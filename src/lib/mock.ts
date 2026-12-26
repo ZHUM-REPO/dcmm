@@ -105,6 +105,7 @@ import type {
   ModMark,
   ModSearch,
   OwnLaunchOption,
+  PartyRating,
   PaintFrom,
   PaintRequest,
   Patch,
@@ -4107,6 +4108,28 @@ const commands: Record<string, (args: Args) => unknown> = {
   get_hero_stats: async (a: { days: number; minBadge: number | null }) => {
     await delay(350);
     return heroStats(a.days, a.minBadge);
+  },
+  // Every hero wins half of the time here, a little more or less by its id,
+  // and two of them a little more or less together.
+  party_rate: async (a: { offers: number[][] }): Promise<PartyRating> => {
+    await delay(200);
+    const share = (l: number[]) => 0.5 + l.reduce((n, h, i) => n + (rand(h * 7) - 0.5) * 0.06 + l.slice(i + 1).reduce((m, o) => m + (rand(h * o) - 0.5) * 0.08, 0), 0);
+    const lineups = (offers: number[][]) => offers.filter((o) => o.length > 0).reduce<number[][]>((out, o) => out.flatMap((l) => o.filter((h) => !l.includes(h)).map((h) => [...l, h])), [[]]);
+    const usual = (offers: number[][]) => {
+      const all = lineups(offers);
+      return all.length === 0 ? null : all.reduce((n, l) => n + share(l), 0) / all.length;
+    };
+    const now = usual(a.offers);
+    const found = lineups(a.offers).map((heroes) => ({ heroes, share: share(heroes), matches: heroes.length === 2 ? 1000 + Math.floor(rand(heroes[0] * heroes[1]) * 9000) : null }));
+    const advice = a.offers.flatMap((o, player) => {
+      if (o.length === 0 || now === null) return [];
+      const swap = (next: number[]) => a.offers.map((x, i) => (i === player ? next : x));
+      const gone: (number | null)[] = o.length < 3 ? [null] : o;
+      const free = heroList.filter((h) => !o.includes(h.id));
+      const changes = free.flatMap((h) => gone.map((insteadOf) => ({ player, insteadOf, hero: h.id, adds: (usual(swap(insteadOf === null ? [...o, h.id] : o.map((x) => (x === insteadOf ? h.id : x)))) ?? 0) - now })));
+      return changes.sort((x, y) => y.adds - x.adds).slice(0, 1).filter((c) => c.adds >= 0.005);
+    });
+    return { lineups: found.sort((x, y) => y.share - x.share), usual: now, advice };
   },
   get_patches: () => patches,
 };

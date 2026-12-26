@@ -75,6 +75,7 @@ import type {
   MoveResult,
   NetworkState,
   Link,
+  PartyRating,
   PaintFrom,
   PaintRequest,
   Patch,
@@ -661,6 +662,8 @@ export const api = {
   /** Makes a mod with other colors for them; `EVENTS.painting` says how far it is. */
   saveHeroEffects: (request: EffectsRequest) => call<MadeMod>("save_hero_effects", { request }),
   getHeroes: () => call<Hero[]>("get_heroes"),
+  /** `offers`: the heroes each player offers in the queue. */
+  partyRate: (offers: number[][], days: number, minBadge: number | null) => call<PartyRating>("party_rate", { offers, days, minBadge }),
   getHeroStats: (days: number, minBadge: number | null, maxBadge: number | null) =>
     call<HeroStat[]>("get_hero_stats", { days, minBadge, maxBadge }),
   getPatches: () => call<Patch[]>("get_patches"),

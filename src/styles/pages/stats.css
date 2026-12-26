@@ -49,3 +49,108 @@
 .rate.down {
   color: var(--danger);
 }
+
+/* A party's line-ups. */
+.party > section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.party-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.party-player .input {
+  width: 170px;
+}
+
+.party-hero {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.party-hero:hover {
+  border-color: var(--border-strong);
+}
+
+.party-hero.empty {
+  border-style: dashed;
+  background: none;
+}
+
+.party-hero.none {
+  border-color: transparent;
+  background: none;
+  cursor: default;
+}
+
+.party-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.party .table-wrap {
+  width: 100%;
+}
+
+.party p,
+.party-advice {
+  margin: 0;
+}
+
+.party-usual {
+  font-size: 1.5em;
+}
+
+.party-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.party-choice button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.party-choice button:hover:not(:disabled),
+.party-choice button.active {
+  border-color: var(--accent);
+}
+
+.party-choice button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.party-choice img,
+.party-choice .hero-blank {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}

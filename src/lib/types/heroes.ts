@@ -189,6 +189,17 @@ export interface Hero {
   role: string | null;
 }
 
+/** What the queue can make of the heroes a party offers. */
+export interface PartyRating {
+  /** Best first: a hero for each player, the share of matches won, and how
+   *  often two were seen together (null: an estimate). */
+  lineups: { heroes: number[]; share: number; matches: number | null }[];
+  /** The mean of them. */
+  usual: number | null;
+  /** The one change for each player that helps most. */
+  advice: { player: number; insteadOf: number | null; hero: number; adds: number }[];
+}
+
 export interface HeroStat {
   heroId: number;
   matches: number;

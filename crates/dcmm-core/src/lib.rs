@@ -53,6 +53,7 @@ pub mod hide;
 pub mod interchange;
 pub mod launch;
 pub mod linking;
+pub mod lineups;
 pub mod live;
 pub mod logtail;
 pub mod manager;

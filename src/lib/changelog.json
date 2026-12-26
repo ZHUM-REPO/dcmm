@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-26",
+    "added": [
+      "Stats > Party: give each player of your party up to three heroes they queue with, and see every line-up you can get, best first, with the share of matches such a one wins. It also names the one change per player that would help most."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.8.0",
     "date": "2026-12-26",
     "added": [

@@ -6,6 +6,7 @@ use crate::state::AppState;
 use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
 use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
+use dcmm_core::lineups::{self, Book, Party};
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -179,6 +180,29 @@ pub async fn get_heroes(state: State<'_, AppState>) -> CmdResult<Vec<Hero>> {
     }
 }
 
+/// The moment so many days ago, to the hour, so that repeated requests hit the
+/// cache.
+fn since(days: u32) -> i64 {
+    (util::now_unix() - i64::from(days.clamp(1, 90)) * 86_400) / 3600 * 3600
+}
+
+/// How the line-ups do that a party can get: for each player the heroes they
+/// offer in the queue.
+#[tauri::command]
+pub async fn party_rate(state: State<'_, AppState>, offers: Vec<Vec<u32>>, days: u32, min_badge: Option<u32>) -> CmdResult<Party> {
+    let since = since(days);
+    let (heroes_url, pairs_url) = (deadlock_api::hero_stats_url(since, min_badge, None), lineups::pairs_url(since, min_badge));
+    let ttl = Duration::from_secs(60 * 60);
+    let (heroes, pairs) = futures_util::join!(state.http.json(&heroes_url, ttl), state.http.json(&pairs_url, ttl));
+    let (heroes, pairs) = (deadlock_api::parse_hero_stats(&*heroes?), lineups::parse_pairs(&*pairs?));
+    if heroes.is_empty() || pairs.is_empty() {
+        return Err(CmdError::new("network", "The Deadlock API has no matches for this choice. Try a longer time or a wider range of ranks."));
+    }
+    let party = lineups::rate(&Book::new(&heroes, &pairs), &offers);
+    log::info!("party: {} line-up(s) of {} player(s), rated by {} hero(es) and {} pair(s)", party.lineups.len(), offers.len(), heroes.len(), pairs.len());
+    Ok(party)
+}
+
 /// Win and pick rates per hero over the last `days` days.
 #[tauri::command]
 pub async fn get_hero_stats(
@@ -187,10 +211,7 @@ pub async fn get_hero_stats(
     min_badge: Option<u32>,
     max_badge: Option<u32>,
 ) -> CmdResult<Vec<HeroStat>> {
-    // Round to the hour so repeated requests hit the cache.
-    let now = util::now_unix();
-    let since = (now - i64::from(days.clamp(1, 90)) * 86_400) / 3600 * 3600;
-    let url = deadlock_api::hero_stats_url(since, min_badge, max_badge);
+    let url = deadlock_api::hero_stats_url(since(days), min_badge, max_badge);
     let json = state.http.json(&url, Duration::from_secs(15 * 60)).await?;
     Ok(deadlock_api::parse_hero_stats(&json))
 }

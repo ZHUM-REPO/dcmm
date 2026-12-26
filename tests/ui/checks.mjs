@@ -8366,6 +8366,72 @@ try {
     expect((await page.inputValue('input[aria-label="Search collections"]')) === "Classic pack 3", "the collection search is still there");
   });
 
+  // ---- a party's line-ups ----------------------------------------------------------------
+  await check("party: every line-up of what the players offer is rated, best first, and none has a hero twice", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?player", problems);
+    await nav(page, "Stats");
+    await page.click('.tabs [role="tab"]:has-text("Party")');
+    await page.waitForSelector(':text("Who wants to play what?")');
+    /** Gives a player their next hero, by its place in the window. */
+    const offer = async (player, nth) => {
+      await page.locator(".party-player").nth(player).locator(".party-hero.empty").click();
+      const name = (await page.locator(".party-choice button:not(:disabled)").nth(nth).innerText()).trim();
+      await page.locator(".party-choice button:not(:disabled)").nth(nth).click();
+      await page.waitForSelector(".party-choice", { state: "detached" });
+      return name;
+    };
+    await page.fill('input[aria-label="Name of player 2"]', "Friend");
+    // The connected account's most played heroes, and two of a friend's: one is the same.
+    await page.click('.party-player button:has-text("My most played")');
+    const mine = await page.locator('.party-player').nth(0).locator(".party-hero").evaluateAll((all) => all.map((b) => (b.getAttribute("aria-label") ?? "").replace(/, offered by You$/, "")));
+    expect(mine.length === 3 && mine.every((m) => m && !m.startsWith("Add")), mine.join());
+    await page.locator(".party-player").nth(1).locator(".party-hero.empty").click();
+    await page.click(`.party-choice button:has-text("${mine[0]}")`);
+    let other = await offer(1, 2);
+    if (mine.includes(other)) other = await offer(1, 5);
+    const table = page.locator('table[aria-label="Your line-ups"]');
+    await table.locator("tbody tr").first().waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('table[aria-label="Your line-ups"] tbody tr').length >= 5);
+    const rows = await table.locator("tbody tr").evaluateAll((all) => all.map((r) => [...r.children].map((c) => c.textContent.trim())));
+    expect(rows.every((r) => r[0] !== r[1]), "nobody has the other's hero");
+    const shares = rows.map((r) => Number.parseFloat(r[2]));
+    expect(shares.every((s, i) => i === 0 || shares[i - 1] >= s), `best first: ${shares}`);
+    expect((await table.locator("th").allInnerTexts()).slice(0, 2).join().toLowerCase() === "you,friend", "whose hero it is");
+    expect(/^[\d,.]+k?$/i.test(rows[0][3]), `how often two were seen: ${rows[0][3]}`);
+    // A third player: estimates, more than are shown at once.
+    await page.click('button:has-text("Add a player")');
+    await offer(2, 6);
+    await offer(2, 8);
+    await page.waitForFunction(() => document.querySelector('table[aria-label="Your line-ups"] tbody tr')?.children.length === 5);
+    expect((await table.locator("tbody tr td:last-child").allInnerTexts()).every((t) => t === "estimated"), "larger ones are estimates");
+    await page.click('button:has-text("Show all")');
+    expect((await table.locator("tbody tr").count()) > 8, "all of them");
+    // It is there again after a visit to another page, and somebody can be taken out.
+    await nav(page, "Dashboard");
+    await nav(page, "Stats");
+    await table.locator("tbody tr").first().waitFor();
+    expect((await page.inputValue('input[aria-label="Name of player 2"]')) === "Friend", "the party is remembered");
+    await page.click('button[aria-label="Take Player 3 out of the party"]');
+    await page.waitForFunction(() => document.querySelector('table[aria-label="Your line-ups"] tbody tr')?.children.length === 4);
+  });
+
+  await check("party: a hero can be taken back, and players who want the same one get no line-up", async () => {
+    const heroes = (player) => page.locator(".party-player").nth(player).locator(".party-hero:not(.empty):not(.none)");
+    const clear = async (player, keep) => {
+      while ((await heroes(player).count()) > keep) {
+        await heroes(player).last().click();
+        await page.click('.modal-foot button:has-text("None here")');
+        await page.waitForSelector(".modal", { state: "detached" });
+      }
+    };
+    await clear(0, 1);
+    await clear(1, 1);
+    await page.waitForSelector('.notice:has-text("want the same heroes")');
+    await clear(1, 0);
+    await page.waitForSelector(':text("Who wants to play what?")');
+  });
+
   // ---- groups of mods -------------------------------------------------------------------
   await page.context().close();
   page = await openApp(browser, "", problems);
