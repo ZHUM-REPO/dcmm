@@ -12,6 +12,7 @@ import { useApp } from "../store/app";
 import { isUnderWay } from "../store/downloading";
 import { Rich } from "./Rich";
 import { useSiteVeil } from "./SiteCard";
+import { SiteParts } from "./SiteParts";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
 
 function Pictures({ mod }: { mod: SiteMod }) {
@@ -40,7 +41,7 @@ function Pictures({ mod }: { mod: SiteMod }) {
   );
 }
 
-function FileRow({ site, mod, file, number }: { site: Site; mod: SiteMod; file: SiteFile; number: number }) {
+function FileRow({ site, mod, file, number, meant }: { site: Site; mod: SiteMod; file: SiteFile; number: number; meant: boolean }) {
   const installFromSite = useApp((s) => s.installFromSite);
   const downloads = useApp((s) => s.downloads);
   const busy = useApp((s) => s.busy[`site-install:${mod.number}`]);
@@ -52,7 +53,7 @@ function FileRow({ site, mod, file, number }: { site: Site; mod: SiteMod; file: 
   const checked = file.sha256 ? "checked against its SHA-256" : file.md5 ? "checked against its MD5" : "without a checksum";
   const install = () => void installFromSite(site, mod, [file]);
   return (
-    <li className="file-row">
+    <li className={`file-row${meant ? " meant" : ""}`} aria-current={meant || undefined} title={meant ? "The link you followed is about this file" : undefined}>
       <div className="grow">
         <div className="file-name">{file.name}</div>
         <div className="faint small">
@@ -87,10 +88,10 @@ export function SiteModModal() {
   const target = useApp((s) => s.openSiteMod);
   const site = useApp((s) => s.sites.find((x) => x.key === target?.key));
   if (!target || !site) return null;
-  return <SiteModPage key={`${target.key}:${target.id}`} site={site} id={target.id} />;
+  return <SiteModPage key={`${target.key}:${target.id}`} site={site} id={target.id} meant={target.file ?? null} />;
 }
 
-function SiteModPage({ site, id }: { site: Site; id: string }) {
+function SiteModPage({ site, id, meant }: { site: Site; id: string; meant: string | null }) {
   const close = useApp((s) => s.showSiteMod);
   const showInstalled = useApp((s) => s.showInstalled);
   const loaded = useAsync<SiteMod>(() => api.siteMod(site.key, id), [site.key, id, site.readAt], "mod of a site");
@@ -150,11 +151,13 @@ function SiteModPage({ site, id }: { site: Site; id: string }) {
               Nobody checks the files of this site. {release ? `They come from ${hostNames(site.hosts.files)}.` : ""}
               {site.trusted ? " You said DCMM need not ask before it installs one." : " DCMM asks you once more before it installs one."}
             </Notice>
-            <h3>Files</h3>
-            {release ? (
+            <h3>{release?.choices ? "What to install" : "Files"}</h3>
+            {release?.choices ? (
+              <SiteParts key={release.revision} site={site} mod={mod} release={release} choices={release.choices} entry={entry} />
+            ) : release ? (
               <ul className="file-list">
                 {release.files.map((file, i) => (
-                  <FileRow key={file.id} site={site} mod={mod} file={file} number={mod.fileNumbers[i]} />
+                  <FileRow key={file.id} site={site} mod={mod} file={file} number={mod.fileNumbers[i]} meant={file.id === meant && release.files.length > 1} />
                 ))}
               </ul>
             ) : (

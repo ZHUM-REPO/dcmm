@@ -2,7 +2,7 @@
 //! one of their files into the download queue.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::downloads::{DownloadItem, DownloadRequest, FromSite};
+use crate::services::downloads::{DownloadItem, DownloadRequest, FromSite, EVENT_LIBRARY};
 use crate::services::sites;
 use crate::state::AppState;
 use dcmm_core::model::{InstalledMod, ModSource, Remote};
@@ -10,7 +10,7 @@ use dcmm_core::sites::{file_number, find, number, Nsfw, Release, Search, Site, S
 use dcmm_core::util;
 use serde::Serialize;
 use std::collections::BTreeSet;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 /// More are not sent at once.
 const MOST: usize = 200;
@@ -133,7 +133,7 @@ fn gone(what: &str) -> CmdError {
 
 /// The download of a file as the site's list has it now. `replaces`: the mod
 /// of the library, and the key of its file, that it takes the place of.
-fn request(site: &Site, entry: &SiteMod, release: &Release, file: &SiteFile, replaces: Option<(String, String)>) -> DownloadRequest {
+fn request(site: &Site, entry: &SiteMod, release: &Release, file: &SiteFile, vpks: Option<Vec<(String, String)>>, replaces: Option<(String, String)>) -> DownloadRequest {
     let (replace_mod_id, replaces_file) = replaces.unzip();
     DownloadRequest {
         model: site.key.clone(),
@@ -163,13 +163,15 @@ fn request(site: &Site, entry: &SiteMod, release: &Release, file: &SiteFile, rep
             listing: entry.id.clone(),
             file: Remote { id: file.id.clone(), revision: release.revision.clone() },
             page: entry.homepage.clone(),
+            vpks,
         }),
     }
 }
 
 /// The downloads that bring a mod of a site up to date: for each of its files
 /// with an update (only for `file`, by its key, when one is named) what the
-/// site has now.
+/// site has now. What was chosen from the author's parts stays chosen; when
+/// that does not fit any more, somebody has to choose again.
 pub(crate) fn update_requests(state: &AppState, m: &InstalledMod, file: Option<&str>) -> CmdResult<Vec<DownloadRequest>> {
     let ModSource::Site { site, listing, .. } = &m.source else { return Ok(Vec::new()) };
     let wanted: Vec<(&str, &Remote)> =
@@ -182,13 +184,31 @@ pub(crate) fn update_requests(state: &AppState, m: &InstalledMod, file: Option<&
     let list = book.mods(&site.key);
     let entry = list.iter().find(|e| e.id == *listing).ok_or_else(|| gone("this mod"))?;
     let release = offered(entry)?;
-    wanted
+    let vpks = match &release.choices {
+        Some(choices) => {
+            let again = |why| CmdError::new("site", format!("\"{}\" offers other parts than before: {why}. Open its page in the store and choose again.", m.name));
+            Some(choices.vpks(&choices.chosen(m)).map_err(again)?)
+        }
+        None => None,
+    };
+    let mut requests: Vec<DownloadRequest> = wanted
         .into_iter()
         .map(|(key, remote)| {
             let file = release.files.iter().find(|f| f.id == remote.id).ok_or_else(|| gone("this file"))?;
-            Ok(request(&site, entry, release, file, Some((m.id.clone(), key.to_string()))))
+            Ok(request(&site, entry, release, file, vpks.clone(), Some((m.id.clone(), key.to_string()))))
         })
-        .collect()
+        .collect::<CmdResult<_>>()?;
+    // A part may have moved to a file the mod does not have yet.
+    if let Some(vpks) = vpks.as_ref().filter(|_| file.is_none()) {
+        let has = |id: &str| m.files.iter().any(|f| f.remote.as_ref().is_some_and(|r| r.id == id));
+        requests.extend(needed(release, vpks).filter(|f| !has(&f.id)).map(|f| request(&site, entry, release, f, Some(vpks.clone()), None)));
+    }
+    Ok(requests)
+}
+
+/// The files these VPKs are in.
+fn needed<'a>(release: &'a Release, vpks: &'a [(String, String)]) -> impl Iterator<Item = &'a SiteFile> {
+    release.files.iter().filter(|f| vpks.iter().any(|(id, _)| *id == f.id))
 }
 
 fn offered(entry: &SiteMod) -> CmdResult<&Release> {
@@ -197,8 +217,10 @@ fn offered(entry: &SiteMod) -> CmdResult<&Release> {
 
 /// Downloads files of a mod and installs them. The window has asked by then.
 /// A file the library has already, in this version or another, is replaced.
+/// With `parts`, chosen from what the author offers, the files they are in are
+/// fetched instead, unless they are there, and exactly these parts are used.
 #[tauri::command]
-pub async fn site_install(app: AppHandle, state: State<'_, AppState>, key: String, id: String, files: Vec<String>) -> CmdResult<Vec<DownloadItem>> {
+pub async fn site_install(app: AppHandle, state: State<'_, AppState>, key: String, id: String, files: Vec<String>, parts: Option<Vec<String>>) -> CmdResult<Vec<DownloadItem>> {
     let (site, entry) = {
         let mut book = state.sites();
         let site = sites::usable(book.get(&key)?, "nothing is downloaded from it")?.clone();
@@ -210,13 +232,34 @@ pub async fn site_install(app: AppHandle, state: State<'_, AppState>, key: Strin
     let have = state
         .run(move |m| {
             let own = m.mods().iter().find(|m| matches!(&m.source, ModSource::Site { site, listing: at, .. } if *site == of && *at == listing));
-            Ok(own.map(|m| (m.id.clone(), m.files.iter().filter_map(|f| f.remote.as_ref().map(|r| (r.id.clone(), f.key.clone()))).collect::<Vec<_>>())))
+            Ok(own.map(|m| (m.id.clone(), m.files.iter().filter_map(|f| f.remote.clone().map(|r| (r, f.key.clone()))).collect::<Vec<_>>())))
         })
         .await?;
-    for wanted in files {
-        let file = release.files.iter().find(|f| f.id == wanted).ok_or_else(|| gone("this file"))?;
-        let old = have.as_ref().and_then(|(id, files)| files.iter().find(|(remote, _)| *remote == file.id).map(|(_, key)| (id.clone(), key.clone())));
-        state.downloads.enqueue(&app, request(&site, &entry, release, file, old)).map_err(CmdError::invalid)?;
+    let vpks = match (&release.choices, parts) {
+        (Some(choices), Some(parts)) => Some(choices.vpks(&parts).map_err(|why| CmdError::new("site", format!("This choice does not work: {why}.")))?),
+        _ => None,
+    };
+    let mut wanted: Vec<&SiteFile> = match &vpks {
+        Some(vpks) => needed(release, vpks).collect(),
+        None => files.iter().map(|id| release.files.iter().find(|f| f.id == *id).ok_or_else(|| gone("this file"))).collect::<CmdResult<_>>()?,
+    };
+    let held = |file: &SiteFile| have.as_ref().and_then(|(id, files)| files.iter().find(|(remote, _)| remote.id == file.id).map(|(remote, key)| (id.clone(), key.clone(), remote.revision == release.revision)));
+    if let (Some(vpks), Some((id, _))) = (&vpks, &have) {
+        wanted.retain(|file| !held(file).is_some_and(|(_, _, same)| same));
+        // With all files there the parts only have to be switched; otherwise
+        // the first file that arrives does that, and until then all stays.
+        if wanted.is_empty() {
+            let (id, vpks) = (id.clone(), vpks.clone());
+            let library = state.change(move |m| m.use_vpks(&id, &vpks).map(|_| ())).await?;
+            log::info!("sites: \"{}\" uses other parts now, no file had to be fetched", entry.title);
+            if let Err(e) = app.emit(EVENT_LIBRARY, &library) {
+                log::warn!("could not tell the window about the other parts: {e}");
+            }
+        }
+    }
+    for file in wanted {
+        let old = held(file).map(|(id, key, _)| (id, key));
+        state.downloads.enqueue(&app, request(&site, &entry, release, file, vpks.clone(), old)).map_err(CmdError::invalid)?;
     }
     Ok(state.downloads.list())
 }

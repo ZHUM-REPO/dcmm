@@ -148,6 +148,7 @@ pub(super) async fn run(
     let replaces_file = request.replaces_file.clone();
     let file_id = request.file_id;
     let use_after = request.use_after;
+    let chosen = request.site.as_ref().and_then(|s| s.vpks.clone());
     let hold = held.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         // Some mods bring a performance config along, and some downloads are
@@ -197,6 +198,11 @@ pub(super) async fn run(
                     installed
                 }
             },
+            None => installed,
+        };
+        // The parts somebody chose from what the author offers.
+        let installed = match &chosen {
+            Some(vpks) => m.use_vpks(&installed.id, vpks)?,
             None => installed,
         };
         // A file that joined its mod says so, and whether it is in use.

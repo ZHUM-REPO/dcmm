@@ -67,8 +67,42 @@ export const sitingActions = (set: SetApp, get: GetApp) =>
     // Whatever is changed but the page starts the list again at its first page.
     setSiteView: (patch) => set((s) => ({ siteView: { ...s.siteView, page: 1, ...patch } })),
     showSiteMod: (openSiteMod) => set({ openSiteMod }),
-    installFromSite: async (site: Site, mod, files) => {
-      if (!mod.release || files.length === 0) return;
+    followLink: (link) => {
+      if (link.kind === "item") return set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } });
+      const { url, wanted } = link;
+      const site = get().sites.find((s) => (wanted ? s.key === wanted.site : s.url === url));
+      logger.info(`mod sources: a link leads to ${url}${wanted ? `, mod ${wanted.listing}` : ""}; the source is ${site ? (site.enabled ? "there" : "switched off") : "not added"}`);
+      if (site?.enabled) {
+        set({ siteLink: link });
+        return get().followedSite(site);
+      }
+      // Somebody has to see its addresses first, or switch it on.
+      set({ siteLink: site ? null : link });
+      get().openSettings("sources");
+      if (site) get().toast("warning", `"${site.name}" is switched off. Switch it on, then use the link again.`);
+    },
+    followedSite: (site) => {
+      const { siteLink } = get();
+      if (!siteLink) return;
+      set({ siteLink: null });
+      const { wanted } = siteLink;
+      if (wanted && wanted.site !== site.key) return get().toast("error", `The link is for another source than "${site.name}".`);
+      get().openSite(site.key);
+      if (!wanted) return;
+      void (async () => {
+        // One that was published a moment ago is not in the list yet.
+        const there = await api.siteMod(site.key, wanted.listing).catch(() => null);
+        if (!there) await get().readSite(site.key);
+        set({ openSiteMod: { key: site.key, id: wanted.listing, file: wanted.file } });
+      })();
+    },
+    installFromSite: async (site: Site, mod, files, parts) => {
+      if (!mod.release) return;
+      if (files.length === 0) {
+        // Other parts of what is there already: nothing is fetched.
+        if (parts) await get().run(`site-install:${mod.number}`, () => api.siteInstall(site.key, mod.id, [], parts), `"${mod.title}" uses other parts now`);
+        return;
+      }
       const { revision } = mod.release;
       const held = entryOfSite(get().library.mods, site.key, mod)?.files.filter((h) => files.some((f) => f.id === h.remote?.id)) ?? [];
       const again = held.length > 0;
@@ -87,7 +121,7 @@ export const sitingActions = (set: SetApp, get: GetApp) =>
         });
         if (!sure) return;
       }
-      const downloads = await get().run(`site-install:${mod.number}`, () => api.siteInstall(site.key, mod.id, files.map((f) => f.id)));
+      const downloads = await get().run(`site-install:${mod.number}`, () => api.siteInstall(site.key, mod.id, files.map((f) => f.id), parts ?? null));
       if (!downloads) return;
       set({ downloads });
       const { release, fileNumbers } = mod;

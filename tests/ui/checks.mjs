@@ -22,10 +22,13 @@ const PREVIOUS = versionBefore(1);
 // are installed; only the checks for that picker download them.
 const PLAIN_FILE_INSTALL = '.file-row:not(:has-text("_no_fx_")) button.btn-primary';
 
-/** Waits until the store shows its mods and none waits for its scan any more. */
+/** Waits until the store shows its mods and none waits for its scan any more,
+ *  both seen in the same moment. */
 async function storeCards(page) {
-  await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
-  await page.waitForFunction(() => !document.querySelector(".mod-grid .card-unknown:not(.card-found)"));
+  await page.waitForFunction(() => {
+    const grid = document.querySelector(".page-head")?.textContent?.includes("Mods Store") ? document.querySelector(".mod-grid") : null;
+    return !!grid?.querySelector(".mod-card .card-action:not(:disabled)") && !grid.querySelector(".card-unknown:not(.card-found)");
+  });
 }
 
 /** Opens store cards until one has a plain file to install, installs it and
@@ -8576,6 +8579,71 @@ try {
     // Other addresses are another question of trust.
     await row.locator('button[role="switch"][aria-label="Ask before installing from Night Market"][aria-checked="true"]').waitFor();
     meant("The site uses other web addresses now");
+  });
+  await check("mod sources: the parts an author offers are chosen, installed and changed", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?sites", problems);
+    await openPart("Mod sources");
+    await page.locator('.site-row:has-text("Night Market") button:has-text("Open in the store")').click();
+    await page.click('.mod-card .mod-name:text-is("Lamplighter")');
+    const parts = page.locator(".site-parts");
+    await parts.waitFor();
+    const text = (await parts.innerText()).replace(/\s+/g, " ");
+    for (const part of ["Always with it: The coat", "Light choose 1", "Extras up to 2", "lamplighter.zip · 7.7 MB"]) expect(text.includes(part), `"${part}" in ${text}`);
+    const tick = (label) => parts.locator(`label:has-text("${label}") input`);
+    expect((await tick("Warm light").isChecked()) && !(await tick("Hat").isChecked()), "the author's own choice comes first");
+    await tick("Cold light").check();
+    await tick("Hat").check();
+    await parts.locator(':text("lamplighter.zip and lamplighter-extras.zip")').waitFor();
+    // Two of three extras are allowed.
+    await tick("Cane").check();
+    await tick("Scarf").click();
+    expect(!(await tick("Scarf").isChecked()), "a third extra is not taken");
+    await tick("Cane").uncheck();
+    await parts.locator('button:has-text("Install")').click();
+    await page.click('.modal:has-text("Install from") .modal-foot button:has-text("Install")');
+    await parts.locator('.badge:has-text("In use")').waitFor({ timeout: 20_000 });
+    const used = () => page.evaluate(() => window.__dcmmPreview.unitsOf("Lamplighter"));
+    expect((await used()) === "base/coat.vpk cold/light.vpk hat.vpk", await used());
+    // Another choice from the files that are there: nothing is downloaded.
+    await tick("Warm light").check();
+    await tick("Hat").uncheck();
+    await parts.locator(':text("All files for it are in your library.")').waitFor();
+    await parts.locator('button:has-text("Use these parts")').click();
+    await page.waitForSelector('.toast:has-text("uses other parts now")');
+    await parts.locator('.badge:has-text("In use")').waitFor();
+    expect((await used()) === "base/coat.vpk warm/light.vpk", await used());
+    await page.click('.modal button[aria-label="Close"]');
+  });
+
+  await check("mod sources: a button on a website leads to a mod, and to its source first", async () => {
+    const follow = (link) => page.evaluate((l) => window.__dcmmPreview.followLink(l), link);
+    const url = "https://mods.nightmarket.example/source.json";
+    const wanted = { site: "a1b2c3d4e5f60718", listing: "night-market-10", file: "hat" };
+    await nav(page, "Dashboard");
+    await follow({ kind: "source", url, wanted });
+    await page.waitForSelector('.modal .file-row.meant:has-text("two-files-hat.rar")');
+    await page.click('.modal button[aria-label="Close"]');
+    // Removed, it has to be looked at and added first; then the mod opens.
+    await openPart("Mod sources");
+    await page.locator('.site-row:has-text("Night Market") button:has-text("Remove")').click();
+    await page.click('.modal-foot button:has-text("Remove")');
+    await nav(page, "Dashboard");
+    await follow({ kind: "source", url, wanted });
+    await page.waitForSelector('.site-look:has-text("Night Market")');
+    await page.click('.site-look button:has-text("Add this source")');
+    await page.waitForSelector('.modal .file-row.meant:has-text("two-files-hat.rar")');
+    await page.click('.modal button[aria-label="Close"]');
+    // One that is switched off says so, and a link to a source alone opens it in the store.
+    await openPart("Mod sources");
+    await page.click('.site-row button[role="switch"][aria-label="Switch Night Market off"]');
+    await page.waitForSelector('.site-row button[role="switch"][aria-label="Switch Night Market on"]');
+    await follow({ kind: "source", url, wanted });
+    await page.waitForSelector('.toast:has-text("is switched off. Switch it on, then use the link again.")');
+    await page.click('.site-row button[role="switch"][aria-label="Switch Night Market on"]');
+    await page.waitForSelector('.site-row button[role="switch"][aria-label="Switch Night Market off"]');
+    await follow({ kind: "source", url, wanted: null });
+    await page.waitForSelector('.page-head:has-text("Mods from Night Market")');
   });
   await page.context().close();
 

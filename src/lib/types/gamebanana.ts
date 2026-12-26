@@ -249,6 +249,7 @@ export interface GbCategory {
   children: GbCategory[];
 }
 
+/** A link of a website leads to a mod on GameBanana, … */
 export interface OneClick {
   model: string;
   itemId: number;

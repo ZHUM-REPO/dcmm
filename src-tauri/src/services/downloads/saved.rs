@@ -140,6 +140,7 @@ impl Downloads {
                     config: None,
                     is_update: r.replace_mod_id.is_some(),
                     site: r.site.as_ref().map(|s| s.site_name.clone()),
+                    chosen: r.site.as_ref().is_some_and(|s| s.vpks.is_some()),
                     started_at: s.started_at,
                     finished_at: None,
                 },

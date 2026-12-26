@@ -73,7 +73,7 @@ pub async fn look(state: &AppState, text: &str) -> CmdResult<Site> {
     let client = client(state, &own, Use::Data).await?;
     let (bytes, at) = document(&client, &url, sites::MOST_DESCRIPTION_BYTES).await?;
     let site = sites::describe(&bytes, &at).map_err(refused)?;
-    log::info!("sites: {} calls itself \"{}\" ({}) and uses {}", site.url, site.name, site.id, site.hosts.all().join(", "));
+    log::info!("sites: {} calls itself \"{}\" ({}) and uses {}", site.url.split(['?', '#']).next().unwrap_or_default(), site.name, site.id, site.hosts.all().join(", "));
     Ok(site)
 }
 

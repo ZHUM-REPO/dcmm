@@ -80,6 +80,7 @@ import type {
   InstalledMod,
   ItemRef,
   LaunchOptions,
+  Link,
   LibraryState,
   LinkSuggestion,
   LocalAccount,
@@ -509,6 +510,16 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   hintsNow: () => void (hintTiming.quiet = 0),
   siteNews: () => sitesMade.news(),
+  /** The VPKs of a mod that are used. */
+  unitsOf: (name: string) =>
+    mods
+      .find((m) => m.name === name)
+      ?.units.filter((u) => u.enabled)
+      .map((u) => u.label)
+      .sort()
+      .join(" "),
+  /** A button of a website was pressed. */
+  followLink: (link: Link) => emit("link://open", link),
   setGameRunning: (on: boolean) => {
     gameRunning = on;
     // Like the real watch: a moment after the game closes, held mods go on.
@@ -1641,11 +1652,11 @@ function gbPosts(id: number, page: number): GbPostPage {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: mods[4].id, config: null, isUpdate: false, site: null, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 900, finishedAt: now() - 860 },
-      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 7200, finishedAt: null },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: mods[4].id, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -1657,8 +1668,9 @@ const requests = new Map<string, SiteRequest>();
 /** The VPKs a download brings. The "without particle effects" files hold
  *  three color variants, like archives that ship alternatives: the first is
  *  switched on. */
-function downloadedUnits(fileName: string, from: number): InstalledMod["units"] {
+function downloadedUnits(fileName: string, from: number, paths?: string[]): InstalledMod["units"] {
   const name = (i: number) => `u${String(from + i).padStart(2, "0")}_pak01_dir.vpk`;
+  if (paths) return paths.map((label, i) => ({ label, file: name(i), chunks: [], enabled: true, size: 900_000 + i * 200_000, entryCount: 9 + i, folders: { materials: 9 + i } }));
   if (/_no_fx_/.test(fileName))
     return ["Crimson", "Teal", "Gold"].map((color, i) => ({ label: `${color}/pak01_dir.vpk`, file: name(i), chunks: [], enabled: i === 0, size: 4_000_000 + i * 600_000, entryCount: 30 + i, folders: { materials: 30 + i } }));
   return [{ label: "pak01_dir.vpk", file: name(0), chunks: [], enabled: true, size: 12_000_000, entryCount: 64, folders: { models: 12, materials: 52 } }];
@@ -1743,18 +1755,19 @@ function tick() {
           const key = String(request.fileId);
           joined.files = joined.files.filter((f) => f.key !== key);
           joined.files.push({ key, fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded, label: request.fileLabel, installedAt: now(), update: null, remote: request.from?.file });
-          joined.units = [...joined.units.filter((u) => u.part !== key), ...downloadedUnits(request.fileName, joined.units.length).map((u) => ({ ...u, enabled: false, part: key }))];
+          joined.units = [...joined.units.filter((u) => u.part !== key), ...downloadedUnits(request.fileName, joined.units.length, request.from?.parts?.inFile).map((u) => ({ ...u, enabled: false, part: key }))];
           joined.hasVariants = true;
           joined.updatedAt = now();
           joined.size = joined.units.reduce((n, u) => n + u.size, 0);
           if (request.useAfter) useFile(joined, key);
           item.note = request.useAfter ? JOINED_USED_NOTE : JOINED_OFF_NOTE;
+          if (request.from?.parts) useVpks(joined, request.from.parts.vpks);
           syncFiles(joined);
           item.modId = joined.id;
         } else {
           const n = 50 + mods.length;
           const mod = installed(n, item.name, "skin", HEROES.find((h) => item.name.includes(h)) ?? null);
-          mod.units = downloadedUnits(request?.fileName ?? "", 0);
+          mod.units = downloadedUnits(request?.fileName ?? "", 0, request?.from?.parts?.inFile);
           mod.hasVariants = mod.units.length > 1;
           // Like the real backend, the installed mod remembers which store
           // item and file it came from, so the store shows it as installed.
@@ -1764,6 +1777,8 @@ function tick() {
             mod.thumbnail = request.thumbnail ?? mod.thumbnail;
             if (request.from) Object.assign(mod, { source: request.from, author: request.author, category: request.category, hero: request.hero, description: request.description, version: request.version, images: request.images });
           }
+          for (const u of mod.units) u.part ??= mod.files[0]?.key ?? null;
+          if (request?.from?.parts) useVpks(mod, request.from.parts.vpks);
           syncFiles(mod);
           mods = [...mods.filter((m) => m.name !== item.name), mod];
           // While the game runs a new mod is added switched off, and with
@@ -2345,16 +2360,28 @@ const appUpdate: AppUpdateStatus = {
   startProblem: null,
 };
 
+/** The VPKs of a mod from a site whose author offers parts; the chosen ones are on. */
+function useVpks(mod: InstalledMod, vpks: [string, string][]) {
+  const fileOf = new Map(mod.files.map((f) => [f.key, f.remote?.id]));
+  mod.units = mod.units.map((u) => ({ ...u, enabled: vpks.some(([file, path]) => file === fileOf.get(u.part ?? "") && path === u.label) }));
+}
+
 const sitesMade = siteMock({
   params,
   now,
   delay,
   emit,
   art,
-  queue: (request) => commands.download_mod({ request }) as DownloadItem[],
+  queue: (request) => (request ? (commands.download_mod({ request }) as DownloadItem[]) : downloads),
   held: (key, listing) => {
     const mod = mods.find((m) => m.source.type === "site" && m.source.site === key && m.source.listing === listing);
-    return mod ? { id: mod.id, files: mod.files.flatMap((f) => (f.remote ? [{ remote: f.remote.id, key: f.key }] : [])) } : null;
+    return mod ? { id: mod.id, files: mod.files.flatMap((f) => (f.remote ? [{ remote: f.remote.id, revision: f.remote.revision, key: f.key }] : [])) } : null;
+  },
+  useVpks: (id, vpks) => {
+    const mod = mods.find((m) => m.id === id);
+    if (!mod) return;
+    useVpks(mod, vpks);
+    emit("library://changed", library());
   },
 });
 
@@ -3544,7 +3571,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     requests.set(id, r);
     const scan = scanOf(r.itemId);
     const refused = scan.state !== "clean" && !(r.unscanned && scan.state !== "found");
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: refused ? "failed" : "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: refused ? scanWords(scan).text : null, scan: refused ? scan : null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, startedAt: now(), finishedAt: refused ? now() : null }, ...downloads];
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: refused ? "failed" : "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: refused ? scanWords(scan).text : null, scan: refused ? scan : null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, chosen: !!r.from?.parts, startedAt: now(), finishedAt: refused ? now() : null }, ...downloads];
     tick();
     return downloads;
   },
@@ -3616,7 +3643,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     for (const { mod, file } of pending) {
       const update = file.update;
-      if (update?.remote && mod.source.type === "site") sitesMade.commands.site_install({ key: mod.source.site, id: mod.source.listing, files: [update.remote.id] });
+      if (update?.remote && mod.source.type === "site") sitesMade.commands.site_install({ key: mod.source.site, id: mod.source.listing, files: [update.remote.id], parts: null });
       if (!update || mod.source.type !== "gameBanana") continue;
       // Like the real backend: an update that is already on its way is not queued twice,
       // and the mod stays marked until the new version is installed.
@@ -3625,7 +3652,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       const id = `dl-${Date.now().toString(36)}-${mod.id}-${file.key}`;
       replaceTargets.set(id, mod.id);
       requests.set(id, { model: mod.source.model, itemId: mod.source.itemId, fileId: update.fileId, fileName: update.fileName, fileSize: update.fileSize, fileAdded: update.fileAdded, name: mod.name, author: mod.author, category: mod.category, hero: mod.hero, thumbnail: mod.thumbnail, images: [], description: null, version: update.version, nsfw: mod.nsfw, replaceModId: mod.id, replacesFile: file.key, fileLabel: file.label, useAfter: false, md5: null });
-      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;
@@ -3841,7 +3868,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const again = mods.filter((m) => a.ids.includes(m.id));
     backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label: `Before reinstalling ${again.length} mods`, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk"], size: 40_000_000, auto: true }, ...backups.snapshots] };
     again.forEach((m, i) => {
-      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
     });
     return downloads;
   },

@@ -302,13 +302,21 @@ fn the_example_in_the_documents_is_a_source() {
     let heroes = HeroTable::builtin();
     let mut reader = Reader::new(&site, &heroes);
     assert_eq!(reader.page(&bytes("list.json"), &at(site.list.first())), Ok(None));
-    assert_eq!((reader.skipped, reader.mods.len()), (0, 1), "{:?}", reader.why);
-    let entry = reader.mods.remove(0).done().unwrap();
-    let file = entry.release.unwrap().files.remove(0);
-    let (sum, size) = crate::selfupdate::hash_file(std::path::Path::new(&format!("{folder}files/{}", file.name))).unwrap();
-    assert_eq!((file.sha256, file.size), (Some(sum), Some(size)));
-    assert_eq!(file.place, FilePlace::Url(format!("https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/docs/mod-source/files/{}", file.name)));
-    assert!(std::path::Path::new(&format!("{folder}pictures/{}", entry.images[0].rsplit('/').next().unwrap())).exists());
+    assert_eq!((reader.skipped, reader.mods.len()), (0, 2), "{:?}", reader.why);
+    for found in reader.mods {
+        let entry = found.done().unwrap();
+        let release = entry.release.unwrap();
+        let file = &release.files[0];
+        let (sum, size) = crate::selfupdate::hash_file(std::path::Path::new(&format!("{folder}files/{}", file.name))).unwrap();
+        assert_eq!((file.sha256.as_deref(), file.size), (Some(sum.as_str()), Some(size)));
+        assert_eq!(file.place, FilePlace::Url(format!("https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/docs/mod-source/files/{}", file.name)));
+        assert!(std::path::Path::new(&format!("{folder}pictures/{}", entry.images[0].rsplit('/').next().unwrap())).exists());
+        // The VPKs its parts name are in the file.
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(format!("{folder}files/{}", file.name)).unwrap()).unwrap();
+        for (_, path) in release.choices.iter().flat_map(|c| &c.parts).flat_map(|p| &p.vpks) {
+            assert!(zip.by_name(path).is_ok(), "{path}");
+        }
+    }
 }
 
 /// A mod of the library with files of the listing "m", as (id, revision, name).
@@ -347,4 +355,50 @@ fn a_mod_of_a_site_is_out_of_date_when_the_site_says_its_files_changed() {
     assert_eq!(updates("k", None, &held(&[("f1", "c0", "winter.zip")]), 7), [("f1@c0".to_string(), None)]);
     let away = SiteMod { available: false, ..one };
     assert_eq!(updates("k", Some(&away), &held(&[("f1", "c0", "winter.zip")]), 7)[0].1, None);
+}
+
+#[test]
+fn a_button_on_a_website_names_a_source_and_a_mod() {
+    let read = |link: &str| button(link).map(|r| r.map(|b| (b.url, b.wanted.map(|w| (w.site, w.listing, w.file)))));
+    let source = "https%3A%2F%2Fmods.example.org%2F.well-known%2Fdmm-source.json";
+    let url = "https://mods.example.org/.well-known/dmm-source.json".to_string();
+    assert_eq!(read(&format!("dcmm://sources/add?url={source}")), Some(Ok((url.clone(), None))));
+    let site = key("https://mods.example.org", "my+community");
+    let full = format!("DCMM:sources/install?url={source}&source=my+community&listing=red%20%26%20blue&release=r-1&artifact=a%2Bb");
+    assert_eq!(read(&full), Some(Ok((url.clone(), Some((site.clone(), "red & blue".into(), Some("a+b".into())))))));
+    assert_eq!(read(&format!("dcmm://sources/install/?url={source}&source=my%2Bcommunity&listing=x")), Some(Ok((url, Some((site, "x".into(), None))))));
+    // Other links are not for this, and what is not whole is refused.
+    for other in ["dcmm://install?model=Mod&id=5", "dcmm:https://gamebanana.com/mmdl/1,Mod,2", "https://sources/add?url=x", "", "dcmm"] {
+        assert_eq!(read(other), None, "{other}");
+    }
+    for broken in ["dcmm://sources/add", "dcmm://sources/add?url=http%3A%2F%2Fa.example%2Fx.json", "dcmm://sources/add?url=https%3A%2F%2F192.168.0.1%2F", &format!("dcmm://sources/install?url={source}&source=a"), &format!("dcmm://sources/install?url={source}&listing=a"), &format!("dcmm://sources/wipe?url={source}")] {
+        assert!(matches!(read(broken), Some(Err(_))), "{broken}");
+    }
+}
+
+#[test]
+fn a_choice_of_parts_becomes_vpks_and_can_be_read_back() {
+    let part = |id: &str, vpks: &[(&str, &str)]| Part { id: id.into(), label: id.into(), vpks: vpks.iter().map(|(f, p)| (f.to_string(), p.to_string())).collect() };
+    let group = |id: &str, least, most, parts: &[&str]| Group { id: id.into(), label: id.into(), least, most, parts: parts.iter().map(|p| p.to_string()).collect(), usual: Vec::new() };
+    let choices = Choices {
+        parts: vec![part("base", &[("f1", "base/a.vpk")]), part("blue", &[("f1", "blue/a.vpk"), ("f2", "blue.vpk")]), part("red", &[("f1", "red/a.vpk")]), part("hat", &[("f3", "hat.vpk")]), part("bow", &[("f3", "bow.vpk")])],
+        always: vec!["base".into()],
+        groups: vec![group("Color", 1, 1, &["blue", "red"]), group("Extras", 0, 2, &["hat", "bow"])],
+    };
+    let vpks = |parts: &[&str]| choices.vpks(&parts.iter().map(|p| p.to_string()).collect::<Vec<_>>()).map(|v| v.into_iter().map(|(f, p)| format!("{f}:{p}")).collect::<Vec<_>>().join(" "));
+    assert_eq!(vpks(&["blue"]).unwrap(), "f1:base/a.vpk f1:blue/a.vpk f2:blue.vpk");
+    assert_eq!(vpks(&["bow", "red", "base"]).unwrap(), "f1:base/a.vpk f1:red/a.vpk f3:bow.vpk");
+    assert_eq!(vpks(&[]).unwrap_err(), "\"Color\" needs 1 of its parts, not 0");
+    assert_eq!(vpks(&["blue", "red"]).unwrap_err(), "\"Color\" needs 1 of its parts, not 2");
+    assert_eq!(vpks(&["blue", "green"]).unwrap_err(), "the mod has no part \"green\" any more");
+    // What is in use in the library says what was chosen.
+    let unit = |label: &str, part: &str, on: bool| json!({ "label": label, "file": label.replace('/', "_"), "enabled": on, "size": 1, "entryCount": 1, "part": part });
+    let file = |key: &str, id: &str| json!({ "key": key, "fileId": 1, "fileName": "x.zip", "fileAdded": 0, "remote": { "id": id, "revision": "1" } });
+    let m: InstalledMod = serde_json::from_value(json!({
+        "id": "m", "name": "m", "source": { "type": "local", "originalPath": "" }, "installedAt": 0, "updatedAt": 0, "size": 1,
+        "files": [file("k1", "f1"), file("k2", "f2"), file("k3", "f3")],
+        "units": [unit("Base/a.vpk", "k1", true), unit("blue/a.vpk", "k1", true), unit("red/a.vpk", "k1", true), unit("blue.vpk", "k2", false), unit("hat.vpk", "k3", false), unit("bow.vpk", "k3", true)],
+    }))
+    .unwrap();
+    assert_eq!(choices.chosen(&m), ["red", "bow"]);
 }

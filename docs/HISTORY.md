@@ -841,6 +841,18 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.5.0: parts to choose from, and buttons on websites.** The rest of the "dmm-source"
+format that people meet. An author can name the VPKs in the files as parts, some always
+there, others in groups with how many of each may be chosen; DCMM read these since 1.1.0
+and did nothing with them. Now the mod's page shows them (`SiteParts.tsx`),
+`Choices::vpks` says which VPKs of which files a choice needs, and the downloads carry
+that list (`FromSite.vpks`), so that whichever file arrives, exactly these VPKs are in
+use afterwards (`Manager::use_vpks`). What was chosen is not written down anywhere: it
+is read back from what is in use (`Choices::chosen`), also for an update.
+`dcmm://sources/add` and `dcmm://sources/install` take the same values as Deadlock Mod
+Manager's links (`sites::button`); like all links they only show something. The example
+source has a second mod with parts.
+
 **1.4.0: what GameBanana's scan says.** Wanted on 26 December 2026: every file from
 GameBanana is to be scanned before its mod shows up. DCMM cannot look into a file it
 has not downloaded, but GameBanana does, and tells: each file in its answers has the

@@ -1,6 +1,7 @@
 //! Changes to one mod of the library.
 
 use super::*;
+use crate::sites;
 
 impl Manager {
     /// Deletes a mod's files and forgets it everywhere.
@@ -103,6 +104,19 @@ impl Manager {
             enabled.iter().filter(|on| **on).count()
         );
         Ok(updated)
+    }
+
+    /// Uses exactly these VPKs of a mod from another site: each is named by
+    /// the site's file and the path in it. As long as none of them is there,
+    /// because the file is still on its way, everything stays.
+    pub fn use_vpks(&mut self, id: &str, wanted: &[(String, String)]) -> Result<InstalledMod> {
+        let m = self.get_mod(id)?;
+        let enabled: Vec<bool> = m.units.iter().map(|u| wanted.iter().any(|(file, path)| sites::is_at(m, u, file, path))).collect();
+        if !enabled.contains(&true) {
+            log::warn!("\"{}\": none of the {} chosen VPK(s) is in it", m.name, wanted.len());
+            return Ok(m.clone());
+        }
+        self.set_units(id, &enabled)
     }
 
     /// Moves VPK `from` of a mod to position `to` in the mod's own order. A

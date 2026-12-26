@@ -27,7 +27,7 @@ const USES = [
 ] as const;
 
 /** What a site says about itself, before it is added. */
-function Looked({ site, onDone }: { site: Site; onDone: () => void }) {
+function Looked({ site, onDone }: { site: Site; onDone: (added: boolean) => void }) {
   const known = useApp((s) => s.sites.some((x) => x.key === site.key));
   const busy = useApp((s) => s.busy["site-add"]);
   const addSite = useApp((s) => s.addSite);
@@ -61,7 +61,7 @@ function Looked({ site, onDone }: { site: Site; onDone: () => void }) {
         Nobody checks what this site offers, neither GameBanana nor DCMM. Add it only if you trust whoever runs it. DCMM asks these addresses and no others, and asks you before it installs a mod from here.
       </Notice>
       <div className="row end">
-        <Button variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={() => onDone(false)}>
           Cancel
         </Button>
         <Button
@@ -69,7 +69,7 @@ function Looked({ site, onDone }: { site: Site; onDone: () => void }) {
           icon={<Plus size={15} aria-hidden />}
           busy={busy}
           onClick={async () => {
-            if (await addSite(site)) onDone();
+            if (await addSite(site)) onDone(true);
           }}
         >
           {known ? "Take over what is new" : "Add this source"}
@@ -143,6 +143,7 @@ export function ModSourcesPart() {
   const [address, setAddress] = useState("");
   const [looked, setLooked] = useState<Site | null>(null);
   const field = useId();
+  const link = useApp((s) => s.siteLink);
   const look = async (text: string) => {
     const url = text.trim();
     if (!url || looking) return;
@@ -151,6 +152,10 @@ export function ModSourcesPart() {
     const site = await run("site-look", () => api.siteLook(/^https?:\/\//i.test(url) ? url : `https://${url}`));
     if (site) setLooked(site);
   };
+  // A link of a website leads to a source that is not added yet.
+  useEffect(() => {
+    if (link) void look(link.url);
+  }, [link]);
   return (
     <>
       <form
@@ -174,9 +179,12 @@ export function ModSourcesPart() {
       {looked && (
         <Looked
           site={looked}
-          onDone={() => {
+          onDone={(added) => {
             setLooked(null);
             setAddress("");
+            const { followedSite } = useApp.getState();
+            if (added) followedSite(looked);
+            else useApp.setState({ siteLink: null });
           }}
         />
       )}

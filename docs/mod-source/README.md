@@ -9,7 +9,7 @@ in DCMM under **Settings > Mod sources** with this address:
 https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/docs/mod-source/source.json
 ```
 
-Its only mod holds a single text file and changes nothing in the game.
+Its two mods hold a few lines of text and change nothing in the game.
 
 The format is called "dmm-source". Deadlock Mod Manager made it and
 [documents it](https://docs.deadlockmods.app/developer-docs/build-a-mod-registry)
@@ -59,7 +59,30 @@ dashes (`lady-geist`, `mo-and-krill`). Files are `.zip`, `.7z`, `.rar` or `.vpk`
   somebody has looked at the new ones.
 - Before a mod from it is installed, DCMM says that nobody has checked it, unless
   somebody switched that off for this source.
-- Not used yet: the author's choices of parts (`installation` with `mode`
-  `components`; the files are installed, and their VPKs can be switched on and
-  off in the library), older releases, and dependencies on other mods (such a
-  mod is left out).
+- Not used yet: older releases, and dependencies on other mods (such a mod is left
+  out).
+
+## Parts to choose from
+
+The second mod of `list.json` has them. `installation` with `mode` `components` names
+the VPKs in your files as parts (`components`), those that always belong to the mod
+(`requiredComponents`), and groups of the others with how many of each may be chosen
+(`choiceGroups`). Every part is in exactly one of these places. People choose on the
+mod's page; DCMM fetches the files that the choice needs and uses only the VPKs that
+were chosen. Keep the `id` of a part through all versions: an update keeps what was
+chosen by it.
+
+## Buttons on your website
+
+```
+dcmm://sources/add?url=<address of source.json>
+dcmm://sources/install?url=<address of source.json>&source=<sourceId>&listing=<id of the mod>
+```
+
+The first opens DCMM on your source, the second on one of its mods; `&artifact=<id>` at
+its end marks one of the mod's files. Encode every value, in JavaScript with
+`encodeURIComponent`. These are the addresses Deadlock Mod Manager has, with another
+scheme at the front, so one script can make both. Somebody who does not have your
+source sees its addresses first and decides; a button never installs anything by itself.
+It does nothing where DCMM is not installed, so put a link to your `source.json` beside
+it.

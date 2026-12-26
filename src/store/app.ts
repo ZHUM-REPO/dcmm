@@ -13,7 +13,7 @@ import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
-import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, SiteProgress, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, Link, SiteProgress, ToastMessage } from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
@@ -99,6 +99,7 @@ export const useApp = create<AppStore>((set, get) => ({
   shining: null,
   configSource: null,
   openLink: null,
+  siteLink: null,
   welcomeOpen: false,
   damaged: [],
   whatsNew: null,
@@ -157,7 +158,7 @@ export const useApp = create<AppStore>((set, get) => ({
               // A new mod may hold several VPKs: the picker asks which to use
               // (it lets go of mods that turn out to have one).
               const modId = item.modId;
-              if (!item.isUpdate && modId && !get().filePicks.some((p) => p.modId === modId && p.fileId === item.fileId)) {
+              if (!item.isUpdate && !item.chosen && modId && !get().filePicks.some((p) => p.modId === modId && p.fileId === item.fileId)) {
                 set((s) => ({ filePicks: [...s.filePicks, { modId, fileId: item.fileId }] }));
               }
               const { config } = item;
@@ -182,9 +183,7 @@ export const useApp = create<AppStore>((set, get) => ({
           set((s) => ({ downloads, toasts: s.toasts.filter((t) => !t.files || t.files.some((f) => left.has(f))) }));
         }),
         on<LibraryState>(EVENTS.library, (library) => get().setLibrary(library)),
-        on<OneClick>(EVENTS.installLink, (link) =>
-          set({ openMod: { model: link.model, id: link.itemId, fileId: link.fileId } }),
-        ),
+        on<Link>(EVENTS.link, (link) => get().followLink(link)),
         on<Damage>(EVENTS.damaged, (damage) => {
           if (canTell(damage)) set((s) => ({ damaged: [...s.damaged, damage] }));
         }),
@@ -303,10 +302,10 @@ export const useApp = create<AppStore>((set, get) => ({
       // The window is open: from here on nothing that fails takes it away again.
       const links = await api.uiReady().catch((error: unknown) => {
         logger.error("install links could not be asked for", error);
-        return [] as OneClick[];
+        return [] as Link[];
       });
       const last = links.at(-1);
-      if (last) set({ openMod: { model: last.model, id: last.itemId, fileId: last.fileId } });
+      if (last) get().followLink(last);
 
       if (boot.settings.checkUpdatesOnStart && boot.library.mods.length > 0) {
         void get().checkUpdates(true);

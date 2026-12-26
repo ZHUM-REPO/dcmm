@@ -1,5 +1,5 @@
 {
-  "snapshotId": "2026-12-26-2",
+  "snapshotId": "2026-12-26-3",
   "nextUrl": null,
   "items": [
     {
@@ -41,6 +41,118 @@
         ],
         "installation": {
           "mode": "manual"
+        }
+      }
+    },
+    {
+      "id": "example-parts",
+      "title": "Example mod with parts",
+      "availability": "available",
+      "isNsfw": false,
+      "author": "DCMM",
+      "contentType": "other",
+      "tags": [
+        "example"
+      ],
+      "description": "One file with four small VPKs in it. The author says which of them belong together: the base always, one of two colors, and an extra for whoever wants it.\n\nIt changes **nothing** in the game.",
+      "descriptionFormat": "markdown",
+      "images": [
+        "./pictures/example.png"
+      ],
+      "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
+      "updatedAt": "2026-12-26T01:30:00Z",
+      "release": {
+        "id": "1.0",
+        "contentRevision": "1.0",
+        "version": "1.0",
+        "publishedAt": "2026-12-26T01:30:00Z",
+        "changelog": "The first version.",
+        "artifacts": [
+          {
+            "id": "main",
+            "filename": "dcmm-example-parts.zip",
+            "format": "zip",
+            "download": {
+              "url": "./files/dcmm-example-parts.zip"
+            },
+            "size": 773,
+            "hashes": {
+              "sha256": "ecd96f905e0bb60768d237f0933bb22c6b63ac53d6791ab6a3c124d71993a107"
+            }
+          }
+        ],
+        "installation": {
+          "mode": "components",
+          "components": [
+            {
+              "id": "base",
+              "label": "Base",
+              "files": [
+                {
+                  "artifactId": "main",
+                  "path": "base/pak01_dir.vpk"
+                }
+              ]
+            },
+            {
+              "id": "blue",
+              "label": "Blue",
+              "files": [
+                {
+                  "artifactId": "main",
+                  "path": "blue/pak01_dir.vpk"
+                }
+              ]
+            },
+            {
+              "id": "red",
+              "label": "Red",
+              "files": [
+                {
+                  "artifactId": "main",
+                  "path": "red/pak01_dir.vpk"
+                }
+              ]
+            },
+            {
+              "id": "extra",
+              "label": "Extra",
+              "files": [
+                {
+                  "artifactId": "main",
+                  "path": "extra/pak01_dir.vpk"
+                }
+              ]
+            }
+          ],
+          "requiredComponents": [
+            "base"
+          ],
+          "choiceGroups": [
+            {
+              "id": "color",
+              "label": "Color",
+              "minSelections": 1,
+              "maxSelections": 1,
+              "componentIds": [
+                "blue",
+                "red"
+              ],
+              "defaultComponentIds": [
+                "blue"
+              ]
+            },
+            {
+              "id": "extras",
+              "label": "Extras",
+              "minSelections": 0,
+              "maxSelections": 1,
+              "componentIds": [
+                "extra"
+              ],
+              "defaultComponentIds": []
+            }
+          ]
         }
       }
     }

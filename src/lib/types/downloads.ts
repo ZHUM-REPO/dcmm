@@ -46,6 +46,8 @@ export interface DownloadItem {
   isUpdate: boolean;
   /** The site it comes from; `null`: GameBanana. */
   site: string | null;
+  /** Which of its VPKs are used was said before. */
+  chosen: boolean;
   startedAt: number;
   finishedAt: number | null;
 }

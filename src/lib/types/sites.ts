@@ -1,5 +1,6 @@
 // Mods from other sites than GameBanana, in the open "dmm-source" format.
 
+import type { OneClick } from "./gamebanana";
 import type { ModKind } from "./library";
 
 /** The web addresses a site named for each use, as `https://mods.example.org`. */
@@ -48,6 +49,26 @@ export interface SiteRelease {
   publishedAt: number | null;
   changelog: string | null;
   files: SiteFile[];
+  /** What the author lets people choose from; null: nothing. */
+  choices: SiteChoices | null;
+}
+
+export interface SiteChoices {
+  /** `vpks`: the site's file and the path in it. */
+  parts: { id: string; label: string; vpks: [string, string][] }[];
+  /** Parts that always belong to it. */
+  always: string[];
+  groups: SiteGroup[];
+}
+
+export interface SiteGroup {
+  id: string;
+  label: string;
+  least: number;
+  most: number;
+  parts: string[];
+  /** What is chosen before somebody chooses. */
+  usual: string[];
 }
 
 /** A mod in a site's list. */
@@ -105,3 +126,12 @@ export interface Remote {
   id: string;
   revision: string;
 }
+
+/** … or to a mod source, or a mod of one. */
+export interface SiteLink {
+  /** The document that describes the site. */
+  url: string;
+  wanted: { site: string; listing: string; file: string | null } | null;
+}
+
+export type Link = ({ kind: "item" } & OneClick) | ({ kind: "source" } & SiteLink);

@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-26",
+    "added": [
+      "Mod sources: where an author says which parts of a mod belong together (one of three colors, any of the extras), its page asks what you want and DCMM fetches only that. You can choose again at any time, and updates keep your choice.",
+      "Buttons on websites can open DCMM on a mod source or on one of its mods. A source you do not have is shown with its addresses first, and nothing is installed until you press Install.",
+      "The example source has a second mod, to try the parts with."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-26",
     "added": [

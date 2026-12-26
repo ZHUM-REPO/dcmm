@@ -6,13 +6,13 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::Downloads;
 use crate::services::follow::FollowWatch;
 use crate::services::http::Http;
+use crate::services::links::Link;
 use crate::services::sessions::SessionWatch;
 use crate::services::steam_login::SteamLogin;
 use crate::services::updater::Updater;
 use dcmm_core::conflicts::Conflict;
 use dcmm_core::deadlock_api::Hero;
 use dcmm_core::deploy::DeployStatus;
-use dcmm_core::gamebanana::OneClick;
 use dcmm_core::health::ModHealth;
 use dcmm_core::maps::ConsoleLog;
 use dcmm_core::model::InstalledMod;
@@ -51,8 +51,8 @@ pub struct AppState {
     pub manager: SharedManager,
     pub http: Http,
     pub downloads: Arc<Downloads>,
-    /// Install links that arrived before the UI was ready to show them.
-    pub pending_links: Mutex<Vec<OneClick>>,
+    /// Links that arrived before the UI was ready to show them.
+    pub pending_links: Mutex<Vec<Link>>,
     /// Mod files passed on the command line, installed once the UI is ready.
     pub startup_files: Mutex<Vec<PathBuf>>,
     /// Hero list from the Deadlock API (empty until fetched).

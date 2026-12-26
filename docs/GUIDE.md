@@ -82,6 +82,14 @@ Everything, by subject. The short list is in the [README](../README.md).
   "What's new". Before mods of a source that DCMM asks about are updated, there is
   one question for all of them; "Only the others" leaves them out. A source that is
   removed or switched off is not asked.
+- **Parts to choose from**: some authors say which pieces of a mod belong together,
+  for example one of three colors and any of the extras. Its page then asks for that
+  instead of listing files, and DCMM fetches what your choice needs. Choose again there
+  whenever you like; what is in your library already is only switched. An update keeps
+  your choice, and asks you to choose again if the author does not offer it any more.
+- **Buttons on websites** can open DCMM on a source or on one of its mods. A source you
+  do not have is shown with its addresses first, as if you had typed it in, and nothing
+  is installed until you press Install.
 - **Making a source**: [a small one to copy](mod-source/README.md), which you can
   also add to see how all this works.
 

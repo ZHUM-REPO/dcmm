@@ -149,6 +149,10 @@ pub struct FromSite {
     /// The mod's page on the site.
     #[serde(default)]
     pub page: Option<String>,
+    /// Its author offers parts to choose from, and these VPKs were chosen: by
+    /// the site's file and the path in it, for the whole mod.
+    #[serde(default)]
+    pub vpks: Option<Vec<(String, String)>>,
 }
 
 impl DownloadRequest {
@@ -224,6 +228,8 @@ pub struct DownloadItem {
     pub is_update: bool,
     /// The site it comes from; `None`: GameBanana.
     pub site: Option<String>,
+    /// Which of its VPKs are used was said before: nobody has to be asked.
+    pub chosen: bool,
     pub started_at: i64,
     pub finished_at: Option<i64>,
 }
@@ -377,6 +383,7 @@ impl Downloads {
                     config: None,
                     is_update: request.replace_mod_id.is_some(),
                     site: request.site.as_ref().map(|s| s.site_name.clone()),
+                    chosen: request.site.as_ref().is_some_and(|s| s.vpks.is_some()),
                     started_at: util::now_unix(),
                     finished_at: None,
                 },

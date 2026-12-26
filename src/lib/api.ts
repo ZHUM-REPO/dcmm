@@ -74,7 +74,7 @@ import type {
   MoveCheck,
   MoveResult,
   NetworkState,
-  OneClick,
+  Link,
   PaintFrom,
   PaintRequest,
   Patch,
@@ -224,7 +224,7 @@ export const on: Listen = async (event, handler) => {
 export const EVENTS = {
   downloads: "downloads://changed",
   library: "library://changed",
-  installLink: "link://install",
+  link: "link://open",
   toast: "app://toast",
   appUpdate: "app-update",
   linkProgress: "link://progress",
@@ -246,7 +246,7 @@ export const api = {
   // app
   bootstrap: () => call<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => call<SettingsSaved>("save_settings", { settings }),
-  uiReady: () => call<OneClick[]>("ui_ready"),
+  uiReady: () => call<Link[]>("ui_ready"),
   /** A notification of the system. An error says why it stays unseen. */
   /** `true`: Windows only lists it in its notification center ("Do not disturb"). */
   notify: (title: string, body: string) => call<boolean>("notify", { title, body }),
@@ -494,7 +494,8 @@ export const api = {
   siteRemove: (key: string) => call<Site[]>("site_remove", { key }),
   siteMods: (key: string, search: SiteSearch, from: number, count: number) => call<SiteFound>("site_mods", { key, search, from, count }),
   siteMod: (key: string, id: string) => call<SiteMod>("site_mod", { key, id }),
-  siteInstall: (key: string, id: string, files: string[]) => call<DownloadItem[]>("site_install", { key, id, files }),
+  /** `parts`: chosen from what the author offers; the files they are in are fetched unless they are there. */
+  siteInstall: (key: string, id: string, files: string[], parts: string[] | null = null) => call<DownloadItem[]>("site_install", { key, id, files, parts }),
 
   // downloads and updates
   listDownloads: () => call<DownloadItem[]>("list_downloads"),

@@ -1,4 +1,4 @@
-//! Things the operating system hands to the app: `dcmm:` install links and
+//! Things the operating system hands to the app: `dcmm:` links of websites and
 //! mod files opened with DCMM (command line, "Open with", second instance).
 
 use crate::services::downloads::EVENT_LIBRARY;
@@ -6,11 +6,12 @@ use crate::services::hold;
 use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana::{self, OneClick};
 use dcmm_core::model::{LocalModRequest, ModMeta};
+use dcmm_core::sites::{self, Button};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
-pub const EVENT_INSTALL_LINK: &str = "link://install";
+pub const EVENT_LINK: &str = "link://open";
 pub const EVENT_TOAST: &str = "app://toast";
 
 #[derive(Debug, Clone, Serialize)]
@@ -29,38 +30,58 @@ pub fn toast(app: &AppHandle, level: &'static str, message: impl Into<String>) {
     }
 }
 
+/// What a link leads to.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Link {
+    /// A mod on GameBanana.
+    Item(OneClick),
+    /// A mod source, or a mod of one.
+    Source(Button),
+}
+
+impl Link {
+    /// For the log. A source is named by its host: its address may hold a key.
+    fn said(&self) -> String {
+        match self {
+            Link::Item(OneClick { model, item_id, file_id }) => format!("{model} #{item_id} ({})", file_id.map_or("no file chosen".into(), |f| format!("file {f}"))),
+            Link::Source(Button { url, wanted }) => {
+                let host = url.split('/').nth(2).unwrap_or_default();
+                let what = wanted.as_ref().map(|w| format!(", mod {:?}, file {:?}", w.listing, w.file));
+                format!("the mod source at {host}{}", what.unwrap_or_default())
+            }
+        }
+    }
+}
+
 /// Handles a `dcmm:` link. The link only selects what to show: the UI opens
 /// the mod's page and the user still has to press Install.
 pub fn handle_link(app: &AppHandle, link: &str) {
-    match gamebanana::parse_one_click(link) {
+    let read = match sites::button(link) {
+        Some(button) => button.map(Link::Source),
+        None => gamebanana::parse_one_click(link).map(Link::Item).map_err(|e| e.to_string()),
+    };
+    match read {
         Ok(target) => {
-            log::info!(
-                "install link received: {} #{} ({})",
-                target.model,
-                target.item_id,
-                match target.file_id {
-                    Some(file) => format!("file {file}"),
-                    None => "no file chosen".to_string(),
-                }
-            );
+            log::info!("a link leads to {}", target.said());
             let state = app.state::<AppState>();
             if let Ok(mut pending) = state.pending_links.lock() {
                 pending.push(target.clone());
             }
-            if let Err(e) = app.emit(EVENT_INSTALL_LINK, &target) {
-                log::warn!("could not forward the install link to the UI: {e}");
+            if let Err(e) = app.emit(EVENT_LINK, &target) {
+                log::warn!("could not forward the link to the UI: {e}");
             }
             focus_main_window(app);
         }
         Err(e) => {
             log::warn!("ignoring link {link:?}: {e}");
-            toast(app, "error", e.to_string());
+            toast(app, "error", e);
         }
     }
 }
 
 /// Links that arrived before the UI was listening.
-pub fn take_pending(app: &AppHandle) -> Vec<OneClick> {
+pub fn take_pending(app: &AppHandle) -> Vec<Link> {
     let state = app.state::<AppState>();
     state
         .pending_links

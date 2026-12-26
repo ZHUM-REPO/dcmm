@@ -119,3 +119,46 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* The file a link was about. */
+.file-row.meant {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* The parts an author offers. */
+.site-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.site-parts p {
+  margin: 0;
+}
+
+.site-parts fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.site-parts legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.site-parts label {
+  gap: 7px;
+}
+
+.site-parts input {
+  margin: 0;
+}

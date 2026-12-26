@@ -2,11 +2,16 @@
 // the start; ?sitefail: their lists cannot be read; ?siteslow: reading takes
 // long; ?sitemoved: the first uses another address than when it was added.
 
-import type { DownloadItem, DownloadRequest, InstalledMod, ModFile, ModSource, Site, SiteFile, SiteFound, SiteMod, SiteSearch, UpdateInfo } from "./types";
+import type { DownloadItem, DownloadRequest, InstalledMod, ModFile, ModSource, Site, SiteChoices, SiteFile, SiteFound, SiteMod, SiteSearch, UpdateInfo } from "./types";
 
 type SiteSource = Extract<ModSource, { type: "site" }>;
 /** What the preview's queue remembers of a download from a site. */
-export type SiteRequest = DownloadRequest & { from?: SiteSource };
+export type SiteRequest = DownloadRequest & { from?: SiteSource & { parts?: Chosen } };
+/** The VPKs in a file, and the ones of the whole mod that were chosen. */
+interface Chosen {
+  inFile: string[];
+  vpks: [string, string][];
+}
 
 interface Around {
   params: URLSearchParams;
@@ -14,10 +19,30 @@ interface Around {
   delay: (ms: number) => Promise<unknown>;
   emit: (event: string, payload: unknown) => void;
   art: (seed: number, label?: string) => string;
-  queue: (request: SiteRequest) => DownloadItem[];
+  /** Queues a download, or with null only gives the list. */
+  queue: (request: SiteRequest | null) => DownloadItem[];
   /** The library's entry for a mod of a site: its id, and its files by the site's names. */
-  held: (key: string, listing: string) => { id: string; files: { remote: string; key: string }[] } | null;
+  held: (key: string, listing: string) => { id: string; files: { remote: string; revision: string; key: string }[] } | null;
+  /** Uses exactly these VPKs of a mod, by the site's file and the path in it. */
+  useVpks: (id: string, vpks: [string, string][]) => void;
 }
+
+/** The parts one author offers. */
+const CHOICES: SiteChoices = {
+  parts: [
+    { id: "coat", label: "The coat", vpks: [["main", "base/coat.vpk"]] },
+    { id: "warm", label: "Warm light", vpks: [["main", "warm/light.vpk"]] },
+    { id: "cold", label: "Cold light", vpks: [["main", "cold/light.vpk"]] },
+    { id: "cane", label: "Cane", vpks: [["main", "cane.vpk"]] },
+    { id: "hat", label: "Hat", vpks: [["hat", "hat.vpk"]] },
+    { id: "scarf", label: "Scarf", vpks: [["hat", "scarf.vpk"]] },
+  ],
+  always: ["coat"],
+  groups: [
+    { id: "light", label: "Light", least: 1, most: 1, parts: ["warm", "cold"], usual: ["warm"] },
+    { id: "extras", label: "Extras", least: 0, most: 2, parts: ["cane", "hat", "scarf"], usual: [] },
+  ],
+};
 
 const DAY = 86_400;
 const hosts = (name: string) => ({ data: [`https://mods.${name}.example`], files: [`https://files.${name}.example`, `https://mods.${name}.example`], pictures: [`https://pictures.${name}.example`] });
@@ -71,14 +96,15 @@ const NAMES: [string, string | null, string][] = [
 
 const number = (text: string) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 2 ** 40, 7) + 2 ** 48;
 
-export function siteMock({ params, now, delay, emit, art, queue, held }: Around) {
+export function siteMock({ params, now, delay, emit, art, queue, held, useVpks }: Around) {
   /** The versions its mods have now: "c2" after `news`. */
   let revision = "c1";
   const file = (id: string, name: string, size: number | null, sums = true): SiteFile => ({ id, name, size, sha256: sums ? "ab".repeat(32) : null, md5: null });
   const make = (site: Site, i: number): SiteMod => {
     const [title, hero, category] = NAMES[i % NAMES.length];
     const id = `${site.id}-${i + 1}`;
-    const files = title === "Two Files" ? [file("body", "two-files-body.zip", 7_300_000), file("hat", "two-files-hat.rar", 900_000)] : [file("main", `${title.toLowerCase().replace(/\W+/g, "-")}.zip`, i % 7 === 5 ? null : 2_400_000 + i * 310_000, i % 4 !== 3)];
+    const choices = i === 7 && site.id === MARKET.id ? CHOICES : null;
+    const files = choices ? [file("main", "lamplighter.zip", 8_100_000), file("hat", "lamplighter-extras.zip", 1_200_000)] : title === "Two Files" ? [file("body", "two-files-body.zip", 7_300_000), file("hat", "two-files-hat.rar", 900_000)] : [file("main", `${title.toLowerCase().replace(/\W+/g, "-")}.zip`, i % 7 === 5 ? null : 2_400_000 + i * 310_000, i % 4 !== 3)];
     const available = i !== 6;
     return {
       id,
@@ -95,7 +121,7 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
       images: [art(300 + i * 3, title), art(301 + i * 3, title), art(302 + i * 3, title)],
       homepage: i % 2 === 0 ? `https://nightmarket.example/mods/${id}` : null,
       updatedAt: now() - (i + 1) * DAY,
-      release: available ? { id: "r1", revision, version: revision === "c2" ? "1.3" : "1.2", publishedAt: now() - (revision === "c2" ? 0 : i + 2) * DAY, changelog: i % NAMES.length === 0 ? "- the rain falls **down** now" : null, files } : null,
+      release: available ? { id: "r1", revision, version: revision === "c2" ? "1.3" : "1.2", publishedAt: now() - (revision === "c2" ? 0 : i + 2) * DAY, changelog: i % NAMES.length === 0 ? "- the rain falls **down** now" : null, files, choices } : null,
       number: number(`${site.key}\n${id}`),
       fileNumbers: available ? files.map((f) => number(`${site.key}\n${id}\n${f.id}\n${revision}`)) : [],
     };
@@ -202,14 +228,17 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
       usable(key, "its mods are not shown");
       return listed(key, id);
     },
-    site_install: ({ key, id, files }: { key: string; id: string; files: string[] }) => {
+    site_install: ({ key, id, files, parts }: { key: string; id: string; files: string[]; parts: string[] | null }) => {
       const site = usable(key, "nothing is downloaded from it");
       const mod = listed(key, id);
       if (!mod.release) throw { code: "site", message: "The site does not offer this mod at the moment." };
       const { release } = mod;
       const own = held(key, id);
-      let downloads: DownloadItem[] = [];
-      for (const wanted of files) {
+      const vpks = parts && release.choices ? release.choices.parts.filter((p) => release.choices?.always.includes(p.id) || parts.includes(p.id)).flatMap((p) => p.vpks) : null;
+      if (vpks && own) useVpks(own.id, vpks);
+      const fetched = vpks ? release.files.map((f) => f.id).filter((f) => vpks.some(([file]) => file === f) && !own?.files.some((h) => h.remote === f && h.revision === release.revision)) : files;
+      let downloads: DownloadItem[] = queue(null);
+      for (const wanted of fetched) {
         const at = release.files.findIndex((f) => f.id === wanted);
         const f = release.files[at];
         const old = own?.files.find((h) => h.remote === wanted);
@@ -234,7 +263,7 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
           fileLabel: null,
           useAfter: false,
           md5: null,
-          from: { type: "site", site: key, siteName: site.name, listing: id, itemId: mod.number, fileId: mod.fileNumbers[at], fileName: f.name, fileAdded: release.publishedAt ?? 0, file: { id: wanted, revision: release.revision }, page: mod.homepage },
+          from: { type: "site", site: key, siteName: site.name, listing: id, itemId: mod.number, fileId: mod.fileNumbers[at], fileName: f.name, fileAdded: release.publishedAt ?? 0, file: { id: wanted, revision: release.revision }, page: mod.homepage, ...(vpks ? { parts: { vpks, inFile: (release.choices?.parts ?? []).flatMap((p) => p.vpks.filter(([file]) => file === wanted).map(([, path]) => path)) } } : {}) },
         });
       }
       return downloads;

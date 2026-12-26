@@ -1,10 +1,10 @@
 //! Start-up data, settings, small JSON stores and "open this for me" helpers.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::{links, system_notice};
+use crate::services::links::{self, Link};
+use crate::services::system_notice;
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
-use dcmm_core::gamebanana::OneClick;
 use dcmm_core::keeping::{self, Damage};
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
@@ -134,10 +134,10 @@ pub async fn notify(app: AppHandle, state: State<'_, AppState>, title: String, b
     shown.map_err(|e| CmdError::new("notifications", e))
 }
 
-/// Called once the UI has subscribed to events. Returns install links that
+/// Called once the UI has subscribed to events. Returns links that
 /// arrived earlier and starts installing files passed on the command line.
 #[tauri::command]
-pub fn ui_ready(app: AppHandle) -> Vec<OneClick> {
+pub fn ui_ready(app: AppHandle) -> Vec<Link> {
     log::debug!("UI is ready");
     links::install_startup_files(&app);
     // Mods held back in an earlier run are switched on now, or once the game

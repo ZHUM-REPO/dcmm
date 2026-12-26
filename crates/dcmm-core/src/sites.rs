@@ -13,7 +13,7 @@
 
 use crate::error::{Error, Result as Done};
 use crate::heroes::{hero_key, HeroTable};
-use crate::model::{InstalledMod, ModFile, ModKind, Remote, UpdateInfo};
+use crate::model::{InstalledMod, ModFile, ModKind, Remote, UpdateInfo, VpkUnit};
 use crate::updates::normalized_name;
 use crate::{keeping, util};
 use serde::{Deserialize, Serialize};
@@ -192,6 +192,41 @@ pub struct Group {
     pub most: usize,
     pub parts: Vec<String>,
     pub usual: Vec<String>,
+}
+
+impl Choices {
+    /// The VPKs for these parts, by the file they are in: what always belongs
+    /// to the mod and what was chosen. Refused if the author does not allow it.
+    pub fn vpks(&self, chosen: &[String]) -> Result<Vec<(String, String)>, String> {
+        let mut left: Vec<&String> = chosen.iter().filter(|id| !self.always.contains(id)).collect();
+        for group in &self.groups {
+            let of_it = left.len();
+            left.retain(|id| !group.parts.contains(id));
+            let count = of_it - left.len();
+            if !(group.least..=group.most).contains(&count) {
+                let wants = if group.least == group.most { group.least.to_string() } else { format!("{} to {}", group.least, group.most) };
+                return Err(format!("\"{}\" needs {wants} of its parts, not {count}", group.label));
+            }
+        }
+        if let Some(id) = left.first() {
+            return Err(format!("the mod has no part \"{}\" any more", short(id)));
+        }
+        let wanted = |part: &&Part| self.always.contains(&part.id) || chosen.contains(&part.id);
+        Ok(self.parts.iter().filter(wanted).flat_map(|p| p.vpks.clone()).collect())
+    }
+
+    /// The parts somebody chose for a mod they have: those whose VPKs are all
+    /// in use.
+    pub fn chosen(&self, m: &InstalledMod) -> Vec<String> {
+        let used = |(file, path): &(String, String)| m.units.iter().any(|u| u.enabled && is_at(m, u, file, path));
+        self.parts.iter().filter(|p| !self.always.contains(&p.id) && p.vpks.iter().all(used)).map(|p| p.id.clone()).collect()
+    }
+}
+
+/// Whether a VPK of a mod is the one at `path` in the site's file `file`.
+pub fn is_at(m: &InstalledMod, unit: &VpkUnit, file: &str, path: &str) -> bool {
+    let from = unit.part.as_ref().and_then(|key| m.files.iter().find(|f| f.key == *key)).and_then(|f| f.remote.as_ref());
+    from.is_some_and(|r| r.id == file) && unit.label.eq_ignore_ascii_case(path)
 }
 
 /// The version of a mod that can be had now.
@@ -810,6 +845,58 @@ pub fn answered(site: &Site, bytes: &[u8], url: &Url) -> Result<Url, String> {
     let at = address(need(&json(bytes)?, "url", 8192)?, Some(url))?;
     site.hosts.check(Use::Files, &at)?;
     Ok(at)
+}
+
+// ---- buttons on websites -----------------------------------------------------------
+
+/// What a button on a website asks DCMM to show: a source to add, or a mod of
+/// one. It only names things; what is fetched, and from where, stands in the
+/// site's own documents, and somebody still has to agree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Button {
+    /// The document that describes the site.
+    pub url: String,
+    pub wanted: Option<Wanted>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wanted {
+    /// The site by [`Site::key`].
+    pub site: String,
+    pub listing: String,
+    /// One file of it.
+    pub file: Option<String>,
+}
+
+/// Reads `dcmm://sources/add?url=…` and
+/// `dcmm://sources/install?url=…&source=…&listing=…[&artifact=…]`: the same
+/// addresses Deadlock Mod Manager has, with DCMM's scheme, so that a website
+/// can offer both. `None`: it is another kind of link.
+pub fn button(link: &str) -> Option<Result<Button, String>> {
+    let link = link.trim();
+    let rest = link.get(..5).filter(|s| s.eq_ignore_ascii_case("dcmm:")).map(|_| link[5..].trim_start_matches('/'))?;
+    let (action, query) = rest.strip_prefix("sources/")?.split_once('?').unwrap_or((rest, ""));
+    // A plus is a plus here, not a space.
+    let query = query.split('#').next().unwrap_or_default().replace('+', "%2B");
+    let values: Vec<(String, String)> = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
+    let value = |name: &str| values.iter().find(|(key, _)| key == name).map(|(_, v)| v.as_str()).filter(|v| !v.trim().is_empty() && v.len() <= 8192);
+    let read = || {
+        let missing = |what: &str| format!("The link says no {what}.");
+        let url = address(value("url").ok_or_else(|| missing("address of a mod source"))?, None).map_err(|e| format!("The link names no mod source: {e}"))?;
+        let wanted = match action.trim_end_matches('/') {
+            "add" => None,
+            "install" => Some(Wanted {
+                site: key(&host_of(&url)?, value("source").ok_or_else(|| missing("name of the mod source"))?),
+                listing: value("listing").ok_or_else(|| missing("mod"))?.to_string(),
+                file: value("artifact").map(String::from),
+            }),
+            _ => return Err("DCMM does not know what this link is for.".to_string()),
+        };
+        Ok(Button { url: url.into(), wanted })
+    };
+    Some(read())
 }
 
 // ---- the sites somebody added ------------------------------------------------------

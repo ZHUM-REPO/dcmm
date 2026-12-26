@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Plugin, PluginPackage, Scan, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModKind, ModSearch, Player, Plugin, PluginPackage, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -365,7 +365,10 @@ export interface AppStore {
   siteReading: Record<string, SiteProgress>;
   siteView: SiteView;
   /** The mod of another site whose page is open. */
-  openSiteMod: { key: string; id: string } | null;
+  /** `file`: the one a link means. */
+  openSiteMod: { key: string; id: string; file?: string | null } | null;
+  /** The source a link leads to, until somebody has looked at it. */
+  siteLink: SiteLink | null;
   /** The launch in progress or just finished, for the launch dialog. */
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
@@ -486,10 +489,14 @@ export interface AppStore {
   removeSite: (site: Site) => Promise<void>;
   /** Opens the store at a site; `null`: at GameBanana. */
   openSite: (key: string | null) => void;
+  /** Shows what a link of a website leads to. */
+  followLink: (link: Link) => void;
+  /** After somebody added the source a link led to: the mod it means. */
+  followedSite: (site: Site) => void;
   setSiteView: (patch: Partial<SiteView>) => void;
-  showSiteMod: (target: { key: string; id: string } | null) => void;
+  showSiteMod: (target: { key: string; id: string; file?: string | null } | null) => void;
   /** Installs files of a mod, after a question unless the site is trusted. */
-  installFromSite: (site: Site, mod: SiteMod, files: SiteFile[]) => Promise<void>;
+  installFromSite: (site: Site, mod: SiteMod, files: SiteFile[], parts?: string[]) => Promise<void>;
   /** Which of these mods may be updated: those of a site that DCMM is to ask
    *  about need a yes. `null`: none, somebody called it off. */
   mayUpdate: (mods: InstalledMod[]) => Promise<InstalledMod[] | null>;
