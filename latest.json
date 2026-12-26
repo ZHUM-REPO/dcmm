@@ -1,12 +1,12 @@
 {
-  "version": "1.18.0",
-  "notes": "Where to find an author: the contacts on their page",
+  "version": "1.19.0",
+  "notes": "Pages of your own on your profile, with the tiles you choose",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.18.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.18.0-setup.exe",
-    "size": 6565230,
-    "sha256": "8cf34da395e652ea3fb09e0da25f2c9d6b36aeb280ba2194c32675b668f347da"
+    "name": "DCMM-1.19.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.19.0-setup.exe",
+    "size": 6571393,
+    "sha256": "f9050346490bf9be65dab640409dda2041bb7deaf183a160f36287b72a1ee5aa"
   },
-  "signature": "lhRx+zVFQVfruCr4Wqt2zANFOehTlQKj33ZR3SFp7KrIWb4IzmdQQ8sIX8et1pPon3AJCOrz3H2kk4MIHltrDQ=="
+  "signature": "WNXZWSCa1hMlkvCj/RYJwoMho2DSxeffyGmeHYFFcZw8bi92Y9DrK0pr1BhMV4eucD5WpWxe0hgf+8cMs7lmCw=="
 }
