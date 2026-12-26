@@ -1,12 +1,12 @@
 {
-  "version": "0.126.0",
-  "notes": "Every step in the log, and the last clean-up before 1.0",
-  "published": "2026-12-25",
+  "version": "1.0.0",
+  "notes": "The first version on the Stable channel",
+  "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-0.126.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-0.126.0-setup.exe",
-    "size": 6270105,
-    "sha256": "cec028e2adb583353b04989fb4fd54c8240be0c153c5fa1bf1749aa4f507d072"
+    "name": "DCMM-1.0.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0-setup.exe",
+    "size": 6272098,
+    "sha256": "cf1accc8a5a9be5da2ef066b7ab4d593bf18061b4d31ae304b9b58414cec70a9"
   },
-  "signature": "cmgT7tV4t1tXSvqDqym0NfFUZ2VjrA86zLl+nmrzcYVEg8B2nL3BMMv/DaNUGIC3pY/UnPs3mkry+PJKjI+fCw=="
+  "signature": "C0N5U4S0PUbgYO1QyE1KQikrQWpEaZb626ISjbXEYvPQj7R73WM4xOz8guVb7swndx+pcMkT1AN433l9c3yMAw=="
 }
