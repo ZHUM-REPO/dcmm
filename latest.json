@@ -1,12 +1,12 @@
 {
-  "version": "1.19.0",
-  "notes": "Pages of your own on your profile, with the tiles you choose",
+  "version": "1.20.0",
+  "notes": "The public list of community servers in the Server Browser",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.19.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.19.0-setup.exe",
-    "size": 6571393,
-    "sha256": "f9050346490bf9be65dab640409dda2041bb7deaf183a160f36287b72a1ee5aa"
+    "name": "DCMM-1.20.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.20.0-setup.exe",
+    "size": 6578441,
+    "sha256": "012d5b9dd139068f024db3fd9afa517699dde10065f39e22d5692c0344690998"
   },
-  "signature": "WNXZWSCa1hMlkvCj/RYJwoMho2DSxeffyGmeHYFFcZw8bi92Y9DrK0pr1BhMV4eucD5WpWxe0hgf+8cMs7lmCw=="
+  "signature": "eKXL4iG6iZSLWvNV9yZQhTixfaCDnqq6P3CHkck48I+4pdt14ETvEpKeyAjfWfwBq3i0nW/WXPEbHYZPiftzCA=="
 }
