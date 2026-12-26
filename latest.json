@@ -1,12 +1,12 @@
 {
-  "version": "1.11.0",
-  "notes": "A setting for mods only when Deadlock is launched from DCMM: started from Steam, the game has none",
+  "version": "1.12.0",
+  "notes": "Extras you can put away: pages you do not need leave the menu, one by one or all at once",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.11.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.11.0-setup.exe",
-    "size": 6529292,
-    "sha256": "bb927e0198782a7c3cb7ed4ac884158fb11a134f3d218b37fcaaca4fdc9d3381"
+    "name": "DCMM-1.12.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.12.0-setup.exe",
+    "size": 6532377,
+    "sha256": "be2720b72491e86b75924f9ae7e048ca6fda46ba3c99d48bdcc161cf5f6b5f23"
   },
-  "signature": "gedGksQ1CRHGWnrdx1PEUOzDgE9XcFYqYyvvUbGnqERz0wNgNCJuQyrGYDZo1qGlVYVxvlx1oE68U9qPSOV9Dw=="
+  "signature": "rM3v56VHopK+nHvG38lyBVnoYhklDbj42Wc63YhdBymZSDLBWYzmQsmhO9XoNXggWzvVdG1IQCnBxmqKgfu5Bg=="
 }
