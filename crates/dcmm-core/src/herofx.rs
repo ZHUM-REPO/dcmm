@@ -757,7 +757,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pak = dir.path().join("pak01_dir.vpk");
         vpk::write_vpk(&pak, &game()).unwrap();
-        let place = Place { game: Sources { archives: vec![Archive { dir: pak, chunks: Vec::new() }] }, words: dir.path().into(), heroes: HeroTable::builtin(), code: code.into() };
+        let place = Place { game: Sources { archives: vec![Archive::of_game(pak)] }, words: dir.path().into(), heroes: HeroTable::builtin(), code: code.into() };
         (dir, place)
     }
 

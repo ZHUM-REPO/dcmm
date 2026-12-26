@@ -149,7 +149,7 @@ impl Manager {
             self.game_bar = Some((stamp, entries.iter().find(|e| e.path == live::LAYOUT).map(|e| e.crc)));
         }
         let crc = self.game_bar?.1?;
-        Some((crc, None, vec![crate::preview::Archive { dir, chunks: Vec::new() }]))
+        Some((crc, None, vec![crate::preview::Archive::of_game(dir)]))
     }
 
     /// Files that fixes put where the mod itself has none, by mod: a hero's

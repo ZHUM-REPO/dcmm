@@ -45,6 +45,19 @@ fn a_package_says_what_it_is_and_what_it_wants() {
 }
 
 #[test]
+fn the_kinds_of_game_files_are_named_and_no_others_are_read() {
+    let m = package(&with("gameFiles", json!([".VDATA_C", "vtex_c", "vdata_c"])), &[]).unwrap().manifest;
+    assert_eq!(m.game_files, ["vdata_c", "vtex_c"], "without the dot, each once");
+    assert!(m.may_read("vdata_c").is_ok() && m.may_read("vsnd_c").unwrap_err().contains("not one of the kinds"));
+    assert!(package(&a_manifest(), &[]).unwrap().manifest.may_read("vdata_c").is_err(), "none without saying so");
+    for wrong in [json!(["../x"]), json!(["a.b"]), json!([""]), json!(["x".repeat(17)])] {
+        assert!(refused(with("gameFiles", wrong)).contains("no kind of file"));
+    }
+    let many: Vec<String> = (0..21).map(|i| format!("k{i}")).collect();
+    assert!(refused(with("gameFiles", json!(many))).contains("more than 20 kinds"));
+}
+
+#[test]
 fn what_is_no_plugin_is_not_read() {
     for (manifest, why) in [
         (with("format", json!("other")), "not a plugin for DCMM"),

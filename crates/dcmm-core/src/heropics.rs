@@ -260,7 +260,7 @@ mod tests {
         let archive = |name: &str, files: &[(&str, Vec<u8>)]| {
             let path = dir.path().join(name).join("pak01_dir.vpk");
             vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-            Archive { dir: path, chunks: Vec::new() }
+            Archive::at(path)
         };
         let blue = texture::testing::file(2, 1, 28, &[vec![200, 100, 0, 255, 1, 2, 3, 4]], false);
         let game = archive("game", &[(LIST, list("haze")), ("panorama/images/heroes/haze_card_psd.vtex_c", blue.clone()), ("panorama/images/heroes/haze_mm_psd.vtex_c", b"broken".to_vec())]);

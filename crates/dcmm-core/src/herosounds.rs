@@ -715,7 +715,7 @@ pub(crate) mod tests {
             std::fs::create_dir_all(dir.path().join(group)).unwrap();
             std::fs::write(dir.path().join(group).join(format!("{group}_english.txt")), NAMES).unwrap();
         }
-        let sources = Sources { archives: vec![Archive { dir: pak, chunks: Vec::new() }] };
+        let sources = Sources { archives: vec![Archive::of_game(pak)] };
         let heroes = HeroTable::builtin();
         let groups = catalog(&sources, &Words::read(dir.path()), &heroes, "haze").unwrap();
         let shown: Vec<String> = groups.iter().flat_map(|g| g.events.iter().map(move |e| format!("{} | {} | {}{}", g.name, e.name, e.files.len(), if e.also.is_empty() { String::new() } else { format!(" | {}", e.also.join(", ")) }))).collect();

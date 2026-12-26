@@ -191,7 +191,7 @@ mod tests {
         let archive = |name: &str, files: &[(&str, Vec<u8>)]| {
             let path = dir.path().join(name).join("pak01_dir.vpk");
             vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-            Archive { dir: path, chunks: Vec::new() }
+            Archive::at(path)
         };
         let game = archive(
             "game",

@@ -370,7 +370,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pak = dir.path().join("pak01_dir.vpk");
         std::fs::write(&pak, build_vpk(&[("g/hero.vnmgraph_c", hero.as_slice()), ("g/dash.vnmgraph_c", dash.as_slice())])).unwrap();
-        let sources = Sources { archives: vec![Archive { dir: pak, chunks: Vec::new() }] };
+        let sources = Sources { archives: vec![Archive::of_game(pak)] };
         let model = kv3::read(&encode(&T::Obj(vec![("m_animGraph2Refs", T::List(vec![T::Obj(vec![("m_hGraph", T::S("g/hero.vnmgraph"))])]))]))).unwrap();
 
         let mut found: Vec<(String, String)> = Vec::new();

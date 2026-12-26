@@ -3631,7 +3631,7 @@ fn the_live_view_is_made_of_the_top_bar_in_use() {
         w.manager.deploy().unwrap();
         assert!(w.manager.deploy_status().unwrap().in_sync);
         let first = w.game.addons().join("pak01_dir.vpk");
-        let found = crate::preview::Sources { archives: vec![crate::preview::Archive { dir: first, chunks: Vec::new() }] };
+        let found = crate::preview::Sources { archives: vec![crate::preview::Archive::at(first)] };
         let bar = found.one(live::LAYOUT).map(|bytes| parts(&bytes).unwrap().into_iter().collect()).unwrap_or_default();
         (dir_entries(&w.game.addons()).iter().filter(|n| n.ends_with(".vpk")).count(), bar, found.one(live::SCRIPT_FILE).is_some())
     }

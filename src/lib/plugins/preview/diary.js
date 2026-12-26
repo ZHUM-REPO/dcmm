@@ -16,6 +16,7 @@ function show() {
       <button data-do="off" data-value="${mods[0]?.id}">Switch the first one off</button>
       <button data-do="make">Make a mod</button>
       <button data-do="ask">Ask the service</button>
+      <button data-do="game">Read the game</button>
       <label><input type="checkbox" name="late" data-do="late"> Late again</label>
       <a href="https://ivy.example/diary">Website</a>
     </p>
@@ -44,6 +45,11 @@ const acts = {
   ask: async () => {
     await tried("own host", dcmm.fetch("https://api.ivy.example/today"));
     await tried("other host", dcmm.fetch("https://elsewhere.example/"));
+  },
+  game: async () => {
+    await tried("tables", dcmm.game.files("vdata_c", "scripts").then((files) => files.map((f) => f.path)));
+    await tried("a table", dcmm.game.file("scripts/heroes.vdata_c").then((bytes) => new TextDecoder().decode(bytes)));
+    await tried("a sound", dcmm.game.file("sounds/a.vsnd_c"));
   },
   late: (on, fields) => log(`late ${on} ${fields.late}`),
 };

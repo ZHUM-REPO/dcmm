@@ -841,6 +841,20 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.16.0: the game's own files for plugins.** A plugin names kinds of files in its
+manifest (`"gameFiles": ["vdata_c"]`), somebody sees them in words before adding it, and
+the shell checks each request against that list, not the window. `gamefiles.rs` reads from
+Deadlock's archive and the engine's and from nowhere else: a path cannot lead out of an
+archive, mods and the player's settings are not in one, and what is in there everybody
+who has the game has as well. The files come as they are, compiled; making something of
+them is the plugin's business.
+
+With it came a repair in the 3D preview. A skin from before the present animations is
+shown in those of the game's own model, and the game's archive was taken to be the last
+one of the list. Behind it is the archive every game of the engine has, though, which
+knows no heroes: such skins stood still. An archive says now whether it is the game's
+(`Archive::game`), and nothing depends on the place in the list any more.
+
 **1.15.0: what plugins are told.** `library` said only that something had changed, and a
 plugin had to compare lists to find out what. `plugins/happened.ts` compares the window's
 state before and after for all of them: `mods` names what was added, removed, updated and

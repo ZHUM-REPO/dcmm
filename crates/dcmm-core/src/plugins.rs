@@ -27,6 +27,7 @@ const MOST_FILE: u64 = 20 * 1024 * 1024;
 const MOST_BYTES: u64 = 50 * 1024 * 1024;
 const MOST_PLUGINS: usize = 50;
 const MOST_HOSTS: usize = 16;
+const MOST_KINDS: usize = 20;
 /// What a plugin may keep for itself.
 pub const MOST_KEPT: usize = 1024 * 1024;
 
@@ -79,6 +80,9 @@ pub struct Manifest {
     /// The hosts it may ask, as `https://api.example.org`.
     #[serde(default)]
     pub hosts: Vec<String>,
+    /// The kinds of the game's own files it may read, as `vdata_c`.
+    #[serde(default)]
+    pub game_files: Vec<String>,
 }
 
 impl Manifest {
@@ -86,6 +90,11 @@ impl Manifest {
     pub fn may_ask(&self, url: &Url) -> std::result::Result<(), String> {
         let host = url.origin().ascii_serialization();
         if self.hosts.contains(&host) { Ok(()) } else { Err(format!("{host} is not one of the hosts the plugin named")) }
+    }
+
+    /// Whether the plugin may read the game's own files of a kind.
+    pub fn may_read(&self, kind: &str) -> std::result::Result<(), String> {
+        if self.game_files.iter().any(|k| k == kind) { Ok(()) } else { Err(format!(".{kind} is not one of the kinds of game files the plugin named")) }
     }
 }
 
@@ -209,6 +218,20 @@ fn manifest(bytes: &[u8], has: impl Fn(&str) -> bool) -> Result<Manifest> {
     if hosts.len() > MOST_HOSTS {
         return Err(wrong(format!("it wants to ask more than {MOST_HOSTS} hosts")));
     }
+    let mut game_files: Vec<String> = Vec::new();
+    for text in list("gameFiles")? {
+        let kind = text.trim_start_matches('.').to_ascii_lowercase();
+        if kind.is_empty() || kind.len() > 16 || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(wrong(format!("\"{}\" in its manifest.json is no kind of file (\"gameFiles\")", text.chars().take(80).collect::<String>())));
+        }
+        if !game_files.contains(&kind) {
+            game_files.push(kind);
+        }
+    }
+    game_files.sort();
+    if game_files.len() > MOST_KINDS {
+        return Err(wrong(format!("it wants to read more than {MOST_KINDS} kinds of the game's files")));
+    }
     // A file it names has to be there, and of the right kind.
     let file = |name: &str, kind: &str| -> Result<Option<String>> {
         let path = line(&value, name, 240)?;
@@ -234,6 +257,7 @@ fn manifest(bytes: &[u8], has: impl Fn(&str) -> bool) -> Result<Manifest> {
         style: file("style", "text/css")?,
         may,
         hosts,
+        game_files,
     })
 }
 

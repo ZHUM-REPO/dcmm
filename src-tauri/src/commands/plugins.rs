@@ -4,6 +4,8 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
 use crate::services::plugins::{self, Asked};
 use crate::state::AppState;
+use dcmm_core::game::GamePaths;
+use dcmm_core::gamefiles::{self, GameFile};
 use dcmm_core::model::{LocalModRequest, LocalPartRef};
 use dcmm_core::plugins::{read_file, Manifest, Plugin};
 use dcmm_core::util;
@@ -106,6 +108,38 @@ pub async fn plugin_fetch(state: State<'_, AppState>, id: String, asked: Asked) 
     }
     let answer = plugins::ask(&state, &plugin, asked).await?;
     Ok(Response::new(pack(&json!({ "status": answer.status, "type": answer.kind }), &answer.bytes)))
+}
+
+/// The game's own files of a kind that the plugin named in its manifest.
+#[tauri::command]
+pub async fn plugin_game_files(state: State<'_, AppState>, id: String, kind: String, folder: String) -> CmdResult<Vec<GameFile>> {
+    let kind = kind.trim_start_matches('.').to_ascii_lowercase();
+    let game = game_for(&state, &id, &kind).await?;
+    let found = tauri::async_runtime::spawn_blocking(move || gamefiles::names(&game, &kind, &folder)).await.map_err(CmdError::internal)??;
+    log::info!("plugins: {id} was given the names of {} file(s) of the game", found.len());
+    Ok(found)
+}
+
+/// One of them.
+#[tauri::command]
+pub async fn plugin_game_file(state: State<'_, AppState>, id: String, path: String) -> CmdResult<Response> {
+    let kind = path.rsplit_once('.').map(|(_, kind)| kind.to_ascii_lowercase()).unwrap_or_default();
+    let game = game_for(&state, &id, &kind).await?;
+    let wanted = path.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || gamefiles::read(&game, &wanted)).await.map_err(CmdError::internal)??;
+    let bytes = bytes.ok_or_else(|| CmdError::new("plugin", format!("The game has no file \"{}\".", path.chars().take(200).collect::<String>())))?;
+    log::debug!("plugins: {id} read {path} of the game ({} bytes)", bytes.len());
+    Ok(Response::new(bytes))
+}
+
+/// The game, for a plugin that is on and may read files of this kind.
+async fn game_for(state: &AppState, id: &str, kind: &str) -> CmdResult<GamePaths> {
+    let plugin = state.plugins().get(id)?.clone();
+    if !plugin.enabled {
+        return Err(CmdError::new("plugin", "The plugin is switched off."));
+    }
+    plugin.manifest.may_read(kind).map_err(|why| CmdError::new("plugin", why))?;
+    state.run(|m| m.game()).await
 }
 
 #[derive(Debug, Deserialize)]

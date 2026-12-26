@@ -46,7 +46,7 @@ fn skeletons(sources: &Sources, model: &str) -> Result<(Vec<String>, bool), Stri
     }
     // A skin from before the present animations: those of the game's own
     // model, if they fit. For a hero's former model that is the present one.
-    let game = Sources { archives: sources.archives.last().cloned().into_iter().collect() };
+    let game = sources.game();
     let place = preview::former(&game, &path).map_or(path, |former| former.now);
     let Some(theirs) = game.one(&place) else { return Ok((own, false)) };
     let fits = Present::read(&theirs, |name| game.one(name)).and_then(|present| present.map_or(Ok(false), |p| Ok(revive::compare(&bytes, &p, &|_| false, false)?.misfit.is_none())));
@@ -169,7 +169,7 @@ mod tests {
         let archive = |name: &str, files: &[(&str, Vec<u8>)]| {
             let path = dir.path().join(name).join("pak01_dir.vpk");
             vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-            Archive { dir: path, chunks: Vec::new() }
+            Archive::at(path)
         };
         let own = "models/heroes/haze/haze.vnmskel";
         let game = archive(
@@ -211,11 +211,13 @@ mod tests {
         let archive = |name: &str, files: &[(&str, Vec<u8>)]| {
             let path = dir.path().join(name).join("pak01_dir.vpk");
             vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-            Archive { dir: path, chunks: Vec::new() }
+            Archive { dir: path, chunks: Vec::new(), game: name.starts_with("game") }
         };
         let (path, skeleton) = ("models/heroes_staging/haze/haze.vmdl_c", format!("{}_c", hero::SKELETON));
+        // Behind the game's archive is the one its engine comes with.
+        let engine = archive("game-core", &[("materials/default.vmat_c", b"grey".to_vec())]);
         let game = archive("game", &[(path, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
-        let shown = |name: &str, bytes: Vec<u8>| list(&Sources { archives: vec![archive(name, &[(path, bytes)]), game.clone()] }, path, &[]).unwrap();
+        let shown = |name: &str, bytes: Vec<u8>| list(&Sources { archives: vec![archive(name, &[(path, bytes)]), game.clone(), engine.clone()] }, path, &[]).unwrap();
         let old = shown("old", hero::yesterday());
         assert_eq!((old.list.len(), old.lent), (1, true));
         assert_eq!(shown("new", hero::today()), Moves { lent: false, ..old });
@@ -225,8 +227,8 @@ mod tests {
         // A hero's former model is shown in the animations of the present one.
         let (was, now) = ("models/heroes_staging/ghost/ghost.vmdl_c", "models/heroes_wip/geist/geist.vmdl_c");
         let list_of = preview::testing::heroes("ghost", "models/heroes_wip/geist/geist.vmdl");
-        let game = archive("moved", &[(heromodels::LIST, list_of), (now, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
-        let moves = list(&Sources { archives: vec![archive("former", &[(was, hero::yesterday())]), game] }, was, &[]).unwrap();
+        let game = archive("game-moved", &[(heromodels::LIST, list_of), (now, hero::today()), (&skeleton, hero::skeleton()), ("models/heroes_staging/haze/clips/run.vnmclip_c", clip(hero::SKELETON, false))]);
+        let moves = list(&Sources { archives: vec![archive("former", &[(was, hero::yesterday())]), game, engine] }, was, &[]).unwrap();
         assert_eq!((moves.list.len(), moves.lent), (1, true));
     }
 }

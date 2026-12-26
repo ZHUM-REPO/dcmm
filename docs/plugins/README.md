@@ -27,7 +27,8 @@ A `.zip` with a `manifest.json`, a script and whatever that needs:
   "script": "plugin.js",
   "style": "look.css",
   "may": ["library.read"],
-  "hosts": ["https://api.example.org"]
+  "hosts": ["https://api.example.org"],
+  "gameFiles": ["vdata_c"]
 }
 ```
 
@@ -40,6 +41,7 @@ A `.zip` with a `manifest.json`, a script and whatever that needs:
 | `script` | The script that runs; `plugin.js` if it is left out. |
 | `may` | What it wants to do, see below. |
 | `hosts` | The web addresses it wants to ask, each with `https://` and without a path. |
+| `gameFiles` | The kinds of Deadlock's own files it wants to read, as `["vdata_c", "vtex_c"]`: 20 at most. |
 
 It can hold scripts, stylesheets, pictures, fonts, WebAssembly, JSON, text and
 binary files (`.bin`, `.vpk`): 2,000 of them, 20 MB each and 50 MB together.
@@ -119,6 +121,8 @@ It fails with an `Error` whose message says why.
 | `addMod(name, bytes)` | `mods.add` | Asks, and adds a mod from the bytes of a `.vpk` file. Gives whether it did |
 | `downloads()` | `downloads` | What is being downloaded or was since DCMM opened: `id`, `name`, `file`, `state` (`"queued"`, `"downloading"`, `"paused"`, `"waiting"`, `"installing"`, `"done"`, `"failed"`, `"cancelled"`), `percent`, `size`, `update`, `mod`, `error` |
 | `game.running()` | `game` | Whether Deadlock runs |
+| `game.files(kind, folder)` | the kind in `gameFiles` | The names of Deadlock's own files of a kind, in a folder and those below it: `[{ path, size }]`. Without a folder all of them, up to 50,000 |
+| `game.file(path)` | the kind in `gameFiles` | One of them, as a `Uint8Array`, as it is in the game's archive. Never a mod's, and nothing else of this PC |
 | `fetch(url, options)` | the host in `hosts` | `{ status, type, text }`. `options`: `method`, `headers`, `body` (a text), and `bytes: true` for `{ status, type, bytes }`. At most 10 MB come back |
 
 `dcmm.on(event, listener)` tells you about things that happen, and gives a

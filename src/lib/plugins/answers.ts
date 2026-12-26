@@ -124,6 +124,18 @@ const ANSWERS: Record<string, Answer> = {
   },
   downloads: { needs: "downloads", run: (_plugin, _args, store) => store.downloads.map(shownDownload) },
   "game.running": { needs: "game", run: (_plugin, _args, store) => store.gameRunning },
+  "game.files": {
+    run: (plugin, [kind, folder]) => {
+      if (plugin.gameFiles.length === 0) refuse('it named no kinds of game files in its manifest ("gameFiles")');
+      return api.pluginGameFiles(plugin.id, text(kind, "the kind of file", 20), typeof folder === "string" ? folder.slice(0, 400) : "");
+    },
+  },
+  "game.file": {
+    run: async (plugin, [path]) => {
+      if (plugin.gameFiles.length === 0) refuse('it named no kinds of game files in its manifest ("gameFiles")');
+      return new Uint8Array(await api.pluginGameFile(plugin.id, text(path, "the file", 400)));
+    },
+  },
   fetch: {
     run: async (plugin, [url, options]) => {
       if (plugin.hosts.length === 0) refuse('it named no hosts in its manifest ("hosts")');

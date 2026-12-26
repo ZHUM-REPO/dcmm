@@ -34,8 +34,9 @@ const DIARY: PluginManifest = {
   style: null,
   may: ["library.read", "library.change", "mods.add", "downloads", "game", "background"],
   hosts: ["https://api.ivy.example"],
+  gameFiles: ["vdata_c"],
 };
-const NOSY: PluginManifest = { ...DIARY, id: "nosy", name: "Nosy", author: null, description: null, homepage: null, may: [], hosts: [] };
+const NOSY: PluginManifest = { ...DIARY, id: "nosy", name: "Nosy", author: null, description: null, homepage: null, may: [], hosts: [], gameFiles: [] };
 
 export function pluginMock({ params, now, add }: Around) {
   previewPages.set(DIARY.id, page(diary)).set(NOSY.id, page(nosy));
@@ -86,6 +87,14 @@ export function pluginMock({ params, now, add }: Around) {
       packed.set(about, 4);
       packed.set(body, 4 + about.length);
       return packed.buffer;
+    },
+    plugin_game_files: ({ id, kind, folder }: { id: string; kind: string; folder: string }) => {
+      if (!get(id).gameFiles.includes(kind)) throw { code: "plugin", message: `.${kind} is not one of the kinds of game files the plugin named` };
+      return [{ path: "scripts/heroes.vdata_c", size: 1_200 }, { path: "scripts/abilities.vdata_c", size: 9_400 }].filter((f) => f.path.startsWith(folder));
+    },
+    plugin_game_file: ({ id, path }: { id: string; path: string }) => {
+      if (!get(id).gameFiles.includes(path.split(".").at(-1) ?? "")) throw { code: "plugin", message: "this is not one of the kinds of game files the plugin named" };
+      return new TextEncoder().encode(`the bytes of ${path}`).buffer;
     },
     plugin_add_mod: (packed: Uint8Array) => {
       const length = new DataView(packed.buffer).getUint32(0, true);

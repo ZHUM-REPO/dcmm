@@ -20,6 +20,8 @@ export interface PluginManifest {
   may: May[];
   /** The hosts it may ask. */
   hosts: string[];
+  /** Kinds of the game's own files it may read, as `vdata_c`. */
+  gameFiles: string[];
 }
 
 /** A plugin somebody added. */

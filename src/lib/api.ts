@@ -483,6 +483,9 @@ export const api = {
     const about = JSON.parse(new TextDecoder().decode(new Uint8Array(packed, 4, length))) as { status: number; type: string };
     return { ...about, bytes: packed.slice(4 + length) };
   },
+  /** The game's own files of a kind, for a plugin that may read them. */
+  pluginGameFiles: (id: string, kind: string, folder: string) => call<{ path: string; size: number }[]>("plugin_game_files", { id, kind, folder }),
+  pluginGameFile: (id: string, path: string) => bytesOf("plugin_game_file", { id, path }),
   /** Adds a mod that a plugin made: the bytes of a VPK. */
   pluginAddMod: (id: string, name: string, bytes: Uint8Array) => {
     const about = new TextEncoder().encode(JSON.stringify({ id, name }));

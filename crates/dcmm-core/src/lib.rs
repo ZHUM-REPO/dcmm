@@ -36,6 +36,7 @@ pub mod fonts;
 pub mod game;
 pub mod gamebanana;
 pub mod gamecode;
+pub mod gamefiles;
 pub mod gameinfo;
 pub mod gametables;
 pub mod ground;

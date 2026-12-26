@@ -566,6 +566,8 @@ fn main() {
             commands::plugins::plugin_kept,
             commands::plugins::plugin_keep,
             commands::plugins::plugin_fetch,
+            commands::plugins::plugin_game_files,
+            commands::plugins::plugin_game_file,
             commands::plugins::plugin_add_mod,
             commands::sites::sites_list,
             commands::sites::site_look,

@@ -28,11 +28,25 @@ const MAX_FILE: u64 = 256 * 1024 * 1024;
 const MAX_PICTURES: usize = 96 * 1024 * 1024;
 
 /// A VPK the files are looked for in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Archive {
     pub dir: PathBuf,
     /// Its numbered parts; empty when they lie beside it under the usual names.
     pub chunks: Vec<PathBuf>,
+    /// It is the game's, not a mod's.
+    pub game: bool,
+}
+
+impl Archive {
+    /// One whose numbered parts lie beside it.
+    pub fn at(dir: PathBuf) -> Archive {
+        Archive { dir, ..Archive::default() }
+    }
+
+    /// One of the game itself.
+    pub fn of_game(dir: PathBuf) -> Archive {
+        Archive { game: true, ..Archive::at(dir) }
+    }
 }
 
 /// Where the files of a preview come from, the first that has one wins.
@@ -42,6 +56,11 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// Those of the game alone, without the ones of mods.
+    pub(crate) fn game(&self) -> Sources {
+        Sources { archives: self.archives.iter().filter(|a| a.game).cloned().collect() }
+    }
+
     /// Reads one file.
     pub(crate) fn one(&self, name: &str) -> Option<Vec<u8>> {
         self.get(&BTreeSet::from([name.to_string()])).remove(name).map(|f| f.1)
@@ -833,7 +852,7 @@ mod tests {
                 .map(|(i, files)| {
                     let path = dir.path().join(format!("{i}")).join("pak01_dir.vpk");
                     vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-                    Archive { dir: path, chunks: Vec::new() }
+                    Archive::at(path)
                 })
                 .collect();
             World { _dir: dir, archives }

@@ -84,7 +84,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pak01_dir.vpk");
         vpk::write_vpk(&path, &files.iter().map(|(p, b)| (p.to_string(), b.clone())).collect::<Vec<_>>()).unwrap();
-        (dir, Sources { archives: vec![Archive { dir: path, chunks: Vec::new() }] })
+        (dir, Sources { archives: vec![Archive::at(path)] })
     }
 
     fn drawn(bytes: &[u8], other: Option<&[u8]>) -> Vec<(String, u32)> {

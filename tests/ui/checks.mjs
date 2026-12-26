@@ -8507,6 +8507,8 @@ try {
     await page.context().close();
     page = await openApp(browser, "?player&plugins", problems);
     const menu = () => page.locator(".nav .nav-item").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+    // The page of a plugin comes a moment after DCMM's own.
+    await page.waitForFunction(() => document.querySelectorAll(".nav .nav-item").length > 12);
     const all = await menu();
     expect(all.includes("Crosshairs") && all.includes("Server Browser") && all.length > 12, all.join());
     // A crosshair goes into the game first.
@@ -9025,7 +9027,7 @@ try {
     const look = page.locator('section[aria-label="The plugin you looked at"]');
     await look.waitFor();
     const text = (await look.innerText()).replace(/\s+/g, " ");
-    for (const part of ["Souls Diary", "Version 1.0.0 · by ivy", "Switch mods on and off, and change the profile", "Add mods it makes; DCMM asks you about each one", "Exchange data with api.ivy.example, also what it sees of your mods", "nobody has checked it"]) expect(text.includes(part), `the look says "${part}": ${text}`);
+    for (const part of ["Souls Diary", "Version 1.0.0 · by ivy", "Switch mods on and off, and change the profile", "Add mods it makes; DCMM asks you about each one", "Read Deadlock's own files of this kind: tables of heroes and items (.vdata_c)", "Exchange data with api.ivy.example, also what it sees of your mods", "nobody has checked it"]) expect(text.includes(part), `the look says "${part}": ${text}`);
     expect((await page.locator('nav button:has-text("Souls Diary")').count()) === 0, "a look adds nothing");
     await look.locator('button:has-text("Cancel")').click();
     await look.waitFor({ state: "detached" });
@@ -9081,6 +9083,11 @@ try {
     await says("make: true");
     await says("mods +1 -0");
     await frame.locator('#mods li:text-is("Diary Cover")').waitFor();
+    // The game's own files: of the kind it named, and no other.
+    await press("game");
+    await says('tables: ["scripts/heroes.vdata_c","scripts/abilities.vdata_c"]');
+    await says('a table: "the bytes of scripts/heroes.vdata_c"');
+    await says("a sound refused: this is not one of the kinds of game files the plugin named");
     // Hosts: its own, and no other.
     await press("ask");
     await says('own host: {"status":200,"type":"application/json"');

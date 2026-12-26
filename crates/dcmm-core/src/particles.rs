@@ -1139,7 +1139,7 @@ mod tests {
         let archive = |name: &str, files: &[(&str, &[u8])]| {
             let dir = folder.path().join(name);
             std::fs::write(&dir, build_vpk(files)).unwrap();
-            Archive { dir, chunks: Vec::new() }
+            Archive::at(dir)
         };
         // The effect has one in it that has the first in it again; that one is left out.
         let game = archive("game_dir.vpk", &[(MODEL, &imp()), ("particles/imp/glow.vpcf_c", &glow("particles/imp/spark.vpcf")), ("particles/imp/spark.vpcf_c", &glow("particles/imp/glow.vpcf")), ("materials/imp/glow.vtex_c", &color([10, 20, 30]))]);
@@ -1179,7 +1179,7 @@ mod tests {
         ]));
         let dir = folder.path().join("game_dir.vpk");
         std::fs::write(&dir, build_vpk(&[(MODEL, &imp()), ("particles/imp/skin.vpcf_c", &skin)])).unwrap();
-        let sources = Sources { archives: vec![Archive { dir, chunks: Vec::new() }] };
+        let sources = Sources { archives: vec![Archive::at(dir)] };
         let effect = "particles/imp/skin.vpcf";
         let nowhere = (String::new(), "PATTACH_INVALID".to_string());
         let named = [

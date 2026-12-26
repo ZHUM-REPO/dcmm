@@ -18,6 +18,8 @@ for (const [what, act] of Object.entries({
   fetch: () => dcmm.fetch("https://example.com"),
   add: () => dcmm.addMod("x", new Uint8Array(4)),
   file: () => dcmm.file("../other/plugin.js"),
+  "game file": () => dcmm.game.file("scripts/heroes.vdata_c"),
+  downloads: () => dcmm.downloads(),
 }))
   await act().then(
     () => log(`${what}: GOT IT`),

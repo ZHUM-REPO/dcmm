@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.16.0",
+    "date": "2026-12-26",
+    "added": [
+      "Plugins can read Deadlock's own files, for example its tables of heroes and items. A plugin names the kinds it wants, you see them before you add it, and it gets no others."
+    ],
+    "changed": [],
+    "fixed": [
+      "The 3D preview shows skins from before Deadlock's present animations in movement. They stood still."
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-12-26",
     "added": [

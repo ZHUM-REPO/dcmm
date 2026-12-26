@@ -75,7 +75,11 @@ const dcmm = (() => {
     }),
     addMod: (name, bytes) => call("mods.add", name, bytes),
     downloads: () => call("downloads"),
-    game: Object.freeze({ running: () => call("game.running") }),
+    game: Object.freeze({
+      running: () => call("game.running"),
+      files: (kind, folder = "") => call("game.files", kind, folder),
+      file: (path) => call("game.file", path),
+    }),
     fetch: (url, options = {}) => call("fetch", url, options),
     file: (path) => call("file", path),
     on: (event, listener) => {

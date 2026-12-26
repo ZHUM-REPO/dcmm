@@ -99,7 +99,7 @@ impl Manager {
     pub(super) fn preview_archives(&self, id: &str) -> Result<Vec<crate::preview::Archive>> {
         let dir = self.paths.mod_dir(id);
         let units = &self.get_mod(id)?.units;
-        Ok(units.iter().map(|u| crate::preview::Archive { dir: dir.join(&u.file), chunks: u.chunks.iter().map(|c| dir.join(c)).collect() }).collect())
+        Ok(units.iter().map(|u| crate::preview::Archive { dir: dir.join(&u.file), chunks: u.chunks.iter().map(|c| dir.join(c)).collect(), game: false }).collect())
     }
 
     /// The VPKs a mod is shown with, the first one wins: the one looked at,
@@ -138,7 +138,7 @@ impl Manager {
                 let citadel = game.citadel();
                 let core = citadel.parent().map(|g| g.join("core"));
                 let files = std::iter::once(citadel).chain(core).map(|folder| folder.join("pak01_dir.vpk"));
-                files.filter(|f| f.is_file()).map(|dir| crate::preview::Archive { dir, chunks: Vec::new() }).collect()
+                files.filter(|f| f.is_file()).map(crate::preview::Archive::of_game).collect()
             }
             Err(_) => Vec::new(),
         };

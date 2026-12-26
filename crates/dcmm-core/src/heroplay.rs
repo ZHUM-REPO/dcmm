@@ -319,7 +319,7 @@ impl Doing {
 
         // The graphs stand in the game's present model; a mod's may name old ones.
         let present = compiled(hero.at("m_strModelName").text());
-        let bytes = sources.archives.last().and_then(|game| Sources { archives: vec![game.clone()] }.one(&present)).or_else(|| sources.one(&present));
+        let bytes = sources.game().one(&present).or_else(|| sources.one(&present));
         let mut told: BTreeMap<String, (Told<Part>, bool)> = BTreeMap::new();
         if let Some(model) = bytes.and_then(|b| Resource::parse(&b).ok()).and_then(|r| kv3::read(&r.block("DATA")?.data).ok()) {
             acts::clips(sources, &model, &|said| meant(&abilities, said), &mut |played, now| match told.get_mut(played.clip) {
@@ -714,7 +714,7 @@ mod tests {
         files.extend(CLIPS.iter().chain(&["ability_imp_rush_flip", "dash_ground"]).map(|name| (compiled(&clip_path(name)), if *name == "rush_windup" { sparks() } else { clip(vec![]) })));
         let pak = dir.join("pak01_dir.vpk");
         vpk::write_vpk(&pak, &files).unwrap();
-        Sources { archives: vec![Archive { dir: pak, chunks: Vec::new() }] }
+        Sources { archives: vec![Archive::of_game(pak)] }
     }
 
     #[test]
@@ -741,6 +741,19 @@ mod tests {
         // Another model has no abilities.
         assert_eq!(with_move(&shelf, "models/lamp.vmdl", "models/heroes_wip/imp/clips/rush_windup.vnmclip").unwrap().len(), 2);
         assert!(with_move(&shelf, MODEL, "models/lost.vnmclip").is_err());
+
+        // An old skin names graphs that are gone: those of the game count. Behind
+        // the game's archive is the one its engine comes with.
+        let write = |name: &str, files: &[(String, Vec<u8>)]| {
+            let path = dir.path().join(name);
+            vpk::write_vpk(&path, files).unwrap();
+            path
+        };
+        let skin = Archive::at(write("skin_dir.vpk", &[(compiled(MODEL), values(&[], T::Obj(vec![("m_animGraph2Refs", T::List(vec![T::Obj(vec![named("m_hGraph", "g/gone.vnmgraph")])]))])))]));
+        let engine = Archive::of_game(write("core_dir.vpk", &[("materials/default.vmat_c".into(), b"grey".to_vec())]));
+        let with_skin = Shelf { sources: Sources { archives: [vec![skin], shelf.game.archives.clone(), vec![engine]].concat() }, own: 1, ..shelf.clone() };
+        let shown = with_move(&with_skin, MODEL, "models/heroes_wip/imp/clips/toss_quickly.vnmclip").unwrap();
+        assert_eq!(shown.len(), 1, "the effect of its ability goes with it");
     }
 
     #[test]
@@ -763,7 +776,7 @@ mod tests {
         let write = |name: &str, files: &[(String, Vec<u8>)]| {
             let path = dir.path().join(name);
             vpk::write_vpk(&path, files).unwrap();
-            Archive { dir: path, chunks: Vec::new() }
+            Archive::at(path)
         };
         let game = Sources { archives: vec![write("pak01_dir.vpk", &herofx::tests::game())] };
         let haze = "models/heroes_staging/haze/haze.vmdl";
