@@ -106,13 +106,13 @@ fn the_search_paths_patch_and_a_config_do_not_get_in_each_others_way() {
             assert!(!stock.contains("ConVars"), "only a file without that block is refused");
             continue;
         };
-        let both = crate::gameinfo::patch(&tuned.text).unwrap().unwrap();
+        let both = crate::gameinfo::patch(&tuned.text, &[]).unwrap().unwrap();
         assert_eq!(applied(&both), Some("Fast"));
         assert_eq!(apply(&both, &c).unwrap().text, both, "nothing to do when it is in already");
         // Either order of taking them out ends at the stock file.
         assert_eq!(remove(&crate::gameinfo::unpatch(&both).unwrap().unwrap()), stock);
         assert_eq!(crate::gameinfo::unpatch(&remove(&both)).unwrap().unwrap(), stock);
-        assert!(crate::gameinfo::validate(&both).len() <= crate::gameinfo::validate(&crate::gameinfo::patch(stock).unwrap().unwrap()).len());
+        assert!(crate::gameinfo::validate(&both).len() <= crate::gameinfo::validate(&crate::gameinfo::patch(stock, &[]).unwrap().unwrap()).len());
     }
 }
 

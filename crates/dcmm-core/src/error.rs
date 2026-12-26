@@ -40,8 +40,8 @@ pub enum Error {
     ProfileNotFound(String),
 
     #[error(
-        "{needed} VPK files are enabled but only {available} addon slots are free \
-         (Deadlock loads pak01 to pak99). Disable some mods."
+        "{needed} VPK files are enabled, but only {available} fit into the game's \
+         addon folders. Disable some mods."
     )]
     TooManyMods { needed: usize, available: usize },
 

@@ -534,7 +534,7 @@ impl Manager {
     pub fn redeploy(&mut self) -> Result<crate::deploy::DeployReport> {
         self.files_ready()?;
         let game = self.game()?;
-        let removed = crate::deploy::undeploy(&game.addons())?;
+        let removed = crate::deploy::undeploy_all(&game.addon_folders())?;
         log::info!("placing the mods again from scratch ({removed} file set(s) taken out first)");
         self.deploy()
     }

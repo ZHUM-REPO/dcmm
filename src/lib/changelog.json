@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2026-12-26",
+    "added": [
+      "More than 99 VPKs at once: what does not fit into the game's addons folder goes into folders of DCMM's own beside it, up to 990 in all, and the game loads them in your load order."
+    ],
+    "changed": [
+      "Snapshots of the addons folder and the troubleshooting bundle include the further folders."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-26",
     "added": [

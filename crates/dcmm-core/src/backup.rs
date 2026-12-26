@@ -11,6 +11,7 @@
 
 use crate::deploy::{self, MANIFEST_NAME};
 use crate::error::{Error, IoContext, Result};
+use crate::gameinfo;
 use crate::manager::{Manager, RESTORING};
 use crate::model::{AutoSnapshot, InstalledMod};
 use crate::util;
@@ -57,7 +58,7 @@ pub struct Snapshot {
 impl Snapshot {
     /// How many of the files are mod files (the manifest is not one).
     pub fn vpk_count(&self) -> usize {
-        self.files.iter().filter(|f| *f != MANIFEST_NAME).count()
+        self.files.iter().filter(|f| !f.ends_with(MANIFEST_NAME)).count()
     }
 }
 
@@ -247,7 +248,8 @@ impl Manager {
     // -- addons snapshots ----------------------------------------------------
 
     /// Copies everything DCMM-relevant in the addons folder (all `pak*.vpk`
-    /// files and the deploy manifest) into a new snapshot.
+    /// files and the deploy manifest) into a new snapshot, and what is in the
+    /// further folders of more than 99 VPKs.
     pub fn create_snapshot(&mut self, label: &str) -> Result<Snapshot> {
         self.take_snapshot(label, false)
     }
@@ -271,7 +273,7 @@ impl Manager {
 
     /// An automatic snapshot, if there is anything in the addons folder.
     pub fn snapshot_before(&mut self, label: &str) -> Result<Option<Snapshot>> {
-        if !self.game().is_ok_and(|g| snapshot_candidates(&g.addons()).iter().any(|n| n != MANIFEST_NAME)) {
+        if !self.game().is_ok_and(|g| g.addon_folders().iter().any(|f| snapshot_candidates(f).iter().any(|n| n != MANIFEST_NAME))) {
             return Ok(None);
         }
         self.take_snapshot(label, true).map(Some)
@@ -303,8 +305,7 @@ impl Manager {
 
     fn take_snapshot(&mut self, label: &str, auto: bool) -> Result<Snapshot> {
         self.files_ready()?;
-        let game = self.game()?;
-        let addons = game.addons();
+        let folders = self.game()?.addon_folders();
         let created_at = util::now_unix();
         let label: String = label.trim().chars().take(if auto { 80 } else { 40 }).collect();
         let slug: String = label
@@ -329,19 +330,31 @@ impl Manager {
             .unwrap_or(id);
         fs::create_dir_all(&dir).ctx("create folder", &dir)?;
 
-        let manifest = deploy::load_manifest(&addons);
         let mut files = Vec::new();
         let mut size = 0;
         let mut copy = || -> Result<()> {
-            for name in snapshot_candidates(&addons) {
-                let source = self.stored_twin(&manifest, &addons, &name).unwrap_or_else(|| addons.join(&name));
-                util::link_or_copy(&source, &dir.join(&name), true)?;
-                // The size is what the mods take up; the small manifest
-                // that travels with them is not counted.
-                if name != MANIFEST_NAME {
-                    size += fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
+            for (n, folder) in folders.iter().enumerate() {
+                let names = snapshot_candidates(folder);
+                if names.is_empty() {
+                    continue;
                 }
-                files.push(name);
+                let manifest = deploy::load_manifest(folder);
+                // What is in a further folder lies in one of the same name.
+                let (into, prefix) = match folder.file_name().filter(|_| n > 0) {
+                    Some(name) => (dir.join(name), format!("{}/", name.to_string_lossy())),
+                    None => (dir.clone(), String::new()),
+                };
+                fs::create_dir_all(&into).ctx("create folder", &into)?;
+                for name in names {
+                    let source = self.stored_twin(&manifest, folder, &name).unwrap_or_else(|| folder.join(&name));
+                    util::link_or_copy(&source, &into.join(&name), true)?;
+                    // The size is what the mods take up; the small manifest
+                    // that travels with them is not counted.
+                    if name != MANIFEST_NAME {
+                        size += fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
+                    }
+                    files.push(format!("{prefix}{name}"));
+                }
             }
             Ok(())
         };
@@ -415,16 +428,33 @@ impl Manager {
         let dir = self.snapshot_path(id)?;
         let snapshot: Snapshot = util::read_json_strict(&dir.join(SNAPSHOT_RECORD))?;
         let game = self.game()?;
-        let addons = game.addons();
-        fs::create_dir_all(&addons).ctx("create folder", &addons)?;
-
-        for name in snapshot_candidates(&addons) {
-            util::remove_file_if_exists(&addons.join(name))?;
+        let folders = game.addon_folders();
+        // Where each file goes: known before anything is taken away.
+        let mut wanted = Vec::new();
+        for file in &snapshot.files {
+            let (folder, name) = match file.split_once('/') {
+                Some((folder, name)) => {
+                    let known = folders.iter().skip(1).find(|f| f.file_name().is_some_and(|n| n == folder));
+                    (known.ok_or_else(|| Error::invalid(format!("the snapshot has a folder DCMM does not know: {folder}")))?, name)
+                }
+                None => (&folders[0], file.as_str()),
+            };
+            wanted.push((dir.join(file), folder, safe_segment(name)?));
         }
-        for name in &snapshot.files {
-            let source = dir.join(safe_segment(name)?);
-            util::link_or_copy(&source, &addons.join(name), true)?;
+        fs::create_dir_all(&folders[0]).ctx("create folder", &folders[0])?;
+        for folder in &folders {
+            for name in snapshot_candidates(folder) {
+                util::remove_file_if_exists(&folder.join(name))?;
+            }
         }
+        for (source, folder, name) in wanted {
+            fs::create_dir_all(folder).ctx("create folder", folder)?;
+            util::link_or_copy(&source, &folder.join(name), true)?;
+        }
+        for folder in folders.iter().skip(1) {
+            let _ = fs::remove_dir(folder); // only succeeds when empty
+        }
+        gameinfo::follow_folders(&game, &self.gameinfo_backup_dir())?;
         log::info!(
             "restored addons snapshot {id} ({} VPK file(s))",
             snapshot.vpk_count()

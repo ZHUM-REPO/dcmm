@@ -213,16 +213,13 @@ impl Manager {
     /// mod is not placed there (switched off, or changes not applied yet).
     pub fn deployed_paths(&mut self, id: &str) -> Result<Vec<PathBuf>> {
         let id = self.get_mod(id)?.id.clone();
-        let addons = self.game()?.addons();
-        let manifest = deploy::load_manifest(&addons);
-        let mut units: Vec<&deploy::DeployedUnit> = manifest.units.iter().filter(|u| u.mod_id == id).collect();
-        units.sort_by_key(|u| u.unit);
-        Ok(units
-            .iter()
-            .flat_map(|u| u.files.first())
-            .map(|f| addons.join(f))
-            .filter(|p| p.is_file())
-            .collect())
+        let mut found: Vec<(usize, PathBuf)> = Vec::new();
+        for folder in self.game()?.addon_folders() {
+            let units = deploy::load_manifest(&folder).units;
+            found.extend(units.iter().filter(|u| u.mod_id == id).filter_map(|u| Some((u.unit, folder.join(u.files.first()?)))));
+        }
+        found.sort();
+        Ok(found.into_iter().map(|(_, path)| path).filter(|p| p.is_file()).collect())
     }
 
     /// Adds the files that the mods need and that neither they, nor the game,

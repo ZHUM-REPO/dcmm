@@ -1905,6 +1905,51 @@ fn snapshots_capture_and_restore_the_addons_folder() {
 }
 
 #[test]
+fn more_than_99_vpks_go_into_a_second_folder_that_gameinfo_lists() {
+    let mut w = World::new();
+    let last = w.install("Last", &[("last.txt", b"LAST")]);
+    let vpks: Vec<(String, Vec<u8>)> = (0..110).map(|n| (format!("{n:03}/pak01_dir.vpk"), build_vpk(&[(&format!("{n}.txt"), format!("part {n}").as_bytes())]))).collect();
+    let zip = w.downloads().join("many.zip");
+    write_zip(&zip, &vpks.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect::<Vec<_>>());
+    let many = w.manager.install(&zip, ModMeta { name: "Many".into(), ..ModMeta::default() }, None).unwrap();
+    w.manager.set_units(&many.id, &[true; 110]).unwrap();
+    let second = w.game.citadel().join("addons_dcmm2");
+    let listed = |w: &World| fs::read_to_string(w.game.gameinfo()).unwrap().contains("citadel/addons_dcmm2");
+
+    // Loaded with what fits into one folder, then with more.
+    w.manager.set_enabled(&many.id, false).unwrap();
+    w.manager.enable_mods().unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!second.exists() && !listed(&w));
+    w.manager.set_enabled(&many.id, true).unwrap();
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    assert_eq!(w.manager.deploy().unwrap().deployed, 111);
+    let status = w.manager.deploy_status().unwrap();
+    assert_eq!((status.in_sync, status.deployed, w.deployed().len()), (true, 111, 99));
+    assert!(listed(&w));
+    // "Last" is the lowest: its file is the last one of the second folder.
+    assert_eq!(w.manager.deployed_paths(&last.id).unwrap(), [second.join("pak12_dir.vpk")]);
+    assert_eq!(w.manager.deployed_paths(&many.id).unwrap().len(), 110);
+
+    // A snapshot has both folders, and restoring it brings both back.
+    let snapshot = w.manager.create_snapshot("all of it").unwrap();
+    assert_eq!(snapshot.vpk_count(), 111);
+    w.manager.set_enabled(&many.id, false).unwrap();
+    w.manager.deploy().unwrap();
+    assert!(!second.exists() && !listed(&w), "the second folder goes with its last file, and so does its line");
+    w.manager.restore_snapshot(&snapshot.id).unwrap();
+    assert!(second.join("pak12_dir.vpk").is_file() && listed(&w));
+    // Without mods nothing of it is listed; placed from scratch, all is there.
+    w.manager.disable_mods().unwrap();
+    assert!(!listed(&w));
+    w.manager.set_enabled(&many.id, true).unwrap();
+    assert_eq!(w.manager.redeploy().unwrap().deployed, 111);
+    assert!(!listed(&w), "mods stay out of the game until they are loaded again");
+    w.manager.enable_mods().unwrap();
+    assert!(listed(&w));
+}
+
+#[test]
 fn snapshots_before_updates_are_kept_apart_from_the_players_own() {
     use crate::model::AutoSnapshot;
     let mut w = World::new();

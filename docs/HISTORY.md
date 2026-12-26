@@ -841,6 +841,17 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.7.0: more than 99 VPKs.** The engine mounts `pak01` to `pak99` of a search path, so
+one folder ends there. `deploy_all` cuts the list of VPKs into what each folder has room
+for and makes a deployment of its own out of each share, with a manifest in each folder:
+nothing about placing, renaming and repairing had to change. A mod at the border moves
+from one folder to the other, which with links costs nothing. The further folders are
+called `addons_dcmm2` and so on, not `addons2`, which Deadlock Mod Manager uses: what it
+left there would be loaded as well. `gameinfo.gi` lists a further folder only while there
+is a VPK in it, which `ensure_patched` reads off the disk, so a deployment that needs one
+more or one less is followed by it. Snapshots keep the files of a further folder in one
+of the same name.
+
 **1.6.0: groups in the library.** Going through Deadlock Mod Manager's list of changes
 once more showed that `FEATURES-VS-DMM.md` had missed some of them; this is the first.
 A profile has groups (`groups.rs`): a name, the mods in it, and whether one of them is

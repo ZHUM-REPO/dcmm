@@ -55,6 +55,7 @@ Marks used below:
 | Manage Files: change which files of an archive are installed, "needs download" | since 0.31.0: **Manage files** on a library mod's page counts the VPKs switched on (all of an archive's VPKs are kept since 0.23.0, so any can be switched on later) and, for a GameBanana mod, lists its other files there as needs download, with Download and archived files on request. Since 0.49.0 a GameBanana page is one library entry, as in DMM: its files are listed with **Use this one** (switches the files that change the same things off), an update per file and Remove. Switching off the last VPK switches the mod off, as unticking everything does in DMM |
 | (not in DMM; asked for by the user) | since 0.24.0: the library can be listed by "Recently downloaded", newest download or update first |
 | Groups of mods in a profile: drag mods into them, undo, switch a whole group, copy the grouping to another profile (2.0.0), one random mod of a group at each launch (**2.4**) | since 1.6.0: **Groups** in the library's list of orders: sections with names of your own, by dragging, by the mod's menu or for a selection; a switch for each, folding, order, Undo, **Copy to another profile**, and "One at random" at every modded launch |
+| More than 99 enabled VPKs, spread over several addon folders (2.0.0) | since 1.7.0: up to 990, in folders of DCMM's own beside `addons`, listed in `gameinfo.gi` only while they are needed; snapshots hold all of them |
 | Hero conflict warning when a second mod for a hero is enabled: swap, keep both | since 0.32.0: switching on a skin while another skin for that hero is on (in the library, on a card or on the mod's page) asks Swap / Keep both / Cancel; **Settings > Mods > Ask when a second skin for a hero is switched on** turns it off. Conflicting files are shown as before |
 | "Change Mods Order" dialog, including the order of VPKs inside one mod | the load order is set by dragging in the library list (or its arrow buttons) instead of a dialog; since 0.33.0 the VPKs inside a mod are ordered with up and down buttons under **Manage files** (the higher one wins) |
 | Select several mods and enable, disable or delete them together | since 0.34.0: **Select** in the library (list and cards) with tick boxes, a click on the mod, Shift-click for a range and Select all; the bar enables, disables, updates or removes the selection, and enabling asks first when a hero would have two skins on. DMM's selection bar can also copy a list of the selected mods (see the next row) |
@@ -210,6 +211,7 @@ first:
 2. What GameBanana's own scan says about a mod's files, looked up before the mod
    shows up in the store (asked for on the same day): 1.4.0.
 3. What this list had missed, found by going through DMM's own list of changes up
-   to 2.4.0 once more: 1.6.0 has groups in the library.
+   to 2.4.0 once more: 1.6.0 has groups in the library, 1.7.0 more than 99 VPKs
+   at once.
 
 Other interface languages come last.

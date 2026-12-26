@@ -176,7 +176,7 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 631 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 634 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 89 tests of the desktop shell (process scan, downloads, linking, store search, updater)
 npm run test:ui             # 331 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
@@ -202,7 +202,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.6.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.7.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 
@@ -220,8 +220,10 @@ becomes `pak01`.
 - `addons/.dcmm-deploy.json` records which files DCMM placed. Anything else in
   the folder is never renamed or deleted; DCMM skips those numbers.
 - Applying is incremental: unchanged files stay, moved ones are renamed.
-- At most 99 VPKs fit into the folder. DCMM tells you when a profile needs
-  more.
+- The game takes at most 99 VPKs from a folder. What goes beyond that is placed
+  in `addons_dcmm2`, `addons_dcmm3` and so on beside it, each with a record of its
+  own; `gameinfo.gi` lists such a folder while there is a VPK in it. DCMM tells you
+  when a profile needs more than ten folders hold.
 
 By default changes are applied immediately. Turn "Apply changes
 automatically" off in Settings > Mods to apply them yourself with the "Apply"

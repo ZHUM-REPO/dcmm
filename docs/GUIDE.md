@@ -237,6 +237,10 @@ Everything, by subject. The short list is in the [README](../README.md).
   its mods on at random** at every "Launch modded". A mod is in one group; the load
   order stays one list for everything. Each profile has groups of its own: **Copy to
   another profile** hands them over, and the message after a change can undo it.
+- **More than 99 VPKs at once**: the game loads 99 from its addons folder. What goes
+  beyond that is placed in folders of DCMM's own beside it (`addons_dcmm2` and so on,
+  up to 990 VPKs in all), which the game loads after the first, in your load order.
+  They are gone again when they are not needed.
 - **Right-click menu** on a library mod: open, switch, select, group, copy its
   GameBanana link, show its VPK in the game folder, open its storage folder,
   update, reinstall or remove it.

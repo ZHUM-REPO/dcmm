@@ -198,32 +198,37 @@ impl Manager {
         let Ok(game) = self.game() else {
             return "Deadlock was not found.\n".into();
         };
-        let addons = game.addons();
-        let mut out = format!("{}\n\n", addons.display());
-        let mut files: Vec<(String, u64, i64)> = fs::read_dir(&addons)
-            .map(|read| {
-                read.flatten()
-                    .filter_map(|e| {
-                        let meta = e.metadata().ok()?;
-                        Some((e.file_name().to_string_lossy().into_owned(), meta.len(), util::mtime_millis(&meta) / 1000))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        files.sort();
-        if files.is_empty() {
-            out.push_str("(empty, or not there)\n");
-        }
-        for (name, size, modified) in files {
-            out.push_str(&format!("{size:>12}  {}  {name}\n", util::local_stamp(modified)));
-        }
-        out.push_str("\nDCMM's record:\n");
-        out.push_str(&fs::read_to_string(addons.join(MANIFEST_NAME)).unwrap_or_else(|_| "(none)".into()));
-        out.push('\n');
-        let manifest = deploy::load_manifest(&addons);
-        let unmanaged = deploy::unmanaged_files(&addons, &manifest);
-        if !unmanaged.is_empty() {
-            out.push_str(&format!("\nNot placed by DCMM: {}\n", unmanaged.join(", ")));
+        let mut out = String::new();
+        for (n, addons) in game.addon_folders().iter().enumerate().filter(|(n, folder)| *n == 0 || folder.is_dir()) {
+            if n > 0 {
+                out.push('\n');
+            }
+            out.push_str(&format!("{}\n\n", addons.display()));
+            let mut files: Vec<(String, u64, i64)> = fs::read_dir(addons)
+                .map(|read| {
+                    read.flatten()
+                        .filter_map(|e| {
+                            let meta = e.metadata().ok()?;
+                            Some((e.file_name().to_string_lossy().into_owned(), meta.len(), util::mtime_millis(&meta) / 1000))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            files.sort();
+            if files.is_empty() {
+                out.push_str("(empty, or not there)\n");
+            }
+            for (name, size, modified) in files {
+                out.push_str(&format!("{size:>12}  {}  {name}\n", util::local_stamp(modified)));
+            }
+            out.push_str("\nDCMM's record:\n");
+            out.push_str(&fs::read_to_string(addons.join(MANIFEST_NAME)).unwrap_or_else(|_| "(none)".into()));
+            out.push('\n');
+            let manifest = deploy::load_manifest(addons);
+            let unmanaged = deploy::unmanaged_files(addons, &manifest);
+            if !unmanaged.is_empty() {
+                out.push_str(&format!("\nNot placed by DCMM: {}\n", unmanaged.join(", ")));
+            }
         }
         out
     }

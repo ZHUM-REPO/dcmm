@@ -131,3 +131,6 @@ pub const DEADLOCK_APP_ID: u32 = 1_422_450;
 pub const GAMEBANANA_GAME_ID: u32 = 20_948;
 /// The engine only mounts `pak01_dir.vpk` .. `pak99_dir.vpk` from a search path.
 pub const MAX_ADDON_SLOTS: usize = 99;
+
+/// How many such folders are used at most.
+pub const MAX_ADDON_FOLDERS: usize = 10;

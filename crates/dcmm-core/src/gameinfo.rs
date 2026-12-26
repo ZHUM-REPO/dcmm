@@ -26,6 +26,10 @@
 //! }
 //! ```
 //!
+//! With more than 99 VPKs on, `citadel/addons_dcmm2` and so on follow below
+//! `citadel/addons`: one line for each of DCMM's further folders that has
+//! something in it.
+//!
 //! `Mod` and `Write` are made explicit because the engine otherwise uses the
 //! *first* `Game` path (now the addons folder) as its mod and write path.
 //!
@@ -366,7 +370,8 @@ pub fn inspect(text: &str) -> Result<GameInfoStatus> {
 }
 
 /// Returns the document with `citadel/addons` enabled, or `None` if it already is.
-pub fn patch(text: &str) -> Result<Option<String>> {
+/// `more`: the folders to list after it, as they stand in the file.
+pub fn patch(text: &str, more: &[String]) -> Result<Option<String>> {
     let block = find_search_paths(text)?;
     let mut lines = drop_managed(split_lines(&text[block.start..block.end]));
 
@@ -393,6 +398,7 @@ pub fn patch(text: &str) -> Result<Option<String>> {
     if !has_addons {
         additions.push(("Game", ADDONS_VALUE));
     }
+    additions.extend(more.iter().filter(|value| !lines.iter().any(|l| l.is_game(value))).map(|value| ("Game", value.as_str())));
     if !has_mod {
         additions.push(("Mod", "citadel"));
     }
@@ -509,11 +515,19 @@ pub fn read_status(game: &GamePaths) -> Result<GameInfoStatus> {
     inspect(&read_text(&game.gameinfo())?)
 }
 
+/// DCMM's further folders with VPKs in them, as gameinfo.gi names them.
+fn more_folders(game: &GamePaths) -> Vec<String> {
+    let has_vpk = |folder: &Path| fs::read_dir(folder).is_ok_and(|read| read.flatten().any(|e| crate::deploy::slot_of(&e.file_name().to_string_lossy()).is_some()));
+    let folders = game.addon_folders().into_iter().skip(1).filter(|f| has_vpk(f));
+    folders.filter_map(|f| Some(format!("citadel/{}", f.file_name()?.to_str()?))).collect()
+}
+
 /// Makes sure the game loads `citadel/addons`. Returns `true` if the file changed.
 pub fn ensure_patched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
     let path = game.gameinfo();
     let text = read_text(&path)?;
-    let Some(updated) = patch(&text)? else {
+    let more = more_folders(game);
+    let Some(updated) = patch(&text, &more)? else {
         log::debug!("gameinfo.gi already enables citadel/addons");
         fs::create_dir_all(game.addons()).ctx("create folder", game.addons())?;
         return Ok(false);
@@ -522,8 +536,19 @@ pub fn ensure_patched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
     backup(&path, &text, backup_dir);
     write_file(&path, &updated)?;
     fs::create_dir_all(game.addons()).ctx("create folder", game.addons())?;
-    log::info!("gameinfo.gi patched: citadel/addons is now a search path");
+    log::info!("gameinfo.gi patched: citadel/addons is a search path now{}", more.iter().map(|m| format!(", and {m}")).collect::<String>());
     Ok(true)
+}
+
+/// Lists the further folders that have VPKs in them now, and no others. Does
+/// nothing while mods are not loaded, or when the file says so already.
+pub fn follow_folders(game: &GamePaths, backup_dir: &Path) -> Result<()> {
+    let Ok(text) = read_text(&game.gameinfo()) else { return Ok(()) };
+    let listed = inspect(&text).is_ok_and(|status| status.patched);
+    if listed && patch(&text, &more_folders(game))?.is_some() {
+        ensure_patched(game, backup_dir)?;
+    }
+    Ok(())
 }
 
 /// Switches mods off for a vanilla launch. Returns `true` if the file changed.
@@ -892,7 +917,7 @@ mod tests {
 
     #[test]
     fn patch_adds_addons_mod_and_write_above_game_citadel() {
-        let patched = patch(STOCK_GAMEINFO).unwrap().expect("should change");
+        let patched = patch(STOCK_GAMEINFO, &[]).unwrap().expect("should change");
         assert_eq!(
             entries(&patched),
             pairs(&[
@@ -913,9 +938,29 @@ mod tests {
     }
 
     #[test]
+    fn further_folders_are_listed_below_the_first() {
+        let more = ["citadel/addons_dcmm2".to_string(), "citadel/addons_dcmm3".to_string()];
+        let both = patch(STOCK_GAMEINFO, &more).unwrap().unwrap();
+        let values: Vec<String> = inspect(&both).unwrap().search_paths.into_iter().filter(|p| p.key.eq_ignore_ascii_case("game")).map(|p| p.value).take(4).collect();
+        assert_eq!(values, ["citadel/addons", "citadel/addons_dcmm2", "citadel/addons_dcmm3", "citadel"]);
+        assert_eq!(patch(&both, &more).unwrap(), None);
+        // One of them is empty now, then the other; without mods all lines go.
+        let one = patch(&both, &more[..1]).unwrap().unwrap();
+        assert!(one.contains("addons_dcmm2") && !one.contains("addons_dcmm3"));
+        assert_eq!(patch(&one, &[]).unwrap(), patch(STOCK_GAMEINFO, &[]).unwrap());
+        assert_eq!(unpatch(&both).unwrap().unwrap(), STOCK_GAMEINFO);
+        // Where the first is listed by hand, they follow it all the same.
+        let stock = "Game\t\t\t\tcitadel\n";
+        let by_hand = STOCK_GAMEINFO.replacen(stock, &format!("Game\t\t\t\tcitadel/addons\n\t\t\t{stock}"), 1);
+        let values: Vec<String> = inspect(&patch(&by_hand, &more[..1]).unwrap().unwrap()).unwrap().search_paths.into_iter().map(|p| p.value).collect();
+        let place = |v: &str| values.iter().position(|x| x == v).unwrap();
+        assert!(place("citadel/addons") < place("citadel/addons_dcmm2") && place("citadel/addons_dcmm2") < values.iter().rposition(|x| x == "citadel").unwrap());
+    }
+
+    #[test]
     fn patch_is_idempotent_and_unpatch_restores_the_exact_original() {
-        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
-        assert_eq!(patch(&patched).unwrap(), None);
+        let patched = patch(STOCK_GAMEINFO, &[]).unwrap().unwrap();
+        assert_eq!(patch(&patched, &[]).unwrap(), None);
         let restored = unpatch(&patched).unwrap().unwrap();
         assert_eq!(restored, STOCK_GAMEINFO);
         assert_eq!(unpatch(&restored).unwrap(), None);
@@ -924,7 +969,7 @@ mod tests {
     #[test]
     fn crlf_line_endings_are_preserved() {
         let crlf = STOCK_GAMEINFO.replace('\n', "\r\n");
-        let patched = patch(&crlf).unwrap().unwrap();
+        let patched = patch(&crlf, &[]).unwrap().unwrap();
         assert!(!patched.replace("\r\n", "").contains('\n'), "no bare LF");
         assert!(patched.contains("citadel/addons\r\n"));
         assert_eq!(unpatch(&patched).unwrap().unwrap(), crlf);
@@ -932,7 +977,7 @@ mod tests {
 
     #[test]
     fn modern_file_with_explicit_mod_and_write_gets_a_single_line() {
-        let patched = patch(MODERN_GAMEINFO).unwrap().unwrap();
+        let patched = patch(MODERN_GAMEINFO, &[]).unwrap().unwrap();
         let added: Vec<&str> = patched
             .lines()
             .filter(|l| !MODERN_GAMEINFO.lines().any(|o| o == *l))
@@ -955,12 +1000,12 @@ mod tests {
         );
         let status = inspect(&manual).unwrap();
         assert!(status.patched && status.manual && !status.managed);
-        assert_eq!(patch(&manual).unwrap(), None, "already working: leave it alone");
+        assert_eq!(patch(&manual, &[]).unwrap(), None, "already working: leave it alone");
 
         let vanilla = unpatch(&manual).unwrap().unwrap();
         assert!(!inspect(&vanilla).unwrap().patched);
         assert!(vanilla.contains("// DCMM-DISABLED Game\t\t\t\tcitadel/addons"));
-        assert_eq!(patch(&vanilla).unwrap().unwrap(), manual);
+        assert_eq!(patch(&vanilla, &[]).unwrap().unwrap(), manual);
     }
 
     #[test]
@@ -970,7 +1015,7 @@ mod tests {
             "\t\t\tGame\t\t\t\tcitadel/addons/profile_default\n\t\t\tMod\t\t\t\tcitadel\n\t\t\tGame\t\t\t\tcitadel\n",
         );
         assert!(!inspect(&other).unwrap().patched, "only citadel/addons itself counts");
-        let patched = patch(&other).unwrap().unwrap();
+        let patched = patch(&other, &[]).unwrap().unwrap();
         assert!(inspect(&patched).unwrap().patched);
         let vanilla = unpatch(&patched).unwrap().unwrap();
         assert!(entries(&vanilla)
@@ -983,7 +1028,7 @@ mod tests {
         let quoted = STOCK_GAMEINFO
             .replace("\t\t\tGame\t\t\t\tcitadel\n", "\t\t\t\"game\"\t\"Citadel\" // base\n")
             .replace("\t\t\tGame\t\t\t\tcore\n", "\t\t\t\"game\"\t\"core\"\n");
-        let patched = patch(&quoted).unwrap().unwrap();
+        let patched = patch(&quoted, &[]).unwrap().unwrap();
         let e = entries(&patched);
         assert_eq!(e[0], ("Game".to_string(), "citadel/addons".to_string()));
         assert_eq!(e[3], ("game".to_string(), "Citadel".to_string()));
@@ -996,40 +1041,40 @@ mod tests {
             "\t\tSearchPaths\n",
             "\t\t// SearchPaths { not this one }\n\t\tNote \"} {\"\n\t\tSearchPaths\n",
         );
-        let patched = patch(&tricky).unwrap().unwrap();
+        let patched = patch(&tricky, &[]).unwrap().unwrap();
         assert!(inspect(&patched).unwrap().patched);
         assert_eq!(unpatch(&patched).unwrap().unwrap(), tricky);
     }
 
     #[test]
     fn damaged_marker_block_is_repaired() {
-        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
+        let patched = patch(STOCK_GAMEINFO, &[]).unwrap().unwrap();
         // Simulate a user deleting the end marker.
         let damaged: String = patched
             .lines()
             .filter(|l| !l.trim().starts_with("// <<< DCMM"))
             .map(|l| format!("{l}\n"))
             .collect();
-        let repaired = patch(&damaged).unwrap().unwrap();
+        let repaired = patch(&damaged, &[]).unwrap().unwrap();
         // The orphaned begin marker is dropped; the entries themselves stay and
         // keep working (they are now treated like hand-written ones).
         let status = inspect(&repaired).unwrap();
         assert!(status.patched && status.manual && !status.managed);
         assert_eq!(repaired.matches("// >>> DCMM").count(), 0);
-        assert_eq!(patch(&repaired).unwrap(), None);
+        assert_eq!(patch(&repaired, &[]).unwrap(), None);
         assert!(!inspect(&unpatch(&repaired).unwrap().unwrap()).unwrap().patched);
     }
 
     #[test]
     fn missing_or_unclosed_block_is_an_error() {
-        assert_eq!(patch("\"GameInfo\"\n{\n}\n").unwrap_err().code(), "gameinfo");
-        assert!(patch("FileSystem { SearchPaths { Game citadel ").is_err());
+        assert_eq!(patch("\"GameInfo\"\n{\n}\n", &[]).unwrap_err().code(), "gameinfo");
+        assert!(patch("FileSystem { SearchPaths { Game citadel ", &[]).is_err());
     }
 
     #[test]
     fn empty_block_still_gets_patched() {
         let text = "GameInfo\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t}\n\t}\n}\n";
-        let patched = patch(text).unwrap().unwrap();
+        let patched = patch(text, &[]).unwrap().unwrap();
         assert!(inspect(&patched).unwrap().patched);
         assert_eq!(patched.matches('{').count(), patched.matches('}').count());
     }
@@ -1097,17 +1142,17 @@ mod tests {
         let stock = validate(STOCK_GAMEINFO);
         assert_eq!(levels(&stock), ["ok"], "{stock:?}");
         assert!(stock[0].message.contains("mods are switched off"));
-        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
+        let patched = patch(STOCK_GAMEINFO, &[]).unwrap().unwrap();
         let found = validate(&patched);
         assert_eq!(levels(&found), ["ok"], "{found:?}");
         assert!(found[0].message.contains("loads the addons folder"));
-        let modern = patch(MODERN_GAMEINFO).unwrap().unwrap();
+        let modern = patch(MODERN_GAMEINFO, &[]).unwrap().unwrap();
         assert_eq!(levels(&validate(&modern)), ["ok"], "explicit Mod and Write lines need nothing more");
     }
 
     #[test]
     fn the_check_names_what_is_wrong() {
-        let patched = patch(STOCK_GAMEINFO).unwrap().unwrap();
+        let patched = patch(STOCK_GAMEINFO, &[]).unwrap().unwrap();
         // A marker comment lost.
         let damaged = patched.replace(MARK_END, "");
         let found = validate(&damaged);
@@ -1128,7 +1173,7 @@ mod tests {
         }
         assert!(!found.iter().any(|f| f.level == "ok"));
         // Lines DCMM switched off are mentioned.
-        let off = unpatch(&patch(&by_hand).unwrap().unwrap_or(by_hand.clone())).unwrap().unwrap();
+        let off = unpatch(&patch(&by_hand, &[]).unwrap().unwrap_or(by_hand.clone())).unwrap().unwrap();
         let found = validate(&off);
         assert!(found.iter().any(|f| f.level == "info" && f.message.contains("2 lines that DCMM switched off")), "{found:?}");
     }

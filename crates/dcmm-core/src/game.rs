@@ -49,6 +49,10 @@ pub fn is_game_process(name: &str, exe: Option<&Path>, command_line: &[String], 
         .any(|argument| is_game_executable(file_name_of(argument)))
 }
 
+/// The folders of DCMM's own beside `addons`: this and a number from 2 on.
+/// Not `addons2`, which Deadlock Mod Manager uses.
+pub const MORE_ADDONS: &str = "addons_dcmm";
+
 /// A validated Deadlock install folder (the one that contains `game/`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GamePaths {
@@ -89,6 +93,14 @@ impl GamePaths {
     /// The folder DCMM deploys enabled mods into.
     pub fn addons(&self) -> PathBuf {
         self.citadel().join("addons")
+    }
+
+    /// The folders that hold enabled mods, in the order the game loads them.
+    /// It takes 99 VPKs from each; what does not fit into `addons` goes into
+    /// folders of DCMM's own, which are there only while something is in them.
+    pub fn addon_folders(&self) -> Vec<PathBuf> {
+        let more = (2..=crate::MAX_ADDON_FOLDERS).map(|n| self.citadel().join(format!("{MORE_ADDONS}{n}")));
+        std::iter::once(self.addons()).chain(more).collect()
     }
 
     /// The game's own program, as Windows writes its path.

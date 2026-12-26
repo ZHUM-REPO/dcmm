@@ -90,6 +90,7 @@ fn of_gamebanana<'a>(state: &'a AppState, request: &'a DownloadRequest, chosen: 
 /// Ends a download that GameBanana's scan speaks against.
 async fn scanned(state: &AppState, id: &str, request: &DownloadRequest) -> Result<(), Stop> {
     let scan = scans::of_file(state, &request.model, request.item_id, request.file_id).await;
+    log::info!("GameBanana's scan of \"{}\": {:?}", request.file_name, scan.state);
     let Some(why) = scans::refusal(&scan, &request.file_name, request.unscanned) else { return Ok(()) };
     state.downloads.update(id, |item| item.scan = Some(scan.clone()));
     Err(failed(why, true))

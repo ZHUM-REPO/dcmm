@@ -49,7 +49,10 @@ impl Manager {
         }
         desired.extend(self.desired_units());
         let prefer_link = self.settings.deploy_method == DeployMethod::Auto;
-        let report = deploy::deploy(&game.addons(), &self.profiles.active().name, &desired, prefer_link)?;
+        let report = deploy::deploy_all(&game.addon_folders(), &self.profiles.active().name, &desired, prefer_link)?;
+        // The folders after the first are listed in gameinfo.gi only while
+        // there is something in them, and this may just have changed.
+        gameinfo::follow_folders(&game, &self.gameinfo_backup_dir())?;
         self.sync_fonts(&game);
         Ok(report)
     }
@@ -59,12 +62,12 @@ impl Manager {
         let game = self.game().ok()?;
         if !self.paths.files_ready() {
             // Nothing can be applied until the files are back.
-            let manifest = deploy::load_manifest(&game.addons());
+            let folders = game.addon_folders();
             return Some(DeployStatus {
                 in_sync: true,
                 pending: 0,
-                deployed: manifest.units.len(),
-                unmanaged: deploy::unmanaged_files(&game.addons(), &manifest),
+                deployed: folders.iter().map(|f| deploy::load_manifest(f).units.len()).sum(),
+                unmanaged: deploy::unmanaged_files(&folders[0], &deploy::load_manifest(&folders[0])),
             });
         }
         let mut desired = Vec::new();
@@ -78,7 +81,7 @@ impl Manager {
             stale_fixes |= !current;
         }
         desired.extend(self.desired_units());
-        let mut status = deploy::status(&game.addons(), &desired);
+        let mut status = deploy::status_all(&game.addon_folders(), &desired);
         if stale_fixes && status.in_sync {
             // The fixes VPK has to be built again (the game or a mod changed).
             status.in_sync = false;

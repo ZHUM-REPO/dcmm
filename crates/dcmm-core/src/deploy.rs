@@ -3,7 +3,9 @@
 //! The engine mounts `pak01_dir.vpk` .. `pak99_dir.vpk` from the addons folder
 //! and the lowest number wins when two archives contain the same file. A
 //! deployment therefore assigns consecutive `pakNN` slots to the enabled VPK
-//! units in load order (top of the list = lowest number).
+//! units in load order (top of the list = lowest number). More than 99 go into
+//! more folders, each with 99 of its own, which the game loads one after the
+//! other ([`deploy_all`]); each folder is a deployment of its own.
 //!
 //! DCMM records what it placed in a manifest inside the addons folder and only
 //! ever touches files listed there. VPKs put there by hand ("unmanaged") keep
@@ -315,6 +317,65 @@ fn plan_targets<'a>(
 /// The file name of a mod's VPK in its storage folder.
 fn file_name_of(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Cuts the units into what each folder takes, in load order: as many as it
+/// has room for beside the files that are not DCMM's.
+fn shares<'a>(folders: &[PathBuf], desired: &'a [DesiredUnit]) -> Result<Vec<&'a [DesiredUnit]>> {
+    let mut rest = desired;
+    let mut available = 0;
+    let mut out = Vec::with_capacity(folders.len());
+    for folder in folders {
+        let taken: BTreeSet<u8> = unmanaged_files(folder, &load_manifest(folder)).iter().filter_map(|f| slot_of(f)).collect();
+        let room = MAX_ADDON_SLOTS.saturating_sub(taken.len());
+        available += room;
+        let (here, later) = rest.split_at(room.min(rest.len()));
+        out.push(here);
+        rest = later;
+    }
+    if rest.is_empty() {
+        Ok(out)
+    } else {
+        Err(Error::TooManyMods { needed: desired.len(), available })
+    }
+}
+
+/// [`status`] for all folders together. Files that are not DCMM's are listed
+/// for the first one, where people and other programs put them.
+pub fn status_all(folders: &[PathBuf], desired: &[DesiredUnit]) -> DeployStatus {
+    let Ok(shares) = shares(folders, desired) else {
+        return DeployStatus { in_sync: false, pending: desired.len(), ..status(&folders[0], &[]) };
+    };
+    let mut all: Option<DeployStatus> = None;
+    for (folder, share) in folders.iter().zip(shares) {
+        let one = status(folder, share);
+        all = Some(match all {
+            None => one,
+            Some(sum) => DeployStatus { in_sync: sum.in_sync && one.in_sync, pending: sum.pending + one.pending, deployed: sum.deployed + one.deployed, unmanaged: sum.unmanaged },
+        });
+    }
+    all.unwrap_or_default()
+}
+
+/// [`deploy`] into as many folders as it takes.
+pub fn deploy_all(folders: &[PathBuf], profile: &str, desired: &[DesiredUnit], prefer_link: bool) -> Result<DeployReport> {
+    let mut all: Option<DeployReport> = None;
+    for (folder, share) in folders.iter().zip(shares(folders, desired)?) {
+        let one = deploy(folder, profile, share, prefer_link)?;
+        all = Some(match all {
+            None => one,
+            Some(sum) => DeployReport {
+                deployed: sum.deployed + one.deployed,
+                kept: sum.kept + one.kept,
+                renamed: sum.renamed + one.renamed,
+                linked: sum.linked + one.linked,
+                copied: sum.copied + one.copied,
+                removed: sum.removed + one.removed,
+                unmanaged: sum.unmanaged,
+            },
+        });
+    }
+    Ok(all.unwrap_or_default())
 }
 
 /// Reports whether a deployment would change anything, without touching files.
@@ -648,6 +709,19 @@ fn clean_temp_files(addons: &Path) {
     }
 }
 
+/// [`undeploy`] for all folders; those of DCMM's own go when nothing is left
+/// in them.
+pub fn undeploy_all(folders: &[PathBuf]) -> Result<usize> {
+    let mut count = 0;
+    for (n, folder) in folders.iter().enumerate().filter(|(_, folder)| folder.is_dir()) {
+        count += undeploy(folder)?;
+        if n > 0 && fs::remove_dir(folder).is_ok() {
+            log::info!("removed the now empty {}", folder.display());
+        }
+    }
+    Ok(count)
+}
+
 /// Removes every file DCMM deployed (unmanaged files stay). Returns the
 /// number of units removed.
 pub fn undeploy(addons: &Path) -> Result<usize> {
@@ -750,6 +824,46 @@ mod tests {
         assert_eq!(slot_of("pak7_dir.vpk"), None);
         assert_eq!(slot_of("pak07_000.vpk"), None);
         assert_eq!(slot_of("skin_dir.vpk"), None);
+    }
+
+    #[test]
+    fn more_than_99_go_into_the_next_folder() {
+        let fx = Fixture::new();
+        let folders: Vec<PathBuf> = std::iter::once(fx.addons.clone()).chain((2..=3).map(|n| fx.addons.with_file_name(format!("addons_dcmm{n}")))).collect();
+        let ids: Vec<String> = (0..250).map(|n| format!("m{n:03}")).collect();
+        let named = |ids: &[String]| ids.iter().map(|id| fx.unit(id)).collect::<Vec<_>>();
+        // The mod in a slot of a folder.
+        let at = |folder: usize, slot: u8| load_manifest(&folders[folder]).units.iter().find(|u| u.slot == slot).map(|u| u.mod_id.clone());
+        let desired = named(&ids[..100]);
+        assert!(!status_all(&folders, &desired).in_sync);
+        let report = deploy_all(&folders, "Test", &desired, true).unwrap();
+        assert_eq!((report.deployed, status_all(&folders, &desired).in_sync), (100, true));
+        assert_eq!((at(0, 1), at(0, 99), at(1, 1)), (Some("m000".into()), Some("m098".into()), Some("m099".into())));
+        assert!(!folders[2].exists(), "only as many folders as it takes");
+        // One more at the top pushes the last of the first folder into the next.
+        let mut desired = named(&["new".to_string()]);
+        desired.extend(named(&ids[..100]));
+        let report = deploy_all(&folders, "Test", &desired, true).unwrap();
+        assert_eq!((report.deployed, report.renamed, report.linked + report.copied, report.removed), (101, 99, 2, 1));
+        assert_eq!((at(0, 1), at(0, 99), at(1, 1), at(1, 2)), (Some("new".into()), Some("m097".into()), Some("m098".into()), Some("m099".into())));
+        // A file that is not DCMM's keeps its slot, and one less fits beside it.
+        fs::write(folders[0].join("pak99_dir.vpk"), build_vpk(&[("mine.txt", b"by hand, and longer")])).unwrap();
+        deploy_all(&folders, "Test", &desired, true).unwrap();
+        assert_eq!((at(0, 99), at(1, 1)), (None, Some("m097".into())));
+        assert_eq!(status_all(&folders, &desired), DeployStatus { in_sync: true, pending: 0, deployed: 101, unmanaged: vec!["pak99_dir.vpk".into()] });
+        // Too many for all folders: nothing is touched, and it says how many fit.
+        let all = named(&ids);
+        let more: Vec<DesiredUnit> = all.iter().chain(&desired).cloned().collect();
+        assert!(matches!(deploy_all(&folders, "Test", &more, true), Err(Error::TooManyMods { needed: 351, available: 296 })));
+        assert!(!status_all(&folders, &more).in_sync);
+        assert_eq!(status_all(&folders, &desired).deployed, 101);
+        // Fewer again: the further folder goes with its last file.
+        deploy_all(&folders, "Test", &named(&ids[..98]), true).unwrap();
+        assert!(!folders[1].exists());
+        deploy_all(&folders, "Test", &all, true).unwrap();
+        assert_eq!(undeploy_all(&folders).unwrap(), 250);
+        assert!(!folders[1].exists() && !folders[2].exists());
+        assert!(folders[0].join("pak99_dir.vpk").is_file());
     }
 
     #[test]
