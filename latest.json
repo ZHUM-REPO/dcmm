@@ -1,12 +1,12 @@
 {
-  "version": "1.12.0",
-  "notes": "Extras you can put away: pages you do not need leave the menu, one by one or all at once",
+  "version": "1.13.0",
+  "notes": "DCMM notices when another program changed gameinfo.gi, says what is different, and can put it right",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.12.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.12.0-setup.exe",
-    "size": 6532377,
-    "sha256": "be2720b72491e86b75924f9ae7e048ca6fda46ba3c99d48bdcc161cf5f6b5f23"
+    "name": "DCMM-1.13.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.13.0-setup.exe",
+    "size": 6545390,
+    "sha256": "bc9b93fe1722cd587d418e3efe057bf169723aa781c7ccade751a638381dfc40"
   },
-  "signature": "rM3v56VHopK+nHvG38lyBVnoYhklDbj42Wc63YhdBymZSDLBWYzmQsmhO9XoNXggWzvVdG1IQCnBxmqKgfu5Bg=="
+  "signature": "70PViLixpqAzcg036gTSLu2lMKaDaOAw5ru/iCj0RwiSlx1ZQaa6Gd29oEMAV4QNFIggpeaaj64vhhQO+8o4CQ=="
 }
