@@ -1,12 +1,12 @@
 {
-  "version": "1.9.0",
-  "notes": "Party on the Stats page: every line-up you and your friends can get, rated by how those heroes do together",
+  "version": "1.10.0",
+  "notes": "Lines of autoexec.cfg and launch options that your version of Deadlock no longer knows are pointed out",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.9.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.9.0-setup.exe",
-    "size": 6527046,
-    "sha256": "02bc62b9ec13efc0613d418b117074af51564b6633f3ad12de2b30aeaff3f4a6"
+    "name": "DCMM-1.10.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.10.0-setup.exe",
+    "size": 6528723,
+    "sha256": "ef125ea21a504a2aad0f66328a3ac805f87fb3457d7c0762a08389a07770c140"
   },
-  "signature": "vvgKmHocf+GH2JnOkZRROoRsQaHgvQCn/1m5pxmEsfnGXgRvJUEGRbySHPxwH5+opcB/c9yRFvr6YBCWx7tVBg=="
+  "signature": "UjQ/t31/JWdgOYIa95yWuWHSciYgxm6H38ryamQBilWc4+fha6rOt7qQ+/oBszcMC71iNVvg/6zA98bcZdzUAw=="
 }
