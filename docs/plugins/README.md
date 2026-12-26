@@ -117,6 +117,7 @@ It fails with an `Error` whose message says why.
 | `library.switch(id, on)` | `library.change` | Switches a mod on or off |
 | `library.useProfile(id)` | `library.change` | Changes the profile |
 | `addMod(name, bytes)` | `mods.add` | Asks, and adds a mod from the bytes of a `.vpk` file. Gives whether it did |
+| `downloads()` | `downloads` | What is being downloaded or was since DCMM opened: `id`, `name`, `file`, `state` (`"queued"`, `"downloading"`, `"paused"`, `"waiting"`, `"installing"`, `"done"`, `"failed"`, `"cancelled"`), `percent`, `size`, `update`, `mod`, `error` |
 | `game.running()` | `game` | Whether Deadlock runs |
 | `fetch(url, options)` | the host in `hosts` | `{ status, type, text }`. `options`: `method`, `headers`, `body` (a text), and `bytes: true` for `{ status, type, bytes }`. At most 10 MB come back |
 
@@ -126,7 +127,10 @@ function that ends it:
 | Event | |
 | --- | --- |
 | `do` | Somebody pressed or changed something on your page |
-| `library` | Something about the mods or profiles changed (`library.read`) |
+| `mods` | What happened to the mods: `{ added, removed, updated, switchedOn, switchedOff }`, each a list of `{ id, name }` (`library.read`) |
+| `profile` | Another profile is used: `{ id, name }` (`library.read`) |
+| `library` | Something about the mods or profiles changed, the load order for example (`library.read`) |
+| `download` | A download began or is in another state, as `downloads()` gives it (`downloads`) |
 | `game` | Deadlock was started or closed: `{ running }` (`game`) |
 | `shown`, `hidden` | The plugin's page was opened or closed |
 | `theme` | Another theme: `{ dark }`. The colors of your page follow by themselves |

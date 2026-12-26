@@ -841,6 +841,14 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.15.0: what plugins are told.** `library` said only that something had changed, and a
+plugin had to compare lists to find out what. `plugins/happened.ts` compares the window's
+state before and after for all of them: `mods` names what was added, removed, updated and
+switched, `profile` the profile that is used now (which is no switching of mods, although
+other ones are on afterwards), and `download` each download that began or is in another
+state. How far one has come changes many times a second and is asked for instead. The
+downloads are a permission of their own.
+
 **1.14.0: marks of updates.** The library always marked mods with a newer file, those
 that are switched off as well, and an update leaves a mod switched off that was. What
 the comparison had missed was only that somebody may not want to see the marks. The

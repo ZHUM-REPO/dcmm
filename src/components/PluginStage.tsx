@@ -5,6 +5,7 @@ import { Puzzle, RotateCw, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PLUGIN_API, answering, noting } from "../lib/plugins/answers";
 import { pluginIcon, pluginPage } from "../lib/plugins/frames";
+import { downloadsHappened, modsHappened, profileHappened } from "../lib/plugins/happened";
 import { logger } from "../lib/log";
 import type { Plugin } from "../lib/types";
 import { useApp } from "../store/app";
@@ -52,7 +53,15 @@ function PluginFrame({ plugin, shown }: { plugin: Plugin; shown: boolean }) {
     };
     window.addEventListener("message", hear);
     const stop = useApp.subscribe((now, before) => {
-      if (now.library !== before.library && plugin.may.includes("library.read")) tell.current("library");
+      if (now.library !== before.library && plugin.may.includes("library.read")) {
+        const [mods, profile] = [modsHappened(now.library, before.library), profileHappened(now.library, before.library)];
+        if (mods) tell.current("mods", mods);
+        if (profile) tell.current("profile", profile);
+        tell.current("library");
+      }
+      if (now.downloads !== before.downloads && plugin.may.includes("downloads")) {
+        for (const download of downloadsHappened(now.downloads, before.downloads)) tell.current("download", download);
+      }
       if (now.gameRunning !== before.gameRunning && plugin.may.includes("game")) tell.current("game", { running: now.gameRunning });
     });
     const paint = new MutationObserver(() => tell.current("theme", theme()));

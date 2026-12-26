@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2026-12-26",
+    "added": [
+      "Plugins can know more: which mods were added, removed, updated or switched, which profile is used, and, with a permission of its own, what is being downloaded and how far it is. The guide for plugins says how."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.14.0",
     "date": "2026-12-26",
     "added": [

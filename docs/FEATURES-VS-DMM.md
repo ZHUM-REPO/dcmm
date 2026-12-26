@@ -216,6 +216,6 @@ first:
    party, 1.10.0 lines and options the game no longer knows,
    1.11.0 mods only when the game is launched from DCMM, 1.12.0 extras that can be
    put away, all at once if you like, 1.13.0 changes made in `gameinfo.gi` outside DCMM,
-   1.14.0 a switch for the marks of updates.
+   1.14.0 a switch for the marks of updates, 1.15.0 more events for plugins.
 
 Other interface languages come last.

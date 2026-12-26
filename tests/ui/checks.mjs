@@ -9059,6 +9059,8 @@ try {
     await note.fill("Two wins and a");
     await press("off");
     await says("switch: null");
+    // It is told what happened, not only that something did.
+    await says("mods +0 -0 on  off Neon Infernus");
     await frame.locator('#mods li:text-is("Neon Infernus")').waitFor({ state: "detached" });
     expect((await note.inputValue()) === "Two wins and a", "the text in the field stays when the page is shown again");
     await frame.locator('input[name="late"]').check();
@@ -9077,6 +9079,7 @@ try {
     await press("make");
     await question.locator('.modal-foot button:has-text("Add")').click();
     await says("make: true");
+    await says("mods +1 -0");
     await frame.locator('#mods li:text-is("Diary Cover")').waitFor();
     // Hosts: its own, and no other.
     await press("ask");
@@ -9101,6 +9104,12 @@ try {
     await frame.locator("#log").filter({ hasText: /hidden\s+game true\s+shown/ }).waitFor();
     await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
     await frame.locator("#log").filter({ hasText: "game false" }).waitFor();
+    // A download on another page is told in its states, and the mod it brings.
+    await nav(page, "Mods Store");
+    const name = await installPlainFile(page);
+    await page.click('nav button:has-text("Souls Diary")');
+    await frame.locator("#log").filter({ hasText: `download ${name} done` }).waitFor({ timeout: 40_000 });
+    await frame.locator("#log").filter({ hasText: /mods \+1 -0/ }).waitFor();
   });
 
   await check("plugins: what one was not allowed, it does not get", async () => {

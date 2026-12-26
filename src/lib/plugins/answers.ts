@@ -9,6 +9,7 @@ import { formatBytes } from "../format";
 import { logger } from "../log";
 import { webPage } from "../sites";
 import type { InstalledMod, May, Plugin } from "../types";
+import { shownDownload } from "./happened";
 
 /** The version of what plugins can ask for. */
 export const PLUGIN_API = 1;
@@ -121,6 +122,7 @@ const ANSWERS: Record<string, Answer> = {
       return true;
     },
   },
+  downloads: { needs: "downloads", run: (_plugin, _args, store) => store.downloads.map(shownDownload) },
   "game.running": { needs: "game", run: (_plugin, _args, store) => store.gameRunning },
   fetch: {
     run: async (plugin, [url, options]) => {

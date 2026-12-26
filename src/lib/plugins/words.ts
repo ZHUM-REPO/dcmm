@@ -7,6 +7,7 @@ const WORDS: Record<May, string> = {
   "library.read": "See your mods and profiles, and what is on",
   "library.change": "Switch mods on and off, and change the profile",
   "mods.add": "Add mods it makes; DCMM asks you about each one",
+  downloads: "See what DCMM downloads, and how far it is",
   game: "Know whether Deadlock is running",
   background: "Keep working while its page is closed",
 };

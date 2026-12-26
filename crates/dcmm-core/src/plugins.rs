@@ -42,6 +42,9 @@ pub enum May {
     /// Hand over mods it made. DCMM asks each time.
     #[serde(rename = "mods.add")]
     AddMods,
+    /// See what is downloaded, and how far it is.
+    #[serde(rename = "downloads")]
+    Downloads,
     /// Know whether Deadlock runs.
     #[serde(rename = "game")]
     Game,

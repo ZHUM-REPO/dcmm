@@ -32,7 +32,7 @@ const DIARY: PluginManifest = {
   icon: null,
   script: "plugin.js",
   style: null,
-  may: ["library.read", "library.change", "mods.add", "game", "background"],
+  may: ["library.read", "library.change", "mods.add", "downloads", "game", "background"],
   hosts: ["https://api.ivy.example"],
 };
 const NOSY: PluginManifest = { ...DIARY, id: "nosy", name: "Nosy", author: null, description: null, homepage: null, may: [], hosts: [] };

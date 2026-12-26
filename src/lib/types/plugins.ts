@@ -1,7 +1,7 @@
 // Plugins: small programs by other people that run in a closed-off frame.
 
 /** What a plugin may do besides showing its page. */
-export type May = "library.read" | "library.change" | "mods.add" | "game" | "background";
+export type May = "library.read" | "library.change" | "mods.add" | "downloads" | "game" | "background";
 
 /** What a plugin says about itself. */
 export interface PluginManifest {

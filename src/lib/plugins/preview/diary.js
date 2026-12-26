@@ -49,6 +49,9 @@ const acts = {
 };
 dcmm.on("do", ({ what, value, fields }) => acts[what](value, fields));
 dcmm.on("library", look);
+dcmm.on("mods", ({ added, removed, switchedOn, switchedOff }) => log(`mods +${added.length} -${removed.length} on ${switchedOn.map((m) => m.name)} off ${switchedOff.map((m) => m.name)}`));
+dcmm.on("profile", ({ name }) => log(`profile ${name}`));
+dcmm.on("download", ({ name, state }) => log(`download ${name} ${state}`));
 dcmm.on("game", ({ running }) => log(`game ${running}`));
 dcmm.on("shown", () => log("shown"));
 dcmm.on("hidden", () => log("hidden"));
