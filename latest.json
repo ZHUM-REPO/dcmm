@@ -1,12 +1,12 @@
 {
-  "version": "1.20.0",
-  "notes": "The public list of community servers in the Server Browser",
+  "version": "1.21.0",
+  "notes": "Joining a community server gets the maps and addons it needs, after asking",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.20.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.20.0-setup.exe",
-    "size": 6578441,
-    "sha256": "012d5b9dd139068f024db3fd9afa517699dde10065f39e22d5692c0344690998"
+    "name": "DCMM-1.21.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.21.0-setup.exe",
+    "size": 6633972,
+    "sha256": "9c4972af32abf3346c4cb8e46c0f6b1b89183f0a03ea7e49a219dbcc8ab0049f"
   },
-  "signature": "eKXL4iG6iZSLWvNV9yZQhTixfaCDnqq6P3CHkck48I+4pdt14ETvEpKeyAjfWfwBq3i0nW/WXPEbHYZPiftzCA=="
+  "signature": "sCRa+R3BcFvh7pYuc/AD677Y+P75p7WpE+xg2+B7SDgLkjJTOjG9dEVRODR//LF/MRkX1AxN6yUGMrAfKZwXCw=="
 }
