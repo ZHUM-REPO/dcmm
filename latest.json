@@ -1,12 +1,12 @@
 {
-  "version": "1.21.0",
-  "notes": "Joining a community server gets the maps and addons it needs, after asking",
+  "version": "1.22.0",
+  "notes": "Sound mods play from their cards, and DCMM asks when a mod needs another one",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.21.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.21.0-setup.exe",
-    "size": 6633972,
-    "sha256": "9c4972af32abf3346c4cb8e46c0f6b1b89183f0a03ea7e49a219dbcc8ab0049f"
+    "name": "DCMM-1.22.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.22.0-setup.exe",
+    "size": 6649936,
+    "sha256": "bc00b667fdf6f4a6bf296b427344fc0fa214c4ad6522fa28740029e70cac492e"
   },
-  "signature": "sCRa+R3BcFvh7pYuc/AD677Y+P75p7WpE+xg2+B7SDgLkjJTOjG9dEVRODR//LF/MRkX1AxN6yUGMrAfKZwXCw=="
+  "signature": "05IBqk2TIyuI8zDWbZW6JXeyxtidPI2QsNMJdGputqKl2YBc4U1lM3A/DPlAhGEEtJvjWbnEFDv7ZQgKlyOLAA=="
 }
