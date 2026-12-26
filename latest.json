@@ -1,12 +1,12 @@
 {
-  "version": "1.16.0",
-  "notes": "Plugins can read the game's own files, with your permission; the 3D preview shows old skins in movement",
+  "version": "1.17.0",
+  "notes": "Earlier versions of mods from your mod sources",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.16.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.16.0-setup.exe",
-    "size": 6557454,
-    "sha256": "bba484d2bdc5a10a5b2b13e98b8c74fb9de7d5a8957f274c23ef829154151884"
+    "name": "DCMM-1.17.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.17.0-setup.exe",
+    "size": 6570126,
+    "sha256": "c77750c8bc8661d6e0c45133a5056e49d2d0faf5040c35ff02b056a42cda5da7"
   },
-  "signature": "8V+neciP+5gV+RZSWZWnWmE/i+u6QtMBODpFmkRqSrbV2F0PsKxWTLOM57LWBqD9pPefm1WFAQQikb7O30i/AQ=="
+  "signature": "f0rUKME6gMUfwfo3sBVeJIhtwug0oR/12a+aZpYSyyV93VJZ+mLYbW5xDxwYmyjiiJ32nbWWEB8I75/VKRDdCw=="
 }
