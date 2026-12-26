@@ -310,3 +310,41 @@ fn the_example_in_the_documents_is_a_source() {
     assert_eq!(file.place, FilePlace::Url(format!("https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/docs/mod-source/files/{}", file.name)));
     assert!(std::path::Path::new(&format!("{folder}pictures/{}", entry.images[0].rsplit('/').next().unwrap())).exists());
 }
+
+/// A mod of the library with files of the listing "m", as (id, revision, name).
+fn held(files: &[(&str, &str, &str)]) -> InstalledMod {
+    let files: Vec<Value> = files.iter().map(|(id, revision, name)| json!({ "key": format!("{id}@{revision}"), "fileId": 1, "fileName": name, "fileAdded": 1, "installedAt": 1, "remote": { "id": id, "revision": revision } })).collect();
+    let source = json!({ "type": "site", "site": "k", "siteName": "S", "listing": "m", "itemId": 1, "fileId": 1, "fileName": "x.zip", "fileAdded": 1, "file": { "id": "f1", "revision": "c0" } });
+    serde_json::from_value(json!({ "id": "x", "name": "x", "source": source, "installedAt": 1, "updatedAt": 1, "size": 1, "units": [], "files": files })).unwrap()
+}
+
+#[test]
+fn a_mod_of_a_site_is_out_of_date_when_the_site_says_its_files_changed() {
+    let s = files_site();
+    let with = |files: &[(&str, &str)]| {
+        let mut entry = a_mod("m");
+        let artifact = entry["release"]["artifacts"][0].clone();
+        entry["release"]["artifacts"] = files.iter().map(|(id, name)| { let mut f = artifact.clone(); (f["id"], f["filename"]) = (json!(id), json!(name)); f }).collect();
+        read(&s, &[json!({ "snapshotId": "s", "items": [entry] })]).unwrap().remove(0).done().unwrap()
+    };
+    // The present revision of all is "c1".
+    let found = |entry: &SiteMod, files: &[(&str, &str, &str)]| {
+        updates("k", Some(entry), &held(files), 7).into_iter().map(|(_, u)| u.map_or("-".to_string(), |u| u.remote.unwrap().id)).collect::<Vec<_>>().join(" ")
+    };
+    let one = with(&[("f1", "winter.zip")]);
+    assert_eq!(found(&one, &[("f1", "c1", "winter.zip")]), "-", "the one it holds");
+    assert_eq!(found(&one, &[("f1", "c0", "other name.zip")]), "f1", "the same name for programs");
+    assert_eq!(found(&one, &[("old", "c0", "other name.zip")]), "f1", "the only one for the only one");
+    let two = with(&[("n1", "winter_v2.zip"), ("n2", "summer_v2.zip")]);
+    assert_eq!(found(&two, &[("o2", "c0", "summer.zip"), ("o1", "c0", "winter.zip")]), "n2 n1", "by their names");
+    assert_eq!(found(&two, &[("o3", "c0", "autumn.zip")]), "-", "nothing says which it became");
+    assert_eq!(found(&two, &[("n1", "c1", "winter_v2.zip"), ("o1", "c0", "winter.zip")]), "- -", "the newer one is there already");
+    let (_, update) = updates("k", Some(&one), &held(&[("f1", "c0", "winter.zip")]), 7).remove(0);
+    let update = update.unwrap();
+    assert_eq!((update.file_name.as_str(), update.version.as_deref(), update.file_size, update.checked_at), ("winter.zip", Some("1.2"), 5, 7));
+    assert_eq!(update.file_id, file_number("k", "m", "f1", "c1"));
+    // Taken out of the list, or not to be had: nothing to update to.
+    assert_eq!(updates("k", None, &held(&[("f1", "c0", "winter.zip")]), 7), [("f1@c0".to_string(), None)]);
+    let away = SiteMod { available: false, ..one };
+    assert_eq!(updates("k", Some(&away), &held(&[("f1", "c0", "winter.zip")]), 7)[0].1, None);
+}

@@ -500,7 +500,8 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   return canvas.toDataURL(type, 0.8);
 }
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
-    hintsNow: () => void (hintTiming.quiet = 0),
+  hintsNow: () => void (hintTiming.quiet = 0),
+  siteNews: () => sitesMade.news(),
   setGameRunning: (on: boolean) => {
     gameRunning = on;
     // Like the real watch: a moment after the game closes, held mods go on.
@@ -1712,7 +1713,7 @@ function tick() {
           for (const unit of existing.units) if (unit.part === oldKey) unit.part = old.key;
           missingNames.delete(existing.name);
           existing.updatedAt = now();
-          existing.version = existing.version ? `${existing.version}+` : "2.0";
+          existing.version = request.from ? request.version : existing.version ? `${existing.version}+` : "2.0";
           syncFiles(existing);
           item.modId = existing.id;
         } else if (joined && request) {
@@ -2322,6 +2323,19 @@ const appUpdate: AppUpdateStatus = {
   updatedFrom: params.has("updated") ? params.get("updated") || versionBefore(1) : null,
   startProblem: null,
 };
+
+const sitesMade = siteMock({
+  params,
+  now,
+  delay,
+  emit,
+  art,
+  queue: (request) => commands.download_mod({ request }) as DownloadItem[],
+  held: (key, listing) => {
+    const mod = mods.find((m) => m.source.type === "site" && m.source.site === key && m.source.listing === listing);
+    return mod ? { id: mod.id, files: mod.files.flatMap((f) => (f.remote ? [{ remote: f.remote.id, key: f.key }] : [])) } : null;
+  },
+});
 
 const commands: Record<string, (args: Args) => unknown> = {
   app_update_status: (): AppUpdateStatus => ({ ...appUpdate }),
@@ -3490,18 +3504,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     return library();
   },
 
-  ...siteMock({
-    params,
-    now,
-    delay,
-    emit,
-    art,
-    queue: (request) => commands.download_mod({ request }) as DownloadItem[],
-    held: (key, listing) => {
-      const mod = mods.find((m) => m.source.type === "site" && m.source.site === key && m.source.listing === listing);
-      return mod ? { id: mod.id, files: mod.files.flatMap((f) => (f.remote ? [{ remote: f.remote.id, key: f.key }] : [])) } : null;
-    },
-  }),
+  ...sitesMade.commands,
 
   list_downloads: () => downloads,
   download_mod: (a: { request: SiteRequest }) => {
@@ -3571,7 +3574,11 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   check_updates: async () => {
     await delay(900);
-    return { library: library(), checked: mods.filter((m) => m.source.type === "gameBanana").length, updates: mods.filter((m) => m.update).length, failed: 0 };
+    for (const mod of mods.filter((m) => m.source.type === "site")) {
+      for (const file of mod.files) file.update = sitesMade.update(mod, file);
+      syncFiles(mod);
+    }
+    return { library: library(), checked: mods.filter((m) => m.source.type !== "local").length, updates: mods.filter((m) => m.update).length, failed: 0 };
   },
   update_mods: (a: { id: string | null; ids?: string[]; file?: string | null }) => {
     const wanted = (id: string) => (a.id ? id === a.id : a.ids ? a.ids.includes(id) : true);
@@ -3583,6 +3590,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     }
     for (const { mod, file } of pending) {
       const update = file.update;
+      if (update?.remote && mod.source.type === "site") sitesMade.commands.site_install({ key: mod.source.site, id: mod.source.listing, files: [update.remote.id] });
       if (!update || mod.source.type !== "gameBanana") continue;
       // Like the real backend: an update that is already on its way is not queued twice,
       // and the mod stays marked until the new version is installed.

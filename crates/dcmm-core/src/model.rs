@@ -314,6 +314,9 @@ pub struct UpdateInfo {
     /// GameBanana's MD5 checksum of the file (checked after downloading it).
     #[serde(default)]
     pub md5: Option<String>,
+    /// For a mod of another site: the file as that site names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Remote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

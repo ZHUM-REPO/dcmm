@@ -57,9 +57,10 @@ Everything, by subject. The short list is in the [README](../README.md).
   from it" in the settings, ends that for one source. Files from GameBanana
   install as they always did.
 - **What DCMM asks a source for**: its description and its list, when you open it
-  in the store and the last time is more than half an hour ago, or when you press
-  "Read again". Never in the background. Only the addresses you saw are asked; a
-  source that wants to use others is not read until you have looked at it again.
+  in the store and the last time is more than half an hour ago, when you press
+  "Read again", and when DCMM looks for updates and you have mods from it. Only the
+  addresses you saw are asked; a source that wants to use others is not read until
+  you have looked at it again.
 - **The files** are compared with the size and the checksum the source gives. One
   that is something else is thrown away. The mod's page says whether there is a
   checksum.
@@ -67,8 +68,12 @@ Everything, by subject. The short list is in the [README](../README.md).
   picture is veiled like an NSFW one ("NSFW?"), and with NSFW mods hidden the mod
   is left out; the store says how many are.
 - **In your library** such a mod carries the name of its source. "Its page" opens
-  it in the store, "Reinstall" fetches it again, and when the source has another
-  version the mod's page there has "Update". Removing a source keeps its mods.
+  it in the store, "Reinstall" fetches it again. Removing a source keeps its mods.
+- **Updates**: "Check for updates" asks your sources as well, and a newer version
+  is offered like one from GameBanana, with what the source says about it under
+  "What's new". Before mods of a source that DCMM asks about are updated, there is
+  one question for all of them; "Only the others" leaves them out. A source that is
+  removed or switched off is not asked.
 - **Making a source**: [a small one to copy](mod-source/README.md), which you can
   also add to see how all this works.
 

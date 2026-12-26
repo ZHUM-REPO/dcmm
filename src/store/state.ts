@@ -477,6 +477,9 @@ export interface AppStore {
   showSiteMod: (target: { key: string; id: string } | null) => void;
   /** Installs files of a mod, after a question unless the site is trusted. */
   installFromSite: (site: Site, mod: SiteMod, files: SiteFile[]) => Promise<void>;
+  /** Which of these mods may be updated: those of a site that DCMM is to ask
+   *  about need a yes. `null`: none, somebody called it off. */
+  mayUpdate: (mods: InstalledMod[]) => Promise<InstalledMod[] | null>;
   /** Fetches what a mod of the library has from its site once more. */
   reinstallFromSite: (mod: InstalledMod) => Promise<void>;
 

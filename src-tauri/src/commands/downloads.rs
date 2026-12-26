@@ -4,7 +4,8 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::{DownloadItem, DownloadRequest};
 use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::gamebanana;
-use dcmm_core::model::{InstalledMod, UpdateInfo};
+use crate::services::sites;
+use dcmm_core::model::{InstalledMod, ModSource, UpdateInfo};
 use dcmm_core::updates::{pick_updates, RemoteFile};
 use dcmm_core::util;
 use futures_util::StreamExt;
@@ -88,25 +89,36 @@ pub(crate) fn update_info(file: &RemoteFile, version: Option<String>, checked_at
         version,
         checked_at,
         md5: file.md5.clone(),
+        remote: None,
     }
 }
 
-/// Asks GameBanana whether newer files exist for the installed mods.
+/// A list of a site that is not older than this many seconds will do.
+const FRESH_LIST: i64 = 5 * 60;
+
+/// Asks GameBanana, and the other sites that mods came from, whether newer
+/// files exist for the installed mods.
 #[tauri::command]
-pub async fn check_updates(state: State<'_, AppState>) -> CmdResult<UpdateCheck> {
+pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdResult<UpdateCheck> {
     // One request per submission, however many of its files are installed.
     let installed: Vec<InstalledMod> = state.run(|m| Ok(m.mods().to_vec())).await?;
     let mut submissions: BTreeMap<(String, u64), Vec<InstalledMod>> = BTreeMap::new();
+    let mut of_sites: BTreeMap<String, Vec<InstalledMod>> = BTreeMap::new();
     for m in installed {
         if let Some((model, item)) = m.source.gamebanana_item() {
             submissions
                 .entry((model.to_string(), item))
                 .or_default()
                 .push(m);
+        } else if let ModSource::Site { site, .. } = &m.source {
+            // One that was removed or switched off is not asked.
+            if state.sites().get(site).is_ok_and(|s| s.enabled) {
+                of_sites.entry(site.clone()).or_default().push(m);
+            }
         }
     }
-    let checked = submissions.len();
-    log::info!("checking {checked} GameBanana submission(s) for updates");
+    let checked = submissions.len() + of_sites.values().map(Vec::len).sum::<usize>();
+    log::info!("checking {} GameBanana submission(s) and {} other site(s) for updates", submissions.len(), of_sites.len());
 
     let http = &state.http;
     let results: Vec<(Vec<InstalledMod>, CmdResult<std::sync::Arc<serde_json::Value>>)> =
@@ -160,6 +172,20 @@ pub async fn check_updates(state: State<'_, AppState>) -> CmdResult<UpdateCheck>
                 .zip(picked)
                 .map(|(file, update)| (file.key.clone(), update.map(|f| update_info(f, version.clone(), now))))
                 .collect();
+            found.push((m.id, updates));
+        }
+    }
+
+    for (site, mods) in of_sites {
+        // Why it failed is logged and kept with the site.
+        if sites::refresh_when_old(&app, &site, FRESH_LIST).await.is_err() {
+            failed += mods.len();
+            continue;
+        }
+        let list = state.sites().mods(&site);
+        for m in mods {
+            let ModSource::Site { listing, .. } = &m.source else { continue };
+            let updates = dcmm_core::sites::updates(&site, list.iter().find(|e| e.id == *listing), &m, now);
             found.push((m.id, updates));
         }
     }
@@ -244,11 +270,22 @@ pub async fn update_mods(
 ) -> CmdResult<Vec<DownloadItem>> {
     let mods: Vec<InstalledMod> = state.run(|m| Ok(m.mods().to_vec())).await?;
     let file = file.filter(|_| id.is_some());
-    let requests: Vec<DownloadRequest> = mods
-        .iter()
-        .filter(|m| wanted_for_update(m, id.as_deref(), ids.as_deref()))
-        .flat_map(|m| update_requests(m, file.as_deref()))
-        .collect();
+    let mut requests: Vec<DownloadRequest> = Vec::new();
+    let mut refused = None;
+    for m in mods.iter().filter(|m| wanted_for_update(m, id.as_deref(), ids.as_deref())) {
+        requests.extend(update_requests(m, file.as_deref()));
+        match crate::commands::sites::update_requests(&state, m, file.as_deref()) {
+            Ok(more) => requests.extend(more),
+            Err(e) => {
+                log::warn!("\"{}\" is not updated: {}", m.name, e.message);
+                refused = Some(e);
+            }
+        }
+    }
+    // What can be updated is; with nothing left, the reason is said.
+    if let Some(e) = refused.filter(|_| requests.is_empty()) {
+        return Err(e);
+    }
     if let Some(ids) = &ids {
         log::info!("updating {} of {} selected mod(s)", requests.len(), ids.len());
     }

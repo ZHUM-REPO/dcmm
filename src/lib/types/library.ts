@@ -59,6 +59,8 @@ export interface UpdateInfo {
   checkedAt: number;
   /** GameBanana's MD5 checksum of the file. */
   md5?: string | null;
+  /** For a mod of another site: the file as that site names it. */
+  remote?: Remote;
 }
 
 /** One of the files a mod holds from its GameBanana page. A page is one

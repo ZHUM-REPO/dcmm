@@ -8,6 +8,9 @@ import { entryOfSite, hostNames, hostsOf } from "../lib/sites";
 import type { Site } from "../lib/types";
 import { type AppStore, DEFAULT_SITE_VIEW, type GetApp, type SetApp } from "./state";
 
+/** "a", "a and b", "a, b and c" */
+const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /** A list older than this is read again when the site is opened in the store. */
 const FRESH_FOR = 30 * 60;
 
@@ -91,6 +94,26 @@ export const sitingActions = (set: SetApp, get: GetApp) =>
       const numbers = files.map((f) => fileNumbers[release.files.findIndex((x) => x.id === f.id)]);
       logger.info(`mod sources: ${files.length} file(s) of "${mod.title}" from "${site.name}" queued`);
       get().downloadToast(files.length === 1 ? `Downloading "${mod.title}"` : `Downloading ${files.length} files of "${mod.title}"`, numbers);
+    },
+    mayUpdate: async (mods) => {
+      const asked = mods.flatMap((mod) => {
+        const { source } = mod;
+        const site = source.type === "site" ? get().sites.find((s) => s.key === source.site) : undefined;
+        return site && !site.trusted ? [{ mod, site }] : [];
+      });
+      if (asked.length === 0) return mods;
+      const sites = [...new Set(asked.map((a) => a.site))];
+      const others = mods.filter((mod) => !asked.some((a) => a.mod === mod));
+      const names = asked.slice(0, 6).map((a) => `"${a.mod.name}"`);
+      const list = asked.length > 6 ? `${names.join(", ")} and ${asked.length - 6} more` : listed(names);
+      const answer = await get().choose({
+        title: `Update ${asked.length === 1 ? names[0] : plural(asked.length, "mod")} from ${sites.length === 1 ? `"${sites[0].name}"` : "other sites"}?`,
+        message: `Nobody checks what ${sites.length === 1 ? "this site offers" : "these sites offer"}, neither GameBanana nor DCMM. ${list} ${asked.length === 1 ? "gets its new file" : "get their new files"} from ${listed(sites.map((s) => s.name))}. Update only if you trust whoever runs ${sites.length === 1 ? "it" : "them"}.`,
+        confirmLabel: "Update",
+        altLabel: others.length > 0 ? `Only the other ${others.length === 1 ? "one" : others.length}` : undefined,
+        ...(sites.length === 1 ? { tickLabel: `Do not ask again for mods from "${sites[0].name}"`, onTick: () => void get().setSite(sites[0].key, { trusted: true }) } : {}),
+      });
+      return answer === "confirm" ? mods : answer === "alt" ? others : null;
     },
     reinstallFromSite: async (mod) => {
       const { source } = mod;

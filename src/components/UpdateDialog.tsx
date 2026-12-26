@@ -7,12 +7,27 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
+import { useAsync } from "../lib/hooks";
 import { pendingFiles } from "../lib/modFiles";
+import { siteHtml } from "../lib/sites";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { Rich } from "./Rich";
 import { Badge, Button, Modal, Spinner } from "./ui";
 import { ModThumb } from "./ModThumb";
+
+/** What a mod's site says about the version it has now. */
+function SiteNotes({ mod }: { mod: InstalledMod }) {
+  const { source } = mod;
+  const sites = useApp((s) => s.sites);
+  const site = source.type === "site" ? sites.find((s) => s.key === source.site) : undefined;
+  const listing = source.type === "site" ? source.listing : "";
+  const now = useAsync(() => (site ? api.siteMod(site.key, listing) : Promise.resolve(null)), [site?.key, listing], "notes of a site");
+  if (now.loading) return <Spinner label="Opening…" />;
+  const text = now.data?.release?.changelog;
+  if (!site || !text) return <p className="small faint">{now.error ?? "The site says nothing about what changed."}</p>;
+  return <Rich className="update-notes" html={siteHtml(site, text, !!now.data?.markdown)} />;
+}
 
 /** The author's update notes posted after the installed file. */
 function NotesSince({ mod }: { mod: InstalledMod }) {
@@ -122,7 +137,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
         <p className="faint">Every mod is up to date.</p>
       ) : (
         <>
-          <p className="faint small">{pending.length === 1 ? "This mod has" : `These ${pending.length} mods have`} a newer file on GameBanana. Untick a mod to leave it for now.</p>
+          <p className="faint small">{pending.length === 1 ? "This mod has" : `These ${pending.length} mods have`} a newer file. Untick a mod to leave it for now.</p>
           <ul className="update-list">
             {pending.map((mod) => {
               const update = mod.update;
@@ -147,8 +162,9 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                           <ArrowRight size={12} aria-hidden />
                           <span title="The newer file">
                             {file.update?.fileName}
-                            {file.update?.version && ` · ${versionLabel(file.update.version)}`} · {formatDate(file.update?.fileAdded ?? 0)} ·{" "}
-                            {formatBytes(file.update?.fileSize ?? 0)}
+                            {file.update?.version && ` · ${versionLabel(file.update.version)}`}
+                            {file.update && file.update.fileAdded > 0 && ` · ${formatDate(file.update.fileAdded)}`}
+                            {file.update && file.update.fileSize > 0 && ` · ${formatBytes(file.update.fileSize)}`}
                           </span>
                         </div>
                       ))}
@@ -166,7 +182,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                       Skip
                     </Button>
                   </div>
-                  {showing && <NotesSince mod={mod} />}
+                  {showing && (mod.source.type === "site" ? <SiteNotes mod={mod} /> : <NotesSince mod={mod} />)}
                 </li>
               );
             })}

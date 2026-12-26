@@ -998,6 +998,7 @@ fn a_skipped_update_is_not_offered_again_but_a_newer_file_is() {
         version: None,
         checked_at: 1,
         md5: None,
+        remote: None,
     };
     assert!(w.manager.skip_update(&m.id).is_err(), "nothing to skip yet");
     w.manager.set_update(&m.id, Some(update(7))).unwrap();
@@ -2503,7 +2504,7 @@ fn another_file_of_a_page_joins_its_entry_as_a_variant() {
     assert_eq!(w.manager.install_plan(Some(&gb_source(656006, 99, "brand_new.zip", 60)), Some(&first.id), None), InstallPlan::AddFile { id: first.id.clone() });
 
     // Updates are tracked file by file; the entry shows the first one pending.
-    let update = |file_id: u64, name: &str| UpdateInfo { file_id, file_name: name.into(), file_added: 100, file_size: 10, download_url: format!("https://gamebanana.com/dl/{file_id}"), version: None, checked_at: 1, md5: None };
+    let update = |file_id: u64, name: &str| UpdateInfo { file_id, file_name: name.into(), file_added: 100, file_size: 10, download_url: format!("https://gamebanana.com/dl/{file_id}"), version: None, checked_at: 1, md5: None, remote: None };
     w.manager.set_file_updates(&first.id, vec![("2".into(), Some(update(22, "winter.zip"))), ("3".into(), Some(update(33, "sounds.zip"))), ("gone".into(), Some(update(1, "x.zip")))]).unwrap();
     let m = w.manager.get_mod(&first.id).unwrap().clone();
     assert_eq!(m.files.iter().map(|f| f.update.as_ref().map(|u| u.file_id)).collect::<Vec<_>>(), [None, Some(22), Some(33)]);

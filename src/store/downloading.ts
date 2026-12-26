@@ -152,9 +152,9 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
           get().toast(
             result.failed > 0 && result.failed === result.checked ? "warning" : "success",
             result.checked === 0
-              ? "No GameBanana mods to check"
+              ? "No mods to check: yours were all added from files"
               : result.failed === result.checked
-                ? "Could not reach GameBanana to check for updates"
+                ? `Could not check for updates: ${get().library.mods.some((m) => m.source.type === "site") ? "no site answered" : "GameBanana could not be reached"}`
                 : "All mods are up to date",
           );
         }
@@ -169,7 +169,11 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
       }
     },
     updateMods: async (id, file = null) => {
-      const downloads = await get().run(id ? `mod:${id}` : "update-all", () => api.updateMods(id, file));
+      const { mods } = get().library;
+      const wanted = mods.filter((m) => (id ? m.id === id : m.update));
+      const allowed = await get().mayUpdate(wanted);
+      if (!allowed) return;
+      const downloads = await get().run(id ? `mod:${id}` : "update-all", () => (id || allowed.length === wanted.length ? api.updateMods(id, file) : api.updateSelected(allowed.map((m) => m.id))));
       if (downloads) set({ downloads });
     },
   }) satisfies Partial<AppStore>;

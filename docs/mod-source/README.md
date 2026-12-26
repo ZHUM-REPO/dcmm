@@ -49,8 +49,10 @@ dashes (`lady-geist`, `mo-and-krill`). Files are `.zip`, `.7z`, `.rar` or `.vpk`
 ## What DCMM does with it
 
 - It reads the description and the list when somebody opens the source in the
-  Mods Store and the last time is more than half an hour ago, or presses "Read
-  again". Nothing is asked in the background.
+  Mods Store and the last time is more than half an hour ago, presses "Read
+  again", or has mods from it and looks for updates.
+- Another `contentRevision` is an update for everybody who has the mod. Keep the
+  `id` of a file through all versions, so that DCMM knows which one it replaces.
 - It asks for at most 1,000 documents each time. Put everything into the list
   itself, as here, rather than behind a `detailUrl` for every mod.
 - A source that names other hosts than when it was added is not read until

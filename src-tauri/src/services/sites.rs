@@ -77,6 +77,16 @@ pub async fn look(state: &AppState, text: &str) -> CmdResult<Site> {
     Ok(site)
 }
 
+/// Reads a site's list again unless that was done a moment ago.
+pub async fn refresh_when_old(app: &AppHandle, key: &str, seconds: i64) -> CmdResult<()> {
+    let state = app.state::<AppState>();
+    let fresh = state.sites().get(key)?.read_at.is_some_and(|at| util::now_unix() - at < seconds);
+    if !fresh {
+        refresh(app, key).await?;
+    }
+    Ok(())
+}
+
 /// Reads a site's list in whole and keeps it. When something is missing the
 /// list from before stays.
 pub async fn refresh(app: &AppHandle, key: &str) -> CmdResult<Site> {

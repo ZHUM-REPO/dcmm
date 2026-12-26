@@ -8477,6 +8477,46 @@ try {
     expect((await page.locator('.mod-card:has(.mod-name:text-is("Rainy Night Coat"))').count()) === 1, "still one mod");
   });
 
+  await check("mod sources: a newer version is found with the other updates, asked about, and takes the old one's place", async () => {
+    await page.evaluate(() => window.__dcmmPreview.siteNews());
+    await page.click('nav button:has-text("Mods Library")');
+    await page.click('button:has-text("Check for updates")');
+    // Three mods of the site, and the one of GameBanana that has an update from the start.
+    await page.waitForSelector('button:has-text("Update all (4)")');
+    await page.click('button:has-text("Update all (4)")');
+    const dialog = page.locator('.modal:has-text("Update mods")');
+    const row = dialog.locator('.update-row:has-text("Rainy Night Coat")');
+    expect((await row.innerText()).includes("rainy-night-coat.zip · v1.2") && (await row.innerText()).includes("rainy-night-coat.zip · v1.3"), await row.innerText());
+    await row.locator('button:has-text("What\'s new")').click();
+    await row.locator('.update-notes:has-text("the rain falls down now")').waitFor();
+    await dialog.locator('button:has-text("Update 4 mods")').click();
+    const question = page.locator('.modal:has-text("Update 3 mods from")');
+    await question.waitFor();
+    const text = (await question.innerText()).replace(/\s+/g, " ");
+    for (const part of ['Update 3 mods from "Night Market"?', "Nobody checks what this site offers", '"Rainy Night Coat"', "Only the other one", "Do not ask again for mods from"]) expect(text.includes(part), `the question says "${part}": ${text}`);
+    // Without the ones nobody checks: only the mod from GameBanana is fetched.
+    await question.locator('button:has-text("Only the other one")').click();
+    await page.waitForSelector('button:has-text("Update all (3)")', { timeout: 20_000 });
+    // One by itself, from its page.
+    await page.click('.mod-card .mod-name:text-is("Brass Lungs")');
+    await page.click('.modal-foot button:has-text("Update")');
+    const single = page.locator('.modal:has-text("Update \\"Brass Lungs\\" from \\"Night Market\\"?")');
+    await single.waitFor();
+    expect((await single.locator('button:has-text("Only the other")').count()) === 0, "there is no other one");
+    await single.locator(".confirm-tick input").check();
+    await single.locator('.modal-foot button:has-text("Update")').click();
+    await page.waitForSelector('button:has-text("Update all (2)")', { timeout: 20_000 });
+    await page.click('.modal button[aria-label="Close"]');
+    // The site is trusted now: the rest comes without a question.
+    await page.click('button:has-text("Update all (2)")');
+    await dialog.locator('button:has-text("Update 2 mods")').click();
+    await page.waitForSelector('button:has-text("Update all")', { state: "detached", timeout: 20_000 });
+    expect((await page.locator('.mod-card:has(.flag:text-is("Night Market"))').count()) === 3, "still three mods");
+    await page.click('.mod-card .mod-name:text-is("Rainy Night Coat")');
+    await page.waitForSelector('.modal .badge:has-text("v1.3")');
+    await page.click('.modal button[aria-label="Close"]');
+  });
+
   await check("mod sources: switched off or removed, a site leaves the store, and its mods stay", async () => {
     await openPart("Mod sources");
     await page.click('.site-row button[role="switch"][aria-label="Switch Night Market off"]');

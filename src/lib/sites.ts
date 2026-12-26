@@ -1,5 +1,6 @@
 // Small helpers for mod sources.
 
+import { markdownToHtml, plainToHtml } from "./markdown";
 import type { InstalledMod, Site, SiteHosts, SiteMod } from "./types";
 
 /** All addresses a site uses, each once, in the order the shell has them. */
@@ -22,6 +23,13 @@ export const siteHost = (site: Site): string => {
     return site.url;
   }
 };
+
+/** A text of a site as HTML for `Rich`. Pictures in it come from the hosts the
+ *  site named, like all others, or become links. */
+export function siteHtml(site: Site, text: string, markdown: boolean): string {
+  const known = (url: string) => site.hosts.pictures.some((host) => url === host || url.startsWith(`${host}/`));
+  return markdown ? markdownToHtml(text, known) : plainToHtml(text);
+}
 
 /** The library's entry for a mod of a site. */
 export const entryOfSite = (mods: InstalledMod[], key: string, mod: SiteMod): InstalledMod | undefined =>

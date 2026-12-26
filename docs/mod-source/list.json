@@ -1,5 +1,5 @@
 {
-  "snapshotId": "2026-12-26",
+  "snapshotId": "2026-12-26-2",
   "nextUrl": null,
   "items": [
     {
@@ -18,13 +18,13 @@
         "./pictures/example.png"
       ],
       "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
-      "updatedAt": "2026-12-26T00:00:00Z",
+      "updatedAt": "2026-12-26T01:30:00Z",
       "release": {
-        "id": "1.0",
-        "contentRevision": "1.0",
-        "version": "1.0",
-        "publishedAt": "2026-12-26T00:00:00Z",
-        "changelog": "The first version.",
+        "id": "1.1",
+        "contentRevision": "1.1",
+        "version": "1.1",
+        "publishedAt": "2026-12-26T01:30:00Z",
+        "changelog": "The text in the file has a line more. It is there to try an update with.",
         "artifacts": [
           {
             "id": "main",
@@ -33,9 +33,9 @@
             "download": {
               "url": "./files/dcmm-example.zip"
             },
-            "size": 264,
+            "size": 278,
             "hashes": {
-              "sha256": "b261a689ef2e3c5f7910d886b2207c8755cfb0f30b2e711071bb9cb3b7eaa860"
+              "sha256": "1da6a0a731e03e8a5717f08153940593832d9b7ed6c604aae00f02b9e938ddc5"
             }
           }
         ],

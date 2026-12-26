@@ -125,8 +125,10 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       if (library) get().setLibrary(library);
       return !!library;
     },
-    updateSelected: async (ids) => {
-      if (ids.length === 0) return;
+    updateSelected: async (picked) => {
+      const allowed = await get().mayUpdate(get().library.mods.filter((m) => picked.includes(m.id)));
+      if (!allowed?.length) return;
+      const ids = allowed.map((m) => m.id);
       const downloads = await get().run("selection", () => api.updateSelected(ids), `Downloading ${plural(ids.length, "update")}`);
       if (downloads) set({ downloads });
     },

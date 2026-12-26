@@ -6,8 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, plural, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
-import { markdownToHtml, plainToHtml } from "../lib/markdown";
-import { entryOfSite, hostNames } from "../lib/sites";
+import { entryOfSite, hostNames, siteHtml } from "../lib/sites";
 import type { Site, SiteFile, SiteMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { isUnderWay } from "../store/downloading";
@@ -97,13 +96,10 @@ function SiteModPage({ site, id }: { site: Site; id: string }) {
   const loaded = useAsync<SiteMod>(() => api.siteMod(site.key, id), [site.key, id, site.readAt], "mod of a site");
   const mod = loaded.data;
   const entry = useApp((s) => (mod ? entryOfSite(s.library.mods, site.key, mod) : undefined));
-  const { hosts } = site;
   const html = useMemo(() => {
-    // Pictures in a text come from the hosts the site named, like all others.
-    const known = (url: string) => hosts.pictures.some((host) => url === host || url.startsWith(`${host}/`));
-    const shown = (text: string | null | undefined) => (!text ? "" : mod?.markdown ? markdownToHtml(text, known) : plainToHtml(text));
+    const shown = (text: string | null | undefined) => (text ? siteHtml(site, text, !!mod?.markdown) : "");
     return { description: shown(mod?.description), changelog: shown(mod?.release?.changelog) };
-  }, [mod, hosts]);
+  }, [mod, site]);
   useEffect(() => {
     if (loaded.error) useApp.getState().loadSites();
   }, [loaded.error]);
@@ -151,7 +147,7 @@ function SiteModPage({ site, id }: { site: Site; id: string }) {
               )}
             </div>
             <Notice tone="warning">
-              Nobody checks the files of this site. {release ? `They come from ${hostNames(hosts.files)}.` : ""}
+              Nobody checks the files of this site. {release ? `They come from ${hostNames(site.hosts.files)}.` : ""}
               {site.trusted ? " You said DCMM need not ask before it installs one." : " DCMM asks you once more before it installs one."}
             </Notice>
             <h3>Files</h3>

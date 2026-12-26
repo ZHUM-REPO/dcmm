@@ -2,7 +2,7 @@
 // the start; ?sitefail: their lists cannot be read; ?siteslow: reading takes
 // long; ?sitemoved: the first uses another address than when it was added.
 
-import type { DownloadItem, DownloadRequest, ModSource, Site, SiteFile, SiteFound, SiteMod, SiteSearch } from "./types";
+import type { DownloadItem, DownloadRequest, InstalledMod, ModFile, ModSource, Site, SiteFile, SiteFound, SiteMod, SiteSearch, UpdateInfo } from "./types";
 
 type SiteSource = Extract<ModSource, { type: "site" }>;
 /** What the preview's queue remembers of a download from a site. */
@@ -72,13 +72,14 @@ const NAMES: [string, string | null, string][] = [
 const number = (text: string) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 2 ** 40, 7) + 2 ** 48;
 
 export function siteMock({ params, now, delay, emit, art, queue, held }: Around) {
+  /** The versions its mods have now: "c2" after `news`. */
+  let revision = "c1";
   const file = (id: string, name: string, size: number | null, sums = true): SiteFile => ({ id, name, size, sha256: sums ? "ab".repeat(32) : null, md5: null });
   const make = (site: Site, i: number): SiteMod => {
     const [title, hero, category] = NAMES[i % NAMES.length];
     const id = `${site.id}-${i + 1}`;
     const files = title === "Two Files" ? [file("body", "two-files-body.zip", 7_300_000), file("hat", "two-files-hat.rar", 900_000)] : [file("main", `${title.toLowerCase().replace(/\W+/g, "-")}.zip`, i % 7 === 5 ? null : 2_400_000 + i * 310_000, i % 4 !== 3)];
     const available = i !== 6;
-    const revision = params.has("sitenew") ? "c2" : "c1";
     return {
       id,
       title: i < NAMES.length ? title : `${title} ${Math.floor(i / NAMES.length) + 1}`,
@@ -94,15 +95,16 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
       images: [art(300 + i * 3, title), art(301 + i * 3, title), art(302 + i * 3, title)],
       homepage: i % 2 === 0 ? `https://nightmarket.example/mods/${id}` : null,
       updatedAt: now() - (i + 1) * DAY,
-      release: available ? { id: "r1", revision, version: params.has("sitenew") ? "1.3" : "1.2", publishedAt: now() - (i + 2) * DAY, changelog: i % NAMES.length === 0 ? "- the rain falls **down** now" : null, files } : null,
+      release: available ? { id: "r1", revision, version: revision === "c2" ? "1.3" : "1.2", publishedAt: now() - (revision === "c2" ? 0 : i + 2) * DAY, changelog: i % NAMES.length === 0 ? "- the rain falls **down** now" : null, files } : null,
       number: number(`${site.key}\n${id}`),
       fileNumbers: available ? files.map((f) => number(`${site.key}\n${id}\n${f.id}\n${revision}`)) : [],
     };
   };
-  const lists: Record<string, SiteMod[]> = {
+  const made = (): Record<string, SiteMod[]> => ({
     [MARKET.key]: Array.from({ length: 30 }, (_, i) => make(MARKET, i)),
     [STAGE.key]: Array.from({ length: 4 }, (_, i) => make(STAGE, i)),
-  };
+  });
+  let lists = made();
   let sites: Site[] = params.has("sites") ? [MARKET, STAGE].map((s) => ({ ...s, addedAt: now() - 5 * DAY, readAt: now() - 600, mods: lists[s.key].length })) : [];
   const get = (key: string): Site => {
     const site = sites.find((s) => s.key === key);
@@ -144,7 +146,7 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
   };
   const names = (all: (string | null)[]) => [...new Set(all.filter((x) => x !== null))].sort();
 
-  return {
+  const commands = {
     sites_list: () => sites,
     site_look: ({ url }: { url: string }) => look(url),
     site_add: ({ url, hosts: seen }: { url: string; hosts: string[] }) => {
@@ -236,6 +238,23 @@ export function siteMock({ params, now, delay, emit, art, queue, held }: Around)
         });
       }
       return downloads;
+    },
+  };
+  return {
+    commands,
+    /** The sites publish another version of every mod. */
+    news: () => {
+      revision = "c2";
+      lists = made();
+    },
+    /** What the site has now in place of a file of the library. */
+    update: ({ source }: InstalledMod, { remote }: ModFile): UpdateInfo | null => {
+      const mod = source.type === "site" ? lists[source.site]?.find((m) => m.id === source.listing) : undefined;
+      const at = mod?.release?.files.findIndex((f) => f.id === remote?.id) ?? -1;
+      if (!mod?.release || at < 0 || remote?.revision === mod.release.revision) return null;
+      const { release } = mod;
+      const next = release.files[at];
+      return { fileId: mod.fileNumbers[at], fileName: next.name, fileAdded: release.publishedAt ?? 0, fileSize: next.size ?? 0, downloadUrl: "", version: release.version, checkedAt: now(), remote: { id: next.id, revision: release.revision } };
     },
   };
 }

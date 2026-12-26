@@ -5,8 +5,8 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::downloads::{DownloadItem, DownloadRequest, FromSite};
 use crate::services::sites;
 use crate::state::AppState;
-use dcmm_core::model::{ModSource, Remote};
-use dcmm_core::sites::{find, number, Nsfw, Search, Site, SiteMod};
+use dcmm_core::model::{InstalledMod, ModSource, Remote};
+use dcmm_core::sites::{file_number, find, number, Nsfw, Release, Search, Site, SiteFile, SiteMod};
 use dcmm_core::util;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -79,13 +79,9 @@ pub struct Shown {
 
 impl Shown {
     fn new(key: &str, entry: SiteMod) -> Shown {
-        let file_numbers = entry.release.iter().flat_map(|r| r.files.iter().map(|f| file_number(key, &entry, &f.id, &r.revision))).collect();
+        let file_numbers = entry.release.iter().flat_map(|r| r.files.iter().map(|f| file_number(key, &entry.id, &f.id, &r.revision))).collect();
         Shown { number: number(&[key, &entry.id]), file_numbers, entry }
     }
-}
-
-fn file_number(key: &str, entry: &SiteMod, file: &str, revision: &str) -> u64 {
-    number(&[key, &entry.id, file, revision])
 }
 
 /// Mods of a site that fit a search.
@@ -135,6 +131,69 @@ fn gone(what: &str) -> CmdError {
     CmdError::new("site", format!("The site does not list {what} any more. Read its list again."))
 }
 
+/// The download of a file as the site's list has it now. `replaces`: the mod
+/// of the library, and the key of its file, that it takes the place of.
+fn request(site: &Site, entry: &SiteMod, release: &Release, file: &SiteFile, replaces: Option<(String, String)>) -> DownloadRequest {
+    let (replace_mod_id, replaces_file) = replaces.unzip();
+    DownloadRequest {
+        model: site.key.clone(),
+        item_id: number(&[&site.key, &entry.id]),
+        file_id: file_number(&site.key, &entry.id, &file.id, &release.revision),
+        file_name: file.name.clone(),
+        file_size: file.size.unwrap_or(0),
+        file_added: release.published_at.or(entry.updated_at).unwrap_or(0),
+        name: entry.title.clone(),
+        author: entry.author.clone(),
+        category: entry.category.clone(),
+        hero: entry.hero.clone(),
+        thumbnail: entry.images.first().cloned(),
+        images: entry.images.clone(),
+        description: entry.about(),
+        version: release.version.clone(),
+        nsfw: entry.nsfw == Some(true),
+        replace_mod_id,
+        replaces_file,
+        file_label: None,
+        use_after: false,
+        md5: file.md5.clone(),
+        site: Some(FromSite {
+            site: site.key.clone(),
+            site_name: site.name.clone(),
+            listing: entry.id.clone(),
+            file: Remote { id: file.id.clone(), revision: release.revision.clone() },
+            page: entry.homepage.clone(),
+        }),
+    }
+}
+
+/// The downloads that bring a mod of a site up to date: for each of its files
+/// with an update (only for `file`, by its key, when one is named) what the
+/// site has now.
+pub(crate) fn update_requests(state: &AppState, m: &InstalledMod, file: Option<&str>) -> CmdResult<Vec<DownloadRequest>> {
+    let ModSource::Site { site, listing, .. } = &m.source else { return Ok(Vec::new()) };
+    let wanted: Vec<(&str, &Remote)> =
+        m.files.iter().filter(|f| file.is_none_or(|key| f.key == key)).filter_map(|f| Some((f.key.as_str(), f.update.as_ref()?.remote.as_ref()?))).collect();
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut book = state.sites();
+    let site = sites::usable(book.get(site)?, "its mods are not updated")?.clone();
+    let list = book.mods(&site.key);
+    let entry = list.iter().find(|e| e.id == *listing).ok_or_else(|| gone("this mod"))?;
+    let release = offered(entry)?;
+    wanted
+        .into_iter()
+        .map(|(key, remote)| {
+            let file = release.files.iter().find(|f| f.id == remote.id).ok_or_else(|| gone("this file"))?;
+            Ok(request(&site, entry, release, file, Some((m.id.clone(), key.to_string()))))
+        })
+        .collect()
+}
+
+fn offered(entry: &SiteMod) -> CmdResult<&Release> {
+    entry.release.as_ref().filter(|_| entry.available).ok_or_else(|| CmdError::new("site", "The site does not offer this mod at the moment."))
+}
+
 /// Downloads files of a mod and installs them. The window has asked by then.
 /// A file the library has already, in this version or another, is replaced.
 #[tauri::command]
@@ -145,7 +204,7 @@ pub async fn site_install(app: AppHandle, state: State<'_, AppState>, key: Strin
         let entry = book.mods(&key).iter().find(|m| m.id == id).cloned().ok_or_else(|| gone("this mod"))?;
         (site, entry)
     };
-    let release = entry.release.as_ref().filter(|_| entry.available).ok_or_else(|| CmdError::new("site", "The site does not offer this mod at the moment."))?;
+    let release = offered(&entry)?;
     let (of, listing) = (key.clone(), id.clone());
     let have = state
         .run(move |m| {
@@ -156,36 +215,7 @@ pub async fn site_install(app: AppHandle, state: State<'_, AppState>, key: Strin
     for wanted in files {
         let file = release.files.iter().find(|f| f.id == wanted).ok_or_else(|| gone("this file"))?;
         let old = have.as_ref().and_then(|(id, files)| files.iter().find(|(remote, _)| *remote == file.id).map(|(_, key)| (id.clone(), key.clone())));
-        let request = DownloadRequest {
-            model: key.clone(),
-            item_id: number(&[&key, &entry.id]),
-            file_id: file_number(&key, &entry, &file.id, &release.revision),
-            file_name: file.name.clone(),
-            file_size: file.size.unwrap_or(0),
-            file_added: release.published_at.or(entry.updated_at).unwrap_or(0),
-            name: entry.title.clone(),
-            author: entry.author.clone(),
-            category: entry.category.clone(),
-            hero: entry.hero.clone(),
-            thumbnail: entry.images.first().cloned(),
-            images: entry.images.clone(),
-            description: entry.about(),
-            version: release.version.clone(),
-            nsfw: entry.nsfw == Some(true),
-            replace_mod_id: old.as_ref().map(|(id, _)| id.clone()),
-            replaces_file: old.map(|(_, key)| key),
-            file_label: None,
-            use_after: false,
-            md5: file.md5.clone(),
-            site: Some(FromSite {
-                site: key.clone(),
-                site_name: site.name.clone(),
-                listing: entry.id.clone(),
-                file: Remote { id: file.id.clone(), revision: release.revision.clone() },
-                page: entry.homepage.clone(),
-            }),
-        };
-        state.downloads.enqueue(&app, request).map_err(CmdError::invalid)?;
+        state.downloads.enqueue(&app, request(&site, &entry, release, file, old)).map_err(CmdError::invalid)?;
     }
     Ok(state.downloads.list())
 }

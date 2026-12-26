@@ -13,7 +13,8 @@
 
 use crate::error::{Error, Result as Done};
 use crate::heroes::{hero_key, HeroTable};
-use crate::model::ModKind;
+use crate::model::{InstalledMod, ModFile, ModKind, Remote, UpdateInfo};
+use crate::updates::normalized_name;
 use crate::{keeping, util};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -978,6 +979,52 @@ pub fn find<'a>(mods: &'a [SiteMod], search: &Search) -> Vec<&'a SiteMod> {
         Order::Name => found.sort_by_cached_key(|m| m.title.to_lowercase()),
     }
     found
+}
+
+// ---- updates for mods of the library ----------------------------------------------
+
+/// The number of a file in one version of it.
+pub fn file_number(key: &str, listing: &str, file: &str, revision: &str) -> u64 {
+    number(&[key, listing, file, revision])
+}
+
+/// What the site has now for each file a mod of the library holds, by the
+/// file's key; `None`: the one it holds, or nothing.
+///
+/// A site says itself when the files changed: it gives them another revision.
+/// Most keep a file's name for programs through all versions. Where they do
+/// not, the file goes by its name for people, and an only one by being that.
+pub fn updates(key: &str, entry: Option<&SiteMod>, held: &InstalledMod, now: i64) -> Vec<(String, Option<UpdateInfo>)> {
+    let release = entry.filter(|e| e.available).and_then(|e| e.release.as_ref());
+    let has = |id: &str| held.files.iter().any(|f| f.remote.as_ref().is_some_and(|r| r.id == id));
+    let mut taken: HashSet<&str> = HashSet::new();
+    let mut find = |file: &ModFile| -> Option<UpdateInfo> {
+        let (release, remote) = (release?, file.remote.as_ref()?);
+        if remote.revision == release.revision {
+            return None;
+        }
+        let same = release.files.iter().find(|f| f.id == remote.id);
+        let renamed = || {
+            let free = |f: &&SiteFile| !has(&f.id) && !taken.contains(f.id.as_str());
+            let wanted = normalized_name(&file.file_name);
+            let only = held.files.len() == 1 && release.files.len() == 1;
+            release.files.iter().filter(free).find(|f| only || normalized_name(&f.name) == wanted)
+        };
+        let next = same.or_else(renamed)?;
+        taken.insert(&next.id);
+        Some(UpdateInfo {
+            file_id: file_number(key, &entry?.id, &next.id, &release.revision),
+            file_name: next.name.clone(),
+            file_added: release.published_at.or(entry?.updated_at).unwrap_or(0),
+            file_size: next.size.unwrap_or(0),
+            download_url: String::new(),
+            version: release.version.clone(),
+            checked_at: now,
+            md5: next.md5.clone(),
+            remote: Some(Remote { id: next.id.clone(), revision: release.revision.clone() }),
+        })
+    };
+    held.files.iter().map(|file| (file.key.clone(), find(file))).collect()
 }
 
 #[cfg(test)]

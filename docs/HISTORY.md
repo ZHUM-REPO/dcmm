@@ -841,6 +841,18 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.2.0: updates for mods from other sites.** "Check for updates" (and the check at
+the start) reads the lists of the sites that mods of the library came from again,
+unless that was done in the last five minutes, and `dcmm_core::sites::updates` holds
+them against what is installed. A site says itself when files changed: it gives them
+another revision. The new file is the one with the same name for programs; where a
+site gives new ones with each version, the one with the same name for people, or the
+only one of an only one. The update is noted as every other is (`UpdateInfo`, with
+the site's name for the file in `remote`), so the badge, "Update all", Skip and the
+copy of the former version work as they are. It is fetched as the site has it at that
+moment. Before mods of a site that DCMM is to ask about are updated there is one
+question (`mayUpdate` in the store's `siting.ts`), which can also leave them out.
+
 **1.1.0: mod sources.** Wanted on 26 December 2026, together with plugins, with a
 warning before anything from them is installed. Mods from other sites, in the
 format Deadlock Mod Manager documents for them ("dmm-source", version 1.0), so that a
@@ -870,7 +882,7 @@ site works in both. Written from that description of the format; none of DMM's c
   shows HTML in them as text, and then go through the same sanitizing as
   GameBanana's. Pictures in them come from the site's own hosts or become links.
 - `docs/mod-source` is a small working source to copy; a test reads it.
-- Left for the next versions: a search for updates, the parts an author lets one
+- Left for later versions: a search for updates, the parts an author lets one
   choose from, older releases, and adding a source with a link.
 
 **1.0.0: the first version on the Stable channel.** The program is 0.126.0 with
