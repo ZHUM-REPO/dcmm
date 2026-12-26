@@ -1,12 +1,12 @@
 {
-  "version": "1.0.0",
-  "notes": "The first version on the Stable channel",
+  "version": "1.1.0",
+  "notes": "Mod sources: mods from other sites, after a question",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.0.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0-setup.exe",
-    "size": 6272098,
-    "sha256": "cf1accc8a5a9be5da2ef066b7ab4d593bf18061b4d31ae304b9b58414cec70a9"
+    "name": "DCMM-1.1.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.0-setup.exe",
+    "size": 6396724,
+    "sha256": "220c0b7c61004ae81f23d206f60c0cf78efaf933fa6401cda07fe4ae36c21433"
   },
-  "signature": "C0N5U4S0PUbgYO1QyE1KQikrQWpEaZb626ISjbXEYvPQj7R73WM4xOz8guVb7swndx+pcMkT1AN433l9c3yMAw=="
+  "signature": "jAzdNoVBvYyHiQLGiop+SedCOM/jI9H6JHWHVzZTkPdqDMmiIGdjuu0r0DYsWAVMqLc868xaYJPEMTYdcf5pDw=="
 }
