@@ -1,12 +1,12 @@
 {
-  "version": "1.8.0",
-  "notes": "Your statistics can be limited to a ranked season or to the days from one date to another.",
+  "version": "1.9.0",
+  "notes": "Party on the Stats page: every line-up you and your friends can get, rated by how those heroes do together",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.8.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.8.0-setup.exe",
-    "size": 6511185,
-    "sha256": "196e4958378f37132d59ad4a75b43bd24b574ac0df26623f53385329eee0e542"
+    "name": "DCMM-1.9.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.9.0-setup.exe",
+    "size": 6527046,
+    "sha256": "02bc62b9ec13efc0613d418b117074af51564b6633f3ad12de2b30aeaff3f4a6"
   },
-  "signature": "JwOATS9G2jkoZMOtAI9hofTnnFSpkvLME8/TGf6SW2qZ8loQDiszf8nLpzpLDH4uEKr2WKMfnnXwdqzIIQnmBw=="
+  "signature": "vvgKmHocf+GH2JnOkZRROoRsQaHgvQCn/1m5pxmEsfnGXgRvJUEGRbySHPxwH5+opcB/c9yRFvr6YBCWx7tVBg=="
 }
