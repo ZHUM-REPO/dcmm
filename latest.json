@@ -1,12 +1,12 @@
 {
-  "version": "1.23.0",
-  "notes": "A setup for the first start, step by step",
+  "version": "1.24.0",
+  "notes": "DCMM can dress up for the seasons, each with a small game",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.23.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.23.0-setup.exe",
-    "size": 6648053,
-    "sha256": "7689b26e452ada79763ad761971bac576067288874de5954916e16b7b283cfa7"
+    "name": "DCMM-1.24.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.24.0-setup.exe",
+    "size": 6663260,
+    "sha256": "f7554c7d3293908cba903ed02aa471d1e0a2ce122f4b15df190baa25df25db7c"
   },
-  "signature": "SpsQdDb0U0NFNmfuoqjhBTY08JBFOMwvRflqKsbuXLzPxMZZILaWGgIsaIN+M9vkTguZWRhYMonAVIamq7ojAQ=="
+  "signature": "pJTIVYpYVFe7OqIS9MH0+8fQAZx6xuzW4xJsg1Aze5y4IyJunWs5H7yUZcOj7GqT+FmQCegR0JpHnvb5N7NRAw=="
 }
