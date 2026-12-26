@@ -586,3 +586,24 @@
 .shuffle-field {
   margin-top: 10px;
 }
+
+/* The heroes in the window that shuffles all of them. */
+.shuffle-heroes {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shuffle-heroes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--border);
+}
+
+.shuffle-heroes li > .grow {
+  display: grid;
+}

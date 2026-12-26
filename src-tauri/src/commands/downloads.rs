@@ -140,6 +140,7 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
     // Per mod: what was found for each of its files (by key).
     type FileUpdates = Vec<(String, Option<UpdateInfo>)>;
     let mut found: Vec<(String, FileUpdates)> = Vec::new();
+    let mut needs = Vec::new();
     for (mods, result) in results {
         let json = match result {
             Ok(json) => json,
@@ -158,6 +159,8 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
             continue;
         }
         let files = gamebanana::parse_files(&json);
+        let requires = gamebanana::needed_mods(&gamebanana::parse_requirements(&json));
+        needs.extend(mods.iter().map(|m| (m.id.clone(), requires.clone())));
         let version = json
             .get("_sVersion")
             .and_then(|v| v.as_str())
@@ -199,6 +202,11 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
                 // The mod may have been removed while we were checking.
                 if m.get_mod(&id).is_ok() {
                     m.set_file_updates(&id, updates)?;
+                }
+            }
+            for (id, requires) in needs {
+                if m.get_mod(&id).is_ok() {
+                    m.set_requires(&id, requires)?;
                 }
             }
             Ok(snapshot(m, None))

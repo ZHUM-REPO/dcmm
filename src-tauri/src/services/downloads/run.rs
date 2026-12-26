@@ -142,6 +142,7 @@ pub(super) async fn run(
         nsfw: request.nsfw,
         source: Some(request.source()),
         file_label: request.file_label.clone(),
+        requires: state.downloads.entries().iter().find(|e| e.item.id == id).and_then(|e| e.item.requires.clone()),
     };
     let archive = path.clone();
     let replace = request.replace_mod_id.clone();

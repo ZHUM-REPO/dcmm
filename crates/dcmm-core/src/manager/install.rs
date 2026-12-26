@@ -464,6 +464,7 @@ impl Manager {
             held: previous.as_ref().is_some_and(|p| p.held),
             skipped_update: None,
             files,
+            requires: meta.requires.or_else(|| previous.as_ref().map(|p| p.requires.clone())).unwrap_or_default(),
             recolored: None,
             pictures: None,
             sounds: None,

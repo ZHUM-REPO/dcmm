@@ -1,5 +1,6 @@
 import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect } from "react";
+import { api } from "../lib/api";
 import { formatCount, formatDate } from "../lib/format";
 import { flipped, isMature, veilOf } from "../lib/mature";
 import { modNotices } from "../lib/notices";
@@ -9,6 +10,7 @@ import type { GbSummary, NsfwMode } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import type { Facts } from "../store/state";
+import { ListenButton } from "./ListenButton";
 import { Button, Thumb, Toggle } from "./ui";
 
 const ACTIVE = ["queued", "downloading", "waiting", "installing"];
@@ -127,6 +129,10 @@ function Card({ mod, nsfwMode: nsfwOverride, showComments = false, facts }: ModC
             </span>
           )}
         </div>
+        {/* The top lists say that something is a sound, but not where its clip is. */}
+        {!hidden && (mod.audioUrl || (mod.model === "Sound" && !dated)) && (
+          <ListenButton id={key} name={mod.name} find={async () => mod.audioUrl ?? (await api.gbDetails(mod.model, mod.id)).audioUrl} />
+        )}
         {hidden && (
           <div className="mod-card-veil">
             <span className="flag flag-danger" title={why}>

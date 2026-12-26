@@ -180,6 +180,8 @@ export interface Settings {
   skinsTogether: boolean;
   /** Launching with a map mod switched on asks first. */
   mapModWarning: boolean;
+  /** Say so when a mod that is switched on needs another one that is not. */
+  needsWarning: boolean;
   /** Notice when the game crashes soon after its start. */
   crashCheck: boolean;
   /** The Mods Store has a tab for custom maps. */

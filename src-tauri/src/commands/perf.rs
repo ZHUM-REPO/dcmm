@@ -119,7 +119,7 @@ pub async fn perf_read_gb(state: State<'_, AppState>, page: String, file_id: u64
         Some(files) => files,
         None => {
             let (model, item) = gamebanana::parse_item_url(&page).ok_or_else(|| CmdError::invalid("It is not known which page this file is from."))?;
-            let scan = scans::of_file(&state, model, item, file_id).await;
+            let scan = scans::of_file(&state, model, item, file_id).await.scan;
             if let Some(why) = scans::refusal(&scan, &file_name, unscanned) {
                 return Err(CmdError::new("scan", why));
             }

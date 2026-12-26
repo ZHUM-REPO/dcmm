@@ -403,6 +403,8 @@ export const api = {
   /** The skins shuffled at every modded launch, by hero key. */
   shuffleGet: () => call<{ heroes: Record<string, string[]> }>("shuffle_get"),
   shuffleSet: (hero: string, mods: string[]) => call<{ heroes: Record<string, string[]> }>("shuffle_set", { hero, mods }),
+  /** `ownLook`: each hero's own look takes turns with the skins. */
+  shuffleAll: (on: boolean, ownLook: boolean) => call<{ heroes: Record<string, string[]> }>("shuffle_all", { on, ownLook }),
   modFiles: (id: string) => call<UnitFiles[]>("mod_files", { id }),
   /** The maps a mod brings, by the name the game knows them by. */
   modMaps: (id: string) => call<string[]>("mod_maps", { id }),

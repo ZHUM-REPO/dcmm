@@ -391,6 +391,12 @@ pub async fn shuffle_set(state: State<'_, AppState>, hero: String, mods: Vec<Str
     state.run(move |m| m.set_shuffle(&hero, mods)).await
 }
 
+/// Lets the skins of every hero take turns, or ends all shuffles.
+#[tauri::command]
+pub async fn shuffle_all(state: State<'_, AppState>, on: bool, own_look: bool) -> CmdResult<dcmm_core::shuffle::Shuffle> {
+    state.run(move |m| m.shuffle_all(on, own_look)).await
+}
+
 // -- sharing a profile --------------------------------------------------------
 
 /// A profile ready to be shared.

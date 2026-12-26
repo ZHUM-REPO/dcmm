@@ -31,7 +31,7 @@ use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana::{self, Scan};
 use dcmm_core::manager::InstallPlan;
-use dcmm_core::model::{ModMeta, ModSource, Remote};
+use dcmm_core::model::{ModMeta, ModSource, NeededMod, Remote};
 use dcmm_core::perf_files;
 use dcmm_core::resume::{self, PartRecord};
 use dcmm_core::util;
@@ -218,6 +218,9 @@ pub struct DownloadItem {
     /// What GameBanana's scan says about the file, when that is why it was
     /// not fetched.
     pub scan: Option<Scan>,
+    /// Other mods it needs, as its page said when the file was looked up.
+    #[serde(skip)]
+    pub requires: Option<Vec<NeededMod>>,
     /// Something worth knowing that is not an error, e.g. why a mod was
     /// added switched off.
     pub note: Option<String>,
@@ -378,6 +381,7 @@ impl Downloads {
                     slow: false,
                     error: None,
                     scan: None,
+                    requires: None,
                     note: None,
                     mod_id: None,
                     config: None,

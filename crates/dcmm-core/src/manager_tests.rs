@@ -5,7 +5,7 @@ use crate::deploy::{self, MANIFEST_NAME};
 use crate::linking::{self, Verdict};
 use crate::manager::{InstallPlan, LinkRequest, Manager, ModPatch};
 use crate::model::{
-    InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, ModSource, ReplaceRequest, Settings,
+    InstalledMod, LinkKind, LocalModRequest, LocalPartRef, ModKind, ModMeta, NeededMod, ModSource, ReplaceRequest, Settings,
     UpdateInfo, VpkUnit,
 };
 use crate::recolored::{PaintFrom, PaintRequest};
@@ -2232,6 +2232,7 @@ fn link_request(item: u64, file: u64, kind: LinkKind) -> LinkRequest {
             nsfw: false,
             source: None,
             file_label: None,
+            requires: None,
         },
     }
 }
@@ -2470,6 +2471,28 @@ fn page_file(item: u64, file: u64, name: &str, added: i64, label: &str) -> ModMe
         file_label: Some(label.into()),
         ..ModMeta::default()
     }
+}
+
+/// What another mod is needed for is what its page said last.
+#[test]
+fn a_mod_knows_which_others_it_needs() {
+    let mut w = World::new();
+    let need = |id: u64| NeededMod { model: "Mod".into(), item_id: id, name: format!("Mod {id}") };
+    let meta = |file: u64, requires: Option<Vec<NeededMod>>| ModMeta { requires, ..page_file(701217, file, "a.zip", file as i64, "A") };
+    let first = w.zip_with("a", &[("x.txt", b"1")]);
+    let made = w.manager.install(&first, meta(1, Some(vec![need(709133)])), None).unwrap();
+    assert_eq!(made.requires, [need(709133)]);
+    // An update for which it could not be looked up keeps it, and it is saved.
+    let again = w.zip_with("a2", &[("x.txt", b"2")]);
+    assert_eq!(w.manager.install(&again, meta(2, None), Some(&made.id)).unwrap().requires, [need(709133)]);
+    w.manager.set_requires(&made.id, vec![need(5), need(6)]).unwrap();
+    w.reopen();
+    assert_eq!(w.manager.get_mod(&made.id).unwrap().requires, [need(5), need(6)]);
+    // The author took the list away.
+    w.manager.set_requires(&made.id, Vec::new()).unwrap();
+    w.reopen();
+    assert!(w.manager.get_mod(&made.id).unwrap().requires.is_empty());
+    assert!(w.manager.set_requires("nothing", Vec::new()).is_err());
 }
 
 fn parts_in_use(m: &InstalledMod) -> Vec<(&str, bool)> {

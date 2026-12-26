@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.22.0",
+    "date": "2026-12-26",
+    "added": [
+      "Listen to a sound mod right from its card in the store, on the dashboard and in the Mods Library.",
+      "DCMM asks before you switch on a mod that needs another one which is off or missing, and can switch both on. A mod's window lists what it needs.",
+      "Hero Skins has a Shuffle button for all heroes at once, and Deadlock's own look can take its turn as well.",
+      "Paste the address or the number of a mod from GameBanana into the search of the store or the Mods Library to find it."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.21.0",
     "date": "2026-12-26",
     "added": [

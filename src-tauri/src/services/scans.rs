@@ -1,17 +1,26 @@
 //! What GameBanana's scan says about a file, looked up right before DCMM
 //! fetches it. Nothing its virus scan objected to is downloaded, and nothing
 //! that was not scanned unless somebody was told and wants it all the same.
+//! The same answer says which other mods the submission needs.
 
 use crate::error::CmdError;
 use crate::state::AppState;
 use dcmm_core::gamebanana::{self, Scan, ScanState};
+use dcmm_core::model::NeededMod;
 use std::time::Duration;
 
 /// How long an answer counts: a file can be waiting for its scan.
 const FRESH: Duration = Duration::from_secs(60);
 
+/// What GameBanana says about a file before it is fetched.
+pub struct Looked {
+    pub scan: Scan,
+    /// Other mods that are needed with it; `None`: that could not be found out.
+    pub requires: Option<Vec<NeededMod>>,
+}
+
 /// The result for one file as GameBanana has it now.
-pub async fn of_file(state: &AppState, model: &str, item: u64, file: u64) -> Scan {
+pub async fn of_file(state: &AppState, model: &str, item: u64, file: u64) -> Looked {
     let answer = match gamebanana::files_url(model, item) {
         Ok(url) => state.http.json(&url, FRESH).await,
         Err(e) => Err(CmdError::from(e)),
@@ -19,9 +28,10 @@ pub async fn of_file(state: &AppState, model: &str, item: u64, file: u64) -> Sca
     match answer {
         Ok(json) => {
             let files = gamebanana::parse_files(&json);
-            files.into_iter().find(|f| f.id == file).map_or_else(|| Scan::unscanned("GameBanana does not list this file any more"), |f| f.scan)
+            let scan = files.into_iter().find(|f| f.id == file).map_or_else(|| Scan::unscanned("GameBanana does not list this file any more"), |f| f.scan);
+            Looked { scan, requires: Some(gamebanana::needed_mods(&gamebanana::parse_requirements(&json))) }
         }
-        Err(e) => Scan::unscanned(format!("The result could not be looked up: {}", e.message)),
+        Err(e) => Looked { scan: Scan::unscanned(format!("The result could not be looked up: {}", e.message)), requires: None },
     }
 }
 

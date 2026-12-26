@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ListenButton } from "../components/ListenButton";
 import { ModCard } from "../components/ModCard";
 import { StorageNotice } from "../components/Storage";
 import { useVeil } from "../lib/useMature";
@@ -112,6 +113,7 @@ function Featured({ picks }: { picks: Pick[] }) {
                 <Eye size={13} aria-hidden /> {formatCount(current.views)}
               </span>
             )}
+            {current.audioUrl && <ListenButton key={`${current.model}:${current.id}`} id={`banner:${current.model}:${current.id}`} name={current.name} find={async () => current.audioUrl} worded />}
           </div>
         </div>
         <button type="button" className="featured-view" onClick={open}>
@@ -314,7 +316,7 @@ export function Dashboard() {
   // The top lists carry only a small picture: the banner asks for the mod's own pictures.
   const weeklyKey = weekly ? `${weekly.mod.model}:${weekly.mod.id}` : "";
   const weeklyPage = useAsync(async () => (weekly ? api.gbDetails(weekly.mod.model, weekly.mod.id) : null), [weeklyKey], "the week's top mod");
-  const weeklyMod = weekly && weeklyPage.data && weeklyPage.data.id === weekly.mod.id && weeklyPage.data.images.length > 0 ? { ...weekly.mod, images: weeklyPage.data.images, views: weeklyPage.data.views } : weekly?.mod;
+  const weeklyMod = weekly && weeklyPage.data && weeklyPage.data.id === weekly.mod.id && weeklyPage.data.images.length > 0 ? { ...weekly.mod, images: weeklyPage.data.images, views: weeklyPage.data.views, audioUrl: weeklyPage.data.audioUrl } : weekly?.mod;
   const picks: Pick[] = [
     ...(weekly && weeklyMod ? [{ mod: weeklyMod, kicker: "Top mod of the week on GameBanana", description: weekly.description }] : []),
     ...featured

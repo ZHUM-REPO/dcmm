@@ -186,6 +186,7 @@ export const useApp = create<AppStore>((set, get) => ({
               } else {
                 get().toast("success", `${item.isUpdate ? "Updated" : "Installed"} "${item.name}"`);
               }
+              if (modId) get().tellNeeds(modId);
             } else if (item.status === "failed") {
               announced.add(item.id);
               get().toast("error", `"${item.name}" failed: ${item.error ?? "unknown error"}`);

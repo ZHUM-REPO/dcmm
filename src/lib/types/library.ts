@@ -82,6 +82,13 @@ export interface ModFile {
   remote?: Remote | null;
 }
 
+/** Another submission on GameBanana that a mod needs. */
+export interface NeededMod {
+  model: string;
+  itemId: number;
+  name: string;
+}
+
 export interface InstalledMod {
   id: string;
   name: string;
@@ -105,6 +112,8 @@ export interface InstalledMod {
   update: UpdateInfo | null;
   /** The files it holds from its GameBanana page; none for a mod from disk. */
   files: ModFile[];
+  /** Other mods it needs, by what its page on GameBanana says. */
+  requires?: NeededMod[];
   /** Set once the user renamed the mod or chose its hero; updates then keep that value. */
   nameEdited?: boolean;
   heroEdited?: boolean;

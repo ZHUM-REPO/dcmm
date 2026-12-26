@@ -32,6 +32,9 @@ Marks used below:
 | Sort by downloads, rating, release date, last update | newest, last updated, likes, views, downloads (since 0.4.0 also together with a search and a category); since 0.9.0 also oldest, name (A to Z, Z to A), most commented and latest comment, with comment counts on the cards; no rating, because GameBanana has none (likes are the nearest) |
 | Grid or list view (**2.4**), pages or continuous scrolling, a default sort | since 0.10.0: grid or list view (remembered), continuous scrolling as a setting (pages stay the default), and a default order in Settings that Reset goes back to; since 0.4.0 the store keeps its section, search, category, order and page, and order and category survive a restart. Since 0.17.0 the list is also put back at the scroll position you left it at |
 | Mod page: image and video gallery, requirements checked against your profile, author changelog, license tab (**2.4**), comments, "View original post", "Support the author" | pictures, description, files, audio preview, credits, links; since 0.11.0 also requirements checked against the active profile, the author's changelog, comments (read-only, most popular first), a License tab with the author's terms, and buttons for the author's video and donation links. Since 0.19.0 YouTube and Vimeo videos play in the gallery after a click (nothing loads before), each comment has "Reply on GameBanana", and a mod whose author turned comments off says so. "Open on GameBanana" is DCMM's "View original post"; as in DMM, replies are counted and answered on GameBanana |
+| Sound mods play from their cards, one at a time, in the store, on the dashboard and in the library | since 1.22.0, with the time and how far it is; before that only on the mod's page |
+| Search by the number or the address of a mod | since 1.22.0 in the store and the library |
+| A warning when a mod is switched on whose requirements are missing | since 1.22.0: DCMM asks, and can switch on what is only off; also for several mods at once, and as a list in the mod's window |
 | Notices on a mod: outdated, obsolete, stale (many open reports), withheld by GameBanana staff, updated recently | since 0.12.0: "Obsolete" and "Outdated" flags on cards, and notices on the mod's page for obsolete, outdated, withheld and updated in the last 7 days. Not there: "stale", which counts broken-mod reports on DMM's server (**S**) |
 | Author pages | since 0.13.0: the author's name on a card or a mod's page opens their picture, join date, subscribers, donation links, contacts (since 1.18.0) and everything they published for Deadlock, with the store's search, order and filters. Not there: the "verified author" badge, socials and Commission button, which come from DMM's own service (**S**) |
 | Collections | since 0.14.0: a Collections tab with GameBanana's collections for Deadlock (search, order, size filter), a collection's page with a search inside it, and downloading all of its mods or the ticked ones in one go. Not there: DMM's "Featured this week" row, which is chosen on its server (**S**) |
@@ -76,7 +79,7 @@ Marks used below:
 |---|---|
 | Sounds and other hero mods listed separately from skins | since 0.64.0: a hero's other mods (voice lines, effects) are counted on its card and listed below its skins, each with its own switch |
 | Setting to allow several skins per hero | since 0.65.0, and by default since 0.101.0: each skin is switched by itself (**Settings > Mods > Allow several skins per hero**); before a second one goes on, DCMM says which files both change and asks which one counts |
-| Skin randomizer: shuffle chosen skins at every launch | since 0.66.0: **Shuffle** in a hero's window; "Launch modded" puts another of the ticked skins on every time |
+| Skin randomizer: shuffle chosen skins at every launch | since 0.66.0: **Shuffle** in a hero's window; "Launch modded" puts another of the ticked skins on every time. Since 1.22.0 also for all heroes at once, and with the hero's own look among them |
 | 3D preview of supported models (**L**) | since 0.78.0: a mod's models in 3D (its page, the right-click menu, Hero Skins), each variant, compared with the game's own and with all mods that are on, weapon positions and other looks, save as a picture. Since 0.91.0 the hero moves in all of the game's animations. Since 0.112.0 what hangs on a model (coats, hair, straps, chains) hangs and swings as its cloth setup says, with a switch to hold it still. Since 0.113.0 the effects a model shows by itself (a glow, sparks, smoke) move on it, and glass is see-through. Since 0.114.0 the effects of abilities play with the movements they belong to, or one by itself from a list, also for a mod that changes only effects |
 | Next-match skins and hero portraits (**R**: "a penalty can't be ruled out", Windows only) | no, on purpose: it touches the running game |
 
@@ -221,5 +224,8 @@ first:
    1.18.0 where to find an author, and 1.19.0 pages of one's own on the profile.
 4. What going through DMM's own documentation page by page showed after that: 1.20.0
    has the public list of community servers, and 1.21.0 fetches what such a server needs.
+5. The small things that were left: 1.22.0 has sounds that play from their cards, the
+   question about mods that others need, the shuffle for all heroes, and the search by
+   number or address.
 
 Other interface languages come last.

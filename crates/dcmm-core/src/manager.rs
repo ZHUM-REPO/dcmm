@@ -37,7 +37,7 @@ use crate::heropics::{self, PicturesRequest};
 use crate::keeping::{self, Damage};
 use crate::live;
 use crate::model::{
-    DeployMethod, HeroEffects, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, Recolored, ReplaceRequest, Settings,
+    DeployMethod, HeroEffects, HeroPictures, HeroSounds, InstalledMod, LinkKind, LocalModRequest, LocalPart, LocalPreview, ModFile, ModKind, ModMeta, ModSource, NeededMod, Recolored, ReplaceRequest, Settings,
     UnmanagedFile, UpdateInfo, VpkUnit,
 };
 use crate::paths::AppPaths;

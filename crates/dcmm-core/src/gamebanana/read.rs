@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::error::{Error, Result};
+use crate::model::NeededMod;
 use crate::updates::RemoteFile;
 use crate::GAMEBANANA_GAME_ID;
 use serde_json::Value;
@@ -223,6 +224,43 @@ pub fn is_removed(v: &Value) -> bool {
     flag(v, "_bIsTrashed") || flag(v, "_bIsWithheld") || flag(v, "_bIsPrivate")
 }
 
+/// What a submission needs, as its author listed it: pairs of a name and,
+/// usually, a link.
+pub fn parse_requirements(v: &Value) -> Vec<Requirement> {
+    v.get("_aRequirements")
+        .map(items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|pair| {
+            let pair = pair.as_array()?;
+            let name = pair.first()?.as_str()?.trim().to_string();
+            if name.is_empty() {
+                return None;
+            }
+            let url = pair
+                .get(1)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|u| https_host(u).is_some())
+                .map(str::to_string);
+            let item = url.as_deref().and_then(parse_item_url);
+            Some(Requirement {
+                name,
+                model: item.map(|(model, _)| model.to_string()),
+                item_id: item.map(|(_, id)| id),
+                url,
+            })
+        })
+        .take(20)
+        .collect()
+}
+
+/// The other mods, sounds and works in progress among what a submission needs.
+pub fn needed_mods(requirements: &[Requirement]) -> Vec<NeededMod> {
+    let needed = requirements.iter().filter_map(|r| Some(NeededMod { model: r.model.clone()?, item_id: r.item_id?, name: r.name.clone() }));
+    needed.take(12).collect()
+}
+
 /// Parses a `ProfilePage` response.
 pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
     if let Some(code) = text(v, "_sErrorCode") {
@@ -277,34 +315,7 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         .take(8)
         .collect();
 
-    // Requirements are pairs of a name and, usually, a link.
-    let requirements = v
-        .get("_aRequirements")
-        .map(items)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|pair| {
-            let pair = pair.as_array()?;
-            let name = pair.first()?.as_str()?.trim().to_string();
-            if name.is_empty() {
-                return None;
-            }
-            let url = pair
-                .get(1)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|u| https_host(u).is_some())
-                .map(str::to_string);
-            let item = url.as_deref().and_then(parse_item_url);
-            Some(Requirement {
-                name,
-                model: item.map(|(model, _)| model.to_string()),
-                item_id: item.map(|(_, id)| id),
-                url,
-            })
-        })
-        .take(20)
-        .collect();
+    let requirements = parse_requirements(v);
 
     let support = v.get("_aSubmitter").map(support_links).unwrap_or_default();
 

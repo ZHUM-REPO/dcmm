@@ -177,6 +177,8 @@ fn other_urls() {
     assert!(files_url("Mod", 9).unwrap().contains("/Mod/9?_csvProperties=_idRow,_sName,_sVersion,_aFiles,"));
     assert!(files_url("Sound", 9).unwrap().contains("/Sound/9?_csvProperties=_idRow,_sName,_aFiles,"));
     assert!(files_url("Wip", 9).unwrap().contains("/Wip/9?_csvProperties=_idRow,_sName,_aFiles,"));
+    // A work in progress has no list of requirements, and asking for it is an error (seen on 26 December 2026).
+    assert!(files_url("Mod", 9).unwrap().contains(",_aRequirements,") && files_url("Sound", 9).unwrap().contains(",_aRequirements,") && !files_url("Wip", 9).unwrap().contains("_aRequirements"));
     assert_eq!(
         categories_url("mod").unwrap(),
         "https://gamebanana.com/apiv11/Util/ModCategory/NestedStructure?_idGameRow=20948"
@@ -285,6 +287,9 @@ fn the_mod_page_extras_are_read_and_only_https_links_are_kept() {
             ("Bad link", None, None, false),
         ]
     );
+    // Only what can be had from GameBanana can be looked for in the library.
+    assert_eq!(needed_mods(&d.requirements).iter().map(|n| (n.name.as_str(), n.model.as_str(), n.item_id)).collect::<Vec<_>>(), [("Base pack", "Mod", 703045), ("A sound", "Sound", 12)]);
+    assert!(parse_requirements(&json!({"_aRequirements": null})).is_empty());
     assert_eq!(d.support.len(), 1);
     assert_eq!((d.support[0].description.as_str(), d.support[0].url.as_str()), ("Ko-fi Profile", "https://ko-fi.com/someone"));
     assert_eq!(d.license_terms.allowed, vec!["Share it"]);

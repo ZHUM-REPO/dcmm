@@ -295,6 +295,7 @@ let settings: Settings = {
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, party: true, texts: params.has("discord") ? { match: discordOwn({ top: "Losing as {hero}" }) } : {}, buttons: [], inList: "name", presets: [] },
   skinsTogether: true,
   mapModWarning: true,
+  needsWarning: true,
   crashCheck: true,
   storeMapsTab: params.has("mapstab"),
   outdatedBefore: "2026-10-16",
@@ -873,6 +874,13 @@ function modFonts(mod: InstalledMod): ModFont[] {
     return { file, family, style, size: 60_000, replaces: games, same: false, beatenBy: beaten ? (above?.name ?? null) : null, inGame: on(mod) && !beaten, problem: null };
   });
 }
+// ?needs: "Minimal Health Bars" needs a mod that is off, "Jazz Club Menu Music"
+// one that is not in the library. All three are off, and a mod from the store
+// needs what its page says.
+if (params.has("needs")) {
+  const needs: Record<string, [name: string, id: number]> = { "Minimal Health Bars": ["Clean Minimap", 7009], "Jazz Club Menu Music": ["A mod that is not installed", 5001] };
+  for (const mod of mods) if (needs[mod.name]) mod.requires = [{ model: "Mod", itemId: needs[mod.name][1], name: needs[mod.name][0] }];
+}
 // ?mapmod: a map mod that is switched on.
 if (params.has("mapmod")) mods.push(installed(10, "Rooftop Arena", "map", null, { category: "Maps" }));
 // ?files: "Midnight Haze" holds three files of its page: two color schemes
@@ -905,7 +913,7 @@ for (const mod of mods) syncFiles(mod);
 let profiles: { active: string; profiles: Profile[] } = {
   active: "default",
   profiles: [
-    { id: "default", name: "Default", createdAt: now() - 30 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i !== 3 })) },
+    { id: "default", name: "Default", createdAt: now() - 30 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i !== 3 && !(params.has("needs") && ["Minimal Health Bars", "Clean Minimap", "Jazz Club Menu Music"].includes(m.name)) })) },
     { id: "ranked", name: "Ranked", createdAt: now() - 9 * DAY, entries: mods.map((m, i) => ({ modId: m.id, enabled: i === 4 })) },
   ],
 };
@@ -1393,6 +1401,17 @@ const ADJECTIVES = ["Neon", "Noir", "Brass", "Midnight", "Velvet", "Crimson", "I
 const NOUNS = ["Enforcer", "Detective", "Automaton", "Phantom", "Showman", "Alchemist", "Drifter", "Sentinel", "Trickster", "Warden", "Oracle", "Smuggler"];
 const OTHER = ["Minimal Health Bars", "Compact Kill Feed", "Jazz Club Menu Music", "Vinyl Hit Sounds", "Clean Minimap", "Art Deco Loading Screen", "Quiet Announcer", "Rooftop Practice Map", "Brighter Souls", "Classic Font Pack"];
 
+/** A clip to listen to in the preview: three seconds of silence, as a WAV file. */
+const SILENCE = (() => {
+  const samples = 3 * 8000;
+  const word = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255);
+  const half = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255);
+  const format = `fmt ${word(16)}${half(1)}${half(1)}${word(8000)}${word(8000)}${half(1)}${half(8)}`;
+  return `data:audio/wav;base64,${btoa(`RIFF${word(36 + samples)}WAVE${format}data${word(samples)}${"\x80".repeat(samples)}`)}`;
+})();
+/** Which of the made-up mods are sounds. */
+const isSoundName = (name: string) => /Menu Music|Hit Sounds|Announcer/.test(name);
+
 const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
   const skin = i % 4 !== 3;
   const hero = HEROES[i % HEROES.length];
@@ -1406,7 +1425,7 @@ const CATALOGUE: GbSummary[] = Array.from({ length: 150 }, (_, i) => {
     profileUrl: `https://gamebanana.com/mods/${5000 + i}`,
     thumbnail: art(i * 7 + 3, name),
     images: [art(i * 7 + 3, name), art(i * 7 + 4, name), art(i * 7 + 5, name)],
-    audioUrl: null,
+    audioUrl: isSoundName(name) ? SILENCE : null,
     author: ["nightowl", "brassworks", "velvetfox", "kiln", "ashgrove"][i % 5],
     authorId: 900 + (i % 5),
     authorAvatar: null,
@@ -1523,8 +1542,6 @@ function gbList(query: GbQuery): GbPage {
 const REQUIRED_INSTALLED = { id: 7003, name: "Brass Automaton Abrams" };
 const REQUIRED_MISSING = { id: 5001, name: "A mod that is not installed" };
 
-/** A WAV file with no samples in it. */
-const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 
 /** What GameBanana's scan says about the files of a page. ?scans: not only good things. */
 function scanOf(id: number): Scan {
@@ -1561,14 +1578,16 @@ function gbDetails(id: number): GbDetails {
       updateCount: 0,
     };
   }
-  const summary = CATALOGUE.find((m) => m.id === id);
+  // The library's sound mod has a page as well, with something to listen to.
+  const mine = mods.find((m) => m.kind === "sound" && m.source.type === "gameBanana" && m.source.itemId === id);
+  const summary = CATALOGUE.find((m) => m.id === id) ?? (mine && { ...CATALOGUE[3], id, name: mine.name });
   if (!summary) throw { code: "gamebanana", message: "GameBanana: this mod does not exist (preview data)." };
   const slug = summary.name.toLowerCase().replace(/\W+/g, "_");
   const newer = pageEntry(id)?.files.flatMap((f) => (f.update ? [f.update] : [])) ?? [];
   return {
     ...summary,
     // A mod that replaces sounds has a preview to listen to (here: a moment of silence).
-    audioUrl: /Menu Music|Hit Sounds|Announcer/.test(summary.name) ? SILENCE : summary.audioUrl,
+    audioUrl: isSoundName(summary.name) ? SILENCE : summary.audioUrl,
     descriptionHtml: `<p><b>${summary.name}</b> is placeholder content for the DCMM interface preview.</p><ul><li>Replaces the default look</li><li>Works with the current patch</li></ul><p>Made-up link: <a href="https://example.com/">example.com</a></p>`,
     shortDescription: "A made-up mod used to preview the interface.",
     version: "1.2",
@@ -1809,6 +1828,7 @@ function tick() {
             mod.source = { ...mod.source, model: request.model, itemId: request.itemId, fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded };
             mod.files = [{ key: String(request.fileId), fileId: request.fileId, fileName: request.fileName, fileAdded: request.fileAdded, label: request.fileLabel, installedAt: now(), update: null, remote: request.from?.file }];
             mod.thumbnail = request.thumbnail ?? mod.thumbnail;
+            if (params.has("needs")) mod.requires = gbDetails(request.itemId).requirements.flatMap((r) => (r.model && r.itemId ? [{ model: r.model, itemId: r.itemId, name: r.name }] : []));
             if (request.from) Object.assign(mod, { source: request.from, author: request.author, category: request.category, hero: request.hero, description: request.description, version: request.version, images: request.images });
           }
           for (const u of mod.units) u.part ??= mod.files[0]?.key ?? null;
@@ -2607,11 +2627,12 @@ const commands: Record<string, (args: Args) => unknown> = {
       const picks: string[] = [];
       for (const ids of Object.values(shuffles)) {
         const entries = activeProfile().entries.filter((e) => ids.includes(e.modId));
-        const next = entries.find((e) => !e.enabled) ?? entries[0];
-        if (!next) continue;
+        const own = ids.includes("own-look") && entries.some((e) => e.enabled);
+        const next = own ? null : (entries.find((e) => !e.enabled) ?? entries[0]);
+        if (next === undefined) continue;
         for (const e of entries) e.enabled = e === next;
-        const mod = mods.find((m) => m.id === next.modId);
-        if (mod) picks.push(`${mod.hero}: ${mod.name}`);
+        const mod = mods.find((m) => m.id === (next ?? entries[0]).modId);
+        if (mod) picks.push(`${mod.hero}: ${next ? mod.name : "Deadlock's own look"}`);
       }
       const count = activeProfile().entries.filter((e) => e.enabled).length;
       await step("apply", (count === 0 ? "no mods are switched on" : `${count} mod file${count === 1 ? "" : "s"} in place`) + (picks.length > 0 ? `; shuffled ${picks.join(", ")}` : ""));
@@ -2879,6 +2900,16 @@ const commands: Record<string, (args: Args) => unknown> = {
     const key = a.hero.toLowerCase().replace(/[^a-z0-9]/g, "");
     const { [key]: _before, ...rest } = shuffles;
     shuffles = a.mods.length >= 2 ? { ...rest, [key]: a.mods } : rest;
+    return { heroes: shuffles };
+  },
+  shuffle_all: (a: { on: boolean; ownLook: boolean }) => {
+    const byHero = new Map<string, string[]>();
+    for (const m of a.on ? mods : []) {
+      if (!m.hero || (m.kind !== "skin" && !m.category?.toLowerCase().includes("skin"))) continue;
+      const key = m.hero.toLowerCase().replace(/[^a-z0-9]/g, "");
+      byHero.set(key, [...(byHero.get(key) ?? []), m.id]);
+    }
+    shuffles = Object.fromEntries([...byHero].map(([key, ids]) => [key, a.ownLook ? [...ids, "own-look"] : ids]).filter(([, ids]) => ids.length >= 2));
     return { heroes: shuffles };
   },
   // Two skins of a hero clash in 27 files here; ?skinparts: the second one is a

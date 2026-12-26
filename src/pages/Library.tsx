@@ -15,6 +15,7 @@ import { heroKey, kindLabel, plural } from "../lib/format";
 import { effectsOf } from "../lib/health";
 import { heroesOf, heroNamesOf } from "../lib/heroOf";
 import { logger } from "../lib/log";
+import { isNamed } from "../lib/itemText";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { usePlace } from "../lib/place";
 import { readPref, writePref } from "../lib/prefs";
@@ -129,7 +130,7 @@ export function Library() {
   const needle = text.trim().toLowerCase();
   const filtering = needle !== "" || status !== "all" || kind !== "all" || hero !== "";
   const matching = ordered.filter(({ mod, enabled }) => {
-    if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle))) return false;
+    if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle)) && !isNamed(mod, needle)) return false;
     if (kind !== "all" && mod.kind !== kind) return false;
     if (hero) {
       const its = heroesByMod.get(mod.id) ?? [];

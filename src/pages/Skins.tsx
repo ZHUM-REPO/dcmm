@@ -1,10 +1,12 @@
 import { AudioLines, Check, Compass, Images, Paintbrush, Shirt, Shuffle, Sparkles, Square, SquareCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PreviewButton, PreviewIcon } from "../components/ModelPreview";
+import { ShuffleDialog } from "../components/ShuffleDialog";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Thumb, Toggle } from "../components/ui";
 import { api } from "../lib/api";
 import { heroKey, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
+import { OWN_LOOK } from "../lib/shuffle";
 import type { Hero, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile, isSkin } from "../store/selectors";
@@ -93,12 +95,13 @@ export function Skins() {
   const toast = useApp((s) => s.toast);
   // The skins that take turns at every modded launch, by hero.
   const shuffle = useAsync(() => api.shuffleGet(), [], "skin shuffle");
-  const shuffled = (group: HeroGroup) => (shuffle.data?.heroes[group.key] ?? []).filter((id) => group.skins.some((s) => s.id === id));
+  const [shuffling, setShuffling] = useState(false);
+  const shuffled = (group: HeroGroup) => (shuffle.data?.heroes[group.key] ?? []).filter((id) => id === OWN_LOOK || group.skins.some((s) => s.id === id));
   const setShuffle = async (group: HeroGroup, ids: string[]) => {
     const saved = await run("shuffle", () => api.shuffleSet(group.name, ids));
     if (!saved) return;
     shuffle.setData(saved);
-    if (ids.length === 1) toast("info", `A shuffle needs two skins, so ${group.name}'s is off.`);
+    if (ids.length === 1) toast("info", `A shuffle needs two looks to choose from, so ${group.name}'s is off.`);
   };
   const isOn = (mod: InstalledMod) => activeProfile(library).entries.some((e) => e.modId === mod.id && e.enabled);
   const select = async (hero: string, modId: string | null) => {
@@ -129,6 +132,11 @@ export function Skins() {
             <Button data-hint="hero-own" icon={<AudioLines size={15} aria-hidden />} title="Abilities, weapon, steps and voice: sounds of your own for a hero, or none" onClick={() => setPicking("sounds")}>
               Hero sounds
             </Button>
+            {groups.some((g) => g.skins.length > 0) && (
+              <Button icon={<Shuffle size={15} aria-hidden />} title="Another skin at every modded launch, for as many heroes as you like" onClick={() => setShuffling(true)}>
+                Shuffle
+              </Button>
+            )}
             <Button variant="primary" icon={<Compass size={15} aria-hidden />} onClick={() => browseFor("")}>
               Find skins
             </Button>
@@ -149,6 +157,10 @@ export function Skins() {
           ))}
           {unassigned.length > 4 && ", …"}. Open one to set its hero.
         </Notice>
+      )}
+
+      {shuffling && shuffle.data && (
+        <ShuffleDialog heroes={groups.filter((g) => g.skins.length > 0)} shuffles={shuffle.data.heroes} onChange={(heroes) => shuffle.setData({ heroes })} onClose={() => setShuffling(false)} />
       )}
 
       {groups.length === 0 ? (
@@ -186,7 +198,7 @@ Skins and other mods made for one hero appear here, grouped by hero.
                       </Badge>
                     )}
                     {shuffled(group).length > 0 && (
-                      <Badge tone="info" title={`Another of ${shuffled(group).length} skins at every modded launch`}>
+                      <Badge tone="info" title={`Another of ${shuffled(group).length} looks at every modded launch`}>
                         <Shuffle size={11} aria-hidden /> shuffle
                       </Badge>
                     )}
@@ -286,6 +298,17 @@ Skins and other mods made for one hero appear here, grouped by hero.
                 {current.active.length === 0 && <Check size={18} aria-hidden />}
               </button>
               <PreviewIcon label={`Look at ${current.name} without mods in 3D`} onOpen={() => showPreview({ hero: current.name })} />
+              {shuffled(current).length > 0 && (
+                <label className="shuffle-tick" title="Takes part in the shuffle">
+                  <input
+                    type="checkbox"
+                    aria-label="The default look takes part in the shuffle"
+                    checked={shuffled(current).includes(OWN_LOOK)}
+                    onChange={(e) => void setShuffle(current, e.target.checked ? [...shuffled(current), OWN_LOOK] : shuffled(current).filter((id) => id !== OWN_LOOK))}
+                  />
+                  <Shuffle size={13} aria-hidden />
+                </label>
+              )}
             </li>
             {current.skins.map((skin) => {
               const selected = several ? current.active.some((m) => m.id === skin.id) : current.active[0]?.id === skin.id;
@@ -338,16 +361,18 @@ Skins and other mods made for one hero appear here, grouped by hero.
               </Notice>
             );
           })}
-          {current.skins.length >= 2 && (
+          {current.skins.length >= 1 && (
             <div className="field field-inline shuffle-field">
               <span className="field-text">
                 <span className="field-label">Shuffle</span>
-                <span className="field-hint">"Launch modded" puts another of the ticked skins on every time.</span>
+                <span className="field-hint">
+                  {current.skins.length >= 2 ? '"Launch modded" puts another of the ticked skins on every time.' : '"Launch modded" changes between this skin and Deadlock\'s own look.'}
+                </span>
               </span>
               <Toggle
                 checked={shuffled(current).length > 0}
                 label={`Shuffle the skins of ${current.name} at every launch`}
-                onChange={(on) => void setShuffle(current, on ? current.skins.map((s) => s.id) : [])}
+                onChange={(on) => void setShuffle(current, on ? [...current.skins.map((s) => s.id), ...(current.skins.length === 1 ? [OWN_LOOK] : [])] : [])}
               />
             </div>
           )}

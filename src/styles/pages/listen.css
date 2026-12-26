@@ -1,0 +1,53 @@
+/* The clip of a sound mod, played where the mod is listed. */
+
+.listen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 17px;
+  /* What was heard so far fills the button from the left. */
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 32%, var(--bg)) var(--played, 0%), var(--bg) var(--played, 0%));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.listen:hover:not(:disabled),
+.listen.on {
+  border-color: var(--accent);
+}
+
+.listen-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mod-card-media .listen {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Sounds have no picture on GameBanana: the button stands where one would be. */
+.mod-card-media:has(.listen) .thumb-empty svg {
+  visibility: hidden;
+}
+
+/* In a list the picture is small, and in the library a line has little room. */
+.mod-grid.as-list .listen,
+.row-actions .listen {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.featured-meta .listen {
+  height: 28px;
+}

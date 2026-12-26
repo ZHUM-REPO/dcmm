@@ -9,6 +9,7 @@ import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
 import { useAsync, useDebounced } from "../lib/hooks";
+import { itemOf } from "../lib/itemText";
 import { usePlace } from "../lib/place";
 import { logger } from "../lib/log";
 import { SORTS } from "../lib/storeSorts";
@@ -199,6 +200,7 @@ function GameBananaStore() {
   // Everything the store shows lives in the app's state, so leaving the page
   // and coming back finds the same section, search, category, order and page.
   const filters = useApp((s) => s.storeFilters);
+  const showMod = useApp((s) => s.showMod);
   const setFilters = useApp((s) => s.setStoreFilters);
   const resetFilters = useApp((s) => s.resetStoreFilters);
   const leaveAuthor = useApp((s) => s.leaveAuthor);
@@ -219,7 +221,9 @@ function GameBananaStore() {
   // more together with the new category and order.
   const typed = useDebounced(searchText.trim(), 450);
   // A single letter matches nearly everything; wait for a second one.
-  const search = searchText.trim() === "" ? "" : typed.length >= 2 ? typed : "";
+  // One page of GameBanana, by its address or its number. An address is no name to search for.
+  const named = itemOf(searchText, model);
+  const search = searchText.trim() === "" || /gamebanana\.com/i.test(searchText) ? "" : typed.length >= 2 ? typed : "";
 
   const categories = useAsync<GbCategory[]>(() => api.gbCategories(model), [model], "categories");
   // Maps are GameBanana's "Maps" category of the Mods section.
@@ -400,6 +404,11 @@ function GameBananaStore() {
         <Collections nsfwMode={nsfwMode} />
       ) : (
         <>
+      {named && (
+        <Notice tone="info" actions={<Button onClick={() => showMod(named)}>Open it</Button>}>
+          That names one page on GameBanana: {named.model === "Mod" ? "mod" : named.model === "Sound" ? "sound" : "work in progress"} {named.id}.
+        </Notice>
+      )}
       {author && (
         <AuthorHeader
           author={author}
@@ -419,6 +428,9 @@ function GameBananaStore() {
             aria-label="Search GameBanana"
             value={searchText}
             onChange={(e) => change({ searchText: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && named) showMod(named);
+            }}
           />
           {searchText && (
             <button type="button" className="search-clear" aria-label="Clear search" onClick={() => change({ searchText: "" })}>

@@ -8,6 +8,7 @@ import { kindLabel } from "../../lib/format";
 import { originMark } from "../../lib/modFiles";
 import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
+import { LibraryClip } from "../ListenButton";
 import { ModThumb } from "../ModThumb";
 import { HealthMark, SelectBox, type Selecting } from "./marks";
 import { downloadedText, filesInUse, HELD_TITLE, MISSING_TITLE } from "./words";
@@ -86,6 +87,7 @@ export function Card({ mod, enabled, priority, conflict, recent, health, selecti
             </span>
           )}
         </div>
+        {!selecting.active && <LibraryClip mod={mod} />}
         {priority && (
           <span className="mod-card-order" title="Position in the load order">
             #{priority}

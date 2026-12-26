@@ -102,6 +102,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   (GameBanana's name filter). Category, sub-category and sort order apply to
   what is found: "Most liked" with a search and a category lists the most
   liked matching mods of that category first.
+- **The address or number of a page** on GameBanana, pasted into the search,
+  opens that page. The search of the Mods Library knows both as well.
 - **Sort orders**: Recently active (GameBanana's own order), Newest, Last
   Updated, Most liked, Most viewed, Most downloaded, Most commented, Latest
   comment, Oldest, Name A to Z and Name Z to A. With one of the two comment
@@ -245,6 +247,13 @@ Everything, by subject. The short list is in the [README](../README.md).
   beyond that is placed in folders of DCMM's own beside it (`addons_dcmm2` and so on,
   up to 990 VPKs in all), which the game loads after the first, in your load order.
   They are gone again when they are not needed.
+- **Mods that need others**: some authors list other mods that theirs does not
+  work without. DCMM reads that list with each file it fetches and each time it
+  looks for updates. When you switch such a mod on and the other one is off or
+  not in your library, it says so and offers to switch both on or to look at the
+  missing one; the mod's window lists what it needs. Settings > Mods can turn the
+  question off. Something an author asks for from outside GameBanana is only on
+  the mod's page in the store.
 - **Right-click menu** on a library mod: open, switch, select, group, copy its
   GameBanana link, show its VPK in the game folder, open its storage folder,
   update, reinstall or remove it.
@@ -341,7 +350,9 @@ without a comparison, or against one, is recorded as such and shown that way.
   that are no skins (voice lines, effects), each with its own switch, apart from
   the choice of a skin.
 - **Skin shuffle**: on the Hero Skins page a hero's skins can take turns.
-  "Launch modded" then puts another of the ticked skins on every time.
+  "Launch modded" then puts another of the ticked skins on every time. The
+  default look can be ticked too, so that Deadlock's own look takes its turn, and
+  **Shuffle** at the top of the page does it for all heroes at once.
 - **Pictures for skins without one**: a skin you added from a file often has no
   picture. DCMM draws its 3D model for the card, in the pose of the hero
   selection, one skin after another while Deadlock is closed. A picture you

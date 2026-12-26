@@ -311,6 +311,7 @@ export const DEFAULT_SETTINGS: Settings = {
   serverPresets: [],
   skinsTogether: true,
   mapModWarning: true,
+  needsWarning: true,
   crashCheck: true,
   storeMapsTab: false,
   outdatedBefore: "2026-10-16",
@@ -578,6 +579,8 @@ export interface AppStore {
   /** Switches the selected mods on or off together; switching on asks
    *  first when it leaves a hero with two skins on. */
   setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
+  /** Says what a mod that was just added needs and does not find. */
+  tellNeeds: (id: string) => void;
   /** Sets the groups of the active profile. `said`: a message, which can take
    *  the change back. */
   setGroups: (groups: ModGroup[], said?: string) => Promise<boolean>;

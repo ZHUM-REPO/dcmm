@@ -45,7 +45,7 @@ async function installPlainFile(page) {
   const cards = await page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).all();
   for (const card of cards.slice(0, 24)) {
     const name = (await card.locator(".mod-name").innerText()).trim();
-    await card.locator(".mod-card-open").click();
+    await card.locator(".mod-card-open").click(EDGE);
     await page.waitForSelector(".file-row");
     const install = page.locator(PLAIN_FILE_INSTALL);
     if ((await install.count()) > 0) {
@@ -233,6 +233,8 @@ const until = async (shows, what) => {
 /** A button over the 3D preview. */
 const switchOf = (label) => page.locator(`.preview-tools button[aria-label="${label}"]`);
 
+/** Where a mod's card opens whatever is on it: in the middle of a sound's or a film's picture is a button that plays it. */
+const EDGE = { position: { x: 40, y: 3 } };
 const browser = await launchBrowser();
 try {
   // ---- first run -------------------------------------------------------------
@@ -954,7 +956,7 @@ try {
 
     // The mod's page knows it is paused and continues it.
     await nav(page, "Mods Store");
-    await page.locator(".mod-grid .mod-card").filter({ hasText: title }).first().locator(".mod-card-open").click();
+    await page.locator(".mod-grid .mod-card").filter({ hasText: title }).first().locator(".mod-card-open").click(EDGE);
     const resume = page.locator(`.file-row button:has-text("Resume (${pausedAt}%)")`);
     await resume.waitFor();
     await resume.click();
@@ -982,7 +984,7 @@ try {
     // A mod with two files to choose from shows tick boxes on its page.
     let title = null;
     for (const card of (await page.locator(".mod-grid .mod-card").all()).slice(0, 24)) {
-      await card.locator(".mod-card-open").click();
+      await card.locator(".mod-card-open").click(EDGE);
       await page.waitForSelector(".file-row");
       if ((await page.locator(".file-pick-bar").count()) === 1 && (await page.locator(".file-row .file-pick:not(:disabled)").count()) >= 2) {
         title = (await page.locator(".modal-head h2").innerText()).trim();
@@ -2087,7 +2089,7 @@ try {
     await storeShows("one favorite", (cards) => cards.length === 1 && cards[0].name === picks[0]);
     await page.waitForSelector('.toolbar button.favorites-filter:has-text("Favorites (1)")');
     // The mod's page has the same switch.
-    await page.locator(".mod-grid .mod-card .mod-card-open").first().click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").first().click(EDGE);
     await page.waitForSelector('.modal button:has-text("In favorites")');
     await page.click('.modal button:has-text("In favorites")');
     await page.waitForSelector('.modal button:has-text("Add to favorites")');
@@ -2106,12 +2108,12 @@ try {
     expect(flags.every((f) => /In Development · \d+%|On Hold · \d+%|Completed/.test(f)), `every card says how far along it is: ${flags.slice(0, 3).join(" / ")}`);
     expect((await page.locator('select[aria-label="Category"] option').allInnerTexts()).join("|").includes("Audio"), "the categories are those of works in progress");
     // Most have nothing to download yet, and the page says so.
-    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[1].name }).locator(".mod-card-open").click();
+    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[1].name }).locator(".mod-card-open").click(EDGE);
     await page.waitForSelector('.modal:has-text("has no file to download yet")');
     expect((await page.locator(".modal .file-row").count()) === 0, "no file is offered");
     await page.keyboard.press("Escape");
     // One with a test build can be installed like a mod.
-    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[0].name }).locator(".mod-card-open").click();
+    await page.locator(".mod-grid .mod-card").filter({ hasText: wips[0].name }).locator(".mod-card-open").click(EDGE);
     await page.waitForSelector(".modal .file-row button.btn-primary");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".modal", { state: "detached" });
@@ -2225,7 +2227,7 @@ try {
     // Preview data: every fourth mod lists what it needs. Open cards until one does.
     let found = false;
     for (let i = 0; i < 12 && !found; i++) {
-      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click(EDGE);
       await page.waitForSelector(".gb-details");
       found = (await page.locator(".gb-details .requirement").count()) > 0;
       if (!found) {
@@ -2376,7 +2378,7 @@ try {
   await check("mod page: a video plays in the gallery only after a click, in a sandbox; comments link to GameBanana or say they are off", async () => {
     let found = false;
     for (let i = 0; i < 12 && !found; i++) {
-      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+      await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click(EDGE);
       await page.waitForSelector(".gb-details");
       found = (await page.locator(".gb-details .gb-thumbs .video-tile").count()) > 0;
       if (!found) {
@@ -2417,7 +2419,7 @@ try {
     // An author turned comments off: the tab says so, and no list is asked for.
     await page.fill('input[aria-label="Search GameBanana"]', "Compact Kill Feed");
     await storeShows("Compact Kill Feed", (cards) => cards.some((c) => c.name === "Compact Kill Feed"));
-    await page.locator(".mod-grid .mod-card").filter({ has: page.locator('.mod-name:text-is("Compact Kill Feed")') }).first().locator(".mod-card-open").click();
+    await page.locator(".mod-grid .mod-card").filter({ has: page.locator('.mod-name:text-is("Compact Kill Feed")') }).first().locator(".mod-card-open").click(EDGE);
     await page.waitForSelector(".gb-details");
     expect((await page.locator(".mod-page-tabs .tab").filter({ hasText: "Comments" }).innerText()).trim() === "Comments", "the tab gives no count");
     await page.locator(".mod-page-tabs .tab").filter({ hasText: "Comments" }).click();
@@ -2431,7 +2433,7 @@ try {
 
   await check("mod page: opening another mod never shows the previous mod's page, not even for a moment", async () => {
     const names = (await page.locator(".mod-grid .mod-card .mod-name").allInnerTexts()).map((n) => n.trim());
-    await page.locator(".mod-grid .mod-card .mod-card-open").nth(0).click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(0).click(EDGE);
     await page.waitForSelector(".gb-details");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".gb-details", { state: "detached" });
@@ -2443,7 +2445,7 @@ try {
       });
       window.__titleWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
     });
-    await page.locator(".mod-grid .mod-card .mod-card-open").nth(1).click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(1).click(EDGE);
     await page.waitForSelector(".gb-details");
     await page.waitForTimeout(300);
     const seen = await page.evaluate(() => {
@@ -2458,7 +2460,7 @@ try {
   await check("notices: cards flag obsolete and outdated mods, and a mod's page says what is wrong with it", async () => {
     const openUntil = async (kind, limit) => {
       for (let i = 0; i < limit; i++) {
-        await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click();
+        await page.locator(".mod-grid .mod-card .mod-card-open").nth(i).click(EDGE);
         await page.waitForSelector(".gb-details");
         const notice = page.locator(`.gb-details .mod-notice[data-kind="${kind}"]`);
         if ((await notice.count()) > 0) return (await notice.innerText()).trim();
@@ -2487,7 +2489,7 @@ try {
     expect((await page.locator('.mod-grid .mod-card .flag-warning:has-text("Outdated")').count()) === 24, "every old mod is flagged as outdated");
     const obsoleteCards = page.locator(".mod-grid .mod-card").filter({ has: page.locator('.flag-warning:has-text("Obsolete")') });
     expect((await obsoleteCards.count()) >= 1, "a mod its author marked obsolete is flagged");
-    await obsoleteCards.first().locator(".mod-card-open").click();
+    await obsoleteCards.first().locator(".mod-card-open").click(EDGE);
     await page.waitForSelector('.gb-details .mod-notice[data-kind="obsolete"]');
     const kinds = await page.locator(".gb-details .mod-notice").evaluateAll((list) => list.map((n) => n.getAttribute("data-kind")));
     expect(kinds.join(",") === "obsolete,outdated", `the page lists both, the more serious first: ${kinds.join(",")}`);
@@ -2528,7 +2530,7 @@ try {
     expect((await page.locator(".author-header").count()) === 0, "the author's header is gone");
 
     // The author's name on a mod's page leads there as well, and closes the page.
-    await page.locator(".mod-grid .mod-card .mod-card-open").nth(2).click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(2).click(EDGE);
     await page.waitForSelector(".gb-details");
     await page.locator(".gb-details .author-link").click();
     await page.waitForSelector(".gb-details", { state: "detached" });
@@ -2873,7 +2875,7 @@ try {
   });
   await check("download all: on a mod's page in the store, with nothing ticked; ticking some makes it those", async () => {
     await nav(page, "Mods Store");
-    await page.locator(".mod-grid .mod-card .mod-card-open").nth(3).click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").nth(3).click(EDGE);
     const bar = page.locator(".file-pick-bar");
     await bar.waitFor();
     const title = (await page.locator(".modal-head h2").innerText()).trim();
@@ -3564,10 +3566,200 @@ try {
     const after = (await modal.locator(".skin-options button.active strong").innerText()).trim();
     expect(after !== before, `another skin is on: ${after}`);
     // One skin is no shuffle.
-    await modal.locator(".shuffle-tick input").first().click();
-    await page.waitForSelector('.toast:has-text("A shuffle needs two skins")');
+    await modal.locator(".shuffle-tick input:checked").first().click();
+    await page.waitForSelector('.toast:has-text("A shuffle needs two looks to choose from")');
     await page.waitForFunction(() => document.querySelectorAll(".shuffle-tick").length === 0);
     expect((await modal.locator('.toggle[aria-label="Shuffle the skins of Haze at every launch"]').getAttribute("aria-checked")) === "false", "the switch is off again");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "", problems);
+  await check("hero skins: all heroes shuffle with one button, and Deadlock's own look can take its turn", async () => {
+    await nav(page, "Hero Skins");
+    await page.click('.page-head button:has-text("Shuffle")');
+    const all = page.locator('.modal:has-text("Shuffle skins")');
+    const row = (hero) => all.locator(".shuffle-heroes li").filter({ hasText: hero });
+    const isShuffled = async (hero) => (await row(hero).locator(".toggle").getAttribute("aria-checked")) === "true";
+    expect(await row("Seven").locator(".toggle").isDisabled(), "one skin alone cannot take turns");
+    await all.locator('button:has-text("All heroes")').click();
+    await row("Haze").locator(':text("2 skins take turns")').waitFor();
+    expect(!(await isShuffled("Seven")), "a hero with one skin is left out");
+    // With the own look every hero with a skin can take part.
+    await all.locator('.confirm-tick:has-text("own look") input').check();
+    await row("Haze").locator(':text("2 skins and the own look take turns")').waitFor();
+    await row("Seven").locator(".toggle").click();
+    await row("Seven").locator(':text("1 skin and the own look take turns")').waitFor();
+    await all.locator('button:has-text("None")').click();
+    await page.waitForFunction(() => document.querySelectorAll('.shuffle-heroes .toggle[aria-checked="true"]').length === 0);
+    await row("Seven").locator(".toggle").click();
+    await row("Seven").locator(':text("and the own look")').waitFor();
+    await all.locator('button:has-text("Done")').click();
+    await all.waitFor({ state: "detached" });
+    // The hero's window has the same: the default look is ticked, and the switch ends it.
+    const card = page.locator('.hero-card:has-text("Seven")');
+    expect((await card.innerText()).includes("shuffle"), "the card says so");
+    await card.click();
+    const modal = page.locator(".modal");
+    expect(await modal.locator('.shuffle-tick input[aria-label="The default look takes part in the shuffle"]').isChecked(), "the default look takes part");
+    await modal.locator('button:has-text("Done")').click();
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.waitForSelector('.launch-step[data-step="apply"][data-state="done"]');
+    const detail = await page.locator('.launch-step[data-step="apply"] .launch-detail').innerText();
+    expect(detail.includes("shuffled Seven: Deadlock's own look"), `the apply step says "${detail}"`);
+    await page.waitForSelector(".launch-steps", { state: "detached", timeout: 20_000 });
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.waitForSelector('.titlebar button:has-text("Launch modded")');
+    await card.click();
+    expect((await modal.locator(".skin-options button.active strong").innerText()).trim() === "Default look", "the own look is on now");
+    await modal.locator('.toggle[aria-label="Shuffle the skins of Seven at every launch"]').click();
+    await page.waitForFunction(() => document.querySelectorAll(".shuffle-tick").length === 0);
+  });
+  await page.context().close();
+
+  // ---- what a mod needs -------------------------------------------------------------------
+  page = await openApp(browser, "?needs", problems);
+  const stateOf = (name) => page.locator(".mod-row").filter({ hasText: name }).locator(".toggle").getAttribute("aria-checked");
+  const switchOn = (name) => page.locator(`.toggle[aria-label="Enable ${name}"]`).click();
+  await check("needs: switching a mod on asks about one it needs that is off: both, only this one, or neither", async () => {
+    await toLibraryList(page);
+    await switchOn("Minimal Health Bars");
+    const question = page.locator(".modal").filter({ hasText: '"Minimal Health Bars" needs another mod' });
+    await question.getByText('"Clean Minimap" is in your library, but switched off.').waitFor();
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    expect((await stateOf("Minimal Health Bars")) === "false", "Cancel changes nothing");
+    await switchOn("Minimal Health Bars");
+    await question.locator('button:has-text("Only this one")').click();
+    await page.waitForSelector('.toggle[aria-label="Disable Minimal Health Bars"]');
+    expect((await stateOf("Clean Minimap")) === "false", "the other one stays off");
+    await page.click('.toggle[aria-label="Disable Minimal Health Bars"]');
+    await page.waitForSelector('.toggle[aria-label="Enable Minimal Health Bars"]');
+    await switchOn("Minimal Health Bars");
+    await question.locator('button:has-text("Enable both")').click();
+    await page.waitForSelector('.toggle[aria-label="Disable Minimal Health Bars"]');
+    expect((await stateOf("Clean Minimap")) === "true", "both are on");
+  });
+  await check("needs: a mod's window lists what it needs, with a button to switch it on or to look at it", async () => {
+    await page.click('.toggle[aria-label="Disable Clean Minimap"]');
+    await page.waitForSelector('.toggle[aria-label="Enable Clean Minimap"]');
+    await page.locator(".mod-row").filter({ hasText: "Minimal Health Bars" }).locator(".row-name").click();
+    const list = page.locator('section[aria-label="Other mods it needs"]');
+    await list.locator('.badge:has-text("Switched off")').waitFor();
+    await list.locator('button:has-text("Enable")').click();
+    await list.locator('.badge:has-text("On")').waitFor();
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+    // One that is not in the library opens its page in the store.
+    await switchOn("Jazz Club Menu Music");
+    const question = page.locator(".modal").filter({ hasText: '"Jazz Club Menu Music" needs another mod' });
+    await question.getByText('"A mod that is not installed" is not in your library.').waitFor();
+    await question.locator('button:has-text("Look at it")').click();
+    await page.waitForSelector(".gb-details");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    expect((await stateOf("Jazz Club Menu Music")) === "false", "looking at the other one leaves it off");
+  });
+  await check("needs: the question can be turned off where it is asked, and is a setting", async () => {
+    await switchOn("Jazz Club Menu Music");
+    const question = page.locator(".modal").filter({ hasText: '"Jazz Club Menu Music" needs another mod' });
+    await question.locator(".confirm-tick input").check();
+    await question.locator('button:has-text("Enable anyway")').click();
+    await page.waitForSelector('.toggle[aria-label="Disable Jazz Club Menu Music"]');
+    await page.click('.toggle[aria-label="Disable Jazz Club Menu Music"]');
+    await page.waitForSelector('.toggle[aria-label="Enable Jazz Club Menu Music"]');
+    await switchOn("Jazz Club Menu Music");
+    await page.waitForSelector('.toggle[aria-label="Disable Jazz Club Menu Music"]');
+    await settingsSection(page, "Mods");
+    const setting = page.locator('.toggle[aria-label="Say when a mod needs another one"]');
+    expect((await setting.getAttribute("aria-checked")) === "false", "the setting is off now");
+    await setting.click();
+  });
+  await check("needs: a mod from the store that needs another one says so when it is there", async () => {
+    await nav(page, "Mods Store");
+    await storeCards(page);
+    // Every fourth page of the preview needs two others, one of which is there.
+    await page.fill('input[aria-label="Search GameBanana"]', "gamebanana.com/mods/5012");
+    await page.press('input[aria-label="Search GameBanana"]', "Enter");
+    await page.locator(PLAIN_FILE_INSTALL).first().click();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    const message = page.locator(".toast").filter({ hasText: 'needs "A mod that is not installed", which you do not have.' });
+    await message.waitFor({ timeout: 40_000 });
+    await message.locator('button:has-text("Look at it")').click();
+    await page.waitForSelector(".gb-details");
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
+
+  // ---- a mod by its number or address ------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("search: a mod is found by its number or address on GameBanana, in the library and in the store", async () => {
+    await toLibraryList(page);
+    const field = page.locator('input[aria-label="Search installed mods"]');
+    for (const text of ["7003", "https://gamebanana.com/mods/7003", "gamebanana.com/mods/7003?tab=1"]) {
+      await field.fill(text);
+      await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 1);
+      expect((await rowNames())[0] === "Brass Automaton Abrams", `"${text}" finds the mod`);
+    }
+    await field.fill("https://gamebanana.com/sounds/7003");
+    await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 0);
+    await field.fill("");
+    await nav(page, "Mods Store");
+    await storeCards(page);
+    const store = page.locator('input[aria-label="Search GameBanana"]');
+    await store.fill("https://gamebanana.com/mods/5012");
+    const notice = page.locator('.notice:has-text("That names one page on GameBanana: mod 5012.")');
+    await notice.waitFor();
+    await notice.locator('button:has-text("Open it")').click();
+    await page.waitForSelector(".gb-details");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".gb-details", { state: "detached" });
+    await store.press("Enter");
+    await page.waitForSelector(".gb-details");
+    await page.keyboard.press("Escape");
+    await store.fill("");
+    await notice.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
+  // ---- listening to sounds ----------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("listen: a sound mod's clip plays from its card, one at a time, with the time that has passed", async () => {
+    await nav(page, "Mods Store");
+    await storeCards(page);
+    await page.fill('input[aria-label="Search GameBanana"]', "Hit Sounds");
+    await page.waitForFunction(() => document.querySelectorAll(".mod-grid .mod-card .listen").length >= 2 && [...document.querySelectorAll(".mod-grid .mod-card")].every((c) => c.textContent?.includes("Hit Sounds")));
+    const buttons = page.locator(".mod-grid .mod-card .listen");
+    await buttons.nth(0).click();
+    await page.waitForFunction(() => /^0:0[1-3] \/ 0:03$/.test(document.querySelector(".listen.on .listen-time")?.textContent ?? ""));
+    expect((await buttons.nth(0).getAttribute("aria-label")).startsWith("Pause "), "the button pauses now");
+    await buttons.nth(0).click();
+    await page.waitForSelector('.listen.on[aria-label^="Listen to "]');
+    const paused = await page.locator(".listen.on .listen-time").innerText();
+    await buttons.nth(1).click();
+    await page.waitForSelector('.listen.on[aria-label^="Pause "]');
+    expect((await page.locator(".listen.on").count()) === 1 && (await buttons.nth(0).innerText()).trim() === "", `the first one (at ${paused}) ends when another starts`);
+    // It ends by itself, and a card that goes away takes its sound along.
+    await page.waitForFunction(() => document.querySelectorAll(".listen.on").length === 0, null, { timeout: 15_000 });
+    await buttons.nth(0).click();
+    await page.waitForSelector('.listen.on[aria-label^="Pause "]');
+    await nav(page, "Mods Library");
+    await nav(page, "Mods Store");
+    await buttons.first().waitFor();
+    expect((await page.locator(".listen.on").count()) === 0, "nothing plays any more");
+  });
+  await check("listen: a sound mod of the library plays the clip of its page, in the grid and in the list", async () => {
+    await nav(page, "Mods Library");
+    await page.click('.view-toggle button[aria-label="Grid view"]');
+    const listen = page.locator('.listen[aria-label="Listen to Jazz Club Menu Music"]');
+    await listen.click();
+    await page.waitForSelector('.listen[aria-label="Pause Jazz Club Menu Music"]');
+    await toLibraryList(page);
+    await listen.waitFor();
+    expect((await page.locator(".listen").count()) === 1, "only the sound mod with a page has the button");
+    await listen.click();
+    await page.click('.listen[aria-label="Pause Jazz Club Menu Music"]');
+    await listen.waitFor();
   });
   await page.context().close();
 
@@ -3980,7 +4172,7 @@ try {
     await page.fill('input[aria-label="Search GameBanana"]', "Vinyl Hit Sounds");
     const sound = page.locator(".mod-grid .mod-card").filter({ hasText: "Vinyl Hit Sounds" }).first();
     await sound.waitFor();
-    await sound.locator(".mod-card-open").click();
+    await sound.locator(".mod-card-open").click(EDGE);
     await page.waitForSelector(".modal .gb-audio");
     const volume = () => page.locator(".modal .gb-audio").evaluate((player) => player.volume);
     expect((await volume()) === 0.3, `the preview starts at 30 %: ${await volume()}`);
@@ -4084,7 +4276,7 @@ try {
     await page.waitForFunction((n) => document.querySelectorAll(".mod-card-veil").length === n - 1, before);
     await page.waitForFunction(() => JSON.stringify(window.__dcmmPreview.stored("nsfw-choices")) === '{"Mod:5002":"show"}');
     // Its page is not veiled either, and says why it is marked.
-    await likely.locator(".mod-card-open").click();
+    await likely.locator(".mod-card-open").click(EDGE);
     const modal = page.locator(".modal");
     await modal.locator('.badge:text-is("NSFW?")').waitFor();
     expect((await modal.locator(".reveal").count()) === 0, "shown on its page, too");
@@ -5264,7 +5456,7 @@ try {
 
     // Cards: a click on the picture selects the mod.
     await page.click('.view-toggle button[aria-label="Grid view"]');
-    await page.locator(".mod-grid .mod-card").nth(1).locator(".mod-card-open").click();
+    await page.locator(".mod-grid .mod-card").nth(1).locator(".mod-card-open").click(EDGE);
     await waitCount("1 mod selected");
     expect((await page.locator(".mod-card.selected .mod-name").innerText()).trim() === "Noir Detective Haze", "the second card is selected");
     expect((await page.locator(".modal").count()) === 0, "the mod's page did not open");
@@ -5778,7 +5970,7 @@ try {
     const toast = page.locator('.toast:has-text("This is a performance config, not a mod")');
     await toast.waitFor({ timeout: 60_000 });
     // With a mod's page open, that one makes room.
-    await page.locator(".mod-grid .mod-card .mod-card-open").first().click();
+    await page.locator(".mod-grid .mod-card .mod-card-open").first().click(EDGE);
     await page.waitForSelector(".gb-details");
     await toast.locator('button:has-text("Look at the config")').click();
     await page.locator('.modal h2:has-text("2 configs in it")').waitFor();

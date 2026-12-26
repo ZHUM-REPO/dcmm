@@ -2,7 +2,8 @@
 //! on at every "Launch modded". A group of mods can do the same with what is
 //! in it (see [`crate::groups`]).
 //!
-//! Kept in `store/shuffle.json` by hero. A shuffle needs two mods that are
+//! Kept in `store/shuffle.json` by hero. The hero's own look can take turns with
+//! the skins ([`OWN_LOOK`]). A shuffle needs two to choose from, mods that are
 //! still installed with their files; with fewer everything stays as it is.
 //! While a search for a broken mod is going on nothing is shuffled: its
 //! rounds decide what is on.
@@ -14,6 +15,9 @@ use crate::model::InstalledMod;
 use crate::util;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Stands among a hero's skins for the way Deadlock itself shows the hero.
+pub const OWN_LOOK: &str = "own-look";
 
 /// The skins that take part, by hero (see [`hero_key`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +50,7 @@ impl Manager {
             })
             .unwrap_or_default();
         for mods in saved.heroes.values_mut() {
-            mods.retain(|id| self.mods.iter().any(|m| &m.id == id));
+            mods.retain(|id| id == OWN_LOOK || self.mods.iter().any(|m| &m.id == id));
         }
         saved.heroes.retain(|_, mods| mods.len() >= 2);
         saved
@@ -58,9 +62,11 @@ impl Manager {
         let key = hero_key(hero);
         let mut wanted: Vec<String> = Vec::new();
         for id in mods {
-            let m = self.get_mod(&id)?;
-            if !m.is_skin() || m.hero.as_deref().map(hero_key).as_deref() != Some(key.as_str()) {
-                return Err(Error::invalid(format!("\"{}\" is not a skin for {hero}", m.name)));
+            if id != OWN_LOOK {
+                let m = self.get_mod(&id)?;
+                if !m.is_skin() || m.hero.as_deref().map(hero_key).as_deref() != Some(key.as_str()) {
+                    return Err(Error::invalid(format!("\"{}\" is not a skin for {hero}", m.name)));
+                }
             }
             if !wanted.contains(&id) {
                 wanted.push(id);
@@ -73,12 +79,35 @@ impl Manager {
         } else if shuffle.heroes.remove(&key).is_some() {
             log::info!("skin shuffle for {hero}: off");
         }
+        self.save_shuffle(shuffle)
+    }
+
+    fn save_shuffle(&self, shuffle: Shuffle) -> Result<Shuffle> {
         if shuffle.heroes.is_empty() {
             util::remove_file_if_exists(&self.shuffle_file())?;
         } else {
             util::write_json(&self.shuffle_file(), &shuffle)?;
         }
         Ok(shuffle)
+    }
+
+    /// Lets every hero's skins take turns, with their own look among them if
+    /// that is wanted, or ends all shuffles. A hero with nothing to choose
+    /// from has none.
+    pub fn shuffle_all(&mut self, on: bool, own_look: bool) -> Result<Shuffle> {
+        let mut shuffle = Shuffle::default();
+        if on {
+            for m in self.mods.iter().filter(|m| m.is_skin()) {
+                let Some(key) = m.hero.as_deref().map(hero_key) else { continue };
+                shuffle.heroes.entry(key).or_default().push(m.id.clone());
+            }
+            if own_look {
+                shuffle.heroes.values_mut().for_each(|mods| mods.push(OWN_LOOK.into()));
+            }
+            shuffle.heroes.retain(|_, mods| mods.len() >= 2);
+        }
+        log::info!("skin shuffle: {} hero(es) take part{}", shuffle.heroes.len(), if own_look && on { ", with their own look" } else { "" });
+        self.save_shuffle(shuffle)
     }
 
     /// One of these mods, but not the one that is on alone already. `None`:
@@ -88,7 +117,11 @@ impl Manager {
             return None;
         }
         let profile = self.profiles.active();
-        let on_now: Vec<&String> = candidates.iter().filter(|id| profile.is_enabled(id)).collect();
+        let mut on_now: Vec<&String> = candidates.iter().filter(|id| profile.is_enabled(id)).collect();
+        if on_now.is_empty() {
+            // Then it is the hero's own look.
+            on_now.extend(candidates.iter().filter(|id| *id == OWN_LOOK));
+        }
         let pool: Vec<&String> = match on_now.as_slice() {
             [only] => candidates.iter().filter(|id| id != only).collect(),
             _ => candidates.iter().collect(),
@@ -128,16 +161,21 @@ impl Manager {
             // The rest goes off, and so do the hero's other skins, unless
             // several skins per hero are allowed.
             let mut off = candidates;
+            let skin = if chosen == OWN_LOOK { off.iter().find(|id| *id != OWN_LOOK).cloned() } else { Some(chosen.clone()) };
+            let Some(skin) = skin else { continue };
             if !several {
-                off.extend(self.rivals(&chosen));
+                off.extend(self.rivals(&skin));
             }
             let profile = self.profiles.active_mut();
-            for id in off.iter().filter(|id| **id != chosen) {
+            for id in off.iter().filter(|id| **id != chosen && *id != OWN_LOOK) {
                 profile.set_enabled(id, false);
             }
-            profile.set_enabled(&chosen, true);
-            let m = self.get_mod(&chosen)?;
-            picks.push(Pick { of: group.or_else(|| m.hero.clone()).unwrap_or_default(), mod_id: chosen.clone(), name: m.name.clone() });
+            if chosen != OWN_LOOK {
+                profile.set_enabled(&chosen, true);
+            }
+            let m = self.get_mod(&skin)?;
+            let name = if chosen == OWN_LOOK { "Deadlock's own look".to_string() } else { m.name.clone() };
+            picks.push(Pick { of: group.or_else(|| m.hero.clone()).unwrap_or_default(), mod_id: chosen, name });
         }
         if !picks.is_empty() {
             self.save_profiles()?;
@@ -239,6 +277,37 @@ mod tests {
         w.manager.shuffle_now(&mut |_| 0).unwrap();
         assert!(on(&w.manager).contains(&"Haze C".to_string()));
         assert_eq!(on(&w.manager).iter().filter(|n| *n == "Haze A" || *n == "Haze B").count(), 1);
+    }
+
+    #[test]
+    fn the_own_look_of_a_hero_takes_its_turn() {
+        let (mut w, ids) = world();
+        let one = Settings { several_skins: false, ..w.manager.settings().clone() };
+        w.manager.update_settings(one).unwrap();
+        w.manager.set_shuffle("Haze", vec![ids[0].clone(), OWN_LOOK.into()]).unwrap();
+        let picks = w.manager.shuffle_now(&mut |n| {
+            assert_eq!(n, 1, "the skin is on, so only the own look is another one");
+            0
+        });
+        assert_eq!(picks.unwrap(), [Pick { of: "Haze".into(), mod_id: OWN_LOOK.into(), name: "Deadlock's own look".into() }]);
+        assert!(haze_skins(&w.manager).is_empty(), "the hero's other skins go off as well");
+        assert_eq!(w.manager.shuffle_now(&mut |_| 0).unwrap()[0].name, "Haze A");
+        assert_eq!(haze_skins(&w.manager), ["Haze A"]);
+        // The skin was removed: nothing is left to choose from.
+        w.manager.remove_mod(&ids[0]).unwrap();
+        assert!(w.manager.shuffle().heroes.is_empty());
+    }
+
+    #[test]
+    fn all_heroes_take_part_at_once() {
+        let (mut w, ids) = world();
+        let all = w.manager.shuffle_all(true, false).unwrap();
+        assert_eq!(all.heroes.keys().collect::<Vec<_>>(), ["haze"], "one skin alone has nothing to take turns with");
+        assert_eq!(all.heroes["haze"], ids[..3], "and a voice is no skin");
+        let all = w.manager.shuffle_all(true, true).unwrap();
+        assert_eq!(all.heroes["lash"], [ids[3].clone(), OWN_LOOK.into()]);
+        assert_eq!(w.manager.shuffle(), all, "saved");
+        assert!(w.manager.shuffle_all(false, true).unwrap().heroes.is_empty() && !w.manager.shuffle_file().exists());
     }
 
     #[test]

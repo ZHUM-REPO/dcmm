@@ -387,6 +387,9 @@ pub struct InstalledMod {
     /// `update`, for code that only cares whether there is one.
     #[serde(default)]
     pub files: Vec<ModFile>,
+    /// Other mods it needs, by what its page on GameBanana says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<NeededMod>,
     /// Set for a skin DCMM made from another one by changing its colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recolored: Option<Recolored>,
@@ -580,6 +583,15 @@ impl InstalledMod {
     }
 }
 
+/// Another submission on GameBanana that a mod needs, by what its author says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeededMod {
+    pub model: String,
+    pub item_id: u64,
+    pub name: String,
+}
+
 /// Descriptive data supplied when installing a mod.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -596,6 +608,8 @@ pub struct ModMeta {
     pub source: Option<ModSource>,
     /// What the author calls the downloaded file, when `source` is one.
     pub file_label: Option<String>,
+    /// What its page says it needs; `None` when nobody looked.
+    pub requires: Option<Vec<NeededMod>>,
 }
 
 /// How mods are placed into the addons folder.
@@ -750,6 +764,8 @@ pub struct Settings {
     pub several_skins: bool,
     /// Launching with a map mod switched on asks first.
     pub map_mod_warning: bool,
+    /// Say so when a mod that is switched on needs another one that is not.
+    pub needs_warning: bool,
     /// Notice when Deadlock crashes soon after its start, and say what
     /// changed since it last ran well.
     pub crash_check: bool,
@@ -822,6 +838,7 @@ impl Default for Settings {
             hero_conflict_warning: true,
             several_skins: true,
             map_mod_warning: true,
+            needs_warning: true,
             crash_check: true,
             store_maps_tab: false,
             // The "Paint the Town" update of 16 October 2026.

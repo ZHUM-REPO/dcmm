@@ -1,4 +1,5 @@
 import { Archive, ArrowUpCircle, Bookmark, CircleCheck, Download, ExternalLink, Eye, HandCoins, Heart, Play, PlayCircle, RotateCcw } from "lucide-react";
+import { stopClip } from "../lib/clips";
 import { readPreviewVolume, savePreviewVolume } from "../lib/motion";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
@@ -313,6 +314,7 @@ export function GbModModal() {
                   if (player) player.volume = readPreviewVolume() / 100;
                 }}
                 onVolumeChange={(e) => savePreviewVolume(e.currentTarget.volume * 100)}
+                onPlay={() => stopClip()}
               />
             )}
           </div>

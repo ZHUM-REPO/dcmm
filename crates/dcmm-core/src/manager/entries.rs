@@ -106,6 +106,17 @@ impl Manager {
         Ok(updated)
     }
 
+    /// Notes what the mod's page says it needs.
+    pub fn set_requires(&mut self, id: &str, requires: Vec<NeededMod>) -> Result<()> {
+        let m = self.get_mod_mut(id)?;
+        if m.requires == requires {
+            return Ok(());
+        }
+        log::info!("mod \"{}\" ({id}) needs {}", m.name, if requires.is_empty() { "nothing any more".to_string() } else { requires.iter().map(|r| format!("\"{}\" ({} {})", r.name, r.model, r.item_id)).collect::<Vec<_>>().join(", ") });
+        m.requires = requires;
+        self.save_library()
+    }
+
     /// Uses exactly these VPKs of a mod from another site: each is named by
     /// the site's file and the path in it. As long as none of them is there,
     /// because the file is still on its way, everything stays.
@@ -456,6 +467,7 @@ impl Manager {
         m.description = meta.description;
         m.version = meta.version;
         m.nsfw = meta.nsfw;
+        m.requires = meta.requires.unwrap_or_default();
         m.source = link.source;
         m.link_kind = Some(link.kind);
         m.update = None;
@@ -513,6 +525,7 @@ impl Manager {
         m.description = None;
         m.version = None;
         m.nsfw = false;
+        m.requires = Vec::new();
         let updated = m.clone();
         self.save_library()?;
         log::info!("mod \"{}\" ({id}) unlinked from GameBanana", updated.name);

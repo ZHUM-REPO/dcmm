@@ -841,6 +841,19 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.22.0: small gaps.** What the last comparison with DMM had left over, none of it large
+enough for a version of its own. GameBanana's `_aRequirements` holds pairs of a name and an
+address; it can be asked for together with the files of a mod or a sound, but for a work in
+progress the whole request is an error, so it is left out there. About 2 % of the most
+downloaded mods list something, and some of that is a joke without an address: only what has
+its own page on GameBanana counts. `lackingOf` follows the chain of what is only off, so
+one question covers it. The hero's own look takes part in a shuffle as `own-look`; since
+nothing being on means that look, the draw knows it from what is on. A clip is one audio
+element for the whole window, and only the card it belongs to is drawn again while it
+plays. Checked: the list of requirements from the API to the library and back, the own look
+in a shuffle and all heroes at once (core); the questions, the lists, the clips and the
+search in the interface.
+
 **1.21.0: files of community servers.** Deadworks describes how a server tells its players
 what they need: rules that a server answers with (`dw_maps`, `dw_addons`, `dw_fastdl`),
 and files packed with zstd or bzip2 under names that contain their checksum.

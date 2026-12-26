@@ -537,6 +537,13 @@ export function SettingsPage() {
         </Field>
         <Field
           inline
+          label="Say when a mod needs another one"
+          hint="Some authors list other mods on GameBanana that theirs does not work without. DCMM asks when you switch such a mod on and the other one is off or not in your library."
+        >
+          <Toggle checked={settings.needsWarning} label="Say when a mod needs another one" onChange={(needsWarning) => void saveSettings({ needsWarning })} />
+        </Field>
+        <Field
+          inline
           label="Ask before launching with map mods on"
           hint="Launch modded asks first when a mod that changes or adds a map is switched on: such mods can cause trouble in normal matches."
         >

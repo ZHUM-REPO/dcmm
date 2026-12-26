@@ -559,6 +559,7 @@ fn main() {
             commands::library::groups_copy,
             commands::library::shuffle_get,
             commands::library::shuffle_set,
+            commands::library::shuffle_all,
             commands::plugins::plugins_list,
             commands::plugins::plugin_look,
             commands::plugins::plugin_add,

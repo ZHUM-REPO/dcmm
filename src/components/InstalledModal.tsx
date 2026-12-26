@@ -11,6 +11,7 @@ import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
+import { NeedsList } from "./NeedsList";
 import { PreviewButton } from "./ModelPreview";
 import { OtherFiles } from "./OtherFiles";
 import { PlayMap } from "./PlayMap";
@@ -583,6 +584,7 @@ export function InstalledModal() {
         </div>
       </div>
 
+      <NeedsList mod={mod} />
       {library.missing?.includes(mod.id) && (
         <Notice
           tone="danger"

@@ -135,6 +135,7 @@ impl Downloads {
                     slow: false,
                     error: None,
                     scan: None,
+                    requires: None,
                     note: (!s.paused).then(|| INTERRUPTED_NOTE.to_string()),
                     mod_id: None,
                     config: None,

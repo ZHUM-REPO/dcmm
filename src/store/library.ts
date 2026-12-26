@@ -5,6 +5,7 @@ import { formatBytes, heroKey, plural } from "../lib/format";
 import { groupsOf } from "../lib/groups";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
+import { lackingOf, named } from "../lib/requirements";
 import { activeProfile, isSkin } from "./selectors";
 import type { AppStore, GetApp, SetApp, SkinChoice } from "./state";
 
@@ -66,6 +67,59 @@ async function askAboutHeroDoubles(get: () => AppStore, ids: string[]): Promise<
   return go;
 }
 
+/** Before mods are switched on: says what they need that is not on, by what
+ *  their authors list. Returns the mods to switch on, with those that were
+ *  only off if that is wanted, or null when nothing is to happen. */
+async function askAboutNeeds(get: () => AppStore, ids: string[]): Promise<string[] | null> {
+  const { library, settings } = get();
+  const mods = library.mods.filter((m) => ids.includes(m.id));
+  const lacking = settings.needsWarning ? lackingOf(library, mods) : [];
+  if (lacking.length === 0) return ids;
+  const one = mods.length === 1;
+  const off = lacking.flatMap((l) => l.mod ?? []);
+  const missing = lacking.flatMap((l) => (l.mod ? [] : [l.need]));
+  const says = `${one ? `The author of "${mods[0].name}" says` : "Their authors say"} on GameBanana that ${one ? "it does" : "these mods do"} not work without.`;
+  const list = (names: string[], tail: string) => `${named(names)} ${names.length === 1 ? "is" : "are"} ${tail}`;
+  const isOff = list(
+    off.map((m) => m.name),
+    "in your library, but switched off.",
+  );
+  const common = {
+    title: one ? `"${mods[0].name}" needs ${lacking.length === 1 ? "another mod" : "other mods"}` : "Some of these mods need others",
+    tickLabel: "Don't ask again",
+    onTick: () => void get().saveSettings({ needsWarning: false }),
+  };
+  const log = (answer: string) => logger.info(`${mods.map((m) => `"${m.name}"`).join(", ")}: needs ${lacking.map((l) => `"${l.need.name}" (${l.mod ? "off" : "missing"})`).join(", ")}: ${answer}`);
+  if (missing.length === 0) {
+    const answer = await get().choose({ ...common, message: `${isOff} ${says}`, confirmLabel: off.length === 1 && one ? "Enable both" : "Enable all", altLabel: one ? "Only this one" : "Only these" });
+    log(answer);
+    return answer === "cancel" ? null : answer === "confirm" ? [...ids, ...off.map((m) => m.id)] : ids;
+  }
+  const answer = await get().choose({
+    ...common,
+    message: `${list(
+      missing.map((n) => n.name),
+      "not in your library.",
+    )} ${off.length > 0 ? `${isOff} ` : ""}${says}`,
+    confirmLabel: "Look at it",
+    altLabel: "Enable anyway",
+  });
+  log(answer);
+  if (answer === "confirm") {
+    get().showMod({ model: missing[0].model, id: missing[0].itemId });
+    return null;
+  }
+  return answer === "alt" ? ids : null;
+}
+
+/** Switches mods on or off together, without a word about what they need. */
+async function switchMany(get: () => AppStore, ids: string[], enabled: boolean): Promise<boolean> {
+  if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
+  const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
+  if (library) get().setLibrary(library);
+  return !!library;
+}
+
 let lastApplyError: string | null = null;
 
 /** Saved changes waited for the game in the last snapshot (said once). */
@@ -93,6 +147,12 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       lastWaiting = library.waitingForGame;
     },
     toggleMod: async (id, enabled) => {
+      if (enabled) {
+        const wanted = await askAboutNeeds(get, [id]);
+        if (!wanted) return;
+        const others = wanted.filter((other) => other !== id);
+        if (others.length > 0 && !(await switchMany(get, others, true))) return;
+      }
       const choice = enabled && get().settings.heroConflictWarning ? await askAboutSkins(get, set, id) : null;
       if (choice?.what === "cancel") return;
       if (choice) {
@@ -119,12 +179,41 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       if (library) get().setLibrary(library);
       return !!library;
     },
-    setManyEnabled: async (ids, enabled) => {
-      if (ids.length === 0) return false;
-      if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
-      const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
-      if (library) get().setLibrary(library);
-      return !!library;
+    setManyEnabled: async (chosen, enabled) => {
+      if (chosen.length === 0) return false;
+      const ids = enabled ? await askAboutNeeds(get, chosen) : chosen;
+      return ids ? switchMany(get, ids, enabled) : false;
+    },
+    tellNeeds: (id) => {
+      const { library, settings } = get();
+      const mod = library.mods.find((m) => m.id === id);
+      const on = activeProfile(library).entries.some((e) => e.modId === id && e.enabled);
+      // One that came in switched off is asked about when it is switched on.
+      if (!mod || !on || !settings.needsWarning) return;
+      const lacking = lackingOf(library, [mod]);
+      const [first] = lacking;
+      if (!first) return;
+      logger.info(`"${mod.name}" needs ${lacking.map((l) => `"${l.need.name}" (${l.mod ? "off" : "missing"})`).join(", ")}`);
+      const off = lacking.flatMap((l) => l.mod ?? []);
+      const missing = lacking.filter((l) => !l.mod);
+      const names = named((missing.length > 0 ? missing : lacking).map((l) => l.need.name));
+      const need = missing[0]?.need;
+      if (need) get().toast("warning", `"${mod.name}" needs ${names}, which you do not have.`, { label: "Look at it", run: () => get().showMod({ model: need.model, id: need.itemId }) }, true);
+      else
+        get().toast(
+          "warning",
+          `"${mod.name}" needs ${names}, which ${off.length === 1 ? "is" : "are"} switched off.`,
+          {
+            label: "Enable",
+            run: () =>
+              void switchMany(
+                get,
+                off.map((m) => m.id),
+                true,
+              ),
+          },
+          true,
+        );
     },
     setGroups: async (groups, said) => {
       const before = groupsOf(get().library);

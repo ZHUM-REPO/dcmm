@@ -504,6 +504,7 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
             nsfw: m.nsfw,
             source: Some(source),
             file_label: None,
+            requires: None,
         };
         let files: Vec<(String, PathBuf)> = parts.iter().map(|(label, path, _)| (label.clone(), path.clone())).collect();
         let had: BTreeSet<String> = manager.mods().iter().map(|x| x.id.clone()).collect();

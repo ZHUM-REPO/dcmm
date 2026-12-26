@@ -10,6 +10,7 @@ import { formatBytes, kindLabel } from "../../lib/format";
 import { originMark } from "../../lib/modFiles";
 import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
+import { LibraryClip } from "../ListenButton";
 import { ModThumb } from "../ModThumb";
 import { HealthMark, SelectBox, type Selecting } from "./marks";
 import { downloadedText, filesInUse, HELD_TITLE, MISSING_TITLE } from "./words";
@@ -122,6 +123,7 @@ export function Row({ mod, enabled, priority, conflict, drag, first, last, onMov
         )}
       </span>
       <span className="row-actions">
+        <LibraryClip mod={mod} />
         {drag === "order" && (
           <>
             <button type="button" className="mini" aria-label="Move up" title="Move up (higher priority)" disabled={first} onClick={() => onMove(-1)}>

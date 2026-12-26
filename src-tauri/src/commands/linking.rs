@@ -450,6 +450,7 @@ fn meta_from(page: &ModDetails) -> ModMeta {
         nsfw: summary.nsfw,
         source: None,
         file_label: None,
+        requires: Some(dcmm_core::gamebanana::needed_mods(&page.requirements)),
     }
 }
 

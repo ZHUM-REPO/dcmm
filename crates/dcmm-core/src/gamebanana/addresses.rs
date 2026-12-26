@@ -221,8 +221,10 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     // Only mods have a version of their own. Asking for that of a sound or a
     // work in progress is an error (seen on GameBanana in December 2026).
     let version = if model == "Mod" { "_sVersion," } else { "" };
+    // And a work in progress has nothing that it needs.
+    let needs = if model == "Wip" { "" } else { "_aRequirements," };
     Ok(format!(
-        "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
+        "{API_BASE}/{model}/{id}?_csvProperties=_idRow,_sName,{version}_aFiles,{needs}_tsDateUpdated,_bIsTrashed,_bIsWithheld,_bIsPrivate"
     ))
 }
 
