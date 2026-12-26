@@ -23,7 +23,9 @@ export function GameUpdateBar() {
 
   const working = update.state !== "none";
   const far = update.percent === null ? "" : ` (${update.percent}%)`;
-  const modsOff = !patched && on > 0;
+  // With mods only for a launch from DCMM, being off now means nothing.
+  const fromHere = useApp((s) => s.settings.vanillaFromSteam);
+  const modsOff = !patched && !fromHere && on > 0;
 
   const bar = !working && !update.updated ? null : (
     <div className={`game-update-bar${working ? "" : " done"}`} role="status">

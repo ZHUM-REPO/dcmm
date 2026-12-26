@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-12-26",
+    "added": [
+      "Settings > Game: \"Mods only when launched from DCMM\". With it, Deadlock gets its own gameinfo.gi back whenever it closes, so starting it from Steam gives you the game without mods. It is off until you switch it on."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.10.0",
     "date": "2026-12-26",
     "added": [

@@ -841,6 +841,14 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.11.0: mods only when launched from DCMM.** `services/vanilla.rs` sets `gameinfo.gi`
+back when the watch over the game sees it close, when DCMM opens, after a launch that
+came to nothing, and when the setting is switched on. The watch looks every ten seconds,
+so somebody who closes the game and presses **Launch modded** at once would have had the
+file taken away under the launch: a launch marks itself first, and nothing is set back
+until the game was open (or 25 minutes went by). With the setting on, neither the status
+bar nor the dashboard calls the game's own file a fault.
+
 **1.10.0: what the game does not know.** The look into the game's program files that
 marks commands of the library now goes over every name in the user's own text: of each
 statement, of the commands given to keys and aliases, and of the variables behind

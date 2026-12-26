@@ -296,6 +296,7 @@ export const DEFAULT_SETTINGS: Settings = {
   holdWhileGameRuns: true,
   releaseHeldMods: true,
   waitWhileGameRuns: true,
+  vanillaFromSteam: false,
   enableNewMods: true,
   makeCovers: true,
   heroConflictWarning: true,

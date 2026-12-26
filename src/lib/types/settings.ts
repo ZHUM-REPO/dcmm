@@ -160,6 +160,9 @@ export interface Settings {
   releaseHeldMods: boolean;
   /** While Deadlock is running, changes are saved and applied when it closes. */
   waitWhileGameRuns: boolean;
+  /** gameinfo.gi is the game's own while Deadlock is closed: started from
+   *  Steam, it has no mods. */
+  vanillaFromSteam: boolean;
   /** A newly installed mod is switched on. */
   enableNewMods: boolean;
   /** Skins without a picture get one of their 3D model. */

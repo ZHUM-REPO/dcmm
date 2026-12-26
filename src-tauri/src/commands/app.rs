@@ -2,7 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, Link};
-use crate::services::system_notice;
+use crate::services::{system_notice, vanilla};
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::keeping::{self, Damage};
@@ -84,13 +84,19 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> CmdResult<SettingsSaved> {
-    let (zoom_before, channel_before, discord_before, notices_before) =
-        state.run(|m| Ok((m.settings().zoom, m.settings().update_channel, m.settings().discord.clone(), m.settings().notifications))).await?;
-    let saved = state
+    let before = state.run(|m| Ok(m.settings().clone())).await?;
+    let mut saved = state
         .run(move |m| {
+            // Switched off again: a start from Steam has the mods at once.
+            let with_mods_again = m.settings().vanilla_from_steam && !settings.vanilla_from_steam;
             let before = m.settings();
             let placed_changes = before.auto_fix_mods != settings.auto_fix_mods || before.combine_tables != settings.combine_tables || before.live_view != settings.live_view;
             m.update_settings(settings)?;
+            if with_mods_again {
+                if let Err(e) = m.enable_mods() {
+                    log::warn!("mods could not be switched on for a start from Steam: {e}");
+                }
+            }
             // Fixing outdated mods by itself, putting the changes of several
             // together and the live view change what goes into the game.
             let apply_error = if placed_changes { apply_if_auto(m) } else { None };
@@ -102,22 +108,29 @@ pub async fn save_settings(
         })
         .await?;
     apply_log_level(&saved.settings.log_level);
-    if saved.settings.zoom != zoom_before {
+    if saved.settings.vanilla_from_steam && !before.vanilla_from_steam {
+        let app = app.clone();
+        if let Err(e) = tauri::async_runtime::spawn_blocking(move || vanilla::settle(&app, "switched on in the settings")).await {
+            log::error!("setting gameinfo.gi back crashed: {e}");
+        }
+        saved.game = state.run(|m| Ok(m.game_status())).await?;
+    }
+    if saved.settings.zoom != before.zoom {
         if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
             super::appearance::apply_zoom(&window, saved.settings.zoom);
         }
     }
     state.downloads.set_limit(saved.settings.concurrent_downloads);
-    if saved.settings.discord != discord_before {
+    if saved.settings.discord != before.discord {
         state.discord.wake();
     }
-    if notices_before && !saved.settings.notifications {
+    if before.notifications && !saved.settings.notifications {
         system_notice::forget(&app);
     }
     // "Switch held mods on" may just have been turned on.
     crate::services::hold::watch_for_release(&app);
-    if saved.settings.update_channel != channel_before {
-        log::info!("selfupdate: new versions come from {} now (so far from {channel_before})", saved.settings.update_channel);
+    if saved.settings.update_channel != before.update_channel {
+        log::info!("selfupdate: new versions come from {} now (so far from {})", saved.settings.update_channel, before.update_channel);
         let (app, download) = (app.clone(), saved.settings.auto_update_app);
         tauri::async_runtime::spawn(async move { app.state::<AppState>().updater.check(&app, download).await });
     }

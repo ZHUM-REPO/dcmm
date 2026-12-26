@@ -441,14 +441,23 @@ export function SettingsPage() {
           inline
           label="Load mods (gameinfo.gi)"
           hint={
-            patched
+            settings.vanillaFromSteam
+              ? "On while you play from DCMM, off while Deadlock is closed."
+              : patched
               ? game.gameinfo?.manual
                 ? "The addons search path is present (added by hand or another tool)."
                 : "DCMM's lines are in place. Switch off to restore the stock search paths."
               : "Off: Deadlock ignores the addons folder. Game updates can reset this."
           }
         >
-          <Toggle checked={patched} disabled={!game.found || busy.gameinfo} label="Load mods" onChange={(on) => void setModsEnabled(on)} />
+          <Toggle checked={patched} disabled={!game.found || busy.gameinfo || settings.vanillaFromSteam} label="Load mods" onChange={(on) => void setModsEnabled(on)} />
+        </Field>
+        <Field
+          inline
+          label="Mods only when launched from DCMM"
+          hint="DCMM gives Deadlock its own gameinfo.gi back whenever the game closes, so starting it from Steam gives you the game without mods. If DCMM is closed by then, it does so the next time it opens."
+        >
+          <Toggle checked={settings.vanillaFromSteam} label="Mods only when launched from DCMM" onChange={(vanillaFromSteam) => void saveSettings({ vanillaFromSteam })} />
         </Field>
         {game.gameinfo && (
           <details className="details">

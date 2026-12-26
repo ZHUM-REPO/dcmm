@@ -8462,6 +8462,34 @@ try {
     await page.waitForSelector(':text("Who wants to play what?")');
   });
 
+  // ---- mods only when launched from DCMM ------------------------------------------------
+  await check("mods only when launched from DCMM: the game's own file is back once the game closes, and nothing calls that a fault", async () => {
+    await page.context().close();
+    page = await openApp(browser, "", problems);
+    const status = (label) => page.locator(".statusbar").locator(`:text("${label}")`);
+    const load = page.locator('.toggle[aria-label="Load mods"]');
+    await settingsSection(page, "Game");
+    expect((await load.getAttribute("aria-checked")) === "true", "mods are on to begin with");
+    await page.click('.toggle[aria-label="Mods only when launched from DCMM"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Load mods"]')?.getAttribute("aria-checked") === "false");
+    expect(await load.isDisabled(), "DCMM switches it by itself now");
+    expect((await status("Mods on when launched from DCMM").count()) === 1 && (await status("Mods off").count()) === 0, "the status bar does not warn");
+    await nav(page, "Dashboard");
+    await page.waitForSelector('.page-head:has-text("Dashboard")');
+    expect((await page.locator('.notice:has-text("Mods are switched off")').count()) === 0, "neither does the dashboard");
+    // A launch puts them in, the end of the game takes them out.
+    await page.evaluate(() => window.__dcmmPreview.launchedWithMods());
+    await status("Mods on").first().waitFor();
+    await page.waitForFunction(() => !document.querySelector(".statusbar")?.textContent?.includes("Mods on when launched"));
+    await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
+    await page.waitForFunction(() => document.querySelector(".statusbar")?.textContent?.includes("Mods on when launched from DCMM"));
+    // Without the setting they are on for a start from Steam as well, at once.
+    await settingsSection(page, "Game");
+    await page.click('.toggle[aria-label="Mods only when launched from DCMM"]');
+    await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Load mods"]')?.getAttribute("aria-checked") === "true");
+    expect(!(await load.isDisabled()), "the switch is the player's again");
+  });
+
   // ---- groups of mods -------------------------------------------------------------------
   await page.context().close();
   page = await openApp(browser, "", problems);

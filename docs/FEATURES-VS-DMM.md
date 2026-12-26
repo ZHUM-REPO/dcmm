@@ -104,7 +104,7 @@ Marks used below:
 | DMM | DCMM today |
 |---|---|
 | "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused. Since 0.46.0 **Launch modded** turns into **Stop game** while the game runs (asks first, then ends the game's processes), and with **Settings > Mods > Wait for Deadlock to close before changing its files** (on by default) every other change is saved and goes into the game folder by itself when the game closes; **Apply** asks first (Apply anyway / Cancel, DMM's "Change anyway"), and taking or deleting unrecognized files waits. DMM refuses the change instead of keeping it for later |
-| `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths. Since 0.47.0 **Settings > Game** checks the file (SearchPaths block, braces, stock paths, DCMM's lines, addons listed once and with Mod/Write when first, other tools' lines), lists the kept copies (mods on/off) with **Restore** (asks; the current file is kept first; unreadable copies refused) and **Back up now**, **Open in editor** (Notepad on Windows) and **Reset with Steam** (Steam's Verify integrity of game files; DMM downloads a stock file from its server, **S**) |
+| `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths. Since 0.47.0 **Settings > Game** checks the file (SearchPaths block, braces, stock paths, DCMM's lines, addons listed once and with Mod/Write when first, other tools' lines), lists the kept copies (mods on/off) with **Restore** (asks; the current file is kept first; unreadable copies refused) and **Back up now**, **Open in editor** (Notepad on Windows) and **Reset with Steam** (Steam's Verify integrity of game files; DMM downloads a stock file from its server, **S**). Since 1.11.0 the game's own file can come back whenever Deadlock closes, so that a start from Steam has no mods |
 | Custom Steam path | game folder can be chosen. Since 0.48.0 **Settings > Game > Steam folder** shows the Steam folder in use (found automatically, or the one the game was found through) and takes one chosen by hand: it must have a `steamapps` folder, its libraries are looked at first when the game is detected, and **Find it automatically** gives it up. DCMM starts the game through Steam's own `steam://` links, so the folder is not needed for launching |
 | Launch options as a list of switches plus your own; vanilla-mode option | since 0.52.0: a page of its own with switches, your own options with a name each, and leaving all out for "Launch without mods"; since 1.10.0 options the game does not know say so |
 | Launch progress with steps and cancel; map-command and map-mod warnings before launch | since 0.4.0 a launch dialog with DCMM's own steps that waits until the game is open; Cancel since 0.5.0; since 0.53.0 it asks when autoexec.cfg loads a map or map mods are on |
@@ -213,6 +213,7 @@ first:
 3. What this list had missed, found by going through DMM's own list of changes up
    to 2.4.0 once more: 1.6.0 has groups in the library, 1.7.0 more than 99 VPKs
    at once, 1.8.0 statistics by date and ranked season, 1.9.0 the line-ups of a
-   party, 1.10.0 lines and options the game no longer knows.
+   party, 1.10.0 lines and options the game no longer knows,
+   1.11.0 mods only when the game is launched from DCMM.
 
 Other interface languages come last.

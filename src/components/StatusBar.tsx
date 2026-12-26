@@ -56,6 +56,7 @@ export function StatusBar() {
 
   const enabled = activeProfile(library).entries.filter((e) => e.enabled).length;
   const patched = game.gameinfo?.patched ?? false;
+  const fromHere = useApp((s) => s.settings.vanillaFromSteam);
   const pending = library.deploy && !library.deploy.inSync ? library.deploy.pending : 0;
   const conflicts = library.conflicts.filter((c) => !isResolved(c)).length;
   const updates = updateCount(library);
@@ -76,6 +77,8 @@ export function StatusBar() {
           <Item tone="ok" icon={<Gamepad2 size={13} />} label="Game ready" title={`Deadlock found at ${game.path ?? "the chosen folder"}`} />
           {patched ? (
             <Item tone="ok" icon={<CircleCheck size={13} />} label="Mods on" title="gameinfo.gi loads the addons folder" />
+          ) : fromHere ? (
+            <Item tone="ok" icon={<CircleCheck size={13} />} label="Mods on when launched from DCMM" title="Started from Steam, Deadlock has no mods (Settings > Game)" onClick={() => openSettings("game")} />
           ) : (
             <Item
               tone="warn"

@@ -485,6 +485,10 @@ without a comparison, or against one, is recorded as such and shown that way.
   would open that map at every start) and map mods that are switched on are
   asked about first: switch them off and launch, or launch anyway. The question
   about map mods can be turned off.
+- **Mods only when launched from DCMM** (Settings > Game, off until you switch it
+  on): whenever Deadlock closes, DCMM gives it its own `gameinfo.gi` back, so starting
+  it from Steam gives you the game without mods, and **Launch modded** the one with
+  them. If DCMM is closed by then, it does so the next time it opens.
 - **What Steam is doing**: while Deadlock has not opened yet, the launch window
   says whether Steam checks the game, updates it, prepares shaders or installs
   something, and when Windows may be waiting for your permission. DCMM goes on

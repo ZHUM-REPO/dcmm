@@ -723,6 +723,9 @@ pub struct Settings {
     /// game folder is left alone until the game closes: the game keeps its
     /// VPKs open, and a half-done change can break the load order.
     pub wait_while_game_runs: bool,
+    /// gameinfo.gi names DCMM's folders only while the game was started from
+    /// DCMM: started from Steam, it has no mods.
+    pub vanilla_from_steam: bool,
     /// A newly installed mod is switched on. Off: it stays switched off in
     /// the library until the user enables it.
     pub enable_new_mods: bool,
@@ -802,6 +805,7 @@ impl Default for Settings {
             hold_while_game_runs: true,
             release_held_mods: true,
             wait_while_game_runs: true,
+            vanilla_from_steam: false,
             enable_new_mods: true,
             plugins_on: false,
             make_covers: true,

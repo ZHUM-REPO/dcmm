@@ -275,6 +275,7 @@ let settings: Settings = {
   updateChannel: "experimental",
   holdWhileGameRuns: true,
   waitWhileGameRuns: true,
+  vanillaFromSteam: false,
   releaseHeldMods: true,
   enableNewMods: true,
   makeCovers: params.has("covers"),
@@ -555,9 +556,20 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
     gameRunning = false;
     lookAgain();
   },
+  /** The game was launched with mods: gameinfo.gi has DCMM's lines. */
+  launchedWithMods: () => {
+    setPatched(true);
+    gameRunning = true;
+    emit("game://status", structuredClone(game));
+    emit("game://running", true);
+  },
   /** Deadlock opens or closes, as the program tells the window. */
   tellRunning: (on: boolean) => {
     gameRunning = on;
+    if (!on && settings.vanillaFromSteam) {
+      setPatched(false);
+      emit("game://status", structuredClone(game));
+    }
     emit("game://running", on);
   },
   /** The program has something to say. */
@@ -713,6 +725,10 @@ const game: GameStatus = {
         ],
       },
   problem: params.has("nogame") ? "Deadlock was not found. Set the game folder in Settings." : null,
+};
+/** gameinfo.gi loads mods, or is the game's own. */
+const setPatched = (on: boolean) => {
+  if (game.gameinfo) Object.assign(game.gameinfo, { patched: on, managed: on });
 };
 
 // gameinfo.gi's kept copies; ?gameinfobroken: the file has lost DCMM's end marker.
@@ -2434,11 +2450,13 @@ const commands: Record<string, (args: Args) => unknown> = {
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
     if (steam && !/steam/i.test(steam)) throw { code: "invalid", message: `${steam} is not a Steam folder: it has no steamapps folder. Choose the folder Steam is installed in.` };
     const channelBefore = settings.updateChannel;
+    const vanillaBefore = settings.vanillaFromSteam;
     settings = { ...a.settings, steamPath: steam, launch: withSwitches(a.settings.launch), zoom: Math.min(160, Math.max(70, Math.round(a.settings.zoom))) };
     // The app zooms its web view; the preview does the same to the page.
     document.documentElement.style.setProperty("zoom", String(settings.zoom / 100));
     Object.assign(game, { steamPath: steam ?? "C:\\Program Files (x86)\\Steam", steamManual: steam !== null });
     if (settings.gamePath) Object.assign(game, { found: true, path: settings.gamePath, manual: true, problem: null });
+    if (settings.vanillaFromSteam !== vanillaBefore) setPatched(vanillaBefore);
     setTimeout(() => emit("discord://status", discordStatus()), 60);
     // Another channel is looked at right away.
     if (settings.updateChannel !== channelBefore) setTimeout(() => void commands.app_update_check!({}), 50);
@@ -2473,7 +2491,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     return { settings, game, library: library() };
   },
   set_mods_enabled: (a: { enabled: boolean }) => {
-    if (game.gameinfo) Object.assign(game.gameinfo, { patched: a.enabled, managed: a.enabled });
+    setPatched(a.enabled);
     // Switching off and on writes DCMM's lines anew.
     if (!a.enabled) gameinfoBroken = false;
     return structuredClone(game);

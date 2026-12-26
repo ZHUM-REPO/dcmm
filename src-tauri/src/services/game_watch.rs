@@ -3,7 +3,7 @@
 //! seen.
 
 use crate::services::game_process::{self, Running};
-use crate::services::{match_data, sessions, updater};
+use crate::services::{match_data, sessions, updater, vanilla};
 use crate::state::{lock, AppState};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter as _, Manager as _};
@@ -62,11 +62,13 @@ pub fn spawn(app: AppHandle) {
                         log::info!("Deadlock was opened: {game}");
                         sessions::saw(&app, game);
                     }
+                    app.state::<AppState>().launching.end();
                     say(&app, true);
                     updater::look(&app, "Deadlock was opened");
                 }
                 Some(Event::Closed) => {
                     log::info!("Deadlock was closed");
+                    vanilla::settle(&app, "Deadlock was closed");
                     say(&app, false);
                     updater::look(&app, "Deadlock was closed");
                     match_data::look_soon(&app, "Deadlock was closed");

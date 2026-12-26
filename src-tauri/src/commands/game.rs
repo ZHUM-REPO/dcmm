@@ -3,7 +3,7 @@
 use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
-use crate::services::{hold, sessions};
+use crate::services::{hold, sessions, vanilla};
 use crate::state::{apply_if_auto, lock, snapshot, write_game_settings, AppState, LibraryState};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -393,6 +393,20 @@ pub async fn launch_game(
     modded: bool,
     map: Option<String>,
 ) -> CmdResult<Launched> {
+    let launched = start_game(&app, &state, modded, map).await;
+    if launched.is_err() {
+        // Nothing will open the game: its file is not needed any more.
+        state.launching.end();
+        let app = app.clone();
+        let settled = tauri::async_runtime::spawn_blocking(move || vanilla::settle(&app, "the game was not started")).await;
+        if let Err(e) = settled {
+            log::error!("setting gameinfo.gi back crashed: {e}");
+        }
+    }
+    launched
+}
+
+async fn start_game(app: &AppHandle, state: &AppState, modded: bool, map: Option<String>) -> CmdResult<Launched> {
     let kind = if modded { "modded" } else { "vanilla" };
     if let Some(name) = map.as_deref().filter(|name| !maps::is_name(name)) {
         return Err(CmdError::invalid(format!("\"{name}\" cannot be the name of a map. Use letters, numbers, - and _ only.")));
@@ -406,7 +420,7 @@ pub async fn launch_game(
     let cancelled = |next: &'static str| -> CmdResult<()> {
         if state.launch_cancel.load(Ordering::SeqCst) {
             log::info!("launch ({kind}) cancelled before step \"{next}\"");
-            report(&app, next, "failed", Some("cancelled".into()));
+            report(app, next, "failed", Some("cancelled".into()));
             return Err(CmdError::new(
                 CANCELLED,
                 "The launch was cancelled. Steam was not asked to start Deadlock.",
@@ -415,27 +429,30 @@ pub async fn launch_game(
         Ok(())
     };
 
-    report(&app, "check", "active", None);
+    report(app, "check", "active", None);
     if let Some(process) = hold::game_process_async(&state.manager).await {
         log::info!("launch ({kind}) not started: Deadlock is already running as {process}");
-        report(&app, "check", "failed", Some("Deadlock is already running".into()));
+        report(app, "check", "failed", Some("Deadlock is already running".into()));
         return Err(CmdError::new(
             ALREADY_RUNNING,
             "Deadlock is already running, so nothing was changed. Close the game first, then launch again.",
         ));
     }
-    report(&app, "check", "done", None);
+    report(app, "check", "done", None);
     cancelled("gameinfo")?;
 
     // Each step reports before and after, so the dialog can show where a
     // failure happened.
     let fail = |step: &'static str, error: CmdError| {
         log::error!("launch ({kind}) failed at step \"{step}\": {}", error.message);
-        report(&app, step, "failed", Some(error.message.clone()));
+        report(app, step, "failed", Some(error.message.clone()));
         error
     };
 
-    report(&app, "gameinfo", "active", None);
+    report(app, "gameinfo", "active", None);
+    if modded {
+        state.launching.begin();
+    }
     state
         .run(move |m| {
             if modded {
@@ -449,11 +466,11 @@ pub async fn launch_game(
         })
         .await
         .map_err(|e| fail("gameinfo", e))?;
-    report(&app, "gameinfo", "done", None);
+    report(app, "gameinfo", "done", None);
 
     if modded {
         cancelled("apply")?;
-        report(&app, "apply", "active", None);
+        report(app, "apply", "active", None);
         // Heroes with a skin shuffle get another skin first, and groups that
         // want it another of their mods.
         let (deployed, picks) = state
@@ -472,7 +489,7 @@ pub async fn launch_game(
             let named: Vec<String> = picks.iter().take(4).map(|p| format!("{}: {}", p.of, p.name)).collect();
             detail.push_str(&format!("; shuffled {}{}", named.join(", "), if picks.len() > 4 { " and more" } else { "" }));
         }
-        report(&app, "apply", "done", Some(detail));
+        report(app, "apply", "done", Some(detail));
     }
 
     let (launched, mut options, folder) = state
@@ -499,11 +516,11 @@ pub async fn launch_game(
     if let Ok(mut log) = state.steam_log.lock() {
         *log = launched.game.steam_path.as_deref().map(|root| LaunchLog::now(Path::new(root)));
     }
-    report(&app, "steam", "active", None);
-    start_through_steam(&app, launched.game.steam_path.as_deref(), &options)
+    report(app, "steam", "active", None);
+    start_through_steam(app, launched.game.steam_path.as_deref(), &options)
         .map_err(|e| fail("steam", e))?;
     state.sessions.launched(options);
-    report(&app, "steam", "done", None);
+    report(app, "steam", "done", None);
     Ok(launched)
 }
 

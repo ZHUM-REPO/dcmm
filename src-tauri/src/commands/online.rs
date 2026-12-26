@@ -125,6 +125,7 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
         if hold::game_process_async(&state.manager).await.is_some() {
             log::info!("server {host}:{port}: Deadlock is open, so its mods stay as they are");
         } else {
+            state.launching.begin();
             let placed = state
                 .run(|m| {
                     m.enable_mods()?;

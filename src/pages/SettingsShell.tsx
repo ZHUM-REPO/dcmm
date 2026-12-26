@@ -23,7 +23,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
   {
     title: "Game",
     entries: [
-      { label: "Game", keywords: "folder path steam gameinfo load mods", settings: ["Steam folder", "Load mods (gameinfo.gi)"], icon: <Gamepad2 size={15} />, section: "game" },
+      { label: "Game", keywords: "folder path steam gameinfo load mods", settings: ["Steam folder", "Load mods (gameinfo.gi)", "Mods only when launched from DCMM"], icon: <Gamepad2 size={15} />, section: "game" },
       { label: "Launch options", keywords: "arguments parameters novid intro console condebug log high priority vulkan directx dx11 graphics window full screen borderless vsync controller autoexec start", settings: ["Skip the intro", "Developer console", "Write a console log", "High priority", "No controllers", "VSync off", "Run autoexec.cfg once more", "Graphics", "Window", "Use them without mods, too"], icon: <Rocket size={15} />, section: "launch" },
       { label: "Autoexec.cfg", keywords: "console commands config binds", settings: ["Your commands", "Command library"], icon: <SquareTerminal size={15} />, page: "autoexec" },
       { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite download counts downloads", settings: ["Maps tab", "Outdated means not updated since", "Default order", "Continuous scrolling", "Download counts on cards", "Volume of sound previews"], icon: <ShoppingBag size={15} />, section: "store" },

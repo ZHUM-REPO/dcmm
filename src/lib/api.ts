@@ -234,6 +234,7 @@ export const EVENTS = {
   launch: "launch://progress",
   crash: "game://crashed",
   gameRunning: "game://running",
+  gameStatus: "game://status",
   discord: "discord://status",
   steamAccount: "steam-account://state",
   storage: "storage://progress",

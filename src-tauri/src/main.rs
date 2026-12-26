@@ -263,6 +263,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         release_watch: Default::default(),
         sessions: Default::default(),
         follow: Default::default(),
+        launching: Default::default(),
         launch_cancel: Default::default(),
         map_log: Default::default(),
         steam_log: Default::default(),
@@ -335,6 +336,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // The game was running when DCMM was last closed: watch it on, or look at
     // how it ended.
     services::sessions::resume(&handle);
+
+    // Deadlock may have been closed while DCMM was.
+    let vanilla_handle = handle.clone();
+    tauri::async_runtime::spawn_blocking(move || services::vanilla::settle(&vanilla_handle, "DCMM was opened"));
 
     // Refresh the hero list in the background; failures are not fatal.
     let refresh_handle = handle.clone();

@@ -13,7 +13,18 @@ import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
-import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, Link, SiteProgress, ToastMessage } from "../lib/types";
+import type {
+  AppUpdateStatus,
+  Damage,
+  DownloadItem,
+  Follow,
+  GameStatus,
+  LaunchProgress,
+  LibraryState,
+  Link,
+  SiteProgress,
+  ToastMessage,
+} from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
@@ -208,6 +219,7 @@ export const useApp = create<AppStore>((set, get) => ({
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
         on<null>(EVENTS.crash, () => void get().loadCrash()),
         on<boolean>(EVENTS.gameRunning, (running) => get().setGameRunning(running)),
+        on<GameStatus>(EVENTS.gameStatus, (game) => set({ game })),
         on<Follow[]>(EVENTS.follows, (follows) => get().setFollows(follows)),
       ]);
 

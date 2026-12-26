@@ -260,6 +260,7 @@ export function Dashboard() {
   const queued = activeDownloads(downloads);
   const gameUpdated = useApp((s) => s.gameUpdate.updated && activeProfile(s.library).entries.some((e) => e.enabled));
   const patched = game.gameinfo?.patched ?? false;
+  const fromHere = useApp((s) => s.settings.vanillaFromSteam);
 
   const browseFeatured = useApp((s) => s.browseFeatured);
   const browseStore = useApp((s) => s.browseStore);
@@ -339,7 +340,7 @@ export function Dashboard() {
         </Notice>
       )}
       {/* After a game update the bar at the top says this. */}
-      {game.found && game.gameinfo && !patched && !gameUpdated && (
+      {game.found && game.gameinfo && !patched && !fromHere && !gameUpdated && (
         <Notice
           tone="warning"
           actions={
@@ -490,7 +491,7 @@ export function Dashboard() {
             <dt>Folder</dt>
             <dd className="truncate" title={game.path ?? undefined}>{game.found ? game.path : "Not found"}</dd>
             <dt>Status</dt>
-            <dd>{!game.found ? "Not found" : patched ? "Ready for mods" : "Vanilla (mods off)"}</dd>
+            <dd>{!game.found ? "Not found" : patched ? "Ready for mods" : fromHere ? "Mods on when launched from here" : "Vanilla (mods off)"}</dd>
             <dt>Deployed</dt>
             <dd>
               {library.deploy

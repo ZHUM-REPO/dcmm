@@ -19,6 +19,7 @@ pub mod steam_login;
 pub mod system_notice;
 pub mod transfer;
 pub mod updater;
+pub mod vanilla;
 #[cfg(windows)]
 pub mod windows;
 
