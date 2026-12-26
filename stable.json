@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "notes": "The first version on the Stable channel",
+  "published": "2026-12-26",
+  "installer": {
+    "name": "DCMM-1.0.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0-setup.exe",
+    "size": 6272098,
+    "sha256": "cf1accc8a5a9be5da2ef066b7ab4d593bf18061b4d31ae304b9b58414cec70a9"
+  },
+  "signature": "C0N5U4S0PUbgYO1QyE1KQikrQWpEaZb626ISjbXEYvPQj7R73WM4xOz8guVb7swndx+pcMkT1AN433l9c3yMAw=="
+}
