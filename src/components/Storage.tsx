@@ -151,6 +151,7 @@ export function StoragePart() {
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
   const ask = useApp((s) => s.ask);
+  const toast = useApp((s) => s.toast);
   const setLibrary = useApp((s) => s.setLibrary);
   const state = useAsync(() => api.storageState(), [], "storage");
   const [moving, setMoving] = useState<MoveCheck | "home" | null>(null);
@@ -186,6 +187,22 @@ export function StoragePart() {
     if (!updated) return;
     setLibrary(updated);
     state.reload();
+  };
+
+  // Not among the rest: they lie in the game's folder, beside the mods.
+  const serverFiles = useAsync(() => api.serverFilesKept(), [], "files of community servers");
+  const clearServerFiles = async () => {
+    const ok = await ask({
+      title: "Delete the files of community servers?",
+      message: "Maps and addons that DCMM fetched for servers are taken out of the game's folder. When you join such a server again, DCMM asks and fetches them again.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const gone = await run("server-files", () => api.clearServerFiles());
+    if (gone === undefined) return;
+    toast("success", `${plural(gone, "file")} of community servers deleted`);
+    serverFiles.reload();
   };
 
   const rows = [...(state.data?.usage ?? [])].filter((u) => KINDS[u.kind] && (u.kind !== "updates" || u.bytes > 0)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
@@ -260,6 +277,20 @@ export function StoragePart() {
             );
           })}
         </ul>
+      )}
+
+      {serverFiles.data && serverFiles.data.files > 0 && (
+        <div className="field field-inline">
+          <span className="field-text">
+            <span className="field-label">Files of community servers</span>
+            <span className="field-hint">
+              {plural(serverFiles.data.files, "map or addon", "maps and addons")} that servers you joined needed, {formatBytes(serverFiles.data.bytes)} in the game's folder.
+            </span>
+          </span>
+          <Button icon={<Trash2 size={15} aria-hidden />} busy={busy["server-files"]} disabled={!game.found} onClick={() => void clearServerFiles()}>
+            Delete them
+          </Button>
+        </div>
       )}
 
       <h3>Repair</h3>

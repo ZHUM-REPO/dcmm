@@ -87,6 +87,7 @@ impl Manager {
     pub fn enable_mods(&mut self) -> Result<bool> {
         let game = self.game()?;
         let changed = gameinfo::ensure_patched(&game, &self.gameinfo_backup_dir())?;
+        self.forget_visit();
         self.sync_fonts(&game);
         Ok(changed)
     }
@@ -95,6 +96,7 @@ impl Manager {
     pub fn disable_mods(&mut self) -> Result<bool> {
         let game = self.game()?;
         let changed = gameinfo::ensure_unpatched(&game, &self.gameinfo_backup_dir())?;
+        self.forget_visit();
         self.sync_fonts(&game);
         Ok(changed)
     }

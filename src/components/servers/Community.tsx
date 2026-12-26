@@ -190,7 +190,7 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
             <ul className="server-list" aria-label="Community servers">
               {shown.map((s) => {
                 const answer = status[s.askedAt];
-                const target = { id: s.address, name: s.name, address: s.address };
+                const target = { id: s.address, name: s.name, address: s.address, askedAt: s.askedAt };
                 const map = (answer?.info ?? s).map;
                 const isKept = kept.includes(s.address);
                 return (

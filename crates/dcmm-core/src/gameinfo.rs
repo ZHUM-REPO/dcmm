@@ -30,6 +30,10 @@
 //! `citadel/addons`: one line for each of DCMM's further folders that has
 //! something in it.
 //!
+//! While somebody plays on a community server, `citadel/deadworks_mods` stands
+//! above all of them and `addonroot citadel/deadworks_addons` below: there are
+//! the files such servers need ([`crate::server_files`]).
+//!
 //! `Mod` and `Write` are made explicit because the engine otherwise uses the
 //! *first* `Game` path (now the addons folder) as its mod and write path.
 //!
@@ -41,6 +45,7 @@
 
 use crate::error::{Error, IoContext, Result};
 use crate::game::GamePaths;
+use crate::server_files::{ADDONS_FOLDER, INTERFACE_FOLDER};
 use crate::util;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -207,6 +212,12 @@ impl Line {
             if key.eq_ignore_ascii_case("game") && normalize(value).starts_with(ADDONS_VALUE))
     }
 
+    /// The game asks one folder alone for the addons of a server.
+    fn is_another_addon_root(&self) -> bool {
+        matches!(&self.kind, Kind::Entry { key, value }
+            if key.eq_ignore_ascii_case("addonroot") && normalize(value) != ADDONS_FOLDER)
+    }
+
     fn has(&self, wanted_key: &str, wanted_value: &str) -> bool {
         matches!(&self.kind, Kind::Entry { key, value }
             if key.eq_ignore_ascii_case(wanted_key) && normalize(value) == wanted_value)
@@ -370,42 +381,64 @@ pub fn inspect(text: &str) -> Result<GameInfoStatus> {
     })
 }
 
+/// Which folders the game is to look into, besides its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Folders {
+    /// `citadel/addons`, and after it these, as they stand in the file.
+    /// `None`: no mods.
+    pub mods: Option<Vec<String>>,
+    /// Those with the files of community servers.
+    pub servers: bool,
+}
+
 /// Returns the document with `citadel/addons` enabled, or `None` if it already is.
 /// `more`: the folders to list after it, as they stand in the file.
 pub fn patch(text: &str, more: &[String]) -> Result<Option<String>> {
+    set(text, &Folders { mods: Some(more.to_vec()), servers: false })
+}
+
+/// Returns the document with every `citadel/addons*` search path switched off,
+/// or `None` if there is nothing to switch off.
+pub fn unpatch(text: &str) -> Result<Option<String>> {
+    set(text, &Folders::default())
+}
+
+/// Returns the document with exactly these folders of DCMM's, or `None` if
+/// it is like that already.
+pub fn set(text: &str, want: &Folders) -> Result<Option<String>> {
     let block = find_search_paths(text)?;
     let mut lines = drop_managed(split_lines(&text[block.start..block.end]));
 
-    // Bring back anything a previous "launch vanilla" switched off.
+    // Lines by hand or of another tool are never deleted: what is in the way
+    // is commented out, and comes back when it is not any more.
     for line in &mut lines {
-        if line.kind == Kind::Disabled {
-            let indent = line.indent().to_string();
-            let eol = line.eol().to_string();
-            let original = line
-                .raw
-                .trim()
-                .strip_prefix(DISABLED_PREFIX)
-                .unwrap_or("")
-                .trim();
-            *line = Line::parse(&format!("{indent}{original}{eol}"));
+        let (indent, eol, body) = (line.indent().to_string(), line.eol().to_string(), line.raw.trim().to_string());
+        let before = body.strip_prefix(DISABLED_PREFIX).filter(|_| line.kind == Kind::Disabled).map(|old| Line::parse(&format!("{indent}{}{eol}", old.trim())));
+        let meant = before.as_ref().unwrap_or(line);
+        let on = if meant.is_addons_game() { want.mods.is_some() } else { !(want.servers && meant.is_another_addon_root()) };
+        match before {
+            Some(old) if on => *line = old,
+            None if !on => *line = Line::parse(&format!("{indent}{DISABLED_PREFIX}{body}{eol}")),
+            _ => {}
         }
     }
 
-    let has_addons = lines.iter().any(|l| l.is_game(ADDONS_VALUE));
-    let has_mod = lines.iter().any(|l| l.has("mod", "citadel"));
-    let has_write = lines.iter().any(|l| l.has("write", "citadel"));
-
     let mut additions: Vec<(&str, &str)> = Vec::new();
-    if !has_addons {
+    if want.servers {
+        additions.push(("Game", INTERFACE_FOLDER));
+    }
+    if let Some(more) = &want.mods {
         additions.push(("Game", ADDONS_VALUE));
+        additions.extend(more.iter().map(|value| ("Game", value.as_str())));
     }
-    additions.extend(more.iter().filter(|value| !lines.iter().any(|l| l.is_game(value))).map(|value| ("Game", value.as_str())));
-    if !has_mod {
-        additions.push(("Mod", "citadel"));
+    if want.servers {
+        additions.push(("addonroot", ADDONS_FOLDER));
     }
-    if !has_write {
-        additions.push(("Write", "citadel"));
+    if !additions.is_empty() {
+        additions.extend([("Mod", "citadel"), ("Write", "citadel")]);
     }
+    // What somebody else wrote there need not stand there twice.
+    additions.retain(|(key, value)| !lines.iter().any(|l| l.has(key, value)));
 
     if !additions.is_empty() {
         // Insert right above `Game citadel` (or the first entry as a fallback).
@@ -453,24 +486,6 @@ pub fn patch(text: &str, more: &[String]) -> Result<Option<String>> {
         lines.splice(index..index, new_lines);
     }
 
-    Ok(rebuild(text, &block, &lines))
-}
-
-/// Returns the document with every `citadel/addons*` search path switched off,
-/// or `None` if there is nothing to switch off.
-pub fn unpatch(text: &str) -> Result<Option<String>> {
-    let block = find_search_paths(text)?;
-    let mut lines = drop_managed(split_lines(&text[block.start..block.end]));
-    for line in &mut lines {
-        if line.is_addons_game() {
-            // Added by hand or by another tool: comment it out instead of
-            // deleting it so the next modded launch can bring it back.
-            let indent = line.indent().to_string();
-            let eol = line.eol().to_string();
-            let body = line.raw.trim().to_string();
-            *line = Line::parse(&format!("{indent}{DISABLED_PREFIX}{body}{eol}"));
-        }
-    }
     Ok(rebuild(text, &block, &lines))
 }
 
@@ -525,10 +540,14 @@ fn more_folders(game: &GamePaths) -> Vec<String> {
 
 /// Makes sure the game loads `citadel/addons`. Returns `true` if the file changed.
 pub fn ensure_patched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
+    ensure_mods(game, backup_dir, false)
+}
+
+fn ensure_mods(game: &GamePaths, backup_dir: &Path, servers: bool) -> Result<bool> {
     let path = game.gameinfo();
     let text = read_text(&path)?;
     let more = more_folders(game);
-    let Some(updated) = patch(&text, &more)? else {
+    let Some(updated) = set(&text, &Folders { mods: Some(more.clone()), servers })? else {
         log::debug!("gameinfo.gi already enables citadel/addons");
         fs::create_dir_all(game.addons()).ctx("create folder", game.addons())?;
         return Ok(false);
@@ -537,8 +556,39 @@ pub fn ensure_patched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
     backup(&path, &text, backup_dir);
     write_file(&path, &updated)?;
     fs::create_dir_all(game.addons()).ctx("create folder", game.addons())?;
-    log::info!("gameinfo.gi patched: citadel/addons is a search path now{}", more.iter().map(|m| format!(", and {m}")).collect::<String>());
+    let others = more.iter().map(String::as_str).chain(servers.then_some("the folders for community servers")).map(|m| format!(", and {m}")).collect::<String>();
+    log::info!("gameinfo.gi patched: citadel/addons is a search path now{others}");
     Ok(true)
+}
+
+/// For playing on a community server: the game looks into the folders with the
+/// files of servers, and loads the mods as well or leaves them out.
+pub fn ensure_for_server(game: &GamePaths, backup_dir: &Path, with_mods: bool) -> Result<bool> {
+    if with_mods {
+        return ensure_mods(game, backup_dir, true);
+    }
+    let path = game.gameinfo();
+    let text = read_text(&path)?;
+    let Some(updated) = set(&text, &Folders { mods: None, servers: true })? else { return Ok(false) };
+    verify(&text, &updated, false)?;
+    backup(&path, &text, backup_dir);
+    write_file(&path, &updated)?;
+    log::info!("gameinfo.gi: the folders for community servers are search paths now, without the mods");
+    Ok(true)
+}
+
+/// Whether DCMM's own lines are those for a community server.
+pub fn is_for_server(text: &str) -> bool {
+    let Ok(block) = find_search_paths(text) else { return false };
+    let mut ours = false;
+    split_lines(&text[block.start..block.end]).iter().any(|line| {
+        match line.kind {
+            Kind::MarkBegin => ours = true,
+            Kind::MarkEnd => ours = false,
+            _ => {}
+        }
+        ours && line.has("game", INTERFACE_FOLDER)
+    })
 }
 
 /// Lists the further folders that have VPKs in them now, and no others. Does
@@ -546,8 +596,9 @@ pub fn ensure_patched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
 pub fn follow_folders(game: &GamePaths, backup_dir: &Path) -> Result<()> {
     let Ok(text) = read_text(&game.gameinfo()) else { return Ok(()) };
     let listed = inspect(&text).is_ok_and(|status| status.patched);
-    if listed && patch(&text, &more_folders(game))?.is_some() {
-        ensure_patched(game, backup_dir)?;
+    let servers = is_for_server(&text);
+    if listed && set(&text, &Folders { mods: Some(more_folders(game)), servers })?.is_some() {
+        ensure_mods(game, backup_dir, servers)?;
     }
     Ok(())
 }
@@ -940,6 +991,32 @@ mod tests {
         // Nothing outside the block changed.
         assert!(patched.starts_with(&STOCK_GAMEINFO[..STOCK_GAMEINFO.find("SearchPaths").unwrap()]));
         assert!(patched.ends_with(&STOCK_GAMEINFO[STOCK_GAMEINFO.find("MaterialSystem2").unwrap()..]));
+    }
+
+    #[test]
+    fn a_visit_to_a_server_lists_its_folders_and_leaves_no_trace() {
+        let paths = |text: &str| inspect(text).unwrap().search_paths.into_iter().filter(|p| !p.key.starts_with("Game_")).map(|p| format!("{} {}", p.key, p.value)).collect::<Vec<_>>();
+        let visit = set(STOCK_GAMEINFO, &Folders { mods: None, servers: true }).unwrap().unwrap();
+        assert_eq!(paths(&visit)[..5], ["Game citadel/deadworks_mods", "addonroot citadel/deadworks_addons", "Mod citadel", "Write citadel", "Game citadel"]);
+        assert!(is_for_server(&visit) && !inspect(&visit).unwrap().patched);
+        assert_eq!(set(&visit, &Folders { mods: None, servers: true }).unwrap(), None);
+        assert_eq!(unpatch(&visit).unwrap().unwrap(), STOCK_GAMEINFO);
+        // With the mods: theirs above, so that a server can show its own things.
+        let both = set(STOCK_GAMEINFO, &Folders { mods: Some(vec!["citadel/addons_dcmm2".into()]), servers: true }).unwrap().unwrap();
+        assert_eq!(paths(&both)[..4], ["Game citadel/deadworks_mods", "Game citadel/addons", "Game citadel/addons_dcmm2", "addonroot citadel/deadworks_addons"]);
+        assert_eq!(patch(&both, &[]).unwrap(), patch(STOCK_GAMEINFO, &[]).unwrap(), "a launch from DCMM has the mods alone");
+        assert!(validate(&both).iter().all(|f| f.level != "problem"), "{:?}", validate(&both));
+        // Another launcher wrote the same lines: they stay its own.
+        let theirs = STOCK_GAMEINFO.replacen("\t\t\tGame\t\t\t\tcitadel\n", "\t\t\tGame\t\t\t\tcitadel/deadworks_mods\n\t\t\taddonroot\t\t\tcitadel/deadworks_addons\n\t\t\tGame\t\t\t\tcitadel\n", 1);
+        assert!(theirs != STOCK_GAMEINFO && !is_for_server(&theirs));
+        let more = set(&theirs, &Folders { mods: None, servers: true }).unwrap().unwrap();
+        assert_eq!((more.matches("deadworks_mods").count(), more.matches("deadworks_addons").count()), (1, 1));
+        assert_eq!(unpatch(&more).unwrap().unwrap(), theirs);
+        // Another folder for addons makes room for the time of the visit.
+        let visit = set(MODERN_GAMEINFO, &Folders { mods: None, servers: true }).unwrap().unwrap();
+        assert!(!paths(&visit).contains(&"AddonRoot citadel_addons".to_string()) && paths(&visit).contains(&"OfficialAddonRoot citadel_community_addons".to_string()));
+        assert_eq!(unpatch(&visit).unwrap().unwrap(), MODERN_GAMEINFO);
+        assert_eq!(patch(&visit, &[]).unwrap(), patch(MODERN_GAMEINFO, &[]).unwrap());
     }
 
     #[test]

@@ -15,6 +15,7 @@ mod order;
 mod pages;
 mod replacing;
 mod searching;
+mod visits;
 
 pub use install::LocalAdded;
 pub(crate) use install::stage_units;

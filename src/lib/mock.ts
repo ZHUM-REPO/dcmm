@@ -135,6 +135,8 @@ import type {
   RemoteFile,
   Scan,
   ReplaceRequest,
+  ServerFile,
+  ServerNeeds,
   ServerStatus,
   ServerTime,
   Settings,
@@ -2255,6 +2257,24 @@ let autoexec: Autoexec = {
   blocks: [],
 };
 
+const deadworksOwn: ServerFile = { kind: "interface", name: "interface", size: null, state: "missing", offered: true };
+/** What some of the servers below say they need, by the address they are asked at. */
+const serverNeeds: Record<string, ServerNeeds> = {
+  "203.0.113.22:27015": {
+    files: [
+      { kind: "map", name: "dl_jump_school", size: 48_300_000, state: "missing", offered: true },
+      { kind: "map", name: "dl_midtown", size: 310_000_000, state: "yours", offered: true },
+      { kind: "addon", name: "jump_signs", size: 3_100_000, state: "older", offered: true },
+      { ...deadworksOwn },
+    ],
+    host: "files.jumpschool.example",
+    incomplete: false,
+  },
+  "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false },
+  "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false },
+};
+let serverFetchStopped = false;
+
 const communityServers: CommunityServer[] = [
   { address: "203.0.113.20:27015", askedAt: "203.0.113.20:27016", name: "Lantern Street | Free for all", map: "dl_midtown", players: 14, maxPlayers: 24, bots: 0, country: "DE", addons: false },
   { address: "203.0.113.21:27015", askedAt: "203.0.113.21:27015", name: "Rooftop runners", map: "rooftop_arena", players: 12, maxPlayers: 12, bots: 0, country: "US", addons: false },
@@ -4152,9 +4172,41 @@ const commands: Record<string, (args: Args) => unknown> = {
   perf_again: () => perfSync(),
   perf_rows: (a: { id: string }) => perfRowsOf(perfNeed(a.id)),
   perf_text: (a: { id: string }) => `// ${perfNeed(a.id).name}\nConVars\n{\n${perfOn(perfNeed(a.id)).map((s) => `\t"${s.name}"\t"${s.value}"\n`).join("")}}\n`,
-  connect_server: (a: { address: string; withMods: boolean }) => {
-    joined.push(`${a.address}${a.withMods ? " with mods" : ""}`);
+  connect_server: (a: { address: string; withMods: boolean; files: boolean }) => {
+    joined.push(`${a.address}${a.withMods ? " with mods" : ""}${a.files ? " with files" : ""}`);
     return null;
+  },
+  server_needs: async (a: { address: string }): Promise<ServerNeeds | null> => {
+    await delay(200);
+    return structuredClone(serverNeeds[a.address] ?? null);
+  },
+  fetch_server_files: async (a: { address: string; anyway: string[] }) => {
+    serverFetchStopped = false;
+    const wanted = serverNeeds[a.address].files.filter((f) => f.offered && (f.state === "missing" || f.state === "older"));
+    for (const [index, file] of wanted.entries()) {
+      const total = Math.round((file.size ?? 300_000) / 3);
+      for (const part of [0, 0.4, 0.8, 1]) {
+        emit("servers://progress", { address: a.address, name: file.name, index, count: wanted.length, received: Math.round(total * part), total, step: part === 1 ? "unpack" : "download" });
+        await delay(params.has("slowfiles") ? 900 : 120);
+        if (serverFetchStopped) throw { code: "cancelled", message: "Cancelled." };
+      }
+      if (file.name === "jump_signs" && !a.anyway.includes(file.name)) throw { code: "mismatch", message: "jump_signs is another build than the one the server runs" };
+      file.state = "here";
+    }
+    return null;
+  },
+  cancel_server_files: () => {
+    serverFetchStopped = true;
+    return null;
+  },
+  server_files_kept: () => {
+    const kept = Object.values(serverNeeds).flatMap((n) => n.files.filter((f) => f.state === "here" && f.size !== null));
+    return { files: kept.length, bytes: kept.reduce((sum, f) => sum + (f.size ?? 0), 0) };
+  },
+  clear_server_files: () => {
+    const kept = Object.values(serverNeeds).flatMap((n) => n.files.filter((f) => f.state === "here"));
+    for (const f of kept) f.state = "missing";
+    return kept.length;
   },
   playable_maps: () => ({ stock: ["dl_hideout", "dl_midtown", "dl_practice", "start"], mods: mods.filter((m) => m.kind === "map").map((m) => ({ map: "rooftop_arena", modId: m.id })) }),
   server_players: async (a: { address: string }) => {

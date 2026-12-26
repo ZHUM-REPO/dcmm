@@ -5921,6 +5921,57 @@ try {
     await page.locator('.toast:has-text("connect mid.example.com:27020")').waitFor();
   });
   await page.context().close();
+  page = await openApp(browser, "?slowfiles", problems);
+  const filesDialog = (name) => page.locator(`.modal:has(h2:has-text('Files for "${name}'))`);
+  const lastJoined = () => page.evaluate(() => window.__dcmmPreview.joined.at(-1));
+  await check("servers: what a server needs is listed first, and nothing is joined when that is called off", async () => {
+    await nav(page, "Server Browser");
+    // Everything it needs is here already.
+    await serverRow("Tag, you are it").locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "203.0.113.26:27015 with mods with files");
+    // Only what Deadworks itself adds: no stranger's computer, no warning.
+    await serverRow("Hero wars").locator('button:has-text("Join")').click();
+    let dialog = filesDialog("Hero wars");
+    await dialog.waitFor();
+    expect((await dialog.locator(".server-files li").allInnerTexts()).join().includes("Deadworks' additions to the game's interface") && (await dialog.locator(".notice").count()) === 0, await dialog.innerText());
+    await dialog.locator('input[type="checkbox"]').uncheck();
+    await dialog.locator('button:has-text("Join without them")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "203.0.113.24:27015 with files");
+    // One with files of its own.
+    await serverRow("Jump school").locator('button:has-text("Join")').click();
+    dialog = filesDialog("Jump school");
+    await dialog.waitFor();
+    const files = await dialog.locator(".server-files li").allInnerTexts();
+    expect(files.length === 4 && files[0].includes("dl_jump_school") && files[0].includes("46.1 MB") && files[1].includes("DCMM leaves it alone") && files[2].includes("You have another version"), files.join(" | "));
+    expect((await dialog.locator(".notice").innerText()).includes("files.jumpschool.example"), "whose computer it is");
+    await dialog.locator('button:has-text("Download and join (49.0 MB)")').click();
+    await dialog.locator('.server-fetch:has-text("Downloading dl_jump_school (1 of 3)")').waitFor();
+    await dialog.locator('.modal-foot button:has-text("Cancel")').click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForTimeout(1200);
+    expect((await lastJoined()) === "203.0.113.24:27015 with files", `nothing was joined: ${await lastJoined()}`);
+  });
+  await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("servers: files are fetched, another build of one is the player's choice, and Settings deletes them all", async () => {
+    await nav(page, "Server Browser");
+    await serverRow("Jump school").locator('button:has-text("Join")').click();
+    await filesDialog("Jump school").locator('button:has-text("Download and join")').click();
+    const question = page.locator('.modal:has(h2:has-text("Another build of jump_signs"))');
+    await question.locator('button:has-text("Take it anyway")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.join() === "203.0.113.22:27015 with mods with files");
+    // The map that is the player's own is still another one, which was said once.
+    await serverRow("Jump school").locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.length === 2);
+    expect((await page.locator(".modal").count()) === 0, "nothing is asked again");
+    await settingsSection(page, "Storage");
+    const row = page.locator('.field:has-text("Files of community servers")');
+    expect((await row.innerText()).includes("3 maps and addons"), await row.innerText());
+    await row.locator('button:has-text("Delete them")').click();
+    await page.click('.modal-foot button:has-text("Delete")');
+    await row.waitFor({ state: "detached" });
+  });
+  await page.context().close();
   page = await openApp(browser, "?nocommunity", problems);
   await check("servers: when the public list cannot be loaded that is said, and one's own is there all the same", async () => {
     await nav(page, "Server Browser");

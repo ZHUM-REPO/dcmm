@@ -4,9 +4,11 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::net::with_proxy;
 use dcmm_core::gamebanana::https_host;
 use dcmm_core::proxy::Proxy;
+use dcmm_core::util::is_public;
 use futures_util::StreamExt;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -29,6 +31,40 @@ pub fn is_allowed_host(url: &str) -> bool {
             // Deadworks has the public list of community servers.
             || ["gamebanana.com", "deadlock-api.com", "deadworks.net"].iter().any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
     })
+}
+
+/// Whether files for a community server may come from here. Names are looked
+/// at again when they have been looked up ([`PublicNames`]).
+pub fn may_fetch(url: &reqwest::Url, at_home: bool) -> Result<(), String> {
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+        return Err(format!("{} is no address DCMM fetches files from", url.scheme()));
+    }
+    let ip = match url.host() {
+        None => return Err("the address has no host".into()),
+        Some(url::Host::Domain(name)) if name.eq_ignore_ascii_case("localhost") => Some(IpAddr::from([127, 0, 0, 1])),
+        Some(url::Host::Domain(_)) => None,
+        Some(url::Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
+    };
+    match ip {
+        Some(ip) if !at_home && !is_public(ip) => Err(format!("{ip} is an address in your own network, and the server is not")),
+        _ => Ok(()),
+    }
+}
+
+/// Looks names up and keeps only addresses on the internet.
+struct PublicNames;
+
+impl reqwest::dns::Resolve for PublicNames {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.filter(|a| is_public(a.ip())).collect();
+            if found.is_empty() {
+                return Err(format!("{} has no address on the internet", name.as_str()).into());
+            }
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
 }
 
 /// Answers by address, with when they arrived.
@@ -76,6 +112,27 @@ impl Http {
             }
         });
         let builder = reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(12)).read_timeout(Duration::from_secs(45)).redirect(redirects);
+        with_proxy(builder, proxy, password)?.build()
+    }
+
+    /// A client for the files of a community server, whose address the server
+    /// named. It goes to nothing in the home network, whatever a name turns
+    /// out to be there, unless the server itself is `at_home`. (With a proxy
+    /// it is the proxy that looks names up.)
+    pub fn for_servers(proxy: &Proxy, password: Option<&str>, at_home: bool) -> Result<reqwest::Client, reqwest::Error> {
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many redirects");
+            }
+            match may_fetch(attempt.url(), at_home) {
+                Ok(()) => attempt.follow(),
+                Err(why) => attempt.error(why),
+            }
+        });
+        let mut builder = reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(12)).read_timeout(Duration::from_secs(45)).redirect(redirects);
+        if proxy.url().is_none() && !at_home {
+            builder = builder.dns_resolver(Arc::new(PublicNames));
+        }
         with_proxy(builder, proxy, password)?.build()
     }
 
@@ -318,7 +375,7 @@ impl Http {
 
 /// Writes a response body to `path` within `max_bytes`. A failed or cancelled
 /// transfer leaves no file behind.
-async fn save_response(
+pub async fn save_response(
     response: reqwest::Response,
     path: &Path,
     max_bytes: u64,

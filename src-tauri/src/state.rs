@@ -71,6 +71,8 @@ pub struct AppState {
     pub follow: FollowWatch,
     /// A launch with mods that has not opened the game yet.
     pub launching: crate::services::vanilla::Launching,
+    /// What community servers said they need.
+    pub visits: crate::commands::servers::Visits,
     /// "Cancel" was pressed for the launch in progress.
     pub launch_cancel: std::sync::atomic::AtomicBool,
     /// The console log of the session that was started with a map.

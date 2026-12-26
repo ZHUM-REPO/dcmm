@@ -841,6 +841,22 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.21.0: files of community servers.** Deadworks describes how a server tells its players
+what they need: rules that a server answers with (`dw_maps`, `dw_addons`, `dw_fastdl`),
+and files packed with zstd or bzip2 under names that contain their checksum.
+`server_files.rs` reads that, believing nothing: names are letters, digits and `_`, sizes
+are limits, the checksum and the size decide, and a map that DCMM did not put there is
+never replaced. It keeps a record of the files with their checksums, so that a map of
+300 MB is read once and not at each visit. The shell fetches exactly the list it showed,
+stays out of the home network also after redirects and after a name was looked up (unless
+the server is there itself), and stops at 4 GB per file and 16 GB per server. If the
+host's file is another build than the server's, the player decides. Deadworks' small
+additions to the game's interface belong to it for all servers and come from Deadworks.
+For a visit `gameinfo.gi` lists `citadel/deadworks_mods` above the mods and names
+`citadel/deadworks_addons` as the place for addons; both lines go when the game closes, or
+the next time DCMM opens, and the mods are on or off as they were before
+(`manager/visits.rs`).
+
 **1.20.0: the public list of community servers.** The comparison with DMM said that its
 list of servers needs its own server. That was wrong: DMM's server only passes on what the
 Deadworks project publishes, and Deadworks' documentation tells launchers how to use it.

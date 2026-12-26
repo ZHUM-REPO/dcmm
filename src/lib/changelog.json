@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-26",
+    "added": [
+      "Joining a community server gets you the maps and addons it needs. DCMM lists them first, with their size and whose computer they come from, and downloads them only when you say so. Settings > Storage deletes them again."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-26",
     "added": [

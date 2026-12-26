@@ -39,6 +39,8 @@ flate2 = "1"
 # LZ4 or Zstandard; pure Rust, so the Windows build needs no C compiler.
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "safe-encode"] }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+# Files of community servers come as .zst or .bz2 (also pure Rust).
+bzip2 = "0.6.1"
 # The 3D preview shows the game's textures, which are block compressed (BC1 to BC7).
 bcdec_rs = "0.2"
 

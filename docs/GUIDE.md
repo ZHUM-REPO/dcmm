@@ -746,6 +746,14 @@ the game is closed.
   list**, where you can also add one by its address. The list comes from Deadworks, the
   project most of these servers run on. For the ping DCMM asks each server, so whoever
   runs it can see your IP address, as when you join; **Ping: on** switches that off.
+- **Files of a server**: many community servers have maps and addons of their own. When
+  you press **Join**, DCMM asks the server what it needs. If something is not here, a
+  window lists each file with its size and says from whose computer it comes, before
+  anything is fetched. **Download and join** gets them, checks each against the
+  checksum the server gave, and puts them into folders beside your mods; **Join without
+  them** goes in as you are. You choose whether your mods are loaded there as well.
+  The game looks into those folders only while you play on such a server. **Settings >
+  Storage** shows how much space they take and deletes them.
 - **Servers and their maps**: the Server Browser says when you do not have the
   map a server plays, looks for it in the store, or switches on the mod it comes
   from before you join. A server's player count opens the list of who is

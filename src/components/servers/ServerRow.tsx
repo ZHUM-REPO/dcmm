@@ -88,7 +88,7 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
               </Badge>
             )}
             {listed?.addons && (
-              <Badge title="Players need files of this server's own besides the map. Its host says where to get them.">
+              <Badge title="Players need files of this server's own besides the map. DCMM shows them when you join, and fetches them if you want.">
                 <Package size={11} aria-hidden /> Own files
               </Badge>
             )}

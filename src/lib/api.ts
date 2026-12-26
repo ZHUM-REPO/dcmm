@@ -108,6 +108,7 @@ import type {
   RelayPlaces,
   ReplaceRequest,
   SearchChanged,
+  ServerNeeds,
   ServerPlayer,
   ServerStatus,
   ServerTime,
@@ -246,6 +247,7 @@ export const EVENTS = {
   relayPing: "relays://ping",
   damaged: "store://damaged",
   sites: "sites://progress",
+  serverFiles: "servers://progress",
 } as const;
 
 export const api = {
@@ -628,8 +630,16 @@ export const api = {
   communityServers: () => call<CommunityServer[]>("community_servers"),
   queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
   /** `withMods`: puts the mods in place first, when the server's map is a mod. */
-  connectServer: (address: string, password: string | null, withMods = false) =>
-    call<void>("connect_server", { address, password, withMods }),
+  /** Which files a server needs its players to have; null when it does not say. */
+  serverNeeds: (address: string) => call<ServerNeeds | null>("server_needs", { address }),
+  /** `anyway`: names of files that may be another build than the server's. */
+  fetchServerFiles: (address: string, anyway: string[]) => call<void>("fetch_server_files", { address, anyway }),
+  cancelServerFiles: () => call<void>("cancel_server_files"),
+  serverFilesKept: () => call<{ files: number; bytes: number }>("server_files_kept"),
+  clearServerFiles: () => call<number>("clear_server_files"),
+  /** `files`: the server has files of its own, so the game looks into their folders. */
+  connectServer: (address: string, password: string | null, withMods: boolean, files: boolean) =>
+    call<void>("connect_server", { address, password, withMods, files }),
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
   /** The fonts a mod brings, and whether the game has them. */

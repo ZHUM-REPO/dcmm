@@ -55,6 +55,9 @@ pub enum Error {
         source: serde_json::Error,
     },
 
+    #[error("{0} is another build than the one the server runs")]
+    Mismatch(String),
+
     #[error("{0}")]
     Invalid(String),
 }
@@ -78,6 +81,7 @@ impl Error {
             Error::TooManyMods { .. } => "too_many_mods",
             Error::FileLocked { .. } => "file_locked",
             Error::Json { .. } => "bad_data",
+            Error::Mismatch(_) => "mismatch",
             Error::Invalid(_) => "invalid",
         }
     }

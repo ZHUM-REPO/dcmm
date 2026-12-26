@@ -29,7 +29,9 @@ pub struct ServerStatus {
 
 /// Sends one kind of question to a server, answers its challenge, and returns
 /// the reply with the milliseconds it took; the reason in words otherwise.
-async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>) -> Result<(u64, Response), String> {
+/// `strict`: a reply without a challenge before it is not believed (somebody
+/// else could have sent it), except from this PC.
+pub(super) async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>, strict: bool) -> Result<(u64, Response), String> {
     let (host, port) = a2s::parse_address(address).map_err(|e| e.to_string())?;
     let lookup = host.trim_matches(['[', ']']);
     let target = tokio::net::lookup_host((lookup, port))
@@ -52,6 +54,7 @@ async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>) -> Result<
             let elapsed = started.elapsed().as_millis() as u64;
             match a2s::parse_response(&buffer[..len]) {
                 Ok(Response::Challenge(c)) => challenge = Some(c),
+                Ok(_) if strict && challenge.is_none() && !target.ip().is_loopback() => return Err(std::io::Error::other("the reply did not ask for a challenge first")),
                 Ok(reply) => return Ok((elapsed, reply)),
                 Err(e) => return Err(std::io::Error::other(e.to_string())),
             }
@@ -68,7 +71,7 @@ async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>) -> Result<
 }
 
 async fn query_one(address: String) -> ServerStatus {
-    let (ping_ms, info, error) = match ask(&address, a2s::info_request).await {
+    let (ping_ms, info, error) = match ask(&address, a2s::info_request, false).await {
         Ok((ping, Response::Info(info))) => (Some(ping), Some(info), None),
         Ok(_) => (None, None, Some("the server answered another question".to_string())),
         Err(reason) => (None, None, Some(reason)),
@@ -109,7 +112,7 @@ pub async fn community_servers(state: State<'_, AppState>) -> CmdResult<Vec<Comm
 /// Who is playing on a server right now, best score first.
 #[tauri::command]
 pub async fn server_players(address: String) -> CmdResult<Vec<ServerPlayer>> {
-    match ask(&address, a2s::players_request).await {
+    match ask(&address, a2s::players_request, false).await {
         Ok((_, Response::Players(players))) => {
             log::debug!("server {address}: {} player(s)", players.len());
             Ok(players)
@@ -131,17 +134,22 @@ pub async fn playable_maps(state: State<'_, AppState>) -> CmdResult<PlayableMaps
 
 /// Joins a server through Steam (`steam://connect/...`). `with_mods` puts
 /// the mods in place first, for a server whose map comes from one of them:
-/// Steam starts the game by itself if it is closed.
+/// Steam starts the game by itself if it is closed. `files`: the server has
+/// files of its own, so the game looks into the folders for those until it
+/// is closed, and has the mods only `with_mods`.
 #[tauri::command]
-pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, password: Option<String>, with_mods: bool) -> CmdResult<()> {
+pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, password: Option<String>, with_mods: bool, files: bool) -> CmdResult<()> {
     let (host, port) = a2s::parse_address(&address)?;
-    if with_mods {
+    if with_mods || files {
         if hold::game_process_async(&state.manager).await.is_some() {
-            log::info!("server {host}:{port}: Deadlock is open, so its mods stay as they are");
+            log::info!("server {host}:{port}: Deadlock is open, so what it loads stays as it is");
         } else {
             state.launching.begin();
             let placed = state
-                .run(|m| {
+                .run(move |m| {
+                    if files {
+                        return m.visit_server(with_mods);
+                    }
                     m.enable_mods()?;
                     Ok(m.deploy()?.deployed)
                 })
@@ -263,7 +271,7 @@ mod tests {
             reply.extend_from_slice(&90.0f32.to_le_bytes());
             server.send_to(&reply, from).unwrap();
         });
-        let (_, reply) = tauri::async_runtime::block_on(ask(&address, a2s::players_request)).unwrap();
+        let (_, reply) = tauri::async_runtime::block_on(ask(&address, a2s::players_request, true)).unwrap();
         worker.join().unwrap();
         assert_eq!(reply, Response::Players(vec![ServerPlayer { name: "Ada".into(), score: 7, seconds: 90 }]));
     }

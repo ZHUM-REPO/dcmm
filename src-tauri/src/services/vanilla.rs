@@ -42,17 +42,18 @@ impl Launching {
 }
 
 /// Gives the closed game its own gameinfo.gi back, if that is what the setting
-/// asks for. Reads the list of running programs, so call it from a thread
-/// that may wait.
+/// asks for, and ends a visit to a community server. Reads the list of running
+/// programs, so call it from a thread that may wait.
 pub fn settle(app: &AppHandle, why: &str) {
     let state = app.state::<AppState>();
-    let root = {
+    let (root, visit) = {
         let mut m = lock(&state.manager);
-        if !m.settings().vanilla_from_steam {
+        let visit = m.is_visiting();
+        if !m.settings().vanilla_from_steam && !visit {
             return;
         }
         let Ok(game) = m.game() else { return };
-        game.root().to_path_buf()
+        (game.root().to_path_buf(), visit)
     };
     if state.launching.is_on() {
         log::info!("{why}: gameinfo.gi stays as it is, a launch with mods is under way");
@@ -63,10 +64,10 @@ pub fn settle(app: &AppHandle, why: &str) {
         return;
     }
     let mut m = lock(&state.manager);
-    match m.disable_mods() {
+    match if visit { m.end_visit() } else { m.disable_mods() } {
         Ok(false) => {}
         Ok(true) => {
-            log::info!("{why}: gameinfo.gi is the game's own again, so a start from Steam has no mods");
+            log::info!("{why}: gameinfo.gi is {}", if visit { "as before the visit to a server" } else { "the game's own again, so a start from Steam has no mods" });
             if let Err(e) = app.emit(EVENT_STATUS, m.game_status()) {
                 log::warn!("the window could not be told about gameinfo.gi: {e}");
             }
@@ -74,7 +75,8 @@ pub fn settle(app: &AppHandle, why: &str) {
         Err(e) => {
             log::warn!("{why}: gameinfo.gi could not be set back: {e}");
             drop(m);
-            toast(app, "warning", format!("Deadlock's gameinfo.gi could not be set back, so a start from Steam still has your mods: {e}"));
+            let still = if visit { "the folders for community servers are still in it" } else { "a start from Steam still has your mods" };
+            toast(app, "warning", format!("Deadlock's gameinfo.gi could not be set back, so {still}: {e}"));
         }
     }
 }

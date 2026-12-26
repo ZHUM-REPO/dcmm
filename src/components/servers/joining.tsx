@@ -1,18 +1,21 @@
-// Joining a server: is its map here, does it ask for a password, and do the
-// mods have to be in place?
+// Joining a server: does it need files, is its map here, does it ask for a
+// password, and do the mods have to be in place?
 
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { logger } from "../../lib/log";
-import type { InstalledMod, PlayableMaps } from "../../lib/types";
+import type { InstalledMod, PlayableMaps, ServerNeeds } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { activeProfile } from "../../store/selectors";
 import { Button, Modal } from "../ui";
+import { canFetch, FilesDialog } from "./FilesDialog";
 
 export interface JoinTarget {
   id: string;
   name: string;
   address: string;
+  /** Where it is asked, if not where it is joined. */
+  askedAt?: string;
 }
 
 /** What a server's map means for joining it. */
@@ -45,6 +48,10 @@ export function useMaps(): (map: string | undefined) => MapState {
   };
 }
 
+/** Servers of which the player knows that something is missing that cannot be
+ *  fetched: said once is enough, for as long as the window is there. */
+const told = new Set<string>();
+
 /** `join` asks what has to be asked; `dialog` belongs on the page. */
 export function useJoin(mapState: (map: string | undefined) => MapState): { join: (server: JoinTarget, map: string | undefined, password: boolean) => Promise<void>; dialog: ReactNode } {
   const run = useApp((s) => s.run);
@@ -52,18 +59,44 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
   const toggleMod = useApp((s) => s.toggleMod);
   const browseFor = useApp((s) => s.browseFor);
   const running = useApp((s) => s.gameRunning);
-  // A server that asks for a password, and whether its map comes from a mod.
-  const [asking, setAsking] = useState<{ server: JoinTarget; withMods: boolean } | null>(null);
+  const modsOn = useApp((s) => s.game.gameinfo?.patched ?? false);
+  // A server with files of its own of which some are not here.
+  const [lacking, setLacking] = useState<{ server: JoinTarget; needs: ServerNeeds; password: boolean } | null>(null);
+  // A server that asks for a password, and what has to be in place for it.
+  const [asking, setAsking] = useState<{ server: JoinTarget; withMods: boolean; files: boolean } | null>(null);
   const [password, setPassword] = useState("");
 
-  /** `withMods`: a map that comes from a mod is only there when the mods are. */
-  const connect = async (server: JoinTarget, pass: string | null, withMods: boolean) => {
-    await run(`join:${server.id}`, () => api.connectServer(server.address, pass, withMods), `Joining ${server.name} through Steam`);
+  /** `withMods`: a map that comes from a mod is only there when the mods are.
+   *  `files`: the game looks into the folders with the files of servers. */
+  const connect = async (server: JoinTarget, pass: string | null, withMods: boolean, files: boolean) => {
+    await run(`join:${server.id}`, () => api.connectServer(server.address, pass, withMods, files), `Joining ${server.name} through Steam`);
     setAsking(null);
     setPassword("");
   };
+  const goOn = async (server: JoinTarget, needsPassword: boolean, withMods: boolean, files: boolean) => {
+    if (needsPassword) setAsking({ server, withMods, files });
+    else await connect(server, null, withMods, files);
+  };
+
+  /** What the server says it needs; null when it does not say. */
+  const ask = (server: JoinTarget) =>
+    run(`join:${server.id}`, async () => {
+      try {
+        return await api.serverNeeds(server.askedAt ?? server.address);
+      } catch (e) {
+        logger.warn(`server ${server.address}: what it needs could not be found out`, e);
+        return null;
+      }
+    });
 
   const join = async (server: JoinTarget, mapOf: string | undefined, needsPassword: boolean) => {
+    const needs = await ask(server);
+    if (needs) {
+      const missing = needs.files.filter((f) => f.state !== "here");
+      if (missing.some(canFetch) || (missing.length > 0 && !told.has(server.address))) setLacking({ server, needs, password: needsPassword });
+      else await goOn(server, needsPassword, modsOn, true);
+      return;
+    }
     const map = mapOf ? mapName(mapOf) : "";
     const state = mapState(mapOf);
     let withMods = state.state === "on";
@@ -95,11 +128,23 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
         return;
       }
     }
-    if (needsPassword) setAsking({ server, withMods });
-    else await connect(server, null, withMods);
+    await goOn(server, needsPassword, withMods, false);
   };
 
-  const dialog = asking && (
+  const dialog = lacking ? (
+    <FilesDialog
+      server={lacking.server}
+      askedAt={lacking.server.askedAt ?? lacking.server.address}
+      needs={lacking.needs}
+      modsOn={modsOn}
+      onClose={() => setLacking(null)}
+      onJoin={(withMods) => {
+        setLacking(null);
+        told.add(lacking.server.address);
+        void goOn(lacking.server, lacking.password, withMods, true);
+      }}
+    />
+  ) : asking ? (
     <Modal
       size="sm"
       sticky
@@ -120,7 +165,7 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
         id="server-join-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void connect(asking.server, password || null, asking.withMods);
+          void connect(asking.server, password || null, asking.withMods, asking.files);
         }}
       >
         <label className="field">
@@ -129,6 +174,6 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
         </label>
       </form>
     </Modal>
-  );
+  ) : null;
   return { join, dialog };
 }

@@ -103,6 +103,7 @@ pub mod share;
 pub mod shuffle;
 pub mod sites;
 pub mod sounds;
+pub mod server_files;
 pub mod sessions;
 pub mod steam;
 pub mod steamlog;

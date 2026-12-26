@@ -37,6 +37,41 @@ export interface CommunityServer {
   addons: boolean;
 }
 
+/** `older`: another version of it is here. `yours`: a map of that name that
+ *  DCMM did not put there, so it is left alone. */
+export type ServerFileState = "here" | "missing" | "older" | "yours";
+
+/** A file that a community server needs its players to have. */
+export interface ServerFile {
+  /** `interface`: Deadworks' own additions to the game's interface. */
+  kind: "map" | "addon" | "interface";
+  name: string;
+  /** Unpacked, if the server said it. */
+  size: number | null;
+  state: ServerFileState;
+  /** Somebody said where to get it. */
+  offered: boolean;
+}
+
+export interface ServerNeeds {
+  files: ServerFile[];
+  /** Whose computer the files are on. */
+  host: string | null;
+  /** The server uses more than it could name. */
+  incomplete: boolean;
+}
+
+/** How far the files of a server are. */
+export interface ServerFileProgress {
+  address: string;
+  name: string;
+  index: number;
+  count: number;
+  received: number;
+  total: number | null;
+  step: "download" | "unpack";
+}
+
 /** Somebody playing on a server; the name is empty while they are joining. */
 export interface ServerPlayer {
   name: string;

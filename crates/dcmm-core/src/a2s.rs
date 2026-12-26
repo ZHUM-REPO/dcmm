@@ -1,12 +1,13 @@
-//! Source engine server queries (A2S_INFO and A2S_PLAYER) for the server
-//! browser.
+//! Source engine server queries (A2S_INFO, A2S_PLAYER and A2S_RULES) for the
+//! server browser.
 //!
 //! Protocol: the client sends `FF FF FF FF 54 "Source Engine Query\0"`. The
 //! server either answers with an info packet (`0x49`) or with a challenge
 //! (`0x41` + 4 bytes), in which case the request is repeated with the
 //! challenge appended. The players are asked for the same way with `0x55` and
-//! a challenge, `FF FF FF FF` the first time, and answered with `0x44`. Only
-//! packet building and parsing live here; the GUI layer does the UDP I/O.
+//! a challenge, `FF FF FF FF` the first time, and answered with `0x44`; its
+//! rules with `0x56`, answered with `0x45`. Only packet building and parsing
+//! live here; the GUI layer does the UDP I/O.
 
 use crate::error::{Error, Result};
 use serde::Serialize;
@@ -31,6 +32,14 @@ pub fn info_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
 pub fn players_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
     let mut packet = PREFIX.to_vec();
     packet.push(0x55);
+    packet.extend_from_slice(&challenge.unwrap_or(PREFIX));
+    packet
+}
+
+/// Builds an A2S_RULES request, optionally answering a challenge.
+pub fn rules_request(challenge: Option<[u8; 4]>) -> Vec<u8> {
+    let mut packet = PREFIX.to_vec();
+    packet.push(0x56);
     packet.extend_from_slice(&challenge.unwrap_or(PREFIX));
     packet
 }
@@ -68,6 +77,8 @@ pub enum Response {
     Challenge([u8; 4]),
     Info(ServerInfo),
     Players(Vec<ServerPlayer>),
+    /// Names and values, as the server's host set them.
+    Rules(Vec<(String, String)>),
 }
 
 struct Reader<'a> {
@@ -133,7 +144,20 @@ fn players(r: &mut Reader) -> Result<Vec<ServerPlayer>> {
     Ok(list)
 }
 
-/// Parses a reply to [`info_request`] or [`players_request`].
+/// The rules of a `0x45` reply. A list that is cut off keeps what it has.
+fn rules(r: &mut Reader) -> Result<Vec<(String, String)>> {
+    let count = u16::from_le_bytes([r.byte()?, r.byte()?]);
+    let mut list = Vec::new();
+    for _ in 0..count {
+        match (r.string(), r.string()) {
+            (Ok(name), Ok(value)) => list.push((name, value)),
+            _ => break,
+        }
+    }
+    Ok(list)
+}
+
+/// Parses a reply to [`info_request`], [`players_request`] or [`rules_request`].
 pub fn parse_response(packet: &[u8]) -> Result<Response> {
     if packet.len() < 5 || packet[..4] != PREFIX {
         return Err(Error::invalid("not a Source engine query reply"));
@@ -200,6 +224,7 @@ pub fn parse_response(packet: &[u8]) -> Result<Response> {
             }))
         }
         0x44 => Ok(Response::Players(players(&mut Reader { data: packet, pos: 5 })?)),
+        0x45 => Ok(Response::Rules(rules(&mut Reader { data: packet, pos: 5 })?)),
         other => Err(Error::invalid(format!(
             "unexpected server reply type 0x{other:02x}"
         ))),
@@ -287,6 +312,18 @@ mod tests {
             p.extend_from_slice(tail);
         }
         p
+    }
+
+    #[test]
+    fn rules_are_names_and_values() {
+        assert_eq!(rules_request(None), [0xff, 0xff, 0xff, 0xff, 0x56, 0xff, 0xff, 0xff, 0xff]);
+        let mut p = vec![0xff, 0xff, 0xff, 0xff, 0x45, 2, 0];
+        p.extend_from_slice(b"dw_ver\x001\0dw_maps\0climb_a:0123456789abcdef:12\0");
+        let Ok(Response::Rules(list)) = parse_response(&p) else { panic!("no rules") };
+        assert_eq!(list, [("dw_ver".into(), "1".into()), ("dw_maps".into(), "climb_a:0123456789abcdef:12".into())]);
+        let Ok(Response::Rules(cut)) = parse_response(&p[..p.len() - 2]) else { panic!("no rules") };
+        assert_eq!(cut.len(), 1, "one that is cut off counts for nothing");
+        assert!(parse_response(&p[..6]).is_err());
     }
 
     #[test]

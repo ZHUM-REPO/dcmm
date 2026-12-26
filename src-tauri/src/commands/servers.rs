@@ -1,0 +1,291 @@
+//! What a community server needs its players to have: asked for, fetched from
+//! the address its host named, and put where the game finds it.
+//!
+//! The server's word is all there is for any of this, so somebody has to say
+//! yes to the list of files first ([`server_needs`]), exactly that list is
+//! fetched then ([`fetch_server_files`]), and no address in the home network
+//! or on this PC is asked for it, unless the server itself is there.
+
+use crate::commands::online::ask;
+use crate::error::{CmdError, CmdResult};
+use crate::services::hold;
+use crate::services::http::{self, Http, CANCELLED};
+use crate::state::AppState;
+use dcmm_core::a2s::{self, Response};
+use dcmm_core::game::GamePaths;
+use dcmm_core::server_files::{self, Kind, Needs, Piece, Record, State, Trust};
+use dcmm_core::util;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter as _, State as TauriState};
+
+pub const EVENT_PROGRESS: &str = "servers://progress";
+/// Deadworks' own additions to the game's interface.
+const INTERFACE_URL: &str = "https://api.deadworks.net/api/bootstrap";
+/// Its file is far smaller.
+const MOST_INTERFACE: u64 = 256 << 20;
+
+/// What a server said when it was asked last; only this is fetched.
+#[derive(Clone)]
+struct Asked {
+    needs: Needs,
+    /// The packed file of the interface, on Deadworks' own server.
+    interface: Option<String>,
+    /// The server is in the home network, and so may be its files.
+    at_home: bool,
+}
+
+#[derive(Default)]
+pub struct Visits {
+    asked: Mutex<HashMap<String, Asked>>,
+    /// One at a time looks at the files or changes them.
+    files: tokio::sync::Mutex<()>,
+    cancel: AtomicBool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileView {
+    pub kind: Kind,
+    pub name: String,
+    /// Unpacked, if the server said it.
+    pub size: Option<u64>,
+    pub state: State,
+    /// It can be fetched: somebody said from where.
+    pub offered: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerNeeds {
+    pub files: Vec<FileView>,
+    /// Who keeps the files, as `dl.example.com`.
+    pub host: Option<String>,
+    /// The server uses more than it could name.
+    pub incomplete: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    address: String,
+    name: String,
+    index: usize,
+    count: usize,
+    received: u64,
+    total: Option<u64>,
+    /// `download` or `unpack`.
+    step: &'static str,
+}
+
+fn is_home(ip: IpAddr) -> bool {
+    !util::is_public(ip)
+}
+
+/// Reads the record, works with it away from the interface's thread, and
+/// writes it down again.
+async fn with_record<T: Send + 'static>(state: &AppState, work: impl FnOnce(&GamePaths, &mut Record) -> dcmm_core::Result<T> + Send + 'static) -> CmdResult<T> {
+    let (game, kept): (GamePaths, PathBuf) = state.run(|m| Ok((m.game()?, m.server_record()))).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut record = Record::load(&kept);
+        let result = work(&game, &mut record);
+        // What it learned about the files is right whatever came of the work.
+        if let Err(e) = record.save(&kept) {
+            log::warn!("the record of files for servers could not be saved: {e}");
+        }
+        result.map_err(CmdError::from)
+    })
+    .await
+    .map_err(|e| CmdError::new("internal", format!("the work on the files stopped: {e}")))?
+}
+
+/// Which files a server needs its players to have, and which of them are here.
+/// `None`: it does not say, so it is of another kind.
+#[tauri::command]
+pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> CmdResult<Option<ServerNeeds>> {
+    let mut rules = None;
+    for _ in 0..2 {
+        match ask(&address, a2s::rules_request, true).await {
+            Ok((_, Response::Rules(list))) => {
+                rules = Some(list);
+                break;
+            }
+            Ok(_) => break,
+            Err(reason) => log::debug!("server {address}: no rules: {reason}"),
+        }
+    }
+    let Some(needs) = rules.as_deref().and_then(server_files::read) else {
+        log::info!("server {address} does not say which files it needs");
+        return Ok(None);
+    };
+    let (host, port) = a2s::parse_address(&address)?;
+    let at_home = tokio::net::lookup_host((host.trim_matches(['[', ']']), port)).await.is_ok_and(|mut found| found.any(|a| is_home(a.ip())));
+    let mut asked = Asked { needs, interface: None, at_home };
+    match state.http.json(INTERFACE_URL, Duration::from_secs(10 * 60)).await {
+        Ok(answer) => match server_files::interface(&answer).filter(|(_, url)| http::is_allowed_host(url)) {
+            Some((piece, url)) => {
+                asked.needs.pieces.push(piece);
+                asked.interface = Some(url);
+            }
+            None => log::warn!("server {address}: Deadworks' answer about its interface files was not understood"),
+        },
+        Err(e) => log::info!("server {address}: goes on without Deadworks' interface files: {}", e.message),
+    }
+
+    let _one = state.visits.files.lock().await;
+    let pieces = asked.needs.pieces.clone();
+    let states = with_record(&state, move |game, record| pieces.iter().map(|p| record.state(game, p)).collect::<dcmm_core::Result<Vec<_>>>()).await?;
+    let from = asked.needs.from.clone();
+    let files: Vec<FileView> = asked
+        .needs
+        .pieces
+        .iter()
+        .zip(&states)
+        .map(|(p, s)| FileView { kind: p.kind, name: p.name.clone(), size: p.size, state: *s, offered: if p.kind == Kind::Interface { asked.interface.is_some() } else { from.is_some() } })
+        .collect();
+    log::info!(
+        "server {address} needs {} file(s), {} of them are here; they come from {}{}",
+        files.len(),
+        files.iter().filter(|f| f.state == State::Here).count(),
+        from.as_ref().map_or("nowhere", |u| u.as_str()),
+        if asked.needs.incomplete { ", and it uses more than it says" } else { "" }
+    );
+    let incomplete = asked.needs.incomplete;
+    state.visits.asked.lock().unwrap_or_else(PoisonError::into_inner).insert(address, asked);
+    Ok(Some(ServerNeeds { files, host: from.and_then(|u| u.host_str().map(str::to_string)), incomplete }))
+}
+
+/// Fetches what is missing of the list [`server_needs`] gave for this server.
+/// `anyway`: files that may be another build than the server's.
+#[tauri::command]
+pub async fn fetch_server_files(app: AppHandle, state: TauriState<'_, AppState>, address: String, anyway: Vec<String>) -> CmdResult<()> {
+    let asked = state.visits.asked.lock().unwrap_or_else(PoisonError::into_inner).get(&address).cloned();
+    let Some(asked) = asked else { return Err(CmdError::invalid("Ask the server first what it needs.")) };
+    let _one = state.visits.files.lock().await;
+    state.visits.cancel.store(false, Ordering::SeqCst);
+    let pieces = asked.needs.pieces.clone();
+    let states = with_record(&state, move |game, record| pieces.iter().map(|p| record.state(game, p)).collect::<dcmm_core::Result<Vec<_>>>()).await?;
+    let wanted: Vec<Piece> = asked.needs.pieces.iter().zip(states).filter(|(_, s)| matches!(s, State::Missing | State::Older)).map(|(p, _)| p.clone()).collect();
+    if wanted.iter().filter_map(|p| p.size).sum::<u64>() > server_files::MOST_TOGETHER {
+        return Err(CmdError::invalid("The server wants more than 16 GB of files. DCMM does not fetch that much."));
+    }
+    let (proxy, password, tmp) = state.run(|m| Ok((m.settings().proxy.clone(), m.proxy_password(), m.paths().tmp_dir()))).await?;
+    let client = Http::for_servers(&proxy, password.as_deref(), asked.at_home).map_err(CmdError::internal)?;
+    let errand = Errand { app: &app, state: &state, client, asked, packed: tmp.join(format!("{}.packed", util::new_id("server"))), anyway };
+    let mut result = Ok(());
+    for (index, piece) in wanted.iter().enumerate() {
+        let told = Progress { address: address.clone(), name: piece.name.clone(), index, count: wanted.len(), received: 0, total: None, step: "download" };
+        result = errand.fetch(piece, told).await;
+        if let Err(e) = &result {
+            log::warn!("server {address}: {} was not fetched: {}", piece.name, e.message);
+            break;
+        }
+    }
+    util::discard_file(&errand.packed);
+    if result.is_ok() {
+        log::info!("server {address}: {} file(s) fetched", wanted.len());
+    }
+    result
+}
+
+/// The files of one server, on their way.
+struct Errand<'a> {
+    app: &'a AppHandle,
+    state: &'a AppState,
+    client: reqwest::Client,
+    asked: Asked,
+    /// Where each lies until it is unpacked.
+    packed: PathBuf,
+    /// Those that may be another build.
+    anyway: Vec<String>,
+}
+
+impl Errand<'_> {
+    fn tell(&self, progress: Progress) {
+        if let Err(e) = self.app.emit(EVENT_PROGRESS, progress) {
+            log::debug!("the progress of a server's files could not be shown: {e}");
+        }
+    }
+
+    /// Where a file can be had, packed in one way or the other, and how large
+    /// it may be.
+    fn places(&self, piece: &Piece) -> CmdResult<(Vec<String>, u64)> {
+        match (piece.kind, &self.asked.interface, &self.asked.needs.from) {
+            (Kind::Interface, Some(url), _) => Ok((vec![url.clone()], MOST_INTERFACE)),
+            (Kind::Map | Kind::Addon, _, Some(from)) => Ok((server_files::PACKED.iter().map(|ending| piece.address(from, ending)).collect(), server_files::MOST_BYTES)),
+            _ => Err(CmdError::invalid(format!("The server does not say where to get {}.", piece.name))),
+        }
+    }
+
+    async fn fetch(&self, piece: &Piece, told: Progress) -> CmdResult<()> {
+        let (places, most) = self.places(piece)?;
+        let cancelled = || self.state.visits.cancel.load(Ordering::SeqCst);
+        let mut from = None;
+        for url in &places {
+            if cancelled() {
+                return Err(CmdError::new(CANCELLED, "Cancelled."));
+            }
+            let address = reqwest::Url::parse(url).map_err(|e| CmdError::invalid(format!("{url}: {e}")))?;
+            http::may_fetch(&address, self.asked.at_home).map_err(|why| CmdError::new("network", why))?;
+            let response = self.client.get(address.clone()).send().await.map_err(|e| http::describe(&e, url))?;
+            // The other way of packing it, if the host does not have this one.
+            if matches!(response.status().as_u16(), 403 | 404 | 410) {
+                log::debug!("GET {url}: HTTP {}", response.status().as_u16());
+                continue;
+            }
+            let show = |received: u64, total: Option<u64>| self.tell(Progress { received, total, ..told.clone() });
+            let received = http::save_response(response, &self.packed, most, &cancelled, &show).await?;
+            log::info!("GET {url} -> {received} bytes");
+            self.tell(Progress { received, total: Some(received), step: "unpack", ..told });
+            from = address.host_str().map(str::to_string);
+            break;
+        }
+        let Some(from) = from else {
+            return Err(CmdError::new("not_found", format!("The server's host does not have {} (any more). Tell the people who run the server.", piece.name)));
+        };
+        let trust = if self.anyway.contains(&piece.name) { Trust::Whatever } else { Trust::Checked };
+        let (piece, packed) = (piece.clone(), self.packed.clone());
+        with_record(self.state, move |game, record| server_files::install(game, record, &piece, &packed, &from, trust)).await
+    }
+}
+
+/// Stops [`fetch_server_files`]; files that are in place already stay.
+#[tauri::command]
+pub fn cancel_server_files(state: TauriState<'_, AppState>) {
+    log::info!("fetching a server's files was cancelled");
+    state.visits.cancel.store(true, Ordering::SeqCst);
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ServerFilesKept {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// How much of what servers needed is still here.
+#[tauri::command]
+pub async fn server_files_kept(state: TauriState<'_, AppState>) -> CmdResult<ServerFilesKept> {
+    let _one = state.visits.files.lock().await;
+    with_record(&state, |game, record| {
+        let (files, bytes) = record.ours(game);
+        Ok(ServerFilesKept { files, bytes })
+    })
+    .await
+}
+
+/// Takes away the files DCMM fetched for servers, and nothing else.
+#[tauri::command]
+pub async fn clear_server_files(state: TauriState<'_, AppState>) -> CmdResult<usize> {
+    if hold::game_process_async(&state.manager).await.is_some() {
+        return Err(CmdError::new("game_running", "Deadlock is running and may be using them. Close it first."));
+    }
+    let _one = state.visits.files.lock().await;
+    let gone = with_record(&state, |game, record| record.clear(game)).await?;
+    log::info!("{gone} file(s) for community servers were deleted");
+    Ok(gone)
+}
