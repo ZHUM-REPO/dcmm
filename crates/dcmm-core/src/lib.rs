@@ -39,6 +39,7 @@ pub mod gamecode;
 pub mod gameinfo;
 pub mod gametables;
 pub mod ground;
+pub mod groups;
 pub mod habits;
 pub mod health;
 pub mod heromodels;

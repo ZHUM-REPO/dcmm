@@ -454,7 +454,8 @@ pub async fn launch_game(
     if modded {
         cancelled("apply")?;
         report(&app, "apply", "active", None);
-        // Heroes with a skin shuffle get another skin first.
+        // Heroes with a skin shuffle get another skin first, and groups that
+        // want it another of their mods.
         let (deployed, picks) = state
             .run(|m| {
                 let picks = m.shuffle_now(&mut |n| (random() % n.max(1) as u64) as usize)?;
@@ -468,7 +469,7 @@ pub async fn launch_game(
             n => format!("{n} mod files in place"),
         };
         if !picks.is_empty() {
-            let named: Vec<String> = picks.iter().take(4).map(|p| format!("{}: {}", p.hero, p.name)).collect();
+            let named: Vec<String> = picks.iter().take(4).map(|p| format!("{}: {}", p.of, p.name)).collect();
             detail.push_str(&format!("; shuffled {}{}", named.join(", "), if picks.len() > 4 { " and more" } else { "" }));
         }
         report(&app, "apply", "done", Some(detail));

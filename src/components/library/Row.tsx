@@ -20,7 +20,8 @@ interface RowProps {
   /** Position among enabled mods (1 = wins every conflict), or null. */
   priority: number | null;
   conflict: string | null;
-  sortable: boolean;
+  /** What dragging it changes: the load order, or the group it is in. */
+  drag: "order" | "group" | null;
   first: boolean;
   last: boolean;
   onMove: (direction: -1 | 1) => void;
@@ -32,10 +33,10 @@ interface RowProps {
   filesMissing: boolean;
 }
 
-export function Row({ mod, enabled, priority, conflict, sortable, first, last, onMove, recent, health, selecting, onMenu, filesMissing }: RowProps) {
+export function Row({ mod, enabled, priority, conflict, drag, first, last, onMove, recent, health, selecting, onMenu, filesMissing }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.id,
-    disabled: !sortable,
+    disabled: !drag,
   });
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const blurred = useInstalledBlur(mod);
@@ -60,9 +61,9 @@ export function Row({ mod, enabled, priority, conflict, sortable, first, last, o
         <button
           type="button"
           className="drag-handle"
-          aria-label={`Reorder ${mod.name}`}
-          title={sortable ? "Drag to change the load order" : "Reordering works in Load order, with no search or filter"}
-          disabled={!sortable}
+          aria-label={drag === "group" ? `Move ${mod.name} to another group` : `Reorder ${mod.name}`}
+          title={drag === "group" ? "Drag to another group" : drag ? "Drag to change the load order" : "Reordering works in Load order, with no search or filter"}
+          disabled={!drag}
           {...attributes}
           {...listeners}
         >
@@ -120,7 +121,7 @@ export function Row({ mod, enabled, priority, conflict, sortable, first, last, o
         )}
       </span>
       <span className="row-actions">
-        {sortable && (
+        {drag === "order" && (
           <>
             <button type="button" className="mini" aria-label="Move up" title="Move up (higher priority)" disabled={first} onClick={() => onMove(-1)}>
               <ArrowUp size={14} aria-hidden />

@@ -841,6 +841,16 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.6.0: groups in the library.** Going through Deadlock Mod Manager's list of changes
+once more showed that `FEATURES-VS-DMM.md` had missed some of them; this is the first.
+A profile has groups (`groups.rs`): a name, the mods in it, and whether one of them is
+to be on at random. The window hands the whole list over each time and the core tidies
+it (each mod in one group, known mods only, a name for each), so there is one command
+and an Undo that needs nothing else. Groups say nothing about the load order: dragging
+in the Groups view changes the group, dragging in Load order the order. The random mod
+is the skin shuffle's (`shuffle_now`), which now takes pools of any mods; a skin that
+takes part in its hero's own shuffle is left to that.
+
 **1.5.0: parts to choose from, and buttons on websites.** The rest of the "dmm-source"
 format that people meet. An author can name the VPKs in the files as parts, some always
 there, others in groups with how many of each may be chosen; DCMM read these since 1.1.0

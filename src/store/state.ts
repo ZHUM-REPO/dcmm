@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModKind, ModSearch, Player, Plugin, PluginPackage, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -574,6 +574,11 @@ export interface AppStore {
   /** Switches the selected mods on or off together; switching on asks
    *  first when it leaves a hero with two skins on. */
   setManyEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
+  /** Sets the groups of the active profile. `said`: a message, which can take
+   *  the change back. */
+  setGroups: (groups: ModGroup[], said?: string) => Promise<boolean>;
+  /** Gives another profile the groups of the active one. */
+  copyGroups: (to: Profile) => Promise<boolean>;
   removeMany: (mods: InstalledMod[]) => Promise<boolean>;
   /** Downloads the newer files of the selected mods. */
   updateSelected: (ids: string[]) => Promise<void>;

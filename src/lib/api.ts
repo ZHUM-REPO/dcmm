@@ -69,6 +69,7 @@ import type {
   MatchData,
   MatchKind,
   MatchView,
+  ModGroup,
   ModFont,
   ModSearch,
   MoveCheck,
@@ -431,6 +432,10 @@ export const api = {
   editProfile: (id: string, name: string, description: string) => call<LibraryState>("edit_profile", { id, name, description }),
   deleteProfile: (id: string) => call<LibraryState>("delete_profile", { id }),
   setActiveProfile: (id: string) => call<LibraryState>("set_active_profile", { id }),
+  /** All groups of the active profile, in their order. */
+  groupsSet: (groups: ModGroup[]) => call<LibraryState>("groups_set", { groups }),
+  /** Gives another profile the groups of the active one. */
+  groupsCopy: (to: string) => call<LibraryState>("groups_copy", { to }),
 
   // GameBanana
   gbList: (query: GbQuery) => call<GbPage>("gb_list", { query }),

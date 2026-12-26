@@ -230,7 +230,14 @@ Everything, by subject. The short list is in the [README](../README.md).
   one hero's mods. A mod belongs to a hero when it is filed under the hero, or
   when the hero's name is in the mod's name: effects for Nurse Harrow lie in
   "VFX/Particles", and are found all the same.
-- **Right-click menu** on a library mod: open, switch, select, copy its
+- **Groups**: choose Groups in the list beside the filters, and the library shows
+  your mods under names of your own, such as "Announcers" or "Try these". Drag a mod
+  into a group in the list view, or right-click it and choose **Group** (several at
+  once with Select). A group folds, has one switch for all of it, and can put **one of
+  its mods on at random** at every "Launch modded". A mod is in one group; the load
+  order stays one list for everything. Each profile has groups of its own: **Copy to
+  another profile** hands them over, and the message after a change can undo it.
+- **Right-click menu** on a library mod: open, switch, select, group, copy its
   GameBanana link, show its VPK in the game folder, open its storage folder,
   update, reinstall or remove it.
 - **Add local mod**: a form for files from your computer (VPKs, one archive or a

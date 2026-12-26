@@ -359,12 +359,8 @@ impl Manager {
             }
         }
 
-        // Profiles: one entry where the highest of them was, on if any was.
         for profile in &mut self.profiles.profiles {
-            let Some(at) = profile.entries.iter().position(|e| ids.contains(&e.mod_id)) else { continue };
-            let enabled = profile.entries.iter().any(|e| ids.contains(&e.mod_id) && e.enabled);
-            profile.entries.retain(|e| !ids.contains(&e.mod_id));
-            profile.entries.insert(at.min(profile.entries.len()), ProfileEntry { mod_id: merged.id.clone(), enabled });
+            profile.joined(ids, &merged.id);
         }
         Ok(merged)
     }

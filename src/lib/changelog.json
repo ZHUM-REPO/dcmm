@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-12-26",
+    "added": [
+      "Groups in the Mods Library: choose Groups in the list beside the filters, and put mods that belong together under a name of your own. Drag them there, or right-click a mod and choose Group.",
+      "One switch turns a whole group on or off, and a group can put one of its mods on at random at every \"Launch modded\".",
+      "Each profile has its own groups. Copy to another profile hands them over, and the message after a change has an Undo."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.5.0",
     "date": "2026-12-26",
     "added": [

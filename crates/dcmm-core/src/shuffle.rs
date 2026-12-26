@@ -1,14 +1,16 @@
 //! The skin shuffle: for a hero, a set of skins of which another one is put
-//! on at every "Launch modded".
+//! on at every "Launch modded". A group of mods can do the same with what is
+//! in it (see [`crate::groups`]).
 //!
-//! Kept in `store/shuffle.json` by hero. A shuffle needs two skins that are
-//! still installed with their files; with fewer the hero keeps what it has.
+//! Kept in `store/shuffle.json` by hero. A shuffle needs two mods that are
+//! still installed with their files; with fewer everything stays as it is.
 //! While a search for a broken mod is going on nothing is shuffled: its
 //! rounds decide what is on.
 
 use crate::error::{Error, Result};
 use crate::heroes::hero_key;
 use crate::manager::Manager;
+use crate::model::InstalledMod;
 use crate::util;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -20,11 +22,12 @@ pub struct Shuffle {
     pub heroes: BTreeMap<String, Vec<String>>,
 }
 
-/// A skin the shuffle put on.
+/// A mod the shuffle put on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pick {
-    pub hero: String,
+    /// The hero, or the name of the group.
+    pub of: String,
     pub mod_id: String,
     pub name: String,
 }
@@ -78,8 +81,31 @@ impl Manager {
         Ok(shuffle)
     }
 
-    /// Puts another skin on for every hero with a shuffle. `roll(n)` gives a
-    /// number below `n`. Returns what was put on.
+    /// One of these mods, but not the one that is on alone already. `None`:
+    /// there are no two to choose from.
+    fn another(&self, candidates: &[String], roll: &mut dyn FnMut(usize) -> usize) -> Option<String> {
+        if candidates.len() < 2 {
+            return None;
+        }
+        let profile = self.profiles.active();
+        let on_now: Vec<&String> = candidates.iter().filter(|id| profile.is_enabled(id)).collect();
+        let pool: Vec<&String> = match on_now.as_slice() {
+            [only] => candidates.iter().filter(|id| id != only).collect(),
+            _ => candidates.iter().collect(),
+        };
+        Some(pool[roll(pool.len()).min(pool.len() - 1)].clone())
+    }
+
+    /// The other skins of the hero this one is for; none for other mods.
+    fn rivals(&self, chosen: &str) -> Vec<String> {
+        let hero = |m: &InstalledMod| if m.is_skin() { m.hero.as_deref().map(hero_key) } else { None };
+        let Some(key) = self.mods.iter().find(|m| m.id == chosen).and_then(hero) else { return Vec::new() };
+        self.mods.iter().filter(|m| m.id != chosen && hero(m).as_ref() == Some(&key)).map(|m| m.id.clone()).collect()
+    }
+
+    /// Puts another skin on for every hero with a shuffle, and another mod of
+    /// every group that wants one at random. `roll(n)` gives a number below
+    /// `n`. Returns what was put on.
     pub fn shuffle_now(&mut self, roll: &mut dyn FnMut(usize) -> usize) -> Result<Vec<Pick>> {
         if self.search.is_some() {
             log::info!("skin shuffle: skipped, a search for a broken mod is going on");
@@ -87,42 +113,35 @@ impl Manager {
         }
         let missing = self.missing_files();
         let several = self.settings.several_skins;
+        let heroes = self.shuffle().heroes;
+        let by_hero: Vec<String> = heroes.values().flatten().cloned().collect();
+        // Each with what it is for (nothing: the hero of its skins) and its
+        // mods. A skin of a hero's own shuffle is left to that.
+        let mut pools: Vec<(Option<String>, Vec<String>)> = heroes.into_values().map(|mods| (None, mods)).collect();
+        for group in self.profiles.active().groups.iter().filter(|g| g.shuffle) {
+            pools.push((Some(group.name.clone()), group.mods.iter().filter(|id| !by_hero.contains(id)).cloned().collect()));
+        }
         let mut picks = Vec::new();
-        for (key, mods) in self.shuffle().heroes {
-            let candidates: Vec<String> = mods.into_iter().filter(|id| !missing.contains(id)).collect();
-            if candidates.len() < 2 {
-                continue;
+        for (group, mut candidates) in pools {
+            candidates.retain(|id| !missing.contains(id));
+            let Some(chosen) = self.another(&candidates, roll) else { continue };
+            // The rest goes off, and so do the hero's other skins, unless
+            // several skins per hero are allowed.
+            let mut off = candidates;
+            if !several {
+                off.extend(self.rivals(&chosen));
             }
-            let on_now: Vec<&String> = {
-                let profile = self.profiles.active();
-                candidates.iter().filter(|id| profile.entries.iter().any(|e| &e.mod_id == *id && e.enabled)).collect()
-            };
-            // Another one than last time, where one of them is on alone.
-            let pool: Vec<&String> = match on_now.as_slice() {
-                [only] => candidates.iter().filter(|id| id != only).collect(),
-                _ => candidates.iter().collect(),
-            };
-            let chosen = pool[roll(pool.len()).min(pool.len() - 1)].clone();
-            // The hero's other skins go off; with several skins per hero
-            // allowed, only the others of the shuffle.
-            let off: Vec<String> = self
-                .mods
-                .iter()
-                .filter(|m| m.id != chosen && m.is_skin() && m.hero.as_deref().map(hero_key).as_deref() == Some(key.as_str()))
-                .filter(|m| !several || candidates.contains(&m.id))
-                .map(|m| m.id.clone())
-                .collect();
             let profile = self.profiles.active_mut();
-            for id in &off {
+            for id in off.iter().filter(|id| **id != chosen) {
                 profile.set_enabled(id, false);
             }
             profile.set_enabled(&chosen, true);
             let m = self.get_mod(&chosen)?;
-            picks.push(Pick { hero: m.hero.clone().unwrap_or_default(), mod_id: chosen.clone(), name: m.name.clone() });
+            picks.push(Pick { of: group.or_else(|| m.hero.clone()).unwrap_or_default(), mod_id: chosen.clone(), name: m.name.clone() });
         }
         if !picks.is_empty() {
             self.save_profiles()?;
-            log::info!("skin shuffle: {}", picks.iter().map(|p| format!("{} gets \"{}\"", p.hero, p.name)).collect::<Vec<_>>().join(", "));
+            log::info!("skin shuffle: {}", picks.iter().map(|p| format!("{} gets \"{}\"", p.of, p.name)).collect::<Vec<_>>().join(", "));
         }
         Ok(picks)
     }
@@ -197,7 +216,7 @@ mod tests {
             1
         })
         .unwrap();
-        assert_eq!(picks, [Pick { hero: "Haze".into(), mod_id: ids[1].clone(), name: "Haze B".into() }]);
+        assert_eq!(picks, [Pick { of: "Haze".into(), mod_id: ids[1].clone(), name: "Haze B".into() }]);
         assert_eq!(on(&w.manager), ["Haze B", "Haze Voice", "Lash A"], "other heroes and other mods stay");
         // The next one is never the one that is on.
         for _ in 0..6 {
@@ -220,6 +239,33 @@ mod tests {
         w.manager.shuffle_now(&mut |_| 0).unwrap();
         assert!(on(&w.manager).contains(&"Haze C".to_string()));
         assert_eq!(on(&w.manager).iter().filter(|n| *n == "Haze A" || *n == "Haze B").count(), 1);
+    }
+
+    #[test]
+    fn a_group_puts_one_of_its_mods_on() {
+        use crate::groups::Group;
+        let (mut w, ids) = world();
+        let group = |shuffle: bool, mods: &[&String]| Group { name: "Mixed".into(), shuffle, mods: mods.iter().map(|id| id.to_string()).collect(), ..Default::default() };
+        w.manager.set_groups(vec![group(false, &[&ids[3], &ids[4]])]).unwrap();
+        assert!(w.manager.shuffle_now(&mut |_| 0).unwrap().is_empty(), "only where it is wanted");
+        w.manager.set_groups(vec![group(true, &[&ids[3], &ids[4]])]).unwrap();
+        let picks = w.manager.shuffle_now(&mut |_| 0).unwrap();
+        assert_eq!(picks, [Pick { of: "Mixed".into(), mod_id: ids[3].clone(), name: "Lash A".into() }]);
+        assert_eq!(on(&w.manager), ["Haze A", "Haze B", "Haze C", "Lash A"], "the others of the group go off, everything else stays");
+        assert_eq!(w.manager.shuffle_now(&mut |_| 0).unwrap()[0].name, "Haze Voice", "never the same twice");
+        // One skin per hero: a skin put on by a group takes the others' place.
+        let one = Settings { several_skins: false, ..w.manager.settings().clone() };
+        w.manager.update_settings(one).unwrap();
+        w.manager.set_groups(vec![group(true, &[&ids[0], &ids[3]])]).unwrap();
+        w.manager.shuffle_now(&mut |_| 0).unwrap();
+        assert_eq!(on(&w.manager), ["Haze B", "Haze C", "Haze Voice", "Lash A"]);
+        w.manager.shuffle_now(&mut |_| 0).unwrap();
+        assert_eq!(on(&w.manager), ["Haze A", "Haze Voice"]);
+        // A hero's own shuffle comes before the group's.
+        w.manager.set_shuffle("Haze", ids[..2].to_vec()).unwrap();
+        w.manager.set_groups(vec![group(true, &[&ids[0], &ids[3]])]).unwrap();
+        let picks = w.manager.shuffle_now(&mut |_| 0).unwrap();
+        assert_eq!(picks.iter().map(|p| p.of.as_str()).collect::<Vec<_>>(), ["Haze"], "one mod is left in the group, so it rests");
     }
 
     #[test]

@@ -157,6 +157,17 @@ export interface Profile {
   /** What the profile is for; empty in profiles made before 0.67.0. */
   description?: string;
   entries: ProfileEntry[];
+  /** Mods that belong together, in the order they are listed; without any it is left out. */
+  groups?: ModGroup[];
+}
+
+export interface ModGroup {
+  /** Empty for a new one. */
+  id: string;
+  name: string;
+  mods: string[];
+  /** One of them, another each time, is on at every "Launch modded". */
+  shuffle: boolean;
 }
 
 export interface ProfilesState {

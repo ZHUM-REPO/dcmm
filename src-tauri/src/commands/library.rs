@@ -367,6 +367,18 @@ pub async fn set_active_profile(state: State<'_, AppState>, id: String) -> CmdRe
     state.change(move |m| m.set_active_profile(&id)).await
 }
 
+/// Sets the groups of mods of the active profile, all at once.
+#[tauri::command]
+pub async fn groups_set(state: State<'_, AppState>, groups: Vec<dcmm_core::groups::Group>) -> CmdResult<LibraryState> {
+    state.change(move |m| m.set_groups(groups)).await
+}
+
+/// Gives another profile the groups of the active one.
+#[tauri::command]
+pub async fn groups_copy(state: State<'_, AppState>, to: String) -> CmdResult<LibraryState> {
+    state.change(move |m| m.copy_groups(&to)).await
+}
+
 /// The skins that are shuffled at every modded launch, by hero.
 #[tauri::command]
 pub async fn shuffle_get(state: State<'_, AppState>) -> CmdResult<dcmm_core::shuffle::Shuffle> {

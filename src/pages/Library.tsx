@@ -1,6 +1,6 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, FolderTree, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button, Empty, Notice, PageHead, Segmented } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
@@ -24,13 +24,15 @@ import { useApp } from "../store/app";
 import { orderedMods, updateCount } from "../store/selectors";
 import { ALL_MODS } from "../store/state";
 import { Card } from "../components/library/Card";
+import { GroupDialog } from "../components/library/GroupDialogs";
+import { GroupedMods } from "../components/library/Groups";
 import { Row } from "../components/library/Row";
 import { VpkInspector } from "../components/library/VpkInspector";
 import type { Selecting } from "../components/library/marks";
 import { isOutdated } from "../components/library/words";
 
-/** How the mods are listed: the load order, or newest download first. */
-type LibraryOrder = "load" | "recent";
+/** How the mods are listed: the load order, newest download first, or by group. */
+type LibraryOrder = "load" | "recent" | "groups";
 
 const ORDER_PREF = "library-order";
 
@@ -58,7 +60,10 @@ export function Library() {
   const { text, status, kind, hero } = useApp((s) => s.libraryFilters);
   const setFilters = useApp((s) => s.setLibraryFilters);
   // Remembered between visits and restarts.
-  const [order, setOrderState] = useState<LibraryOrder>(() => (readPref(ORDER_PREF) === "recent" ? "recent" : "load"));
+  const [order, setOrderState] = useState<LibraryOrder>(() => {
+    const last = readPref(ORDER_PREF);
+    return last === "recent" || last === "groups" ? last : "load";
+  });
   const setOrder = (next: LibraryOrder) => {
     logger.debug(`mods library order: ${next}`);
     writePref(ORDER_PREF, next);
@@ -74,6 +79,8 @@ export function Library() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
+  /** Mods somebody is choosing a group for. */
+  const [grouping, setGrouping] = useState<InstalledMod[] | null>(null);
 
   const ordered = useMemo(() => orderedMods(library), [library]);
   const missing = useMemo(() => new Set(library.missing ?? []), [library]);
@@ -143,7 +150,8 @@ export function Library() {
   const recent = order === "recent";
   // Newest download (or update) first; the load order itself is unchanged.
   const shown = recent ? [...matching].sort((a, b) => b.mod.updatedAt - a.mod.updatedAt || b.mod.installedAt - a.mod.installedAt) : matching;
-  const reorderable = !filtering && !recent && !selecting;
+  const grouped = order === "groups";
+  const reorderable = !filtering && !recent && !grouped && !selecting;
 
   // A removed mod leaves the selection.
   useEffect(() => {
@@ -261,6 +269,25 @@ export function Library() {
   };
 
   const kinds = Array.from(new Set(library.mods.map((m) => m.kind))).sort();
+
+  /** What a mod's card and its row have in common. */
+  const about = ({ mod, enabled }: ListedMod) => ({
+    mod,
+    enabled,
+    priority: priorities.get(mod.id) ?? null,
+    conflict: conflictText.get(mod.id)?.join("\n") ?? null,
+    recent,
+    health: health.get(mod.id),
+    selecting: selectingFor(mod),
+    onMenu: menuFor(mod, enabled),
+    filesMissing: missing.has(mod.id),
+  });
+  const card = (listed: ListedMod) => <Card key={listed.mod.id} {...about(listed)} />;
+  const row = (listed: ListedMod) => {
+    const { id } = listed.mod;
+    const drag = grouped ? "group" : reorderable && !busy.reorder ? "order" : null;
+    return <Row key={id} {...about(listed)} drag={drag} first={ids[0] === id} last={ids[ids.length - 1] === id} onMove={(direction) => move(id, direction)} />;
+  };
 
   return (
     <div className="page-inner">
@@ -410,6 +437,7 @@ export function Library() {
             <select className="input" aria-label="Order" title="How the mods are listed" value={order} onChange={(e) => setOrder(e.target.value as LibraryOrder)}>
               <option value="load">Load order</option>
               <option value="recent">Recently downloaded</option>
+              <option value="groups">Groups</option>
             </select>
             <select className="input" aria-label="Kind" value={kind} onChange={(e) => setFilters({ kind: e.target.value as ModKind | "all" })}>
               <option value="all">All kinds</option>
@@ -480,7 +508,7 @@ export function Library() {
             <p className="faint small library-note">
               {filtering && `Showing ${shown.length} of ${library.mods.length}. `}
               {recent && "Newest download first. "}
-              {view === "list" && !selecting && "Reordering works in Load order, with no search or filter."}
+              {view === "list" && !selecting && !grouped && "Reordering works in Load order, with no search or filter."}
             </p>
           )}
 
@@ -509,6 +537,9 @@ export function Library() {
               </Button>
               <Button size="sm" disabled={selectedOn.length === 0} busy={busy.selection} onClick={() => void setManyEnabled(selectedOn, false)}>
                 Disable ({selectedOn.length})
+              </Button>
+              <Button size="sm" icon={<FolderTree size={14} aria-hidden />} disabled={selected.size === 0} title="Put the selected mods into a group, or take them out" onClick={() => setGrouping(selectedMods.map(({ mod }) => mod))}>
+                Group…
               </Button>
               {selectedUpdates.length > 0 && (
                 <Button
@@ -547,45 +578,19 @@ export function Library() {
             <Empty title="No mods match" actions={<Button onClick={() => setFilters(ALL_MODS)}>Show all mods</Button>}>
               Try a different search or filter.
             </Empty>
+          ) : grouped ? (
+            <GroupedMods all={ordered} shown={shown} filtering={filtering} view={view}>
+              {view === "grid" ? card : row}
+            </GroupedMods>
           ) : view === "grid" ? (
             <ul className="mod-grid">
-              {shown.map(({ mod, enabled }) => (
-                <Card
-                  key={mod.id}
-                  mod={mod}
-                  enabled={enabled}
-                  priority={priorities.get(mod.id) ?? null}
-                  conflict={conflictText.get(mod.id)?.join("\n") ?? null}
-                  recent={recent}
-                  health={health.get(mod.id)}
-                  selecting={selectingFor(mod)}
-                  onMenu={menuFor(mod, enabled)}
-                  filesMissing={missing.has(mod.id)}
-                />
-              ))}
+              {shown.map(card)}
             </ul>
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <SortableContext items={shown.map((s) => s.mod.id)} strategy={verticalListSortingStrategy}>
                 <ul className="mod-list">
-                  {shown.map(({ mod, enabled }) => (
-                    <Row
-                      key={mod.id}
-                      mod={mod}
-                      enabled={enabled}
-                      priority={priorities.get(mod.id) ?? null}
-                      conflict={conflictText.get(mod.id)?.join("\n") ?? null}
-                      sortable={reorderable && !busy.reorder}
-                      first={ids[0] === mod.id}
-                      last={ids[ids.length - 1] === mod.id}
-                      onMove={(direction) => move(mod.id, direction)}
-                      recent={recent}
-                      health={health.get(mod.id)}
-                      selecting={selectingFor(mod)}
-                      onMenu={menuFor(mod, enabled)}
-                      filesMissing={missing.has(mod.id)}
-                    />
-                  ))}
+                  {shown.map(row)}
                 </ul>
               </SortableContext>
             </DndContext>
@@ -646,7 +651,8 @@ export function Library() {
       {report && <VpkInspector report={report} onClose={() => setReport(null)} />}
       {addingLocal && <AddLocalMod onClose={() => setAddingLocal(false)} />}
       {updating && <UpdateDialog onClose={() => setUpdating(false)} />}
-      {menu && <ModMenu at={menu} onClose={() => setMenu(null)} onSelect={selectFromMenu} />}
+      {menu && <ModMenu at={menu} onClose={() => setMenu(null)} onSelect={selectFromMenu} onGroup={(mod) => setGrouping([mod])} />}
+      {grouping && <GroupDialog mods={grouping} onClose={() => setGrouping(null)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </div>

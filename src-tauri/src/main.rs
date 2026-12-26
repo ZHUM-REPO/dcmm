@@ -549,6 +549,8 @@ fn main() {
             commands::library::share_save,
             commands::library::share_open,
             commands::library::share_import,
+            commands::library::groups_set,
+            commands::library::groups_copy,
             commands::library::shuffle_get,
             commands::library::shuffle_set,
             commands::plugins::plugins_list,

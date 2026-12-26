@@ -1,8 +1,8 @@
 // The right-click menu of a mod in the Mods Library: open it, switch it,
 // copy its GameBanana link, show its files in the game folder or DCMM's
-// storage, select it, update, reinstall or remove it.
+// storage, select it, put it into a group, update, reinstall or remove it.
 
-import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, PackageOpen, Paintbrush, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, FolderTree, PackageOpen, Paintbrush, PanelTopOpen, Power, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, copyText } from "../lib/api";
 import { logger } from "../lib/log";
@@ -28,7 +28,7 @@ interface Item {
   run: () => void | Promise<void>;
 }
 
-export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () => void; onSelect: (id: string) => void }) {
+export function ModMenu({ at, onClose, onSelect, onGroup }: { at: ModMenuAt; onClose: () => void; onSelect: (id: string) => void; onGroup: (mod: InstalledMod) => void }) {
   const { mod, enabled } = at;
   const showInstalled = useApp((s) => s.showInstalled);
   const showPreview = useApp((s) => s.showPreview);
@@ -48,6 +48,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
     ...(hasModels(mod) ? [{ label: "3D preview", icon: <Box size={14} aria-hidden />, title: hasLooks(mod) ? "Look at its models in 3D" : "Look at its effects in 3D", run: () => showPreview({ modId: mod.id }) } as Item] : []),
     ...(hasLooks(mod) ? [{ label: "Change look", icon: <Paintbrush size={14} aria-hidden />, title: mod.recolored ? "Change its colors and parts again" : CHANGE_LOOK, run: () => showPreview({ modId: mod.id, colors: true }) } as Item] : []),
     { label: "Select", icon: <CheckSquare size={14} aria-hidden />, title: "Select this mod to change several together", run: () => onSelect(mod.id) },
+    { label: "Group…", icon: <FolderTree size={14} aria-hidden />, title: "Put it into a group of mods, or take it out", run: () => onGroup(mod) },
     "line",
     {
       label: "Copy link",

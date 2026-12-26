@@ -2,6 +2,7 @@
 
 import { api } from "../lib/api";
 import { formatBytes, heroKey, plural } from "../lib/format";
+import { groupsOf } from "../lib/groups";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
 import { activeProfile, isSkin } from "./selectors";
@@ -122,6 +123,28 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       if (ids.length === 0) return false;
       if (enabled && get().settings.heroConflictWarning && !(await askAboutHeroDoubles(get, ids))) return false;
       const library = await get().run("selection", () => api.setModsEnabledMany(ids, enabled), `${plural(ids.length, "mod")} ${enabled ? "enabled" : "disabled"}`);
+      if (library) get().setLibrary(library);
+      return !!library;
+    },
+    setGroups: async (groups, said) => {
+      const before = groupsOf(get().library);
+      const profile = get().library.profiles.active;
+      const library = await get().run("groups", () => api.groupsSet(groups));
+      if (!library) return false;
+      get().setLibrary(library);
+      if (said) {
+        get().toast("success", said, {
+          label: "Undo",
+          run: () => {
+            // Only where it was done: the message can outlast the profile.
+            if (get().library.profiles.active === profile) void get().setGroups(before);
+          },
+        });
+      }
+      return true;
+    },
+    copyGroups: async (to) => {
+      const library = await get().run("groups", () => api.groupsCopy(to.id), `"${to.name}" has the same groups now`);
       if (library) get().setLibrary(library);
       return !!library;
     },

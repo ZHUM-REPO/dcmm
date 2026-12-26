@@ -1106,6 +1106,8 @@ try {
 
   // ---- crosshair and autoexec --------------------------------------------------------
   const crosshairCode = () => page.inputValue('textarea[aria-label="Crosshair code"]');
+  /** What the code to share says; the test backend puts the whole crosshair in. */
+  const inCode = async () => JSON.parse(atob((await crosshairCode()).slice(3).replace(/\./g, "+").replace(/_/g, "/")));
   const loadCode = async (code) => {
     await page.click('button:has-text("Paste a code")');
     await page.fill(".modal textarea", code);
@@ -1121,13 +1123,11 @@ try {
     expect((await page.inputValue('input[aria-label="Width value"]')) === "5", "the width was not loaded");
     expect((await page.inputValue('input[aria-label="Color code"]')) === "#0ac81e", "the color was not loaded");
     // The code comes from the app, a moment after the sliders change.
-    const before = await crosshairCode();
-    expect(before.startsWith("DL."), "the code to share is one of the game's");
+    expect((await crosshairCode()).startsWith("DL."), "the code to share is one of the game's");
     await page.fill('input[aria-label="Dot size value"]', "33");
-    await soon(async () => (await crosshairCode()) !== before, "a new code");
-    const larger = await crosshairCode();
+    await soon(async () => (await inCode()).dotSize === 33, "the dot's size in the code");
     await page.fill('input[aria-label="Border color code"]', "#ff8800");
-    await soon(async () => (await crosshairCode()) !== larger && (await page.inputValue('input[type="color"][aria-label="Border color"]')) === "#ff8800", "the border's color");
+    await soon(async () => (await inCode()).outlineGreen === 0x88 && (await page.inputValue('input[type="color"][aria-label="Border color"]')) === "#ff8800", "the border's color in the code");
     const code = await crosshairCode();
     await page.click('.preset:has-text("Dot only") button');
     await soon(async () => (await crosshairCode()) !== code, "the preset's code");
@@ -1896,7 +1896,7 @@ try {
   const storeSort = () => page.locator('select[aria-label="Sort order"]');
   const storeCategory = () => page.locator('select[aria-label="Category"]');
   /** One {name, by, likes} per card of the store, or null while a list loads. */
-  const storeCards = () =>
+  const readCards = () =>
     page.evaluate(() => {
       if (document.querySelector(".mod-grid.loading") || document.querySelector(".page-inner .spinner")) return null;
       return [...document.querySelectorAll(".mod-grid .mod-card")].map((card) => ({
@@ -1922,7 +1922,7 @@ try {
     await storeSettled();
     const deadline = Date.now() + 8000;
     for (;;) {
-      const cards = await storeCards();
+      const cards = await readCards();
       if (cards && test(cards)) return cards;
       if (Date.now() > deadline) {
         const seen = cards ? cards.slice(0, 5).map((c) => `${c.name} (${c.likes})`).join("; ") : "still loading";
@@ -2020,7 +2020,7 @@ try {
 
   await check("favorites: the bookmark saves a mod, and the store can show only favorites", async () => {
     await storeShows("the full first page", (cards) => cards.length === 24);
-    const all = await storeCards();
+    const all = await readCards();
     const picks = [all[0].name, all[3].name];
     for (const index of [0, 3]) {
       const card = page.locator(".mod-grid .mod-card").nth(index);
@@ -4909,7 +4909,7 @@ try {
     await row("Noir Detective Haze").click({ button: "right" });
     await menu.waitFor();
     const labels = (await menu.locator('button[role="menuitem"]').allInnerTexts()).map((t) => t.trim());
-    expect(labels.join() === "Open,Disable,3D preview,Change look,Select,Copy link,Show in game folder,Save as one VPK…,Open storage folder,Update,Reinstall,Remove", labels.join());
+    expect(labels.join() === "Open,Disable,3D preview,Change look,Select,Group…,Copy link,Show in game folder,Save as one VPK…,Open storage folder,Update,Reinstall,Remove", labels.join());
     expect(await item("Open").evaluate((b) => b === document.activeElement), "the first item has the focus");
     await page.keyboard.press("ArrowDown");
     expect(await item("Disable").evaluate((b) => b === document.activeElement), "arrow keys move through the items");
@@ -8322,6 +8322,112 @@ try {
     await page.click('.collection-header button:has-text("Back to Collections")');
     await page.waitForSelector(".collection-grid .collection-card");
     expect((await page.inputValue('input[aria-label="Search collections"]')) === "Classic pack 3", "the collection search is still there");
+  });
+
+  // ---- groups of mods -------------------------------------------------------------------
+  await page.context().close();
+  page = await openApp(browser, "", problems);
+  /** The groups of the active profile: each name with how many mods are in it. */
+  const groupsNow = () => page.evaluate(() => window.__dcmmPreview.groups());
+  const section = (name) => page.locator(`.mod-group[aria-label="${name}"]`);
+
+  await check("groups: a mod goes into a new group from its menu, and Undo takes it out again", async () => {
+    await toLibraryList(page);
+    await page.selectOption('select[aria-label="Order"]', "groups");
+    await page.waitForSelector('.group-tools:has-text("right-click a mod and choose Group")');
+    expect((await page.locator(".group-head").count()) === 0, "without a group there are no headings");
+    const name = (await page.locator(".mod-row .mod-name, .mod-row .row-name").first().innerText()).trim();
+    await page.locator(".mod-row").first().click({ button: "right" });
+    await page.click('.context-menu button:has-text("Group")');
+    await page.waitForSelector(".modal .group-choice");
+    expect(await page.locator('.modal-foot button:has-text("Save")').isDisabled(), "a new group needs a name");
+    await page.fill('.modal input[aria-label="Name of a new group"]', "Announcers");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await section("Announcers").locator(`.mod-row:has-text("${name}")`).waitFor();
+    expect((await groupsNow()) === "Announcers:1", await groupsNow());
+    expect((await page.locator('.group-head:has-text("In no group")').count()) === 1, "the others are listed below");
+    await page.click('.toast button:has-text("Undo")');
+    await page.waitForSelector(".group-head", { state: "detached" });
+    expect((await groupsNow()) === "", "nothing is left of it");
+  });
+
+  await check("groups: several mods go in together, and one switch is for all of them", async () => {
+    await page.click('.toolbar button:has-text("Select")');
+    for (const i of [0, 1, 2]) await page.locator(".mod-row .row-select").nth(i).click();
+    await page.click('.selection-bar button:has-text("Group")');
+    await page.fill('.modal input[aria-label="Name of a new group"]', "Try these");
+    await page.click('.modal-foot button:has-text("Save")');
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.click('.selection-bar button[aria-label="Leave selection mode"]');
+    const group = section("Try these");
+    expect((await group.locator(".mod-row").count()) === 3, "three mods in it");
+    const all = group.locator('.group-actions button[role="switch"]');
+    if ((await all.getAttribute("aria-checked")) === "true") {
+      await all.click();
+      await group.locator(':text("0 of 3 on")').waitFor();
+    }
+    await all.click();
+    await group.locator(':text("3 of 3 on")').waitFor();
+    await all.click();
+    await group.locator(':text("0 of 3 on")').waitFor();
+    expect((await page.locator(".mod-group .mod-row .toggle.on").count()) === (await page.evaluate(() => window.__dcmmPreview.enabledMods().length)), "the others stay as they were");
+  });
+
+  await check("groups: a mod is dragged into another group; its place in the load order stays", async () => {
+    const order = () => page.evaluate(() => window.__dcmmPreview.loadOrder());
+    const before = JSON.stringify(await order());
+    // A message would lie over the row that is dragged.
+    for (const close of await page.locator('.toast button[aria-label="Dismiss"]').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await page.waitForSelector(".toast", { state: "detached", timeout: 15_000 });
+    const loose = section("Mods in no group").locator(".mod-row").first();
+    const name = (await loose.locator(".mod-name, .row-name").first().innerText()).trim();
+    const from = await loose.locator(".drag-handle").boundingBox();
+    const to = await section("Try these").locator(".group-head").boundingBox();
+    await page.mouse.move(from.x + 6, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 8, from.y - 6, { steps: 4 });
+    await page.waitForTimeout(120);
+    await page.mouse.move(to.x + 60, to.y + 12, { steps: 15 });
+    await page.waitForSelector('.mod-group.over[aria-label="Try these"]');
+    await page.mouse.up();
+    await section("Try these").locator(`.mod-row:has-text("${name}")`).waitFor();
+    expect((await groupsNow()) === "Try these:4", await groupsNow());
+    expect(JSON.stringify(await order()) === before, "the load order did not change");
+    await page.waitForSelector('.toast:has-text("is in \\"Try these\\" now")');
+  });
+
+  await check("groups: they are renamed, put in order, folded, and one of a group can come at random", async () => {
+    await page.click('.group-tools button:has-text("New group")');
+    await page.fill('.modal input.input', "Sounds");
+    await page.click('.modal-foot button:has-text("Create")');
+    await section("Sounds").locator('.group-empty:has-text("Nothing in it yet.")').waitFor();
+    await page.click('button[aria-label="Move Sounds up"]');
+    await page.waitForFunction(() => document.querySelector(".mod-group")?.getAttribute("aria-label") === "Sounds");
+    await page.click('button[aria-label="Rename Sounds"]');
+    await page.fill('.modal input.input', "Voices");
+    await page.keyboard.press("Enter");
+    await section("Voices").waitFor();
+    const group = section("Try these");
+    await group.locator(".group-fold").click();
+    await group.locator(".mod-row").first().waitFor({ state: "detached" });
+    expect((await group.locator(".group-fold").getAttribute("aria-expanded")) === "false", "folded");
+    await page.click('button[aria-label="One mod of Try these at random at every launch"]');
+    await group.locator('.badge:has-text("One at random")').waitFor();
+    expect((await group.locator('.group-actions button[role="switch"]').count()) === 0, "a group that is shuffled has no switch for all");
+    await page.click('.group-tools button:has-text("Copy to another profile")');
+    const profile = await page.locator(".modal select option").first().innerText();
+    await page.click('.modal-foot button:has-text("Copy")');
+    await page.waitForSelector(`.toast:has-text("has the same groups now")`);
+    expect((await page.evaluate((n) => window.__dcmmPreview.groups(n), profile)) === "Voices:0 Try these:4", "the other profile has them");
+    await page.click('button[aria-label="Remove the group Voices"]');
+    await section("Voices").waitFor({ state: "detached" });
+    // A search shows only the groups with something in them, and the order is remembered.
+    await page.fill('input[aria-label="Search installed mods"]', "zzzz");
+    await page.waitForSelector(':text("No mods match")');
+    await page.fill('input[aria-label="Search installed mods"]', "");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.library-order"))) === "groups", "listed like this next time");
+    await page.selectOption('select[aria-label="Order"]', "load");
   });
 
   // ---- other mod sites

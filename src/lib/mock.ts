@@ -93,6 +93,7 @@ import type {
   MatchPlayer,
   MatchView,
   MetPerson,
+  ModGroup,
   ModFont,
   ModFile,
   ModHealth,
@@ -510,6 +511,10 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   hintsNow: () => void (hintTiming.quiet = 0),
   siteNews: () => sitesMade.news(),
+  /** The groups of a profile, by its name; the active one without: "Name:mods" of each. */
+  groups: (profile?: string) => ((profile ? profiles.profiles.find((p) => p.name === profile) : activeProfile())?.groups ?? []).map((g) => `${g.name}:${g.mods.length}`).join(" "),
+  /** The mods in the active profile's load order. */
+  loadOrder: () => activeProfile().entries.map((e) => e.modId),
   /** The VPKs of a mod that are used. */
   unitsOf: (name: string) =>
     mods
@@ -1327,6 +1332,7 @@ const movable = () => usage.filter((u) => ["mods", "versions", "snapshots", "dow
 
 function library(applyError: string | null = null): LibraryState {
   for (const mod of mods) syncFiles(mod);
+  for (const p of profiles.profiles) for (const g of p.groups ?? []) g.mods = g.mods.filter((id) => mods.some((m) => m.id === id));
   const deployed = activeProfile().entries.filter((e) => e.enabled).length;
   revision += 1;
   return structuredClone({
@@ -3352,7 +3358,7 @@ const commands: Record<string, (args: Args) => unknown> = {
 
   create_profile: (a: { name: string; copyFrom: string | null; activate: boolean; description: string | null }) => {
     const source = profiles.profiles.find((p) => p.id === a.copyFrom);
-    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name, createdAt: now(), description: (a.description ?? "").trim(), entries: (source ?? activeProfile()).entries.map((e) => ({ ...e, enabled: source ? e.enabled : false })) };
+    const profile: Profile = { id: `profile-${Date.now().toString(36)}`, name: a.name, createdAt: now(), description: (a.description ?? "").trim(), entries: (source ?? activeProfile()).entries.map((e) => ({ ...e, enabled: source ? e.enabled : false })), groups: structuredClone(source?.groups) };
     profiles.profiles.push(profile);
     if (a.activate) profiles.active = profile.id;
     return changed();
@@ -3371,6 +3377,18 @@ const commands: Record<string, (args: Args) => unknown> = {
   set_active_profile: (a: { id: string }) => {
     profiles.active = a.id;
     return changed();
+  },
+  groups_set: (a: { groups: ModGroup[] }) => {
+    if (a.groups.some((g) => !g.name.trim())) throw { code: "invalid", message: "a group needs a name" };
+    const placed = new Set<string>();
+    activeProfile().groups = a.groups.map((g, i) => ({ ...g, id: g.id || `group-${Date.now().toString(36)}-${i}`, name: g.name.trim().slice(0, 48), mods: g.mods.filter((id) => !placed.has(id) && placed.add(id)) }));
+    return library();
+  },
+  groups_copy: (a: { to: string }) => {
+    const to = profiles.profiles.find((p) => p.id === a.to);
+    if (!to) throw { code: "profile_not_found", message: "this profile is gone" };
+    to.groups = (activeProfile().groups ?? []).map((g) => ({ ...g, id: `${g.id}-c`, mods: [...g.mods] }));
+    return library();
   },
 
   gb_list: async (a: { query: GbQuery }) => {

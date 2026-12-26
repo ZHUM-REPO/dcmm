@@ -1,6 +1,7 @@
 //! Profiles: named sets of enabled mods with their own load order.
 
 use crate::error::{Error, Result};
+use crate::groups::Group;
 use crate::util;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,9 @@ pub struct Profile {
     /// Load order. Index 0 has the highest priority: it is deployed as the
     /// lowest `pakNN` number, which wins when two mods replace the same file.
     pub entries: Vec<ProfileEntry>,
+    /// Mods that belong together, in the order the library lists the groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
 }
 
 impl Profile {
@@ -33,6 +37,7 @@ impl Profile {
             created_at: util::now_unix(),
             description: String::new(),
             entries: Vec::new(),
+            groups: Vec::new(),
         }
     }
 
@@ -76,6 +81,28 @@ impl Profile {
 
     pub fn remove(&mut self, mod_id: &str) {
         self.entries.retain(|e| e.mod_id != mod_id);
+        for group in &mut self.groups {
+            group.mods.retain(|id| id != mod_id);
+        }
+    }
+
+    /// Several entries became one: it goes where the highest of them was, is
+    /// on if any of them was, and is in the first group that had one of them.
+    pub fn joined(&mut self, ids: &[String], into: &str) {
+        let Some(at) = self.entries.iter().position(|e| ids.contains(&e.mod_id)) else { return };
+        let enabled = self.entries.iter().any(|e| ids.contains(&e.mod_id) && e.enabled);
+        self.entries.retain(|e| !ids.contains(&e.mod_id));
+        self.entries.insert(at.min(self.entries.len()), ProfileEntry { mod_id: into.to_string(), enabled });
+        let mut placed = false;
+        for group in &mut self.groups {
+            if let Some(at) = group.mods.iter().position(|id| ids.contains(id)) {
+                group.mods.retain(|id| !ids.contains(id));
+                if !placed {
+                    group.mods.insert(at.min(group.mods.len()), into.to_string());
+                    placed = true;
+                }
+            }
+        }
     }
 
     /// Reorders entries to follow `order`. Ids missing from `order` keep their
@@ -97,6 +124,10 @@ impl Profile {
     /// Returns `true` if anything changed.
     pub fn reconcile(&mut self, existing_ids: &[String]) -> bool {
         let before = self.entries.clone();
+        let grouped: usize = self.groups.iter().map(|g| g.mods.len()).sum();
+        for group in &mut self.groups {
+            group.mods.retain(|id| existing_ids.contains(id));
+        }
         let mut unique: Vec<ProfileEntry> = Vec::with_capacity(before.len());
         for entry in self.entries.drain(..) {
             let known = existing_ids.contains(&entry.mod_id);
@@ -113,7 +144,7 @@ impl Profile {
                 });
             }
         }
-        self.entries != before
+        self.entries != before || self.groups.iter().map(|g| g.mods.len()).sum::<usize>() != grouped
     }
 }
 
@@ -149,6 +180,7 @@ impl Default for ProfilesState {
             created_at: util::now_unix(),
             description: String::new(),
             entries: Vec::new(),
+            groups: Vec::new(),
         };
         ProfilesState {
             active: profile.id.clone(),
@@ -205,7 +237,9 @@ impl ProfilesState {
         let mut profile = Profile::new(name);
         profile.name = self.unique_name(&profile.name, None);
         if let Some(source) = copy_from {
-            profile.entries = self.get(source)?.entries.clone();
+            let source = self.get(source)?;
+            profile.entries = source.entries.clone();
+            profile.groups = source.groups.clone();
         } else {
             // A fresh profile knows every mod but enables none.
             profile.entries = self
