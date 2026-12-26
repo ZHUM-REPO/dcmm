@@ -3,7 +3,7 @@
 | Channel | Windows setup program | |
 |---|---|---|
 | **Stable** | [DCMM 1.0.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0-setup.exe) | finished and tried in the running game; the one to take |
-| **Experimental** | [DCMM 1.15.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.15.0-setup.exe) | the newest version, as soon as it is built |
+| **Experimental** | [DCMM 1.16.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.16.0-setup.exe) | the newest version, as soon as it is built |
 
 Run it once; from then on DCMM updates itself. Windows SmartScreen shows
 "Windows protected your PC" because the program is not code-signed: choose
