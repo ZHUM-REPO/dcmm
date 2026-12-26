@@ -149,6 +149,7 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       return !!library;
     },
     reinstallMod: async (mod) => {
+      if (mod.source.type === "site") return get().reinstallFromSite(mod);
       if (mod.source.type !== "gameBanana") return;
       const source = mod.source;
       const details = await get().run(`mod:${mod.id}`, () => api.gbDetails(source.model, source.itemId));

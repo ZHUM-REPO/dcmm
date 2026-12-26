@@ -557,7 +557,7 @@ fn updating_keeps_position_selection_and_a_restorable_backup() {
     assert_eq!(updated.notes.as_deref(), Some("my favourite"));
     assert_eq!(updated.version.as_deref(), Some("2.0"));
     assert_eq!(updated.installed_at, m.installed_at);
-    assert_eq!(updated.source.file_id(), Some(333));
+    assert_eq!(updated.source.file().map(|f| f.0), Some(333));
     assert_eq!(
         w.active_order(),
         vec![("Other".into(), true), ("Skin".into(), true)],
@@ -578,7 +578,7 @@ fn updating_keeps_position_selection_and_a_restorable_backup() {
 
     let restored = w.manager.restore_mod_backup(&backups[0].id).unwrap();
     assert_eq!(restored.version.as_deref(), Some("1.0"));
-    assert_eq!(restored.source.file_id(), Some(111));
+    assert_eq!(restored.source.file().map(|f| f.0), Some(111));
     w.manager.deploy().unwrap();
     assert_eq!(w.deployed()[1], ("pak02_dir.vpk".to_string(), "version-1".to_string()));
     let backups = w.manager.list_mod_backups();
@@ -2258,7 +2258,7 @@ fn linking_gives_a_local_mod_its_gamebanana_page() {
     assert!(linked.thumbnail.is_some());
     assert_eq!(linked.link_kind, Some(LinkKind::Identical));
     assert_eq!(linked.source.gamebanana_item(), Some(("Mod", 900)));
-    assert_eq!(linked.source.file_id(), Some(7001));
+    assert_eq!(linked.source.file().map(|f| f.0), Some(7001));
     assert!(linked.local_origin.as_deref().is_some_and(|p| p.ends_with("haze_miku_dir.vpk")));
     assert_eq!(linked.files.iter().map(|f| (f.key.as_str(), f.file_id)).collect::<Vec<_>>(), [("7001", 7001)], "the page's file it is");
     let unnamed: Vec<VpkUnit> = linked.units.iter().map(|u| VpkUnit { part: None, ..u.clone() }).collect();
@@ -2275,7 +2275,7 @@ fn linking_gives_a_local_mod_its_gamebanana_page() {
     // Linking again (a correction) keeps where the file came from.
     let relinked = w.manager.link_mod(&m.id, link_request(901, 0, LinkKind::Unverified)).unwrap();
     assert_eq!(relinked.source.gamebanana_item(), Some(("Mod", 901)));
-    assert_eq!(relinked.source.file_id(), Some(0));
+    assert_eq!(relinked.source.file().map(|f| f.0), Some(0));
     assert_eq!(relinked.files.iter().map(|f| (f.key.as_str(), f.file_id)).collect::<Vec<_>>(), [("x1", 0)], "a file that is not known yet");
     assert_eq!(relinked.units[0].part.as_deref(), Some("x1"));
     assert_eq!(relinked.link_kind, Some(LinkKind::Unverified));
@@ -2367,7 +2367,7 @@ fn an_update_turns_a_linked_mod_into_a_regular_gamebanana_mod() {
         )
         .unwrap();
     assert_eq!(updated.id, m.id);
-    assert_eq!(updated.source.file_id(), Some(7002));
+    assert_eq!(updated.source.file().map(|f| f.0), Some(7002));
     assert_eq!(updated.link_kind, None, "the exact file is known now");
     assert_eq!(updated.local_origin, None, "it is a regular GameBanana mod from here on");
     assert!(w.manager.unlink_mod(&m.id).is_err());
@@ -2450,7 +2450,7 @@ fn another_file_of_a_page_joins_its_entry_as_a_variant() {
     assert_eq!(joined.files.iter().map(|f| (f.key.as_str(), f.label.as_deref())).collect::<Vec<_>>(), [("1", Some("Classic")), ("2", Some("Winter"))]);
     assert_eq!(parts_in_use(&joined), [("1", true), ("2", false)]);
     assert!(joined.has_variants);
-    assert_eq!(joined.source.file_id(), Some(1), "the entry keeps describing its first file");
+    assert_eq!(joined.source.file().map(|f| f.0), Some(1), "the entry keeps describing its first file");
     assert_eq!(joined.installed_at, first.installed_at);
     w.manager.deploy().unwrap();
     assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "other"), ("pak02_dir.vpk", "classic")]));
@@ -2493,7 +2493,7 @@ fn another_file_of_a_page_joins_its_entry_as_a_variant() {
     let updated = w.manager.install_download(&classic2, page_file(656006, 11, "classic.zip", 40, "Classic"), Some(&first.id), Some("1"), true).unwrap();
     assert_eq!(updated.files.iter().map(|f| (f.key.as_str(), f.file_id, f.file_added)).collect::<Vec<_>>(), [("11", 11, 40), ("2", 2, 20), ("3", 3, 30)]);
     assert_eq!(parts_in_use(&updated), [("11", false), ("2", true), ("3", true)]);
-    assert_eq!(updated.source.file_id(), Some(11));
+    assert_eq!(updated.source.file().map(|f| f.0), Some(11));
     // Without a key, an update finds the file by its name.
     assert_eq!(
         w.manager.install_plan(Some(&gb_source(656006, 12, "winter.zip", 50)), Some(&first.id), None),
@@ -2623,7 +2623,7 @@ fn entries_of_one_page_from_an_older_library_are_merged_when_it_opens() {
     assert_eq!(m.files[3].update.as_ref().map(|u| u.file_id), Some(10), "the pending update belongs to its file");
     assert_eq!(m.update.as_ref().map(|u| u.file_id), Some(10));
     assert_eq!(m.files[1].skipped_update, Some(30));
-    assert_eq!(m.source.file_id(), Some(4));
+    assert_eq!(m.source.file().map(|f| f.0), Some(4));
     assert_eq!(m.size, m.units.iter().map(|u| u.size).sum::<u64>());
     assert_eq!(w.manager.merged_on_open(), 3);
     // The VPKs are together in one folder and the others' folders are gone.

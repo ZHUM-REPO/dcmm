@@ -1,0 +1,63 @@
+# A mod source you can copy
+
+DCMM can show mods from other sites next to GameBanana's. Such a site needs no
+server of its own: a few JSON files, the mods and their pictures on any web
+space with https are enough. This folder is one, and it works as it is. Add it
+in DCMM under **Settings > Mod sources** with this address:
+
+```
+https://raw.githubusercontent.com/ZHUM-REPO/dcmm/main/docs/mod-source/source.json
+```
+
+Its only mod holds a single text file and changes nothing in the game.
+
+The format is called "dmm-source". Deadlock Mod Manager made it and
+[documents it](https://docs.deadlockmods.app/developer-docs/build-a-mod-registry)
+for everybody, so a source works in both programs. What you need of it for a
+start:
+
+## The files
+
+- `source.json` describes the source. `sourceId` is its name for programs and
+  never changes; `networkOrigins` names every host it uses, for its lists
+  (`api`), the mods' files (`downloads`) and pictures (`media`), as `https://`
+  and the host, without a path. People see these hosts before they add the
+  source, and DCMM asks no others.
+- `list.json` has the mods. Change `snapshotId` whenever you change the list.
+  With many mods, split it: `nextUrl` names the next page, `null` ends the list.
+- `files/` and `pictures/` hold what the list names. Addresses in a JSON file
+  may be relative to that file.
+
+## Your own mods
+
+1. Copy this folder and give it a `sourceId` and a `name` of its own. Put the
+   host of your web space into `networkOrigins`.
+2. For each mod, add an entry to `items` with an `id` that stays the same. Say
+   honestly whether it is NSFW (`isNsfw`): one that says nothing is left out for
+   everybody who hides NSFW mods.
+3. For each file, write down `size` and `sha256`. DCMM compares both with what
+   it downloaded and throws away what does not fit. On Windows, PowerShell has
+   the checksum: `(Get-FileHash my-mod.zip).Hash.ToLower()`.
+4. When the files of a mod change, change its `contentRevision` and `updatedAt`.
+   When only its texts change, leave `contentRevision` alone.
+
+`contentType` is one of `skins`, `models`, `gameplay`, `hud`, `maps`, `music`,
+`ability-sounds`, `weapon-sounds`, `voice-lines`, `kill-sounds`,
+`killstreak-music` and `other`; `hero` is the hero's name in small letters with
+dashes (`lady-geist`, `mo-and-krill`). Files are `.zip`, `.7z`, `.rar` or `.vpk`.
+
+## What DCMM does with it
+
+- It reads the description and the list when somebody opens the source in the
+  Mods Store and the last time is more than half an hour ago, or presses "Read
+  again". Nothing is asked in the background.
+- It asks for at most 1,000 documents each time. Put everything into the list
+  itself, as here, rather than behind a `detailUrl` for every mod.
+- A source that names other hosts than when it was added is not read until
+  somebody has looked at the new ones.
+- Before a mod from it is installed, DCMM says that nobody has checked it, unless
+  somebody switched that off for this source.
+- Not used yet: the author's choices of parts (`installation` with `mode`
+  `components`; the files are installed, and their VPKs can be switched on and
+  off in the library), older releases, and dependencies on other mods (such a
+  mod is left out).

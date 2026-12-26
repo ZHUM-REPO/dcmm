@@ -2,13 +2,16 @@
 // place in a list. The setting decides; "Show" and "Hide" on a single mod
 // override it for that mod.
 
-import type { NsfwMode } from "./types";
+import type { InstalledMod, NsfwMode } from "./types";
 
 export type NsfwChoice = "show" | "hide";
 /** Shown as it is, with its picture blurred, or left out of lists. */
 export type Veil = "shown" | "blurred" | "leftOut";
 
 export const itemKey = (model: string, id: number) => `${model}:${id}`;
+
+/** Under which key "Show" and "Hide" are remembered for a mod in the library. */
+export const keyOfMod = ({ source }: InstalledMod): string => (source.type === "local" ? "" : itemKey(source.type === "site" ? "Site" : source.model, source.itemId));
 
 /** Marked on GameBanana, or (if the setting says so) NSFW by its name. */
 export function isMature(item: { nsfw: boolean; nsfwLikely?: boolean }, likely: boolean): boolean {

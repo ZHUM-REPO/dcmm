@@ -5,7 +5,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { Toggle } from "../ui";
 import { useInstalledBlur } from "../../lib/useMature";
 import { kindLabel } from "../../lib/format";
-import { madeHere } from "../../lib/modFiles";
+import { originMark } from "../../lib/modFiles";
 import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { ModThumb } from "../ModThumb";
@@ -35,6 +35,7 @@ export function Card({ mod, enabled, priority, conflict, recent, health, selecti
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const showInstalled = useApp((s) => s.showInstalled);
+  const origin = originMark(mod);
   // In selection mode the picture and the name select the mod.
   const open = (e: ReactMouseEvent) => (selecting.active ? selecting.onSelect(e.shiftKey) : showInstalled(mod.id));
 
@@ -67,13 +68,17 @@ export function Card({ mod, enabled, priority, conflict, recent, health, selecti
           )}
           <HealthMark health={health} flag />
           {mod.files.length > 1 ? (
-            <span className="flag" title={`${mod.files.length} files of its GameBanana page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>
+            <span className="flag" title={`${mod.files.length} files of its page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>
               {mod.files.length} files
             </span>
           ) : (
             mod.hasVariants && <span className="flag">Variants</span>
           )}
-          {mod.source.type === "local" && <span className="flag">{madeHere(mod) ?? "Local"}</span>}
+          {origin && (
+            <span className="flag" title={origin.title}>
+              {origin.label}
+            </span>
+          )}
           {mod.held && (
             <span className="flag flag-accent" title={HELD_TITLE}>
               <Hourglass size={11} aria-hidden /> Waits for the game to close

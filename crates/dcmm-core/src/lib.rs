@@ -96,6 +96,7 @@ pub mod search;
 pub mod selfupdate;
 pub mod share;
 pub mod shuffle;
+pub mod sites;
 pub mod sounds;
 pub mod sessions;
 pub mod steam;

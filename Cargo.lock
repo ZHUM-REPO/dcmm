@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "dcmm-core",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "dcmm-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "bcdec_rs",
@@ -888,6 +888,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unrar",
+ "url",
  "winreg",
  "zip",
 ]

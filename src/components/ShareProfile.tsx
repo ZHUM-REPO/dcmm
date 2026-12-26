@@ -57,7 +57,7 @@ export function ShareDialog({ profile, onClose }: { profile: Profile; onClose: (
           <textarea className="input share-code" readOnly aria-label="Profile code" value={shared.data.code} onFocus={(e) => e.currentTarget.select()} />
           {shared.data.leftOut > 0 && (
             <p className="small warning-text">
-              {plural(shared.data.leftOut, "mod")} you added from your own files {shared.data.leftOut === 1 ? "is" : "are"} left out: {shared.data.leftOut === 1 ? "it has" : "they have"} no page others could download from.
+              {plural(shared.data.leftOut, "mod")} {shared.data.leftOut === 1 ? "is" : "are"} left out, as {shared.data.leftOut === 1 ? "it does" : "they do"} not come from GameBanana: others could not download {shared.data.leftOut === 1 ? "it" : "them"} by this code.
             </p>
           )}
         </>

@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-26",
+    "added": [
+      "Mod sources: the Mods Store can show mods from other sites than GameBanana. Add one under Settings > Mod sources, then choose it with \"Mods from\" at the top of the store. Sites made for Deadlock Mod Manager work here too.",
+      "Before a site is added DCMM shows its name and every web address it uses. It asks no others, and a site that changes them has to be looked at again.",
+      "Nobody checks the files of such sites, so DCMM asks before it installs one. The question can be switched off for a site you trust. Files from GameBanana install as before.",
+      "Every file is compared with the size and the checksum its site gives, and thrown away when it is another one.",
+      "A small example source to try it with, and to copy for a source of your own: docs/mod-source on DCMM's GitHub page."
+    ],
+    "changed": [
+      "The search at the top of the settings list comes into view with the first entry."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-26",
     "added": [],

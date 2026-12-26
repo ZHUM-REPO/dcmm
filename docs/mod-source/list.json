@@ -1,0 +1,48 @@
+{
+  "snapshotId": "2026-12-26",
+  "nextUrl": null,
+  "items": [
+    {
+      "id": "example",
+      "title": "Example mod",
+      "availability": "available",
+      "isNsfw": false,
+      "author": "DCMM",
+      "contentType": "other",
+      "tags": [
+        "example"
+      ],
+      "description": "A mod with a single text file in it. It changes **nothing** in the game.\n\n- Install it to see how a mod from another site gets into your library.\n- Remove it again whenever you like.\n\nHow to make such a source is written [here](https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source).",
+      "descriptionFormat": "markdown",
+      "images": [
+        "./pictures/example.png"
+      ],
+      "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
+      "updatedAt": "2026-12-26T00:00:00Z",
+      "release": {
+        "id": "1.0",
+        "contentRevision": "1.0",
+        "version": "1.0",
+        "publishedAt": "2026-12-26T00:00:00Z",
+        "changelog": "The first version.",
+        "artifacts": [
+          {
+            "id": "main",
+            "filename": "dcmm-example.zip",
+            "format": "zip",
+            "download": {
+              "url": "./files/dcmm-example.zip"
+            },
+            "size": 264,
+            "hashes": {
+              "sha256": "b261a689ef2e3c5f7910d886b2207c8755cfb0f30b2e711071bb9cb3b7eaa860"
+            }
+          }
+        ],
+        "installation": {
+          "mode": "manual"
+        }
+      }
+    }
+  ]
+}

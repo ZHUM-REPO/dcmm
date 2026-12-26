@@ -88,6 +88,8 @@ pub struct AppState {
     pub match_data: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
+    /// The other sites somebody added, and what they list.
+    pub sites: Mutex<dcmm_core::sites::Book>,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }
@@ -102,6 +104,10 @@ pub fn lock(manager: &SharedManager) -> MutexGuard<'_, Manager> {
 }
 
 impl AppState {
+    pub fn sites(&self) -> MutexGuard<'_, dcmm_core::sites::Book> {
+        self.sites.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Runs a (blocking) library operation off the async runtime.
     pub async fn run<T, F>(&self, f: F) -> CmdResult<T>
     where

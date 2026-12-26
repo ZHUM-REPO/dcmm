@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.0.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.1.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -84,11 +84,11 @@ A Rust panic is logged with a backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 605 tests pass (604 without RAR support) |
-| `cargo test -p dcmm` | 80 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 617 tests pass (616 without RAR support) |
+| `cargo test -p dcmm` | 82 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 307 interface checks pass |
+| `npm run test:ui` | 316 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.
@@ -165,10 +165,22 @@ The same log showed a warning from a first start: the hero list was fetched
 twice at once and both writes of the cache used the same temporary file.
 Temporary files are now unique per write (test added).
 
+## Other mod sites
+
+| Decision | Why |
+|---|---|
+| The format is Deadlock Mod Manager's ("dmm-source" 1.0) | A site is made once and works in both programs. The format is documented for everybody; DCMM's reader is written from that description. |
+| A site is shown with all its addresses before it is added, and only these are asked | A file somebody else wrote decides where DCMM connects to. So the person sees it, a redirect is checked like the first address, and a change of the addresses stops the reading until somebody has looked again. |
+| Only https, only hosts with a name | A description cannot make DCMM ask the router or another machine at home. |
+| A question before every install, which can be switched off for each site | Decided on 26 December 2026: nobody checks these files. GameBanana's install as before. |
+| The list is kept in whole and searched here | A static site cannot search. It is read when the site is opened and older than half an hour, never in the background. |
+| Mods of sites have numbers above 2^48 | Downloads, files and choices go by GameBanana's numbers everywhere; the new ones cannot meet them, and JavaScript still counts them exactly. |
+| What a site does not say about NSFW counts as NSFW | Nobody has looked at its pictures either. |
+
 ## Not included (present in Deadlock Mod Manager)
 
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: other
-languages, plugins and other mod sources; and what needs a server: community
+languages and plugins; and what needs a server: community
 crosshairs, cloud backup, a server directory, squads, broken-mod reports. Left
 out on purpose: next-match skins.

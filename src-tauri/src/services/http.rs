@@ -62,6 +62,22 @@ impl Http {
         with_proxy(builder, proxy, password)?.build()
     }
 
+    /// A client for a site somebody added. Where an answer redirects to has to
+    /// pass `may` like the first address did.
+    pub fn for_site(proxy: &Proxy, password: Option<&str>, may: impl Fn(&reqwest::Url) -> Result<(), String> + Send + Sync + 'static) -> Result<reqwest::Client, reqwest::Error> {
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many redirects");
+            }
+            match may(attempt.url()) {
+                Ok(()) => attempt.follow(),
+                Err(why) => attempt.error(why),
+            }
+        });
+        let builder = reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(12)).read_timeout(Duration::from_secs(45)).redirect(redirects);
+        with_proxy(builder, proxy, password)?.build()
+    }
+
     fn build(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
         let redirects = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 8 {

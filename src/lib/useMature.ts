@@ -1,7 +1,7 @@
 // Hooks around lib/mature.ts: what the NSFW setting and the choices made for
 // single mods mean for an item.
 
-import { isMature, itemKey, veilOf, type Veil } from "./mature";
+import { isMature, itemKey, keyOfMod, veilOf, type Veil } from "./mature";
 import type { InstalledMod, NsfwMode } from "./types";
 import { useApp } from "../store/app";
 
@@ -17,6 +17,6 @@ export function useVeil(mode?: NsfwMode): (item: { model: string; id: number; ns
 /** Whether the picture of a mod in the library is blurred. */
 export function useInstalledBlur(mod: InstalledMod): boolean {
   const mode = useApp((s) => s.settings.nsfwMode);
-  const choice = useApp((s) => (mod.source.type === "gameBanana" ? s.nsfwChoices[itemKey(mod.source.model, mod.source.itemId)] : undefined));
+  const choice = useApp((s) => s.nsfwChoices[keyOfMod(mod)]);
   return mod.nsfw && veilOf(mode, choice) !== "shown";
 }

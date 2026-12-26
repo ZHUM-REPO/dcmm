@@ -157,7 +157,7 @@ export function Thumb({ src, alt, blur = false, className = "" }: ThumbProps) {
   return (
     <div className={`thumb${blur ? " thumb-blur" : ""} ${className}`}>
       {src && !failed ? (
-        <img src={src} alt={alt} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
+        <img src={src} alt={alt} loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (
         <div className="thumb-empty" role="img" aria-label={alt}>
           <ImageOff size={22} aria-hidden />

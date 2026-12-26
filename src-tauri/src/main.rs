@@ -247,6 +247,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         proxy = Default::default();
         Http::new(&proxy, None)
     })?;
+    let sites = dcmm_core::sites::Book::open(manager.paths().sites_dir());
     let (discord, discord_woken) = services::discord::Discord::new();
     let state = AppState {
         manager: Arc::new(Mutex::new(manager)),
@@ -270,6 +271,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         unread: Default::default(),
         match_data: Default::default(),
         seen_configs: Default::default(),
+        sites: Mutex::new(sites),
         data_dir: data_dir.clone(),
         log_dir,
     };
@@ -542,6 +544,15 @@ fn main() {
             commands::library::share_import,
             commands::library::shuffle_get,
             commands::library::shuffle_set,
+            commands::sites::sites_list,
+            commands::sites::site_look,
+            commands::sites::site_add,
+            commands::sites::site_refresh,
+            commands::sites::site_set,
+            commands::sites::site_remove,
+            commands::sites::site_mods,
+            commands::sites::site_mod,
+            commands::sites::site_install,
             commands::reinstall::reinstall_plan,
             commands::reinstall::reinstall_mods,
             commands::search::search_state,

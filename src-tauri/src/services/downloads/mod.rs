@@ -31,7 +31,7 @@ use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana;
 use dcmm_core::manager::InstallPlan;
-use dcmm_core::model::{ModMeta, ModSource};
+use dcmm_core::model::{ModMeta, ModSource, Remote};
 use dcmm_core::perf_files;
 use dcmm_core::resume::{self, PartRecord};
 use dcmm_core::util;
@@ -127,6 +127,59 @@ pub struct DownloadRequest {
     /// GameBanana's MD5 checksum of the file, compared once it has arrived.
     #[serde(default)]
     pub md5: Option<String>,
+    /// The file is not GameBanana's but of a mod on another site. `model`,
+    /// `item_id` and `file_id` are made from its names then.
+    #[serde(default)]
+    pub site: Option<FromSite>,
+}
+
+/// A file of a mod on a site somebody added. Where it is fetched from is
+/// looked up in the site's list when it is fetched, not taken from here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FromSite {
+    pub site: String,
+    pub site_name: String,
+    pub listing: String,
+    pub file: Remote,
+    /// The mod's page on the site.
+    #[serde(default)]
+    pub page: Option<String>,
+}
+
+impl DownloadRequest {
+    /// What the library keeps about where it came from.
+    pub(super) fn source(&self) -> ModSource {
+        match &self.site {
+            Some(from) => ModSource::Site {
+                site: from.site.clone(),
+                site_name: from.site_name.clone(),
+                listing: from.listing.clone(),
+                item_id: self.item_id,
+                file_id: self.file_id,
+                file_name: self.file_name.clone(),
+                file_added: self.file_added,
+                file: from.file.clone(),
+                page: from.page.clone(),
+            },
+            None => ModSource::GameBanana {
+                model: self.model.clone(),
+                item_id: self.item_id,
+                file_id: self.file_id,
+                file_name: self.file_name.clone(),
+                file_added: self.file_added,
+                profile_url: gamebanana::profile_url(&self.model, self.item_id),
+            },
+        }
+    }
+
+    /// The page a person can open.
+    fn page(&self) -> String {
+        match &self.site {
+            Some(from) => from.page.clone().unwrap_or_default(),
+            None => gamebanana::profile_url(&self.model, self.item_id),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,6 +215,8 @@ pub struct DownloadItem {
     /// The file holds a performance config (as well).
     pub config: Option<ConfigIn>,
     pub is_update: bool,
+    /// The site it comes from; `None`: GameBanana.
+    pub site: Option<String>,
     pub started_at: i64,
     pub finished_at: Option<i64>,
 }
@@ -251,7 +306,9 @@ impl Downloads {
     /// Adds a download unless the same file is already on its way (a paused
     /// download of the same file is resumed instead).
     pub fn enqueue(&self, app: &AppHandle, request: DownloadRequest) -> Result<(), String> {
-        gamebanana::check_model(&request.model).map_err(|e| e.to_string())?;
+        if request.site.is_none() {
+            gamebanana::check_model(&request.model).map_err(|e| e.to_string())?;
+        }
         if request.file_id == 0 || request.item_id == 0 {
             return Err("the download request is missing its file".into());
         }
@@ -311,6 +368,7 @@ impl Downloads {
                     mod_id: None,
                     config: None,
                     is_update: request.replace_mod_id.is_some(),
+                    site: request.site.as_ref().map(|s| s.site_name.clone()),
                     started_at: util::now_unix(),
                     finished_at: None,
                 },

@@ -112,14 +112,19 @@ pub(crate) struct Transfer<'a> {
     /// The size GameBanana's API gave: shown while the server has not said,
     /// and used to split the file into pieces.
     pub size_hint: u64,
-    /// GameBanana's MD5 checksum, compared at the end.
+    /// The checksums GameBanana or the site published, compared at the end.
     pub md5: Option<&'a str>,
+    pub sha256: Option<&'a str>,
+    /// The size a site says the file has; another one is not that file.
+    pub exact: Option<u64>,
+    /// The site that offers the file; `None`: GameBanana.
+    pub site: Option<&'a str>,
     /// Folder of the part files.
     pub parts: &'a Path,
     pub cancel: &'a AtomicBool,
     pub pause: &'a AtomicBool,
     /// Whether the address an answer finally came from may be used.
-    pub allowed: fn(&str) -> bool,
+    pub allowed: &'a (dyn Fn(&str) -> bool + Sync),
     /// Pieces a large file may be fetched in at once (1: one connection).
     pub pieces: usize,
     /// No piece is made smaller than this; a file smaller than two of them
@@ -127,6 +132,13 @@ pub(crate) struct Transfer<'a> {
     pub min_piece: u64,
     /// A server that sends nothing for this long is given up on.
     pub stall: Duration,
+}
+
+impl Transfer<'_> {
+    /// Who offers the file, for the messages.
+    fn by(&self) -> &str {
+        self.site.unwrap_or("GameBanana")
+    }
 }
 
 /// What the Downloads page shows about a running transfer.

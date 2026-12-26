@@ -84,13 +84,13 @@ pub(super) fn error_host(error: &reqwest::Error, url: &str) -> String {
     error.url().map_or_else(|| host_of(url), |u| host_of(u.as_str()))
 }
 
-pub(super) fn request_problem(error: &reqwest::Error) -> String {
+pub(super) fn request_problem(job: &Transfer<'_>, error: &reqwest::Error) -> String {
     if error.is_timeout() {
         "took too long to answer".into()
     } else if error.is_connect() {
         "could not be reached".into()
     } else if error.is_redirect() {
-        "sent the download somewhere DCMM does not go".into()
+        if job.site.is_some() { "sends the download to an address the site did not name" } else { "sent the download somewhere DCMM does not go" }.into()
     } else {
         format!("failed ({error})")
     }
@@ -107,10 +107,10 @@ fn is_gamebanana_itself(host: &str) -> bool {
 /// refusing the file ends the download: the file is no longer offered (or
 /// not to DCMM), so it is not looked for on other servers. Anything else is
 /// the server's problem.
-pub(super) fn status_problem(host: &str, status: u16, retry_after: Option<u64>) -> Problem {
+pub(super) fn status_problem(by: &str, host: &str, status: u16, retry_after: Option<u64>) -> Problem {
     if status == 429 || (status == 503 && retry_after.is_some() && is_gamebanana_itself(host)) {
         log::warn!("{host} is limiting downloads (HTTP {status}, Retry-After {retry_after:?})");
-        return Problem::Stop(failed(limited_message(retry_after), true));
+        return Problem::Stop(failed(limited_message(by, retry_after), true));
     }
     if is_gamebanana_itself(host) && (400..500).contains(&status) && !resume::keep_part_after(status) {
         return Problem::Stop(failed(format!("GameBanana answered with HTTP {status} for this file"), false));
@@ -121,15 +121,15 @@ pub(super) fn status_problem(host: &str, status: u16, retry_after: Option<u64>) 
     }
 }
 
-/// The failure when GameBanana limits downloads.
-fn limited_message(retry_after: Option<u64>) -> String {
+/// The failure when GameBanana (or a site) limits downloads.
+fn limited_message(by: &str, retry_after: Option<u64>) -> String {
     let when = match retry_after {
         // Less than a minute: "a minute" reads better than "0 minutes".
         Some(seconds) if seconds <= 60 => "Try again in about a minute".to_string(),
         Some(seconds) if seconds <= 6 * 60 * 60 => format!("Try again in about {} minutes", seconds.div_ceil(60)),
         _ => "Wait a few minutes, then press Retry".to_string(),
     };
-    format!("GameBanana is limiting downloads right now; that is on GameBanana's side. {when}; Retry continues where it stopped.")
+    format!("{by} is limiting downloads right now; that is on {by}'s side. {when}; Retry continues where it stopped.")
 }
 
 /// `Retry-After` in seconds (a date there is not used).
@@ -155,9 +155,11 @@ pub(super) fn switch_note(file_id: u64, piece: Option<usize>, host: &str, why: &
 }
 
 /// The failure once no server is left to try; `tried` servers were.
-pub(super) fn out_of_servers(host: &str, why: &str, tried: usize, keep: bool) -> Stop {
+pub(super) fn out_of_servers(job: &Transfer<'_>, host: &str, why: &str, tried: usize, keep: bool) -> Stop {
     log::warn!("{host} {why}; {tried} server(s) tried, none left");
-    let mut message = if tried > 1 {
+    let mut message = if job.site.is_some() {
+        format!("{host} {why}.")
+    } else if tried > 1 {
         format!(
             "{tried} GameBanana servers were tried and none could send the file (the last, {host}, {why}). They may be busy: wait a few minutes, then press Retry."
         )

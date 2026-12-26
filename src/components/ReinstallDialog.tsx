@@ -32,6 +32,7 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
   const own = mods.filter((m) => m.source.type === "local").length;
+  const elsewhere = mods.filter((m) => m.source.type === "site").length;
   const rows = (plan.data ?? []).flatMap((row) => {
     const mod = mods.find((m) => m.id === row.modId);
     return mod ? [{ row, mod }] : [];
@@ -87,7 +88,8 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
         <>
           <span className="faint small grow">
             {chosen.length > 0 && `${formatBytes(bytes)} to download. `}
-            {plan.data && own > 0 && `${plural(own, "mod")} you added from your own files ${own === 1 ? "stays" : "stay"} as ${own === 1 ? "it is" : "they are"}.`}
+            {plan.data && own > 0 && `${plural(own, "mod")} you added from your own files ${own === 1 ? "stays" : "stay"} as ${own === 1 ? "it is" : "they are"}. `}
+            {plan.data && elsewhere > 0 && `${plural(elsewhere, "mod")} from other sites ${elsewhere === 1 ? "has" : "have"} "Reinstall" on ${elsewhere === 1 ? "its page" : "their pages"}.`}
           </span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
@@ -105,7 +107,7 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
       {plan.error ? (
         <Notice tone="danger">{plan.error}</Notice>
       ) : !plan.data ? (
-        <Spinner label={`Asking GameBanana about ${plural(mods.length - own, "mod")}...`} />
+        <Spinner label={`Asking GameBanana about ${plural(mods.length - own - elsewhere, "mod")}...`} />
       ) : rows.length === 0 ? (
         <p className="faint">None of your mods come from GameBanana.</p>
       ) : (

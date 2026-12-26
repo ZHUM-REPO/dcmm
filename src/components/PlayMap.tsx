@@ -4,6 +4,7 @@ import { Copy, Map as MapIcon, Play } from "lucide-react";
 import { useState } from "react";
 import { api, copyText } from "../lib/api";
 import { useAsync } from "../lib/hooks";
+import { webPage } from "../lib/sites";
 import type { InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
@@ -34,7 +35,6 @@ export function ConsoleCommand({ command, label = "Copy command" }: { command: s
 }
 
 /** The page of the mod a map comes from, for friends who need it too. */
-const pageOf = (mod: InstalledMod): string | null => (mod.source.type === "gameBanana" ? mod.source.profileUrl : null);
 
 export function PlayMap({ mod }: { mod: InstalledMod }) {
   const launch = useApp((s) => s.launch);
@@ -55,7 +55,7 @@ export function PlayMap({ mod }: { mod: InstalledMod }) {
       await toggleMod(mod.id, true);
       if (!activeProfile(useApp.getState().library).entries.some((e) => e.modId === mod.id && e.enabled)) return;
     }
-    await launch(true, { name, page: pageOf(mod) });
+    await launch(true, { name, page: webPage(mod) });
   };
 
   return (

@@ -216,6 +216,7 @@ fn update_requests(m: &InstalledMod, file: Option<&str>) -> Vec<DownloadRequest>
             file_label: f.label.clone(),
             use_after: false,
             md5: update.md5.clone(),
+            site: None,
         })
         .collect()
 }

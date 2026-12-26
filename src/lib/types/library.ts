@@ -3,6 +3,7 @@
 import type { Recolor } from "../recolor";
 import type { Conflict, ModHealth } from "./health";
 import type { PictureKind } from "./heroes";
+import type { Remote } from "./sites";
 import type { StoragePlace } from "./storage";
 
 export type ModSource =
@@ -14,6 +15,20 @@ export type ModSource =
       fileName: string;
       fileAdded: number;
       profileUrl: string;
+    }
+  | {
+      /** A mod source somebody added. */
+      type: "site";
+      site: string;
+      siteName: string;
+      listing: string;
+      itemId: number;
+      fileId: number;
+      fileName: string;
+      fileAdded: number;
+      file: Remote;
+      /** Its page on the web, if it has one. */
+      page: string | null;
     }
   | { type: "local"; originalPath: string };
 
@@ -61,6 +76,8 @@ export interface ModFile {
   /** A newer upload of this file. */
   update: UpdateInfo | null;
   skippedUpdate?: number | null;
+  /** A file of another site, as that site names it. */
+  remote?: Remote | null;
 }
 
 export interface InstalledMod {

@@ -1,0 +1,24 @@
+{
+  "format": "dmm-source",
+  "protocolVersion": "1.0",
+  "sourceId": "dcmm-example",
+  "name": "DCMM example source",
+  "gameId": "deadlock",
+  "description": "One small mod that changes nothing, for trying out mod sources and as a pattern for a source of your own.",
+  "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
+  "catalog": {
+    "kind": "static",
+    "indexUrl": "./list.json"
+  },
+  "networkOrigins": {
+    "api": [
+      "https://raw.githubusercontent.com"
+    ],
+    "downloads": [
+      "https://raw.githubusercontent.com"
+    ],
+    "media": [
+      "https://raw.githubusercontent.com"
+    ]
+  }
+}

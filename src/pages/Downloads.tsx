@@ -34,8 +34,8 @@ function Notice({ item }: { item: DownloadItem }) {
       <div className="small row dl-note dl-warn" role="status">
         <ClockAlert size={13} aria-hidden />
         <span>
-          Waiting for {item.server ?? "the server"}: nothing has arrived for {item.quiet} seconds. After 20 seconds of silence DCMM goes on from another GameBanana
-          server, from the same byte.
+          Waiting for {item.server ?? "the server"}: nothing has arrived for {item.quiet} seconds. After 20 seconds of silence{" "}
+          {item.site ? "the download stops; Retry goes on from the same byte." : "DCMM goes on from another GameBanana server, from the same byte."}
         </span>
       </div>
     );
@@ -45,7 +45,7 @@ function Notice({ item }: { item: DownloadItem }) {
       <div className="small row dl-note dl-warn" role="status">
         <Gauge size={13} aria-hidden />
         <span>
-          GameBanana is sending this slowly{item.speed > 0 ? ` (${formatBytes(item.speed)}/s)` : ""}. Its servers may be busy or holding the speed down; a slow
+          {item.site ?? "GameBanana"} is sending this slowly{item.speed > 0 ? ` (${formatBytes(item.speed)}/s)` : ""}. The servers may be busy or holding the speed down; a slow
           connection does the same. The download keeps going, and Pause keeps what has arrived.
         </span>
       </div>
@@ -141,7 +141,7 @@ export function Downloads() {
           }
         >
           {downloads.length === 0
-            ? "Mods you install from GameBanana show up here with their progress."
+            ? "Mods you install from the Mods Store show up here with their progress."
             : "There are no downloads matching your current filter."}
         </Empty>
       ) : (
@@ -156,7 +156,10 @@ export function Downloads() {
                     <strong className="truncate">{item.name}</strong>
                     {item.isUpdate && <Badge tone="info">Update</Badge>}
                   </div>
-                  <div className="faint small truncate">{item.fileName}</div>
+                  <div className="faint small truncate">
+                    {item.fileName}
+                    {item.site && ` · from ${item.site}`}
+                  </div>
                   {item.status === "downloading" && (
                     <>
                       <Progress value={fraction} />

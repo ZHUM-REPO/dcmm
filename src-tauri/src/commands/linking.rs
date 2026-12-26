@@ -104,7 +104,7 @@ impl Comparisons {
 fn local_names(m: &InstalledMod) -> Vec<String> {
     let origin = m.local_origin.as_deref().or(match &m.source {
         ModSource::Local { original_path } => Some(original_path.as_str()),
-        ModSource::GameBanana { .. } => None,
+        ModSource::GameBanana { .. } | ModSource::Site { .. } => None,
     });
     let mut names: Vec<String> = Vec::new();
     if let Some(name) = origin

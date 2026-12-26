@@ -96,11 +96,9 @@ impl Manager {
     /// of the entry of its page or join that entry as another file. A page
     /// has one entry: its files are the entry's variants.
     pub fn install_plan(&self, source: Option<&ModSource>, replace: Option<&str>, replaces_file: Option<&str>) -> InstallPlan {
-        let page = source.and_then(|s| match s {
-            ModSource::GameBanana { model, item_id, file_id, file_name, .. } => {
-                Some((model.as_str(), *item_id, *file_id, file_name.as_str()))
-            }
-            ModSource::Local { .. } => None,
+        let page = source.and_then(|s| {
+            let ((model, item), (file, name, _)) = (s.page()?, s.file()?);
+            Some((model, item, file, name))
         });
         let target = replace.and_then(|id| self.mods.iter().find(|m| m.id == id)).or_else(|| {
             page.and_then(|(model, item, file, _)| {
@@ -379,15 +377,15 @@ impl Manager {
         // The entry's files: the download replaces one, joins them, or is
         // the only one. Installing from disk leaves them as they were.
         let old_files: Vec<ModFile> = previous.as_ref().map(|p| p.files.clone()).unwrap_or_default();
-        let files: Vec<ModFile> = match &meta.source {
-            Some(ModSource::GameBanana { file_id, file_name, file_added, .. }) => {
+        let files: Vec<ModFile> = match meta.source.as_ref().and_then(ModSource::file) {
+            Some((file_id, file_name, file_added)) => {
                 let others: Vec<&ModFile> = old_files.iter().filter(|f| keeps_units && Some(&f.key) != replaced_key.as_ref()).collect();
                 let replaced = replaced_key.as_ref().and_then(|key| old_files.iter().find(|f| &f.key == key));
                 let file = ModFile {
-                    key: ModFile::key_for(*file_id, others.iter().map(|f| f.key.as_str())),
-                    file_id: *file_id,
-                    file_name: file_name.clone(),
-                    file_added: *file_added,
+                    key: ModFile::key_for(file_id, others.iter().map(|f| f.key.as_str())),
+                    file_id,
+                    file_name: file_name.to_string(),
+                    file_added,
                     label: meta
                         .file_label
                         .as_deref()
@@ -398,6 +396,7 @@ impl Manager {
                     installed_at: now,
                     update: None,
                     skipped_update: None,
+                    remote: meta.source.as_ref().and_then(ModSource::remote).cloned(),
                 };
                 for unit in units.iter_mut().filter(|u| u.part.is_none()) {
                     unit.part = Some(file.key.clone());
@@ -517,6 +516,7 @@ impl Manager {
             Some(ModSource::GameBanana {
                 item_id, file_id, ..
             }) => format!("gb-{item_id}-{file_id}"),
+            Some(ModSource::Site { item_id, file_id, .. }) => format!("site-{item_id}-{file_id}"),
             _ => return util::new_id("local"),
         };
         if !self.mods.iter().any(|m| m.id == base) {

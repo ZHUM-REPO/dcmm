@@ -3520,7 +3520,7 @@ try {
     const share = page.locator('.modal:has-text("Share")');
     await share.locator("textarea.share-code").waitFor();
     expect((await share.locator("textarea.share-code").inputValue()).startsWith("DCMM1."), "a code is shown");
-    expect((await share.innerText()).includes("added from your own files"), "mods that cannot be shared are named");
+    expect((await share.innerText()).includes("not come from GameBanana"), "mods that cannot be shared are named");
     await nextPickGlobal(["C:\\Exports"]);
     await share.locator('button:has-text("Save as a file")').click();
     await page.waitForSelector('.toast:has-text(".dcmm-profile.json")');
@@ -8306,6 +8306,229 @@ try {
     await page.click('.collection-header button:has-text("Back to Collections")');
     await page.waitForSelector(".collection-grid .collection-card");
     expect((await page.inputValue('input[aria-label="Search collections"]')) === "Classic pack 3", "the collection search is still there");
+  });
+
+  // ---- other mod sites
+  const openPart = async (label) => {
+    await page.click('nav button:has-text("Settings")');
+    await page.click(`.settings-nav button:has-text("${label}")`);
+  };
+  const cardNames = () => page.locator(".mod-grid .mod-card .mod-name").allInnerTexts();
+  /** The cards once a list with `n` of them is there and nothing is loading. */
+  const cards = async (n) => {
+    await page.waitForFunction((want) => !document.querySelector(".mod-grid.loading") && document.querySelectorAll(".mod-grid .mod-card").length === want, n);
+    return cardNames();
+  };
+
+  /** Takes the errors out of the list that a check brought about itself. */
+  const meant = (...texts) => problems.splice(0, problems.length, ...problems.filter((p) => !texts.some((t) => p.includes(t))));
+
+  page = await openApp(browser, "", problems);
+  await check("mod sources: a site shows the addresses it uses before it is added, and its mods in the store after", async () => {
+    await page.click('nav button:has-text("Mods Store")');
+    await page.waitForSelector(".mod-grid .mod-card");
+    expect((await page.locator('select[aria-label="Where the mods come from"]').count()) === 0, "with GameBanana alone there is nothing to choose");
+    await openPart("Mod sources");
+    await page.waitForSelector(".settings-section:has-text('You have not added any')");
+    // An address without https:// is completed; one that is no source says why.
+    await page.fill(".site-add input", "mods.nightmarket.example/other-game.json");
+    await page.click('.site-add button:has-text("Look at it")');
+    await page.waitForSelector('.toast:has-text("the site is for another game")');
+    expect((await page.locator(".site-look").count()) === 0, "nothing to add then");
+    meant("the site is for another game");
+    await page.fill(".site-add input", "mods.nightmarket.example/source.json");
+    await page.press(".site-add input", "Enter");
+    await page.waitForSelector(".site-look");
+    const looked = (await page.locator(".site-look").innerText()).replace(/\s+/g, " ");
+    for (const part of ["Night Market", "mods.nightmarket.example", "files.nightmarket.example", "pictures.nightmarket.example", "Nobody checks what this site offers", "asks you before it installs"]) {
+      expect(looked.includes(part), `before adding it says "${part}": ${looked}`);
+    }
+    expect((await page.locator(".site-list").count()) === 0, "looking adds nothing");
+    await page.click('.site-look button:has-text("Add this source")');
+    await page.waitForSelector('.site-row:has-text("30 mods")');
+    expect((await page.locator(".site-look").count()) === 0 && (await page.inputValue(".site-add input")) === "", "the form is empty again");
+    await page.click('.site-row button:has-text("Open in the store")');
+    const names = await cards(24);
+    expect(names[0] === "Rainy Night Coat" && names[1] === "Brass Lungs", `newest first: ${names.slice(0, 3)}`);
+    expect((await page.locator('select[aria-label="Where the mods come from"] option').allInnerTexts()).join() === "GameBanana,Night Market", "both can be chosen");
+    await page.waitForSelector('.page-head:has-text("Mods from Night Market, a source you added.")');
+    await page.selectOption('select[aria-label="Where the mods come from"]', "");
+    await page.waitForSelector('.page-head:has-text("on GameBanana")');
+    await page.selectOption('select[aria-label="Where the mods come from"]', { label: "Night Market" });
+    await cards(24);
+  });
+
+  await check("mod sources: search, category, hero, order and pages work on the site's list", async () => {
+    await page.click('.pager button:has-text("Next")');
+    expect((await cards(6)).length === 6 && (await page.locator(".pager").innerText()).includes("Page 2 of 2"), "30 mods are two pages");
+    await page.fill('input[aria-label="Search Night Market"]', "coat rain");
+    const coats = await cards(3);
+    expect(coats.every((n) => n.startsWith("Rainy Night Coat")) && (await page.locator(".pager").innerText()).includes("Page 1 of 1"), `every word, also in tags, from the first page on: ${coats}`);
+    await page.click('button[aria-label="Clear search"]');
+    await page.selectOption('select[aria-label="Category"]', "Voice Lines");
+    expect((await cards(3)).every((n) => n.startsWith("Brass Lungs")), "one category");
+    await page.selectOption('select[aria-label="Category"]', "");
+    await page.selectOption('select[aria-label="Hero"]', "Mo & Krill");
+    expect((await cards(3)).every((n) => n.startsWith("Copper Kettle")), "one hero");
+    await page.click('.toolbar button:has-text("Reset")');
+    await cards(24);
+    await page.selectOption('select[aria-label="Sort order"]', "name");
+    await page.waitForFunction(() => document.querySelector(".mod-grid:not(.loading) .mod-name")?.textContent === "Brass Lungs");
+    const names = await cards(24);
+    expect(names.join() === [...names].sort((a, b) => a.localeCompare(b)).join(), `by name: ${names.slice(0, 4)}`);
+    await page.fill('input[aria-label="Search Night Market"]', "nothing like it");
+    await page.waitForSelector('.empty:has-text("Nothing found")');
+    await page.click('.empty button:has-text("Show everything")');
+    await cards(24);
+  });
+
+  await check("mod sources: pictures are veiled when the site calls a mod NSFW or does not say, and hidden ones are counted", async () => {
+    const card = (name) => page.locator(`.mod-card:has(.mod-name:text-is("${name}"))`);
+    expect((await card("Velvet Hook").locator(".mod-card-veil").innerText()).startsWith("NSFW\n"), "marked by the site");
+    expect((await card("Window Seat").locator(".mod-card-veil").innerText()).includes("NSFW?"), "the site does not say");
+    expect((await card("Rainy Night Coat").locator(".mod-card-veil").count()) === 0, "called harmless");
+    await card("Window Seat").locator(".veil-show").click();
+    await page.waitForFunction(() => document.querySelectorAll(".mod-card-veil").length === 1);
+    await page.click('.nsfw-list button:has-text("NSFW Shown")');
+    await page.click('[role="menuitemradio"]:has-text("NSFW Hidden")');
+    await page.waitForFunction(() => document.querySelector(".pager")?.textContent?.includes("28 results · 1 left out"));
+    await page.click('.nsfw-list button:has-text("NSFW Hidden")');
+    await page.click('[role="menuitemradio"]:has-text("NSFW Only")');
+    expect((await cards(1))[0] === "Velvet Hook", "only what is marked");
+    await page.click('.toolbar button:has-text("Reset")');
+    await cards(24);
+  });
+
+  await check("mod sources: DCMM asks before it installs from a site, until told not to", async () => {
+    await page.click('.mod-card button[aria-label="Install Rainy Night Coat"]');
+    const question = page.locator('.modal:has-text("Install from \\"Night Market\\"?")');
+    await question.waitFor();
+    const text = (await question.innerText()).replace(/\s+/g, " ");
+    for (const part of ["Nobody checks what this site offers, neither GameBanana nor DCMM", '"Rainy Night Coat" (2.3 MB)', "files.nightmarket.example or mods.nightmarket.example", "only if you trust"]) expect(text.includes(part), `the question says "${part}": ${text}`);
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    expect((await page.locator('.mod-card:has(.mod-name:text-is("Rainy Night Coat")) .flag:has-text("Installed")').count()) === 0 && (await page.locator('.toast:has-text("Downloading")').count()) === 0, "Cancel fetches nothing");
+    // Yes for this one mod: the next one asks again.
+    await page.click('.mod-card button[aria-label="Install Rainy Night Coat"]');
+    await question.locator('.modal-foot button:has-text("Install")').click();
+    await page.waitForSelector('.mod-card:has(.mod-name:text-is("Rainy Night Coat")) .flag:has-text("Installed")', { timeout: 20_000 });
+    await page.click('.mod-card button[aria-label="Install Brass Lungs"]');
+    await question.waitFor();
+    await question.locator(".confirm-tick input").check();
+    await question.locator('.modal-foot button:has-text("Install")').click();
+    await page.waitForSelector('.site-head:has-text("You said DCMM need not ask")');
+    await page.waitForSelector('.mod-card:has(.mod-name:text-is("Brass Lungs")) .flag:has-text("Installed")', { timeout: 20_000 });
+    // From here on without a question, until the switch in Settings is on again.
+    await page.click('.mod-card button[aria-label="Install Paper Lanterns"]');
+    await page.waitForSelector('.mod-card:has(.mod-name:text-is("Paper Lanterns")) .flag:has-text("Installed")', { timeout: 20_000 });
+    await page.click('nav button:has-text("Downloads")');
+    await page.waitForSelector('.dl-row:has-text("rainy-night-coat.zip · from Night Market")');
+    await page.click('nav button:has-text("Mods Store")');
+    await page.click('.site-head button:has-text("Mod sources")');
+    await page.click('.site-row button[role="switch"][aria-label="Ask before installing from Night Market"]');
+    await page.waitForSelector('.site-row button[role="switch"][aria-label="Ask before installing from Night Market"][aria-checked="true"]');
+    await page.click('.site-row button:has-text("Open in the store")');
+    await cards(24);
+    await page.waitForSelector('.site-head:has-text("DCMM asks before it installs a mod from here")');
+  });
+
+  await check("mod sources: a mod's page has its text without the code in it, its files and what changed", async () => {
+    await page.click('.mod-card button[aria-label="Open Rainy Night Coat"]');
+    await page.waitForSelector(".modal .gb-details");
+    const rich = page.locator(".modal .rich").first();
+    expect((await rich.locator("strong").first().innerText()) === "rainy nights" && (await rich.locator("li li").innerText()) === "even upside down" && (await rich.locator("table td").count()) === 4, "bold, lists and tables");
+    expect((await rich.locator("script").count()) === 0 && (await rich.innerText()).includes('<script>alert("no")</script>'), "code in it is only text");
+    const before = await page.evaluate(() => window.__dcmmPreview.openedLinks.length);
+    await rich.locator('a:has-text("my page")').click();
+    await page.waitForFunction((n) => window.__dcmmPreview.openedLinks.length > n, before);
+    expect((await page.evaluate(() => window.__dcmmPreview.openedLinks.at(-1))) === "https://nightmarket.example/coat", "links open outside");
+    const all = (await page.locator(".modal .gb-info").innerText()).replace(/\s+/g, " ");
+    for (const part of ["by ivy · from Night Market", "v1.2", "rainy-night-coat.zip", "2.3 MB · checked against its SHA-256", "Installed", "the rain falls down now", "brass"]) expect(all.includes(part), `the page says "${part}": ${all.slice(0, 600)}`);
+    await page.click('.modal button:has-text("In your library")');
+    await page.waitForSelector('.modal .source-line:has-text("From Night Market, a mod source you added: rainy-night-coat.zip")');
+    await page.click('.modal-foot button:has-text("Its page")');
+    await page.waitForSelector(".modal .gb-details .file-row");
+    await page.click('.modal button[aria-label="Close"]');
+    // Several files: the card opens the page, where each has a button.
+    await page.click('.mod-card button[aria-label="Install Two Files"]');
+    await page.waitForSelector(".modal .file-row");
+    expect((await page.locator(".modal .file-row").count()) === 2, "both files are listed");
+    await page.click('.modal button[aria-label="Close"]');
+    // One that is listed and cannot be had.
+    expect(await page.locator('.mod-card button[aria-label="Install Soft Souls HUD"]').isDisabled(), "not available");
+  });
+
+  await check("mod sources: in the library a mod names its site, and is fetched again from there", async () => {
+    await page.click('nav button:has-text("Mods Library")');
+    const card = page.locator('.mod-card:has(.mod-name:text-is("Rainy Night Coat"))');
+    await card.locator('.flag:text-is("Night Market")').waitFor();
+    await card.click({ button: "right" });
+    await page.waitForSelector('.context-menu [role="menuitem"]:has-text("Reinstall")');
+    expect(!(await page.locator('.context-menu [role="menuitem"]:has-text("Copy link")').isDisabled()), "it has a page on the web");
+    await page.click('.context-menu [role="menuitem"]:has-text("Reinstall")');
+    const question = page.locator('.modal:has-text("Reinstall \\"Rainy Night Coat\\"?")');
+    await question.waitFor();
+    const text = (await question.innerText()).replace(/\s+/g, " ");
+    expect(text.includes("Nobody checks what this site offers") && text.includes("takes the place of the file you have"), `both are said: ${text}`);
+    await question.locator('.modal-foot button:has-text("Reinstall")').click();
+    await page.waitForSelector('.toast:has-text("Rainy Night Coat")');
+    await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /(Installed|Updated|Reinstalled) "Rainy Night Coat"/.test(t.textContent ?? "")), null, { timeout: 20_000 });
+    expect((await page.locator('.mod-card:has(.mod-name:text-is("Rainy Night Coat"))').count()) === 1, "still one mod");
+  });
+
+  await check("mod sources: switched off or removed, a site leaves the store, and its mods stay", async () => {
+    await openPart("Mod sources");
+    await page.click('.site-row button[role="switch"][aria-label="Switch Night Market off"]');
+    await page.waitForSelector('.site-row:has-text("Off")');
+    await page.click('nav button:has-text("Mods Store")');
+    await page.waitForSelector('.page-head:has-text("on GameBanana")');
+    await openPart("Mod sources");
+    await page.click('.site-row button:has-text("Remove")');
+    await page.waitForSelector('.modal:has-text("3 mods from it stay in your library")');
+    await page.click('.modal-foot button:has-text("Remove")');
+    await page.waitForSelector(".settings-section:has-text('You have not added any')");
+    await page.click('nav button:has-text("Mods Library")');
+    const card = page.locator('.mod-card:has(.mod-name:text-is("Rainy Night Coat"))');
+    await card.click({ button: "right" });
+    await page.click('.context-menu [role="menuitem"]:has-text("Reinstall")');
+    await page.waitForSelector('.toast:has-text("is not among your mod sources any more")');
+  });
+
+  await check("mod sources: a list that cannot be read says why, and the one from before stays", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?sites&sitefail", problems);
+    await openPart("Mod sources");
+    await page.locator('.site-row:has-text("Night Market") button:has-text("Read again")').click();
+    await page.waitForSelector('.site-problem:has-text("answered with HTTP 503"):has-text("The list from before is still there.")');
+    await page.locator('.site-row:has-text("Night Market") button:has-text("Open in the store")').click();
+    await cards(24);
+    await page.waitForSelector('.notice-warning:has-text("The site\'s list could not be read: mods.nightmarket.example answered with HTTP 503")');
+    // A site that says nothing about NSFW is not simply empty when that is hidden.
+    await page.selectOption('select[aria-label="Where the mods come from"]', { label: "Empty Stage" });
+    await cards(4);
+    await page.click('.nsfw-list button:has-text("NSFW Shown")');
+    await page.click('[role="menuitemradio"]:has-text("NSFW Hidden")');
+    await page.waitForSelector('.empty:has-text("4 mods left out because the site does not say whether they are NSFW")');
+    meant("answered with HTTP 503");
+  });
+
+  await check("mod sources: a site that wants to use other addresses has to be looked at again", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?sites&sitemoved", problems);
+    await openPart("Mod sources");
+    const row = page.locator('.site-row:has-text("Night Market")');
+    await row.locator('button[role="switch"][aria-label="Ask before installing from Night Market"]').click();
+    await row.locator('button[role="switch"][aria-checked="false"]').waitFor();
+    await row.locator('button:has-text("Read again")').click();
+    await row.locator('.site-problem:has-text("The site uses other web addresses now")').waitFor();
+    await row.locator('button:has-text("Look at it again")').click();
+    await page.waitForSelector('.site-look:has-text("cdn.elsewhere.example")');
+    await page.click('.site-look button:has-text("Take over what is new")');
+    await row.locator('.site-problem').waitFor({ state: "detached" });
+    // Other addresses are another question of trust.
+    await row.locator('button[role="switch"][aria-label="Ask before installing from Night Market"][aria-checked="true"]').waitFor();
+    meant("The site uses other web addresses now");
   });
   await page.context().close();
 } finally {

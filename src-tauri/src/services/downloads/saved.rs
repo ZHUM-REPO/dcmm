@@ -104,7 +104,7 @@ impl Downloads {
         let mut restored = Vec::new();
         for s in saved {
             let r = &s.request;
-            if gamebanana::check_model(&r.model).is_err() || r.file_id == 0 || r.item_id == 0 {
+            if (r.site.is_none() && gamebanana::check_model(&r.model).is_err()) || r.file_id == 0 || r.item_id == 0 {
                 log::warn!("dropping a saved download that names no valid file");
                 continue;
             }
@@ -138,6 +138,7 @@ impl Downloads {
                     mod_id: None,
                     config: None,
                     is_update: r.replace_mod_id.is_some(),
+                    site: r.site.as_ref().map(|s| s.site_name.clone()),
                     started_at: s.started_at,
                     finished_at: None,
                 },

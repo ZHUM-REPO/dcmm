@@ -1,4 +1,4 @@
-import { AppWindow, ChartColumn, DatabaseBackup, EyeOff, Gamepad2, HardDrive, Info, Keyboard, MessageSquare, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
+import { AppWindow, ChartColumn, DatabaseBackup, EyeOff, Gamepad2, Globe, HardDrive, Info, Keyboard, MessageSquare, Network, Package, Palette, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { logger } from "../lib/log";
 import { useApp } from "../store/app";
@@ -28,6 +28,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { label: "Autoexec.cfg", keywords: "console commands config binds", settings: ["Your commands", "Command library"], icon: <SquareTerminal size={15} />, page: "autoexec" },
       { label: "Mods Store", keywords: "maps tab custom maps works in progress wip sections favorites outdated filters default order sort continuous scrolling pages infinite download counts downloads", settings: ["Maps tab", "Outdated means not updated since", "Default order", "Continuous scrolling", "Download counts on cards", "Volume of sound previews"], icon: <ShoppingBag size={15} />, section: "store" },
       { label: "Mods", keywords: "apply automatically update check previous version downloads running game hold hard links copy", settings: ["Apply changes automatically", "Keep new mods out of a running game", "Switch new mods on", "Make pictures of skins that have none", "Switch held mods on when Deadlock closes", "Wait for Deadlock to close before changing its files", "Warn when a second skin for a hero is switched on", "Allow several skins per hero", "Ask before launching with map mods on", "Check for crashes after a launch", "Check for mod updates on start", "Keep the previous version when updating a mod", "Fix outdated mods automatically", "Put changes to the same list together", "How mods are placed in the game folder", "Faster downloads", "Simultaneous downloads"], icon: <Package size={15} />, section: "mods" },
+      { label: "Mod sources", keywords: "other sites website repository registry gamebanana alternative dmm-source json add address host trust third party", settings: ["Add a source", "Ask before installing a mod from it"], icon: <Globe size={15} />, section: "sources" },
     ],
   },
   {

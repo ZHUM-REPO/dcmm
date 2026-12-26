@@ -1,7 +1,8 @@
 // The text that "Copy mod list" puts on the clipboard, for pasting into a
 // chat or a forum post: one line per mod, in the order given (the load order
-// in the Mods Library), each with its GameBanana page.
+// in the Mods Library), each with its page.
 
+import { webPage } from "./sites";
 import type { InstalledMod } from "./types";
 
 export interface ListedMod {
@@ -16,7 +17,8 @@ export function modListText(mods: ListedMod[], markDisabled: boolean): string {
   return mods
     .map(({ mod, enabled }) => {
       const off = markDisabled && !enabled ? " (disabled)" : "";
-      const where = mod.source.type === "gameBanana" ? `: ${mod.source.profileUrl}` : " (local file)";
+      const page = webPage(mod);
+      const where = page ? `: ${page}` : mod.source.type === "site" ? ` (from ${mod.source.siteName})` : " (local file)";
       return `${mod.name}${off}${where}`;
     })
     .join("\n");

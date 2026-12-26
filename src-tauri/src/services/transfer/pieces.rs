@@ -126,7 +126,7 @@ pub(super) async fn pieces(
         return Pieces::Finished(Err(Stop::Paused));
     }
     if let Some((host, why, tried)) = gave_up {
-        return Pieces::Finished(Err(out_of_servers(&host, &why, tried, true)));
+        return Pieces::Finished(Err(out_of_servers(job, &host, &why, tried, true)));
     }
 
     let now = received.load(Ordering::SeqCst);
@@ -174,7 +174,7 @@ async fn first_piece(job: &Transfer<'_>, state: &mut Progress) -> Result<First, 
             .header(ACCEPT_ENCODING, "identity")
             .header(RANGE, first.range_header(0));
         let (host, why) = match request.send().await {
-            Err(e) => (error_host(&e, &url), request_problem(&e)),
+            Err(e) => (error_host(&e, &url), request_problem(job, &e)),
             Ok(response) => {
                 if !(job.allowed)(response.url().as_str()) {
                     return Err(failed("the download was redirected to an unexpected host", false));
@@ -219,7 +219,7 @@ async fn first_piece(job: &Transfer<'_>, state: &mut Progress) -> Result<First, 
                     }
                     // Some servers refuse a range they could send whole.
                     416 => return Ok(First::Ordinary(format!("{host} refused the first piece (HTTP 416)"))),
-                    _ => match status_problem(&host, status, retry_after(&response)) {
+                    _ => match status_problem(job.by(), &host, status, retry_after(&response)) {
                         Problem::Stop(stop) => return Err(stop),
                         Problem::Server { host, why } => (host, why),
                     },
@@ -231,7 +231,7 @@ async fn first_piece(job: &Transfer<'_>, state: &mut Progress) -> Result<First, 
                 state.switched = Some(switch_note(job.file_id, None, &host, &why, &next));
                 url = next;
             }
-            None => return Err(out_of_servers(&host, &why, sources.tried(), false)),
+            None => return Err(out_of_servers(job, &host, &why, sources.tried(), false)),
         }
     }
 }
@@ -335,7 +335,7 @@ async fn piece_try(
             }
             let response = request.send().await.map_err(|e| PieceProblem::Server {
                 host: error_host(&e, url),
-                why: request_problem(&e),
+                why: request_problem(job, &e),
             })?;
             if !(job.allowed)(response.url().as_str()) {
                 return Err(PieceProblem::Stop(failed("the download was redirected to an unexpected host", false)));
@@ -343,7 +343,7 @@ async fn piece_try(
             let host = host_of(response.url().as_str());
             let status = response.status().as_u16();
             if status != 200 && status != 206 {
-                return Err(match status_problem(&host, status, retry_after(&response)) {
+                return Err(match status_problem(job.by(), &host, status, retry_after(&response)) {
                     Problem::Stop(stop) => PieceProblem::Stop(stop),
                     Problem::Server { host, why } => PieceProblem::Server { host, why },
                 });

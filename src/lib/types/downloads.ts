@@ -42,6 +42,8 @@ export interface DownloadItem {
   /** The file holds a performance config; `only`: and no mod. */
   config: { author: string | null; page: string; only: boolean } | null;
   isUpdate: boolean;
+  /** The site it comes from; `null`: GameBanana. */
+  site: string | null;
   startedAt: number;
   finishedAt: number | null;
 }

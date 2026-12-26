@@ -7,7 +7,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { Badge, Toggle } from "../ui";
 import { useInstalledBlur } from "../../lib/useMature";
 import { formatBytes, kindLabel } from "../../lib/format";
-import { madeHere } from "../../lib/modFiles";
+import { originMark } from "../../lib/modFiles";
 import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { ModThumb } from "../ModThumb";
@@ -45,6 +45,7 @@ export function Row({ mod, enabled, priority, conflict, sortable, first, last, o
   const showInstalled = useApp((s) => s.showInstalled);
 
   const activeUnits = mod.units.filter((u) => u.enabled).length;
+  const origin = originMark(mod);
 
   return (
     <li
@@ -107,11 +108,11 @@ export function Row({ mod, enabled, priority, conflict, sortable, first, last, o
         )}
         <HealthMark health={health} />
         {mod.files.length > 1 ? (
-          <Badge title={`${mod.files.length} files of its GameBanana page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>{mod.files.length} files</Badge>
+          <Badge title={`${mod.files.length} files of its page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>{mod.files.length} files</Badge>
         ) : (
           mod.hasVariants && <Badge title="Contains alternative versions; open the mod to pick one">Variants</Badge>
         )}
-        {mod.source.type === "local" && <Badge>{madeHere(mod) ?? "Local"}</Badge>}
+        {origin && <Badge title={origin.title}>{origin.label}</Badge>}
         {mod.held && (
           <Badge tone="info" title={HELD_TITLE}>
             <Hourglass size={11} aria-hidden /> Waits for the game to close

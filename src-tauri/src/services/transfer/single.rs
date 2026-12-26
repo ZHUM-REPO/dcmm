@@ -22,7 +22,7 @@ pub(super) async fn single(
                 }
                 None => {
                     let keep = part_has_bytes(job).await;
-                    return Err(out_of_servers(&host, &why, sources.tried(), keep));
+                    return Err(out_of_servers(job, &host, &why, sources.tried(), keep));
                 }
             },
         }
@@ -79,7 +79,7 @@ async fn single_try(
         }
         let response = request.send().await.map_err(|e| Problem::Server {
             host: error_host(&e, url),
-            why: request_problem(&e),
+            why: request_problem(job, &e),
         })?;
         if !(job.allowed)(response.url().as_str()) {
             remove_part(&part_path, &record_path).await;
@@ -91,7 +91,7 @@ async fn single_try(
         let length = response.content_length();
         if offset == 0 {
             if status != 200 {
-                return Err(status_problem(&host, status, retry_after(&response)));
+                return Err(status_problem(job.by(), &host, status, retry_after(&response)));
             }
             log::info!("fetching file {} from {host}", job.file_id);
             // Only a Content-Length header is binding; the API's size is a hint.
@@ -121,7 +121,7 @@ async fn single_try(
                 record = None;
                 offset = 0;
             }
-            Err(_) => return Err(status_problem(&host, status, retry_after(&response))),
+            Err(_) => return Err(status_problem(job.by(), &host, status, retry_after(&response))),
         }
     };
     let host = host_of(response.url().as_str());
@@ -172,7 +172,7 @@ async fn single_try(
                 if received > MAX_DOWNLOAD_BYTES || binding_total.is_some_and(|n| received > n) {
                     drop(file);
                     remove_part(&part_path, &record_path).await;
-                    return Err(Problem::Stop(failed("GameBanana sent more than the file's size", false)));
+                    return Err(Problem::Stop(failed(format!("{} sent more than the file's size", job.by()), false)));
                 }
                 state.received = received;
                 state.total = shown_total.max(received);

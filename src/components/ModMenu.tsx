@@ -6,6 +6,7 @@ import { ArrowUpCircle, Box, CheckSquare, Copy, FolderOpen, FolderSearch, Packag
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, copyText } from "../lib/api";
 import { logger } from "../lib/log";
+import { webPage } from "../lib/sites";
 import type { InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
 import { CHANGE_LOOK, hasLooks, hasModels } from "./ModelPreview";
@@ -39,7 +40,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
   const toast = useApp((s) => s.toast);
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x, top: at.y });
-  const link = mod.source.type === "gameBanana" ? mod.source.profileUrl : null;
+  const link = webPage(mod);
 
   const items: (Item | "line")[] = [
     { label: "Open", icon: <PanelTopOpen size={14} aria-hidden />, run: () => showInstalled(mod.id) },
@@ -52,7 +53,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
       label: "Copy link",
       icon: <Copy size={14} aria-hidden />,
       disabled: !link,
-      title: link ? link : "A mod added from a file has no GameBanana page",
+      title: link ?? (mod.source.type === "site" ? "The site names no page for this mod" : "A mod added from a file has no GameBanana page"),
       run: async () => {
         if (!link) return;
         const ok = await copyText(link);
@@ -71,7 +72,7 @@ export function ModMenu({ at, onClose, onSelect }: { at: ModMenuAt; onClose: () 
     { label: "Open storage folder", icon: <FolderOpen size={14} aria-hidden />, title: "Where DCMM keeps this mod's files", run: () => void api.openFolder(`mod:${mod.id}`) },
     "line",
     ...(mod.update ? [{ label: "Update", icon: <ArrowUpCircle size={14} aria-hidden />, run: () => updateMods(mod.id) } as Item] : []),
-    ...(mod.source.type === "gameBanana" ? [{ label: "Reinstall", icon: <RotateCcw size={14} aria-hidden />, run: () => reinstallMod(mod) } as Item] : []),
+    ...(mod.source.type !== "local" ? [{ label: "Reinstall", icon: <RotateCcw size={14} aria-hidden />, run: () => reinstallMod(mod) } as Item] : []),
     { label: "Remove", icon: <Trash2 size={14} aria-hidden />, danger: true, run: () => removeMod(mod) },
   ];
 

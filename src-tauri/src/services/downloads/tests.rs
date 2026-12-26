@@ -45,6 +45,7 @@ fn request(file_id: u64, name: &str) -> DownloadRequest {
         file_label: None,
         use_after: false,
         md5: None,
+        site: None,
     }
 }
 

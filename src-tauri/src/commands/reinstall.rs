@@ -66,6 +66,7 @@ fn plan(m: &InstalledMod, remote: &[RemoteFile], version: Option<&str>) -> (Avai
         file_label: label,
         use_after: false,
         md5: file.md5.clone(),
+        site: None,
     };
     let same: Vec<DownloadRequest> = m
         .files
@@ -183,6 +184,7 @@ mod tests {
             installed_at: 0,
             update: None,
             skipped_update: None,
+            remote: None,
         }
     }
 

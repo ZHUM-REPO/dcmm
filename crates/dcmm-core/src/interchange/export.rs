@@ -116,7 +116,7 @@ fn write_bundle(
         let mut extensions = Map::new();
         let labels: Vec<&str> = m.units.iter().map(|u| u.label.as_str()).collect();
         let mut own = serde_json::json!({ "modId": m.id, "labels": labels });
-        if !m.files.is_empty() {
+        if !m.files.is_empty() && m.source.gamebanana_item().is_some() {
             // Which GameBanana file each VPK came with (a page's files are
             // one entry in DCMM); the format itself knows one file per mod.
             let files: Vec<OwnFile> = m.files.iter().map(OwnFile::from).collect();
@@ -135,7 +135,9 @@ fn write_bundle(
                 },
                 Some(profile_url.clone()),
             ),
-            _ => (Origin::Local { local_id: Some(m.id.clone()) }, None),
+            // The format knows no other sites: a file, with a link to its page.
+            ModSource::Site { page, .. } => (Origin::Local { local_id: Some(m.id.clone()) }, page.clone()),
+            ModSource::Local { .. } => (Origin::Local { local_id: Some(m.id.clone()) }, None),
         };
         keys.insert(m.id.clone(), key.clone());
         mods.push(IxMod {
@@ -266,6 +268,7 @@ pub(super) fn own_files(m: &IxMod, units: usize) -> Option<(Vec<ModFile>, Vec<St
             installed_at: 0,
             update: None,
             skipped_update: None,
+            remote: None,
         })
         .collect();
     Some((files, parts))

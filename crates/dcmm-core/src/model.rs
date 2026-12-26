@@ -20,23 +20,80 @@ pub enum ModSource {
         file_added: i64,
         profile_url: String,
     },
+    /// Downloaded from another site somebody added ([`crate::sites`]).
+    #[serde(rename_all = "camelCase")]
+    Site {
+        /// The site's key, and what it was called then.
+        site: String,
+        site_name: String,
+        /// What the site's list calls the mod.
+        listing: String,
+        /// Made from the names ([`crate::sites::number`]), for everything
+        /// that goes by number.
+        item_id: u64,
+        file_id: u64,
+        file_name: String,
+        file_added: i64,
+        file: Remote,
+        /// The mod's page on the site, if it has one.
+        #[serde(default)]
+        page: Option<String>,
+    },
     /// Imported from a file on disk.
     #[serde(rename_all = "camelCase")]
     Local { original_path: String },
+}
+
+/// Which file of a mod on a site it is, and in which state: another state
+/// means other contents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Remote {
+    pub id: String,
+    pub revision: String,
 }
 
 impl ModSource {
     pub fn gamebanana_item(&self) -> Option<(&str, u64)> {
         match self {
             ModSource::GameBanana { model, item_id, .. } => Some((model.as_str(), *item_id)),
+            ModSource::Site { .. } | ModSource::Local { .. } => None,
+        }
+    }
+
+    /// The page it is from, on GameBanana or on a site: a page is one entry
+    /// in the library, and its files are the entry's.
+    pub fn page(&self) -> Option<(&str, u64)> {
+        match self {
+            ModSource::GameBanana { model, item_id, .. } => Some((model.as_str(), *item_id)),
+            ModSource::Site { site, item_id, .. } => Some((site.as_str(), *item_id)),
             ModSource::Local { .. } => None,
         }
     }
 
-    pub fn file_id(&self) -> Option<u64> {
+    /// The file of that page: its number, name and date.
+    pub fn file(&self) -> Option<(u64, &str, i64)> {
         match self {
-            ModSource::GameBanana { file_id, .. } => Some(*file_id),
+            ModSource::GameBanana { file_id, file_name, file_added, .. } | ModSource::Site { file_id, file_name, file_added, .. } => Some((*file_id, file_name.as_str(), *file_added)),
             ModSource::Local { .. } => None,
+        }
+    }
+
+    pub fn remote(&self) -> Option<&Remote> {
+        if let ModSource::Site { file, .. } = self { Some(file) } else { None }
+    }
+
+    /// The source repeats the first of a mod's files.
+    fn repeat(&mut self, first: &ModFile) {
+        match self {
+            ModSource::GameBanana { file_id, file_name, file_added, .. } => (*file_id, *file_name, *file_added) = (first.file_id, first.file_name.clone(), first.file_added),
+            ModSource::Site { file_id, file_name, file_added, file, .. } => {
+                (*file_id, *file_name, *file_added) = (first.file_id, first.file_name.clone(), first.file_added);
+                if let Some(remote) = &first.remote {
+                    *file = remote.clone();
+                }
+            }
+            ModSource::Local { .. } => {}
         }
     }
 }
@@ -224,6 +281,10 @@ pub struct ModFile {
     /// again, a newer file is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped_update: Option<u64>,
+    /// Which file of its site's release it is, for one that is not from
+    /// GameBanana.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Remote>,
 }
 
 impl ModFile {
@@ -430,9 +491,9 @@ impl InstalledMod {
         self.units.iter().enumerate().filter(|(_, u)| u.enabled)
     }
 
-    /// Whether the mod is the library's entry of this GameBanana page.
+    /// Whether the mod is the library's entry of this page ([`ModSource::page`]).
     pub fn is_page(&self, model: &str, item_id: u64) -> bool {
-        matches!(&self.source, ModSource::GameBanana { model: m, item_id: i, .. } if item_id != 0 && *i == item_id && m.eq_ignore_ascii_case(model))
+        self.source.page().is_some_and(|(m, i)| item_id != 0 && i == item_id && m.eq_ignore_ascii_case(model))
     }
 
     /// The file of the mod with this key.
@@ -463,24 +524,25 @@ impl InstalledMod {
     /// update. A mod from disk has no files. Returns whether anything changed.
     pub fn sync_files(&mut self) -> bool {
         let before = (self.files.clone(), self.source.clone(), self.update.clone(), self.skipped_update, self.units.clone());
-        match &self.source {
-            ModSource::Local { .. } => {
+        match self.source.file() {
+            None => {
                 self.files.clear();
                 for unit in &mut self.units {
                     unit.part = None;
                 }
             }
-            ModSource::GameBanana { file_id, file_name, file_added, .. } => {
+            Some((file_id, file_name, file_added)) => {
                 if self.files.is_empty() {
                     self.files.push(ModFile {
-                        key: ModFile::key_for(*file_id, []),
-                        file_id: *file_id,
-                        file_name: file_name.clone(),
-                        file_added: *file_added,
+                        key: ModFile::key_for(file_id, []),
+                        file_id,
+                        file_name: file_name.to_string(),
+                        file_added,
                         label: None,
                         installed_at: self.updated_at,
                         update: self.update.take(),
                         skipped_update: self.skipped_update.take(),
+                        remote: self.source.remote().cloned(),
                     });
                 }
                 self.skipped_update = None;
@@ -497,12 +559,7 @@ impl InstalledMod {
                 if self.files.len() > 1 && !used.is_empty() {
                     self.files.retain(|f| used.contains(&f.key));
                 }
-                let primary = self.files[0].clone();
-                if let ModSource::GameBanana { file_id, file_name, file_added, .. } = &mut self.source {
-                    *file_id = primary.file_id;
-                    *file_name = primary.file_name;
-                    *file_added = primary.file_added;
-                }
+                self.source.repeat(&self.files[0]);
                 self.update = self.files.iter().find_map(|f| f.update.clone());
             }
         }

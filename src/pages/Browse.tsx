@@ -4,6 +4,7 @@ import { AuthorHeader } from "../components/AuthorHeader";
 import { Collections } from "./Collections";
 import { ModCard } from "../components/ModCard";
 import { NsfwList, type NsfwChoice } from "../components/NsfwList";
+import { SiteStore } from "../components/SiteStore";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, plural } from "../lib/format";
@@ -161,7 +162,40 @@ function DateChoice({ id, label, value, onChange }: { id: string; label: string;
   );
 }
 
+/** Where the store's mods come from: GameBanana, or a site somebody added. */
+function SourceChoice({ chosen }: { chosen: string | null }) {
+  const sites = useApp((s) => s.sites);
+  const openSite = useApp((s) => s.openSite);
+  const on = sites.filter((s) => s.enabled);
+  if (on.length === 0) return null;
+  return (
+    <label className="row source-choice">
+      <span className="muted small">Mods from</span>
+      <select className="input" aria-label="Where the mods come from" value={chosen ?? ""} onChange={(e) => openSite(e.target.value || null)}>
+        <option value="">GameBanana</option>
+        {on.map((s) => (
+          <option key={s.key} value={s.key}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The Mods Store. A site that is switched off or gone leaves GameBanana. */
 export function Browse() {
+  const site = useApp((s) => s.sites.find((x) => x.key === s.siteView.key && x.enabled));
+  if (!site) return <GameBananaStore />;
+  return (
+    <div className="page-inner">
+      <PageHead title="Mods Store" sub={`Mods from ${site.name}, a source you added.`} actions={<SourceChoice chosen={site.key} />} />
+      <SiteStore key={site.key} site={site} />
+    </div>
+  );
+}
+
+function GameBananaStore() {
   // Everything the store shows lives in the app's state, so leaving the page
   // and coming back finds the same section, search, category, order and page.
   const filters = useApp((s) => s.storeFilters);
@@ -327,6 +361,7 @@ export function Browse() {
       <PageHead
         title="Mods Store"
         sub={author ? `Everything ${author.name} has published for Deadlock on GameBanana.` : "Browse everything the Deadlock community has published on GameBanana."}
+        actions={<SourceChoice chosen={null} />}
       />
       <div className="tabs" role="tablist" aria-label="Section">
         {tabs.map((tab) => {

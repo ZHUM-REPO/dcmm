@@ -2,6 +2,8 @@
 //! another of its servers.
 
 use super::*;
+use crate::services::sites;
+use dcmm_core::sites::Use;
 
 /// A server that sends nothing for this long is left for another one.
 const STALL: Duration = Duration::from_secs(20);
@@ -45,6 +47,74 @@ impl Mirrors for GameBananaMirrors<'_> {
     }
 }
 
+/// Where a file is fetched from, and what may be asked on the way.
+struct Place<'a> {
+    client: reqwest::Client,
+    url: String,
+    mirrors: Box<dyn Mirrors + Send + 'a>,
+    allowed: Box<dyn Fn(&str) -> bool + Send + Sync + 'a>,
+    size: Option<u64>,
+    md5: Option<String>,
+    sha256: Option<String>,
+}
+
+/// A site has no other servers to try.
+struct NoMirrors;
+
+impl Mirrors for NoMirrors {
+    fn find<'a>(&'a self, _skip: &'a [String]) -> BoxFuture<'a, Vec<String>> {
+        Box::pin(async { Vec::new() })
+    }
+}
+
+fn of_gamebanana<'a>(state: &'a AppState, request: &'a DownloadRequest, chosen: String) -> Place<'a> {
+    // The URL is always rebuilt from the file id; nothing from the UI or the
+    // API response is trusted as a download location.
+    let usual = gamebanana::download_url(request.file_id);
+    // The server chosen in Settings first; GameBanana's own pick if it fails.
+    let first = fileservers::file_url(&FileServer { name: chosen, rate: 0.0 }, &request.model, &request.file_name);
+    if let Some(first) = &first {
+        log::info!("trying the chosen file server first: {first}");
+    }
+    Place {
+        client: state.http.client(),
+        url: first.clone().unwrap_or_else(|| usual.clone()),
+        mirrors: Box::new(GameBananaMirrors { http: &state.http, model: &request.model, file_name: &request.file_name, usual: first.is_some().then_some(usual) }),
+        allowed: Box::new(is_allowed_host),
+        size: None,
+        md5: request.md5.clone(),
+        sha256: None,
+    }
+}
+
+/// The file as the site's list has it now: the request only names it.
+async fn of_site(state: &AppState, from: &FromSite) -> Result<Place<'static>, Stop> {
+    let name = &from.site_name;
+    let (site, file) = {
+        let mut book = state.sites();
+        let site = book.get(&from.site).map_err(|_| failed(format!("\"{name}\" is not among your mod sources any more."), false))?.clone();
+        sites::usable(&site, "nothing is downloaded from it").map_err(|e| failed(e.message, true))?;
+        let release = book.mods(&from.site).iter().find(|m| m.id == from.listing).and_then(|m| m.release.clone());
+        let release = release.ok_or_else(|| failed(format!("\"{name}\" does not offer this mod any more."), false))?;
+        let file = release.files.into_iter().find(|f| f.id == from.file.id).filter(|_| release.revision == from.file.revision);
+        let file = file.ok_or_else(|| failed(format!("\"{name}\" has another version of this mod now. Open its page in the store and install that one."), false))?;
+        (site, file)
+    };
+    let url = sites::file_address(state, &site, &file.place).await.map_err(|e| failed(e.message, true))?;
+    let client = sites::client(state, &site.hosts, Use::Files).await.map_err(|e| failed(e.message, true))?;
+    log::info!("sites: \"{name}\" gives {} from {}", file.name, url.host_str().unwrap_or_default());
+    let hosts = site.hosts;
+    Ok(Place {
+        client,
+        url: url.into(),
+        mirrors: Box::new(NoMirrors),
+        allowed: Box::new(move |url| reqwest::Url::parse(url).is_ok_and(|url| hosts.check(Use::Files, &url).is_ok())),
+        size: file.size,
+        md5: file.md5,
+        sha256: file.sha256,
+    })
+}
+
 /// Fetches the archive into the file's part (continuing a part that is
 /// already there) and moves it to `path` once it is complete and checked.
 pub(super) async fn fetch(
@@ -56,38 +126,29 @@ pub(super) async fn fetch(
     path: &Path,
 ) -> Result<(), Stop> {
     let state = app.state::<AppState>();
-    // The URL is always rebuilt from the file id; nothing from the UI or the
-    // API response is trusted as a download location.
-    let usual = gamebanana::download_url(request.file_id);
     let parts = state.downloads.parts_dir();
     let (faster, chosen) = {
         let manager = lock(&state.manager);
         (manager.settings().faster_downloads, manager.settings().file_server.clone())
     };
-    // The server chosen in Settings first; GameBanana's own pick if it fails.
-    let first = fileservers::file_url(&FileServer { name: chosen, rate: 0.0 }, &request.model, &request.file_name);
-    if let Some(first) = &first {
-        log::info!("trying the chosen file server first: {first}");
-    }
-    let url = first.clone().unwrap_or_else(|| usual.clone());
-    let mirrors = GameBananaMirrors {
-        http: &state.http,
-        model: &request.model,
-        file_name: &request.file_name,
-        usual: first.is_some().then_some(usual),
+    let place = match &request.site {
+        Some(from) => of_site(&state, from).await?,
+        None => of_gamebanana(&state, request, chosen),
     };
-    let client = state.http.client();
     let job = Transfer {
-        client: &client,
-        url: &url,
-        mirrors: &mirrors,
+        client: &place.client,
+        url: &place.url,
+        mirrors: &*place.mirrors,
         file_id: request.file_id,
-        size_hint: request.file_size,
-        md5: request.md5.as_deref().filter(|m| resume::is_md5(m)),
+        size_hint: place.size.unwrap_or(request.file_size),
+        md5: place.md5.as_deref().filter(|m| resume::is_md5(m)),
+        sha256: place.sha256.as_deref(),
+        exact: place.size,
+        site: request.site.as_ref().map(|s| s.site_name.as_str()),
         parts: &parts,
         cancel,
         pause,
-        allowed: is_allowed_host,
+        allowed: &*place.allowed,
         pieces: if faster { resume::MAX_PIECES } else { 1 },
         min_piece: MIN_PIECE,
         stall: STALL,

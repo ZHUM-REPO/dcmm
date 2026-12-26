@@ -143,12 +143,7 @@ impl Manager {
                         version.file_name().to_string_lossy()
                     ),
                     installed: self.mods.iter().any(|x| x.id == m.id),
-                    file_name: match &m.source {
-                        crate::model::ModSource::GameBanana { file_name, .. } => {
-                            Some(file_name.clone())
-                        }
-                        crate::model::ModSource::Local { .. } => None,
-                    },
+                    file_name: m.source.file().map(|(_, name, _)| name.to_string()),
                     mod_id: m.id,
                     name: m.name,
                     version: m.version,

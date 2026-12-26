@@ -1,6 +1,7 @@
 import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
+import { SiteModModal } from "./components/SiteModModal";
 import { InstalledModal } from "./components/InstalledModal";
 import { HeroPictures } from "./components/HeroPictures";
 import { HeroEffects } from "./components/HeroEffects";
@@ -147,6 +148,7 @@ export default function App() {
       <StatusBar />
       <Wrapped />
       <GbModModal />
+      <SiteModModal />
       <InstalledModal />
       <ModelPreview />
       <HeroPictures />

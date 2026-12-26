@@ -62,6 +62,12 @@ export function pendingFiles(mod: InstalledMod): ModFile[] {
   return mod.files.filter((f) => f.update);
 }
 
+/** Where a mod that is not from GameBanana came from, for its card. */
+export function originMark(mod: InstalledMod): { label: string; title?: string } | null {
+  if (mod.source.type === "site") return { label: mod.source.siteName, title: `From "${mod.source.siteName}", a mod source you added` };
+  return mod.source.type === "local" ? { label: madeHere(mod) ?? "Local" } : null;
+}
+
 /** What a mod that was made in DCMM consists of; null for any other. */
 export function madeHere(mod: InstalledMod): "Colors" | "Parts" | "Pictures" | "Sounds" | "Effects" | null {
   return mod.recolored ? (mod.recolored.hidden?.length && isUnchanged(mod.recolored.recolor) ? "Parts" : "Colors") : mod.pictures ? "Pictures" : mod.sounds ? "Sounds" : mod.effects ? "Effects" : null;

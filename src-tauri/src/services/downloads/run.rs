@@ -88,7 +88,7 @@ pub(super) async fn run(
         // anything, so it does not wait either.)
         let replaces = {
             let m = lock(&manager);
-            let source = gamebanana_source(&request);
+            let source = request.source();
             let plan = m.install_plan(Some(&source), request.replace_mod_id.as_deref(), request.replaces_file.as_deref());
             plan.mod_id()
                 .filter(|_| plan.replaces_files())
@@ -140,7 +140,7 @@ pub(super) async fn run(
         description: request.description.clone(),
         version: request.version.clone(),
         nsfw: request.nsfw,
-        source: Some(gamebanana_source(&request)),
+        source: Some(request.source()),
         file_label: request.file_label.clone(),
     };
     let archive = path.clone();
@@ -235,7 +235,7 @@ pub(super) async fn run(
     let has_config = |files: Vec<perf_files::File>, only: bool| {
         log::info!("download \"{}\": {}performance config in it ({} file(s))", request.name, if only { "no mod, but a " } else { "a " }, files.len());
         state.seen_configs.remember(file_id, files);
-        let config = ConfigIn { author: request.author.clone(), page: gamebanana::profile_url(&request.model, request.item_id), only };
+        let config = ConfigIn { author: request.author.clone(), page: request.page(), only };
         state.downloads.update(&id, |item| item.config = Some(config));
     };
     match outcome {
@@ -297,17 +297,6 @@ enum Installed {
     Config(Vec<perf_files::File>),
     /// An update for a mod that was removed meanwhile.
     Unwanted,
-}
-
-fn gamebanana_source(request: &DownloadRequest) -> ModSource {
-    ModSource::GameBanana {
-        model: request.model.clone(),
-        item_id: request.item_id,
-        file_id: request.file_id,
-        file_name: request.file_name.clone(),
-        file_added: request.file_added,
-        profile_url: gamebanana::profile_url(&request.model, request.item_id),
-    }
 }
 
 enum Waited {

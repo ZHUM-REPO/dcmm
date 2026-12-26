@@ -211,25 +211,31 @@ async fn setup(b: Behaviour) -> Setup {
 const MIN_PIECE: u64 = 50_000;
 
 impl Setup {
-    /// Runs one transfer; with `pause_at`, pauses once that many bytes have
-    /// arrived.
-    async fn run(&self, md5: Option<&str>, pause_at: Option<u64>) -> Result<u64, Stop> {
-        let job = Transfer {
+    fn job<'a>(&'a self, md5: Option<&'a str>) -> Transfer<'a> {
+        Transfer {
             client: &self.client,
             url: &self.server.url,
             mirrors: &self.mirrors,
             file_id: 77,
             size_hint: self.size_hint,
             md5,
+            sha256: None,
+            exact: None,
+            site: None,
             parts: self.parts.path(),
             cancel: &self.cancel,
             pause: &self.pause,
-            allowed: |_| true,
+            allowed: &|_| true,
             pieces: self.pieces,
             min_piece: MIN_PIECE,
             stall: self.stall,
-        };
-        transfer(&job, |p| {
+        }
+    }
+
+    /// Runs one transfer; with `pause_at`, pauses once that many bytes have
+    /// arrived.
+    async fn run(&self, md5: Option<&str>, pause_at: Option<u64>) -> Result<u64, Stop> {
+        transfer(&self.job(md5), |p| {
             *self.last.lock().unwrap() = p.clone();
             if pause_at.is_some_and(|at| p.received >= at) {
                 self.pause.store(true, Ordering::SeqCst);
@@ -524,10 +530,13 @@ async fn a_silent_server_is_reported_while_it_is_waited_for() {
         file_id: 77,
         size_hint: 0,
         md5: None,
+        sha256: None,
+        exact: None,
+        site: None,
         parts: s.parts.path(),
         cancel: &s.cancel,
         pause: &s.pause,
-        allowed: |_| true,
+        allowed: &|_| true,
         pieces: 1,
         min_piece: MIN_PIECE,
         stall: s.stall,
@@ -581,21 +590,21 @@ fn a_slow_download_is_noticed_and_the_notice_does_not_flicker() {
 #[test]
 fn gamebanana_refusing_a_file_ends_the_download_but_a_file_server_does_not() {
     let stops = |p: Problem| matches!(p, Problem::Stop(Stop::Failed { keep_part: false, .. }));
-    assert!(stops(status_problem("gamebanana.com", 404, None)));
-    assert!(stops(status_problem("gamebanana.com", 403, None)));
+    assert!(stops(status_problem("GameBanana", "gamebanana.com", 404, None)));
+    assert!(stops(status_problem("GameBanana", "gamebanana.com", 403, None)));
     let server = |p: Problem| matches!(p, Problem::Server { .. });
-    assert!(server(status_problem("gamebanana.com", 503, None)));
-    assert!(server(status_problem("filecache39.gamebanana.com", 404, None)));
-    assert!(server(status_problem("filecache39.gamebanana.com", 500, None)));
-    assert!(server(status_problem("filecache39.gamebanana.com", 503, Some(60))), "a busy file server is left for another");
+    assert!(server(status_problem("GameBanana", "gamebanana.com", 503, None)));
+    assert!(server(status_problem("GameBanana", "filecache39.gamebanana.com", 404, None)));
+    assert!(server(status_problem("GameBanana", "filecache39.gamebanana.com", 500, None)));
+    assert!(server(status_problem("GameBanana", "filecache39.gamebanana.com", 503, Some(60))), "a busy file server is left for another");
     // GameBanana limiting downloads stops them, keeping what arrived.
     let limited = |p: Problem| match p {
         Problem::Stop(Stop::Failed { message, keep_part: true }) => message,
         _ => String::new(),
     };
-    assert!(limited(status_problem("gamebanana.com", 429, None)).contains("Wait a few minutes"));
-    assert!(limited(status_problem("filecache39.gamebanana.com", 429, Some(30))).contains("about a minute"));
-    assert!(limited(status_problem("gamebanana.com", 503, Some(600))).contains("about 10 minutes"));
+    assert!(limited(status_problem("GameBanana", "gamebanana.com", 429, None)).contains("Wait a few minutes"));
+    assert!(limited(status_problem("GameBanana", "filecache39.gamebanana.com", 429, Some(30))).contains("about a minute"));
+    assert!(limited(status_problem("GameBanana", "gamebanana.com", 503, Some(600))).contains("about 10 minutes"));
 }
 
 #[tokio::test]
@@ -743,10 +752,13 @@ async fn cancelling_pieces_stops_them_all() {
             file_id: 77,
             size_hint: s.size_hint,
             md5: None,
+            sha256: None,
+            exact: None,
+            site: None,
             parts: s.parts.path(),
             cancel: &s.cancel,
             pause: &s.pause,
-            allowed: |_| true,
+            allowed: &|_| true,
             pieces: 4,
             min_piece: MIN_PIECE,
             stall: s.stall,
@@ -762,4 +774,34 @@ async fn cancelling_pieces_stops_them_all() {
         result
     };
     assert_eq!(outcome(&job_result), "cancelled");
+}
+
+#[tokio::test]
+async fn a_file_of_a_site_is_the_one_the_site_describes() {
+    let data = body(60_000, 9);
+    let s = setup(behaviour(data.clone())).await;
+    let path = s.parts.path().join("expected");
+    std::fs::write(&path, data.as_slice()).unwrap();
+    let (sum, _) = dcmm_core::selfupdate::hash_file(&path).unwrap();
+    let other = "0".repeat(64);
+    let get = |sha256: Option<&'static str>, exact: Option<u64>| {
+        let s = &s;
+        async move { outcome(&transfer(&Transfer { site: Some("Night Market"), sha256, exact, ..s.job(None) }, |_| {}).await) }
+    };
+    let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    assert_eq!(get(Some(leak(sum.to_uppercase())), Some(60_000)).await, "ok 60000");
+    assert_eq!(get(Some(leak(other)), None).await, "failed (keep false): the downloaded file does not match Night Market's checksum. Retry downloads it again.");
+    assert_eq!(get(None, Some(59_999)).await, "failed (keep false): the downloaded file does not have the size Night Market says it has. Retry downloads it again.");
+}
+
+#[tokio::test]
+async fn a_site_that_fails_is_named_and_no_other_server_is_promised() {
+    let mut b = behaviour(body(1_000, 3));
+    b.status = Some(404);
+    let s = setup(b).await;
+    let said = outcome(&transfer(&Transfer { site: Some("Night Market"), ..s.job(None) }, |_| {}).await);
+    assert!(said.contains("127.0.0.1") && said.contains("answered with HTTP 404.") && !said.contains("GameBanana"), "{said}");
+    s.server.behaviour.lock().unwrap().status = Some(429);
+    let said = outcome(&transfer(&Transfer { site: Some("Night Market"), ..s.job(None) }, |_| {}).await);
+    assert!(said.contains("Night Market is limiting downloads right now; that is on Night Market's side."), "{said}");
 }

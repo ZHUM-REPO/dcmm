@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Settings, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -26,7 +26,7 @@ export type PageId =
   | "themes"
   | "settings";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
 
@@ -105,6 +105,21 @@ export const DEFAULT_STORE_FILTERS: StoreFilters = {
   collections: false,
   featured: false,
 };
+
+/** What the store shows when it looks at another site than GameBanana. */
+export interface SiteView {
+  /** Which site; `null`: GameBanana. */
+  key: string | null;
+  text: string;
+  hero: string | null;
+  category: string | null;
+  order: SiteSearch["order"];
+  /** `null` follows the setting. */
+  nsfw: SiteSearch["nsfw"] | null;
+  page: number;
+}
+
+export const DEFAULT_SITE_VIEW: SiteView = { key: null, text: "", hero: null, category: null, order: "newest", nsfw: null, page: 1 };
 
 type StoreView = "grid" | "list";
 
@@ -338,6 +353,13 @@ export interface AppStore {
   storeFilters: StoreFilters;
   /** What the store showed when an author's page was opened, for the way back. */
   storeBeforeAuthor: StoreFilters | null;
+  /** The other mod sites somebody added. */
+  sites: Site[];
+  /** How far the lists that are being read are, by site. */
+  siteReading: Record<string, SiteProgress>;
+  siteView: SiteView;
+  /** The mod of another site whose page is open. */
+  openSiteMod: { key: string; id: string } | null;
   /** The launch in progress or just finished, for the launch dialog. */
   launching: Launching | null;
   /** Deadlock is running right now (asked every few seconds). */
@@ -442,12 +464,28 @@ export interface AppStore {
   setWelcome: (open: boolean) => void;
   closeDamaged: () => void;
 
+  loadSites: () => Promise<void>;
+  /** Adds a site that was looked at and reads its list. */
+  addSite: (site: Site) => Promise<boolean>;
+  /** Reads a site's list again; `null` when it could not be read. */
+  readSite: (key: string) => Promise<Site | null>;
+  setSite: (key: string, change: { enabled?: boolean; trusted?: boolean }) => Promise<void>;
+  removeSite: (site: Site) => Promise<void>;
+  /** Opens the store at a site; `null`: at GameBanana. */
+  openSite: (key: string | null) => void;
+  setSiteView: (patch: Partial<SiteView>) => void;
+  showSiteMod: (target: { key: string; id: string } | null) => void;
+  /** Installs files of a mod, after a question unless the site is trusted. */
+  installFromSite: (site: Site, mod: SiteMod, files: SiteFile[]) => Promise<void>;
+  /** Fetches what a mod of the library has from its site once more. */
+  reinstallFromSite: (mod: InstalledMod) => Promise<void>;
+
   setAppUpdate: (status: AppUpdateStatus) => void;
   /** Looks for a newer DCMM now. */
   checkAppUpdate: () => Promise<void>;
-  /** Closes DCMM and installs the downloaded update. */
   /** Closes the bar; the version is installed at the next start. */
   putOffAppUpdate: () => void;
+  /** Closes DCMM and installs the downloaded update. */
   installAppUpdate: () => Promise<void>;
   /** `whilePlaying`: it is only true until Deadlock is closed, so it is not
    *  told again afterwards. */

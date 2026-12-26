@@ -841,6 +841,38 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.1.0: mod sources.** Wanted on 26 December 2026, together with plugins, with a
+warning before anything from them is installed. Mods from other sites, in the
+format Deadlock Mod Manager documents for them ("dmm-source", version 1.0), so that a
+site works in both. Written from that description of the format; none of DMM's code.
+- *Reading.* `dcmm_core::sites` reads the description of a site, the pages of its
+  list and the details behind them, and decides what may be asked: every address
+  has to be https, on a host with a name, and one of those the site named for this
+  use (lists, files, pictures). `services/sites.rs` does the asking, with a client
+  that checks every redirect the same way (`Http::for_site`), through the proxy of
+  the settings. The limits are those the format has its sites made for: 10,000 mods,
+  1,000 documents each time. What did not change since the last time (`updatedAt`)
+  is not asked for again. An entry that cannot be read is left out, with the reason
+  in the log; the list as a whole is only replaced when all of it arrived.
+- *Trust.* A site is looked at first (`site_look`) and added with the addresses that
+  were shown (`site_add` compares them, as the site could change them in between).
+  A refresh reads the description again; other addresses than before stop it until
+  somebody has taken them over, and then the question before installs is back.
+- *Installing.* A download names the site, its mod and the file (`FromSite`); where
+  it is fetched from is looked up in the site's list when it starts, so a saved
+  queue cannot send DCMM anywhere. Size and SHA-256 or MD5 are compared. A site has
+  no other servers, and the messages say so. In the library the mod is a
+  `ModSource::Site`; a page of a site is one entry, as on GameBanana, and its files
+  are known by the site's names, so a newer version takes the old one's place. Mods
+  of a site get numbers above 2^48, which no GameBanana number reaches, so that
+  everything that goes by numbers goes on working.
+- *Texts.* Descriptions in Markdown are turned into HTML by `lib/markdown.ts`, which
+  shows HTML in them as text, and then go through the same sanitizing as
+  GameBanana's. Pictures in them come from the site's own hosts or become links.
+- `docs/mod-source` is a small working source to copy; a test reads it.
+- Left for the next versions: a search for updates, the parts an author lets one
+  choose from, older releases, and adding a source with a link.
+
 **1.0.0: the first version on the Stable channel.** The program is 0.126.0 with
 another number; new are the pictures in the documents and what the documents say
 about Stable. Approved on 26 December 2026 ("publish when ready"). It was built,

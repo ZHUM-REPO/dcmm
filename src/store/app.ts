@@ -13,14 +13,15 @@ import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
 import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
-import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, LibraryState, OneClick, SiteProgress, ToastMessage } from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { searchingActions } from "./searching";
-import { ALL_MODS, type AppStore, type Choice, DEFAULT_SETTINGS, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
+import { sitingActions } from "./siting";
+import { ALL_MODS, type AppStore, type Choice, DEFAULT_SETTINGS, DEFAULT_SITE_VIEW, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
 import { storefrontActions } from "./storefront";
 
 /** Tail of the chain of settings saves (see saveSettings). */
@@ -55,6 +56,10 @@ export const useApp = create<AppStore>((set, get) => ({
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
   storeBeforeAuthor: null,
+  sites: [],
+  siteReading: {},
+  siteView: DEFAULT_SITE_VIEW,
+  openSiteMod: null,
   launching: null,
   gameRunning: false,
   gameUpdate: { state: "none", percent: null, updated: false },
@@ -118,6 +123,7 @@ export const useApp = create<AppStore>((set, get) => ({
     try {
       // Subscribe first so nothing emitted during start-up is missed.
       await Promise.all([
+        on<SiteProgress>(EVENTS.sites, (progress) => set((s) => ({ siteReading: { ...s.siteReading, [progress.key]: progress } }))),
         on<DownloadItem[]>(EVENTS.downloads, (downloads) => {
           for (const item of downloads) {
             if (item.status === "waiting" && !announcedWaiting.has(item.id)) {
@@ -277,6 +283,7 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ search: await api.searchState().catch(() => null) });
       // A crash while DCMM was closed, or one that was not answered.
       void get().loadCrash();
+      void get().loadSites();
       // Downloads that finished before this window opened are old news.
       const downloads = await api.listDownloads().catch(() => [] as DownloadItem[]);
       for (const item of downloads) {
@@ -620,6 +627,7 @@ export const useApp = create<AppStore>((set, get) => ({
   ...downloadingActions(set, get),
   ...libraryActions(set, get),
   ...searchingActions(set, get),
+  ...sitingActions(set, get),
 }));
 
 // -- selectors ---------------------------------------------------------------

@@ -524,7 +524,7 @@ export function Library() {
                 size="sm"
                 icon={<ClipboardList size={14} aria-hidden />}
                 disabled={selected.size === 0}
-                title="Copy the names and GameBanana pages of the selected mods"
+                title="Copy the names and web pages of the selected mods"
                 onClick={() => void copyList(selectedMods, "selected", true)}
               >
                 Copy ({selected.size})
@@ -603,7 +603,7 @@ export function Library() {
               variant="ghost"
               icon={<ClipboardList size={14} aria-hidden />}
               disabled={priorities.size === 0}
-              title="Copy the names and GameBanana pages of the enabled mods, in load order"
+              title="Copy the names and web pages of the enabled mods, in load order"
               onClick={() => void copyList(ordered.filter(({ enabled }) => enabled), "enabled", false)}
             >
               Copy enabled mods
@@ -612,7 +612,7 @@ export function Library() {
               size="sm"
               variant="ghost"
               icon={<ClipboardList size={14} aria-hidden />}
-              title="Copy the names and GameBanana pages of every mod, in load order; disabled ones are marked"
+              title="Copy the names and web pages of every mod, in load order; disabled ones are marked"
               onClick={() => void copyList(ordered, "all", true)}
             >
               Copy all mods

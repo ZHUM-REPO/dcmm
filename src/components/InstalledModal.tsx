@@ -6,7 +6,7 @@ import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../lib/modFiles";
 import { isUnchanged } from "../lib/recolor";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
-import { itemKey, veilOf } from "../lib/mature";
+import { keyOfMod, veilOf } from "../lib/mature";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { localOrigin } from "./LinkModal";
@@ -36,6 +36,7 @@ function sourceLine(mod: InstalledMod): string {
   if (mod.sounds) return `Made with DCMM: ${plural(mod.sounds.count, "sound")} of ${mod.sounds.hero}`;
   if (mod.effects) return `Made with DCMM: the abilities of ${mod.effects.hero} in other colors`;
   if (source.type === "local") return `Local file: ${source.originalPath}`;
+  if (source.type === "site") return `From ${source.siteName}, a mod source you added: ${mod.files.length > 1 ? plural(mod.files.length, "file") : source.fileName}`;
   const origin = localOrigin(mod);
   if (mod.files.length > 1) return `From GameBanana: ${mod.files.length} files of its page`;
   if (!mod.linkKind || !origin) return `From GameBanana: ${source.fileName}`;
@@ -325,6 +326,8 @@ export function InstalledModal() {
   const updateMods = useApp((s) => s.updateMods);
   const reinstallMod = useApp((s) => s.reinstallMod);
   const showMod = useApp((s) => s.showMod);
+  const showSiteMod = useApp((s) => s.showSiteMod);
+  const sites = useApp((s) => s.sites);
   const showLink = useApp((s) => s.showLink);
   const showPictures = useApp((s) => s.showPictures);
   const showSounds = useApp((s) => s.showSounds);
@@ -403,6 +406,7 @@ export function InstalledModal() {
 
   const needle = filter.trim().toLowerCase();
   const source = mod.source;
+  const site = source.type === "site" ? sites.find((s) => s.key === source.site && s.enabled) : undefined;
   // Files of the mod with a newer upload on GameBanana.
   const pending = pendingFiles(mod);
   /** A VPK's name; with the file it came with in front when the mod holds several files
@@ -482,7 +486,7 @@ export function InstalledModal() {
           <Button variant="ghost" icon={<FolderOpen size={15} aria-hidden />} onClick={() => void api.openFolder(`mod:${mod.id}`)}>
             Open folder
           </Button>
-          {source.type === "gameBanana" && (
+          {source.type !== "local" && (
             <Button
               variant="ghost"
               icon={<RotateCcw size={15} aria-hidden />}
@@ -509,6 +513,20 @@ export function InstalledModal() {
               GameBanana page
             </Button>
           )}
+          {source.type === "site" && (site || source.page) && (
+            <Button
+              variant="ghost"
+              icon={<ExternalLink size={15} aria-hidden />}
+              title={site ? undefined : `Opens in your browser: ${source.page}`}
+              onClick={() => {
+                if (!site) return void api.openExternal(source.page as string);
+                close(null);
+                showSiteMod({ key: site.key, id: source.listing });
+              }}
+            >
+              Its page
+            </Button>
+          )}
           {mod.update && (
             <Button variant="primary" icon={<ArrowUpCircle size={15} aria-hidden />} busy={busy[key]} onClick={() => void updateMods(mod.id)}>
               Update
@@ -518,7 +536,7 @@ export function InstalledModal() {
       }
     >
       <div className="installed-head">
-        <ModThumb mod={mod} alt="" blur={mod.nsfw && veilOf(nsfwMode, mod.source.type === "gameBanana" ? nsfwChoices[itemKey(mod.source.model, mod.source.itemId)] : undefined) !== "shown"} className="installed-thumb" />
+        <ModThumb mod={mod} alt="" blur={mod.nsfw && veilOf(nsfwMode, nsfwChoices[keyOfMod(mod)]) !== "shown"} className="installed-thumb" />
         <div className="col grow">
           <div className="row wrap">
             <Badge tone="accent">{kindLabel(mod.kind)}</Badge>
@@ -569,7 +587,7 @@ export function InstalledModal() {
         <Notice
           tone="danger"
           actions={
-            source.type === "gameBanana" ? (
+            source.type !== "local" ? (
               <Button size="sm" variant="primary" icon={<RotateCcw size={14} aria-hidden />} busy={busy[key]} onClick={() => void reinstallMod(mod)}>
                 Download again
               </Button>
@@ -577,8 +595,8 @@ export function InstalledModal() {
           }
         >
           Files missing: some of this mod's files were deleted from DCMM's storage outside DCMM, so it is left out of the game.{" "}
-          {source.type === "gameBanana"
-            ? "Download again gets them from GameBanana; Remove takes the mod out of the library."
+          {source.type !== "local"
+            ? `Download again gets them from ${source.type === "site" ? source.siteName : "GameBanana"}; Remove takes the mod out of the library.`
             : "Replace files below puts the mod's VPKs back from your computer; Remove takes it out of the library."}
         </Notice>
       )}

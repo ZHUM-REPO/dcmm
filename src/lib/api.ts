@@ -107,6 +107,10 @@ import type {
   SettingsSaved,
   SharedCode,
   SharedOpened,
+  Site,
+  SiteFound,
+  SiteMod,
+  SiteSearch,
   ShareImported,
   SkinOverlap,
   SteamAccountState,
@@ -230,6 +234,7 @@ export const EVENTS = {
   follows: "follow://changed",
   relayPing: "relays://ping",
   damaged: "store://damaged",
+  sites: "sites://progress",
 } as const;
 
 export const api = {
@@ -445,6 +450,19 @@ export const api = {
   linkMod: (id: string, model: string, itemId: number) =>
     call<LibraryState>("link_mod", { id, model, itemId }),
   unlinkMod: (id: string) => call<LibraryState>("unlink_mod", { id }),
+
+  // other mod sites
+  sites: () => call<Site[]>("sites_list"),
+  /** What a site says about itself; nothing is kept. */
+  siteLook: (url: string) => call<Site>("site_look", { url }),
+  /** Adds the site that was looked at. `hosts` are the addresses that were shown. */
+  siteAdd: (url: string, hosts: string[]) => call<Site[]>("site_add", { url, hosts }),
+  siteRefresh: (key: string) => call<Site>("site_refresh", { key }),
+  siteSet: (key: string, change: { enabled?: boolean; trusted?: boolean }) => call<Site[]>("site_set", { key, ...change }),
+  siteRemove: (key: string) => call<Site[]>("site_remove", { key }),
+  siteMods: (key: string, search: SiteSearch, from: number, count: number) => call<SiteFound>("site_mods", { key, search, from, count }),
+  siteMod: (key: string, id: string) => call<SiteMod>("site_mod", { key, id }),
+  siteInstall: (key: string, id: string, files: string[]) => call<DownloadItem[]>("site_install", { key, id, files }),
 
   // downloads and updates
   listDownloads: () => call<DownloadItem[]>("list_downloads"),

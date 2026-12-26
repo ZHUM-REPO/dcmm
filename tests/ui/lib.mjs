@@ -96,6 +96,11 @@ export async function openApp(browser, query = "", problems = [], heard = () => 
   await context.route(/^https:\/\/i\.ytimg\.com\//, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
   await context.route(/^https:\/\/(pictures\.)?example(\.com)?\//, (route) => route.fulfill({ contentType: "image/png", body: pixel }));
   await context.route(/^https:\/\/(www\.youtube-nocookie\.com|player\.vimeo\.com)\//, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>player</title><p>player</p>" }));
+  // A link opens in a tab of its own, and the page behind it is drawn once a
+  // second from then on: every later step would wait for that.
+  await context.addInitScript(() => {
+    window.open = () => null;
+  });
   const page = await context.newPage();
   page.on("console", (m) => {
     heard(m.text());

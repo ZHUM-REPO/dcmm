@@ -148,9 +148,9 @@ impl Manager {
     /// others of its page. Returns the entry that holds its files now.
     pub fn merge_page_of(&mut self, id: &str) -> Result<InstalledMod> {
         let m = self.get_mod(id)?;
-        let ids: Vec<String> = match &m.source {
-            ModSource::GameBanana { model, item_id, .. } => self.mods.iter().filter(|x| x.is_page(model, *item_id)).map(|x| x.id.clone()).collect(),
-            ModSource::Local { .. } => Vec::new(),
+        let ids: Vec<String> = match m.source.page() {
+            Some((model, item_id)) => self.mods.iter().filter(|x| x.is_page(model, item_id)).map(|x| x.id.clone()).collect(),
+            None => Vec::new(),
         };
         if ids.len() < 2 {
             return Ok(m.clone());

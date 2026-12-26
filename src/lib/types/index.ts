@@ -11,5 +11,6 @@ export type * from "./perf";
 export type * from "./player";
 export type * from "./servers";
 export type * from "./settings";
+export type * from "./sites";
 export type * from "./storage";
 export type * from "./wrapped";
