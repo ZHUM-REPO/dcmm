@@ -74,7 +74,8 @@ impl Manager {
                 steam_manual: self.settings.steam_path.is_some(),
                 addons_path: None,
                 gameinfo: None,
-                problem: Some(e.to_string()),
+                // Every place that shows this has the way to the folder beside it.
+                problem: Some(if matches!(e, Error::GameNotFound) { "Deadlock was not found.".into() } else { format!("{e}.") }),
             },
         }
     }

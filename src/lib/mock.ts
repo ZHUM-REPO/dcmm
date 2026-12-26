@@ -733,7 +733,7 @@ const game: GameStatus = {
           { key: "Game", value: "core" },
         ],
       },
-  problem: params.has("nogame") ? "Deadlock was not found. Set the game folder in Settings." : null,
+  problem: params.has("nogame") ? "Deadlock was not found." : null,
 };
 /** gameinfo.gi loads mods, or is the game's own. */
 const setPatched = (on: boolean) => {
@@ -3914,6 +3914,15 @@ const commands: Record<string, (args: Args) => unknown> = {
   // ?blocked: GameBanana refuses this connection and Windows limits downloads.
   network_check: async () => {
     const bad = params.has("blocked");
+    // ?offline: no name can be looked up; ?walled: names are found, and nothing answers.
+    if (params.has("offline") || params.has("walled")) {
+      const result: Finding["result"] = params.has("offline") ? "names" : "connect";
+      const hosts = { gamebanana: "gamebanana.com", pictures: "images.gamebanana.com", files: "files.gamebanana.com", stats: "api.deadlock-api.com", servers: "api.deadworks.net", updates: "raw.githubusercontent.com" };
+      return [
+        { id: "names", result: params.has("offline") ? "names" : "ok", ms: null, about: "gamebanana.com", status: null, detail: null },
+        ...Object.entries(hosts).map(([id, about]) => ({ id, result, ms: null, about, status: null, detail: null })),
+      ];
+    }
     const all: Finding[] = [
       { id: "names", result: "ok", ms: 12, about: "gamebanana.com", status: null, detail: null },
       { id: "gamebanana", result: bad ? "blocked" : "ok", ms: 210, about: "gamebanana.com", status: bad ? 403 : null, detail: null },

@@ -106,6 +106,7 @@ Marks used below:
 
 | DMM | DCMM today |
 |---|---|
+| A guided setup at the first start: a notice, the game's folder, mods that are there already, the network, match data, usage statistics | since 1.23.0, in seven steps, also with the theme, NSFW mods, when Deadlock has mods, and the extras; DCMM collects no usage statistics, so it does not ask about them |
 | "Stop Game" while Deadlock runs; a question before any change to the game folder while it runs | since 0.4.0 downloads and imports are held and a launch is refused. Since 0.46.0 **Launch modded** turns into **Stop game** while the game runs (asks first, then ends the game's processes), and with **Settings > Mods > Wait for Deadlock to close before changing its files** (on by default) every other change is saved and goes into the game folder by itself when the game closes; **Apply** asks first (Apply anyway / Cancel, DMM's "Change anyway"), and taking or deleting unrecognized files waits. DMM refuses the change instead of keeping it for later |
 | `gameinfo.gi` panel: validate, create and restore a backup, reset to vanilla, open in editor | switch on/off, show search paths. Since 0.47.0 **Settings > Game** checks the file (SearchPaths block, braces, stock paths, DCMM's lines, addons listed once and with Mod/Write when first, other tools' lines), lists the kept copies (mods on/off) with **Restore** (asks; the current file is kept first; unreadable copies refused) and **Back up now**, **Open in editor** (Notepad on Windows) and **Reset with Steam** (Steam's Verify integrity of game files; DMM downloads a stock file from its server, **S**). Since 1.11.0 the game's own file can come back whenever Deadlock closes, so that a start from Steam has no mods |
 | Custom Steam path | game folder can be chosen. Since 0.48.0 **Settings > Game > Steam folder** shows the Steam folder in use (found automatically, or the one the game was found through) and takes one chosen by hand: it must have a `steamapps` folder, its libraries are looked at first when the game is detected, and **Find it automatically** gives it up. DCMM starts the game through Steam's own `steam://` links, so the folder is not needed for launching |
@@ -226,6 +227,6 @@ first:
    has the public list of community servers, and 1.21.0 fetches what such a server needs.
 5. The small things that were left: 1.22.0 has sounds that play from their cards, the
    question about mods that others need, the shuffle for all heroes, and the search by
-   number or address.
+   number or address. 1.23.0 has the setup for the first start.
 
 Other interface languages come last.

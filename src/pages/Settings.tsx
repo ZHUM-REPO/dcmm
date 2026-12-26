@@ -846,7 +846,7 @@ export function SettingsPage() {
         <NotificationsToggle />
         <HintsToggle />
         <div className="row wrap">
-          <Button onClick={() => setWelcome(true)}>Show the welcome guide</Button>
+          <Button onClick={() => setWelcome(true)}>Go through the setup again</Button>
           <Button icon={<Sparkles size={15} aria-hidden />} onClick={openWhatsNew}>
             What's new
           </Button>

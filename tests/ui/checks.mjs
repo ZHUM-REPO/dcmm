@@ -239,18 +239,112 @@ const browser = await launchBrowser();
 try {
   // ---- first run -------------------------------------------------------------
   page = await openApp(browser, "?welcome&vanilla", problems);
-  await check("first run: the welcome dialog sets the game up for mods", async () => {
-    await page.waitForSelector(".modal");
+  await check("first run: the setup goes through its steps, sets the game up for mods, and leaves everything else as it was", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    const at = (name) => setup.locator(`.setup-steps [aria-current="step"]:has-text("${name}")`).waitFor();
+    const next = () => setup.locator('button:has-text("Next")').click();
+    await at("Hello");
     expect((await page.locator(".statusbar").innerText()).includes("Mods off"), "the status bar should say mods are off");
-    await page.click('.modal button:has-text("Set up Deadlock for mods")');
-    await page.waitForSelector(".modal", { state: "detached" });
+    await next();
+    await at("Your game");
+    expect((await setup.innerText()).includes("Deadlock found at"), "the game's folder is shown");
+    await next();
+    await at("Mods in the game");
+    expect((await setup.locator('[role="radio"][aria-checked="true"] strong').innerText()) === "Always", "a new user is offered mods");
+    await next();
+    await at("Mods you have");
     await page.waitForFunction(() => document.querySelector(".statusbar")?.textContent?.includes("Mods on"));
+    await next();
+    await at("Look");
+    expect((await setup.locator('.setup-themes [aria-checked="true"]').getAttribute("aria-label")) === "Nocturne", "the theme in use is marked");
+    await next();
+    await at("Extras");
+    await next();
+    await at("Ready");
+    await setup.locator(':text("GameBanana and the other services answer")').waitFor();
+    expect((await setup.locator(".setup-summary li").allInnerTexts()).map((l) => l.trim()).join("|").startsWith("Deadlock was found|Deadlock has your mods|"), "the summary says what is set");
+    await setup.locator('button:has-text("Done")').click();
+    await setup.waitFor({ state: "detached" });
   });
   await check("first run: no What's new window, and this version counts as seen", async () => {
     // Remembered a moment after start (later on a busy machine).
     await page.waitForFunction((v) => localStorage.getItem("dcmm.whats-new-seen") === v, VERSION, { timeout: 5000 }).catch(() => undefined);
     expect((await page.locator('[role="dialog"]').count()) === 0, "a new user gets the welcome guide only");
     expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the running version should be remembered");
+  });
+  await page.context().close();
+
+  // ---- the seasons ------------------------------------------------------------------------
+  // ---- the setup, step by step ------------------------------------------------------------
+  page = await openApp(browser, "?welcome&vanilla&unmanaged", problems);
+  await check("setup: every step can be used: mods only from DCMM, files in the game's folder, a theme, and only mods in the menu", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    const next = () => setup.locator('button:has-text("Next")').click();
+    await next();
+    await next();
+    await setup.locator('[role="radio"]:has-text("Only when I launch it from DCMM")').click();
+    await next();
+    // What is in the game's folder already can go into the library.
+    await setup.locator(".notice").filter({ hasText: "already in the game's folder" }).locator('button:has-text("to the library")').click();
+    await setup.locator(':text("went into your library")').waitFor();
+    await setup.locator('button:has-text("Bring mods from another mod manager")').click();
+    const bring = page.locator(".modal").filter({ hasText: "Import" }).last();
+    await bring.waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelectorAll(".modal").length === 1);
+    await next();
+    await setup.locator('.setup-themes button[aria-label="Newsprint"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.mode === "light" || getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#efeadf");
+    await setup.locator('[aria-label="NSFW mods"] button:has-text("Hidden")').click();
+    await next();
+    await setup.locator('[aria-label="What is in the menu"] button:has-text("Only mods")').click();
+    await page.waitForFunction(() => document.querySelectorAll(".nav-item").length < 9);
+    expect(await setup.locator('.toggle[aria-label="Share match data"]').isDisabled(), "what pauses with only mods cannot be switched");
+    // Back shows what was chosen, and a step that was seen can be opened from the top.
+    await setup.locator('.setup-steps button:has-text("Mods in the game")').click();
+    expect((await setup.locator('[role="radio"][aria-checked="true"] strong').innerText()) === "Only when I launch it from DCMM", "the choice is still there");
+    for (let i = 0; i < 4; i += 1) await next();
+    expect((await setup.innerText()).includes("Deadlock has your mods when you launch it from DCMM"), "the summary says so");
+    expect((await setup.locator('.setup-places button:has-text("Your profile")').count()) === 0, "an extra that is away is not offered");
+    await setup.locator('.setup-places button:has-text("Mods Library")').click();
+    await setup.waitFor({ state: "detached" });
+    await page.waitForSelector('.page-head h1:has-text("Mods Library")');
+  });
+  await check("setup: it can be opened again in Settings and closed at any step", async () => {
+    await settingsSection(page, "Application");
+    await page.click('button:has-text("Go through the setup again")');
+    const setup = page.locator(".modal:has(.setup-steps)");
+    await setup.locator('button:has-text("Next")').click();
+    await setup.locator('button:has-text("Skip the setup")').click();
+    await setup.waitFor({ state: "detached" });
+    expect((await page.locator(".statusbar").innerText()).includes("Mods on when launched from DCMM"), "nothing was changed");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?welcome&nogame&offline", problems);
+  await check("setup: without the game and offline it goes on, and says once what is missing", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    await setup.locator('button:has-text("Next")').click();
+    // The way to the folder is right below, so nobody is sent to Settings.
+    await setup.locator(':text("Deadlock was not found. Install it through Steam")').waitFor();
+    await setup.locator('button:has-text("Go on without the game")').click();
+    await setup.locator(':text("which DCMM does not know yet")').waitFor();
+    for (let i = 0; i < 4; i += 1) await setup.locator('button:has-text("Next")').click();
+    await setup.locator('.setup-summary :text("Is the PC online?")').waitFor();
+    const lines = await setup.locator(".setup-summary li").allInnerTexts();
+    expect(lines.length === 2 && lines[0].includes("Deadlock was not found") && lines[1].includes("Names cannot be looked up"), `one line for the game and one for the connection: ${lines.join(" | ")}`);
+    await page.keyboard.press("Escape");
+    await setup.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?welcome&walled", problems);
+  await check("setup: services that cannot be reached for the same reason share one line", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    for (let i = 0; i < 6; i += 1) await setup.locator('button:has-text("Next")').click();
+    await setup.locator('.setup-summary :text("cannot be reached")').waitFor();
+    const lines = await setup.locator(".setup-summary li").allInnerTexts();
+    expect(lines.length === 3 && lines[2].includes("GameBanana, GameBanana's pictures, GameBanana's files, the Deadlock statistics, the list of community servers and DCMM's updates cannot be reached. A firewall"), lines.join(" | "));
+    await page.keyboard.press("Escape");
+    await setup.waitFor({ state: "detached" });
   });
   await page.context().close();
 
@@ -8677,7 +8771,8 @@ try {
     await page.locator('.collection-card:has(.mod-name:text-is("Classic pack 3"))').click();
     await page.waitForSelector('.collection-title:has-text("Classic pack 3")');
     await page.waitForFunction(() => /^11 mods · \d+ in your library/.test(document.querySelector(".collection-count")?.textContent?.trim() ?? ""));
-    expect((await page.locator(".collection-page .mod-grid .mod-card").count()) === 11, "the 11 mods are listed");
+    // Each shows up once it is known what GameBanana's scan says.
+    await page.waitForFunction(() => document.querySelectorAll(".collection-page .mod-grid .mod-card").length === 11);
     await page.waitForSelector('.collection-page:has-text("1 item of this collection is not listed")');
     expect((await page.locator(".collection-description").innerText()).includes("Classic pack 3"), "the description is shown");
     const have = Number((await page.locator(".collection-count").innerText()).match(/· (\d+) in your library/)[1]);

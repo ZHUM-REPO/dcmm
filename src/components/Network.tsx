@@ -4,6 +4,7 @@
 import { Activity, Check, CircleAlert, CircleX, Copy, Gauge, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, copyText, EVENTS, on } from "../lib/api";
+import { listed } from "../lib/format";
 import { useAsync, useDraft } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { Finding, ProxySettings, ServerTime } from "../lib/types";
@@ -58,6 +59,45 @@ function explain(f: Finding, proxy: boolean): { tone: "ok" | "warning" | "error"
     default:
       return { tone: "error", text: `${f.about} cannot be reached`, help: proxy ? "Is the proxy running, and are its host and port right?" : vpn };
   }
+}
+
+/** What the services are called inside a sentence. */
+const SERVICES: Record<string, string> = {
+  gamebanana: "GameBanana",
+  pictures: "GameBanana's pictures",
+  files: "GameBanana's files",
+  stats: "the Deadlock statistics",
+  servers: "the list of community servers",
+  updates: "DCMM's updates",
+};
+
+/**
+ * What is in the way, in as few sentences as it takes: services with the same
+ * trouble share one, and where names cannot be looked up, that is the cause of
+ * the rest. Empty when everything answers.
+ */
+export function troubles(found: Finding[], proxy: boolean): string[] {
+  const failed = found.filter((f) => f.id in SERVICES && explain(f, proxy).tone === "error");
+  if (failed.length === 0) return [];
+  const lines: string[] = [];
+  const names = found.find((f) => f.id === "names" && f.result !== "ok" && explain(f, proxy).tone === "error");
+  if (names) {
+    const why = explain(names, proxy);
+    lines.push(`Names cannot be looked up (DNS): ${why.text}. ${why.help ?? ""}`.trim());
+  }
+  const rest = failed.filter((f) => !(names && f.result === "names"));
+  for (const result of new Set(rest.map((f) => f.result))) {
+    const same = rest.filter((f) => f.result === result);
+    const who = listed(same.map((f) => SERVICES[f.id]), same.length);
+    const what =
+      result === "timeout" ? `${who} did not answer in time`
+      : result === "tls" ? `the secure connection to ${who} failed`
+      : result === "blocked" ? `${who} refused access`
+      : result === "names" ? `${who} could not be found`
+      : `${who} cannot be reached`;
+    lines.push(`${what.charAt(0).toUpperCase()}${what.slice(1)}. ${explain(same[0], proxy).help ?? ""}`.trim());
+  }
+  return lines;
 }
 
 function ConnectionCheck({ proxy }: { proxy: boolean }) {

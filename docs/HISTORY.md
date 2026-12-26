@@ -841,6 +841,15 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.23.0: a setup for the first start.** Until now a window with two questions, the game's
+folder and `gameinfo.gi`. With mods only from DCMM (1.11.0), files that are there already,
+other mod managers, extras (1.12.0) and sharing match data there is more to choose, and
+most of it was only to be found by somebody who looked through Settings. The setup changes
+nothing by itself except what its own step is about, uses the same switches as Settings,
+and marks what is set. `gameinfo.gi` is only written when "Next" leaves its step. The
+connection is looked at while the first steps are read, so nobody waits for it. No account
+and no usage data are asked for: DCMM has neither.
+
 **1.22.0: small gaps.** What the last comparison with DMM had left over, none of it large
 enough for a version of its own. GameBanana's `_aRequirements` holds pairs of a name and an
 address; it can be asked for together with the files of a mod or a sound, but for a work in

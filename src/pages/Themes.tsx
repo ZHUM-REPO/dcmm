@@ -1,6 +1,7 @@
 import { Check, ClipboardPaste, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { BackdropSettings } from "../components/Backdrop";
+import { ThemeMini } from "../components/ThemeMini";
 import { Badge, Button, Modal, Notice, PageHead, Segmented } from "../components/ui";
 import { copyText } from "../lib/api";
 import {
@@ -34,37 +35,6 @@ const BLANK: Theme = {
   radius: 10,
   font: "system",
 };
-
-/** A miniature of the interface drawn with a theme's own variables. */
-function Miniature({ theme }: { theme: Theme }) {
-  return (
-    <div className="theme-mini" style={themeVariables(theme) as CSSProperties}>
-      <div className="mini-side">
-        <span className="mini-logo" />
-        <span className="mini-nav active" />
-        <span className="mini-nav" />
-        <span className="mini-nav" />
-        <span className="mini-launch" />
-      </div>
-      <div className="mini-main">
-        <span className="mini-title">Aa</span>
-        <div className="mini-cards">
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="mini-row">
-          <span className="mini-line" />
-          <span className="mini-toggle" />
-        </div>
-        <div className="mini-row">
-          <span className="mini-line short" />
-          <span className="mini-toggle off" />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 interface ColorFieldProps {
   label: string;
@@ -152,7 +122,7 @@ export function Themes() {
     return (
       <div key={theme.id} className={`theme-card${active ? " active" : ""}`}>
         <button type="button" className="theme-pick" aria-pressed={active} onClick={() => void saveSettings({ theme: theme.id })}>
-          <Miniature theme={theme} />
+          <ThemeMini theme={theme} />
           <span className="theme-name">
             {theme.name}
             {active && (

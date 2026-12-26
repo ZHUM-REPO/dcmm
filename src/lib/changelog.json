@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.23.0",
+    "date": "2026-12-26",
+    "added": [
+      "A setup for the first start, step by step: your game's folder, when Deadlock has your mods, mod files you already have, the look, and the extras. Settings > Application opens it again."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-26",
     "added": [

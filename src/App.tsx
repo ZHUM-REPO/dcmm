@@ -13,7 +13,7 @@ import { ModelPreview } from "./components/ModelPreview";
 import { LaunchModal } from "./components/LaunchModal";
 import { LinkModal } from "./components/LinkModal";
 import { Logo } from "./components/Logo";
-import { ConfirmDialog, ErrorBoundary, Toasts, Welcome } from "./components/Overlays";
+import { ConfirmDialog, ErrorBoundary, Toasts } from "./components/Overlays";
 import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
 import { DamagedFiles } from "./components/DamagedFiles";
@@ -24,6 +24,7 @@ import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SkinsTogether } from "./components/SkinsTogether";
 import { SearchBar } from "./components/SearchBar";
+import { Setup } from "./components/Setup";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
@@ -161,7 +162,7 @@ export default function App() {
       <LinkModal />
       <LaunchModal />
       <FilePick />
-      <Welcome />
+      <Setup />
       <WhatsNew />
       <DamagedFiles />
       <CrashDialog />

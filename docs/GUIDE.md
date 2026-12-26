@@ -784,6 +784,13 @@ the game is closed.
 
 ## The app itself
 
+- **Setup**: the first time it starts, DCMM goes through what matters in seven
+  small steps: the game's folder, when Deadlock has your mods (always, only when
+  you launch it from DCMM, or not yet), mod files that are already in the game's
+  folder or in another mod manager, a theme and what to show of NSFW mods, and
+  which extras you want. At the end it says what is set and whether GameBanana
+  answers. Each step can be passed over, and Settings > Application opens the
+  setup again.
 - **Its own window frame.** The title bar holds the profile chip on the left and
   "Launch without mods", "Launch modded", an "Apply" button while changes are
   waiting, and the window buttons on the right. Drag the window by it;
