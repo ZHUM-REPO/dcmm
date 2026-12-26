@@ -1,12 +1,12 @@
 {
-  "version": "1.4.0",
-  "notes": "What GameBanana's scan says about a file is looked up before a mod shows up in the store, and again before it is downloaded.",
+  "version": "1.5.0",
+  "notes": "Mod sources: choose which parts of a mod you want, and buttons on websites that open DCMM on a mod.",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.4.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.4.0-setup.exe",
-    "size": 6479330,
-    "sha256": "4213ad4d4e89659f2c075dbdb751f0a204490c197bff2981b7c08ebb74878310"
+    "name": "DCMM-1.5.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.5.0-setup.exe",
+    "size": 6485308,
+    "sha256": "ea58392d44772a2e86cc1aa98653a4511997cfaffa7aa85cabaef0f8fec3801f"
   },
-  "signature": "bbxluu22jaHR7MneXC9difhlU/Ki3OC0j5tuv05NJjAWf5qwgNArPQw1f8+saSnQOpAEHR2Ytm/pbrbK4+CDBQ=="
+  "signature": "XlHams0DB7Tx1J1SY6kcMGcMgDWXz1e5FnmzEYXzvxc7y6OvlnFLVRHac+QM6quuZXfcNHBggPdvUFMRtrAGBA=="
 }
