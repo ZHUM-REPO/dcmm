@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-12-26",
+    "added": [
+      "Autoexec.cfg: lines with commands that your version of Deadlock no longer has are named, also behind keys and aliases, and one click turns those that do nothing into comments.",
+      "Launch options: options of your own that the game does not know, such as -windowed from an old guide, say so."
+    ],
+    "changed": [
+      "The look into the game's files for the names of commands no longer tells large letters from small ones, as the game's console does not either."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-26",
     "added": [

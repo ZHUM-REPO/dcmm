@@ -282,3 +282,13 @@
   font-weight: 600;
   font-size: 13px;
 }
+
+/* Lines that name commands the game does not have. */
+.unknown-lines {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.unknown-lines code {
+  overflow-wrap: anywhere;
+}

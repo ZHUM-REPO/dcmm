@@ -479,7 +479,8 @@ without a comparison, or against one, is recorded as such and shown that way.
   intro, the developer console, the console log, high priority, controllers,
   VSync and `autoexec.cfg`, a choice of graphics API and window, and options of
   your own with a name and a switch each. They can be left out of **Launch
-  without mods**. What was typed into the old text field is taken over.
+  without mods**. What was typed into the old text field is taken over. Options of
+  your own that your version of Deadlock does not know, such as `-windowed`, say so.
 - **Questions before a launch**: a `map` command in `autoexec.cfg` (Deadlock
   would open that map at every start) and map mods that are switched on are
   asked about first: switch them off and launch, or launch anyway. The question
@@ -632,6 +633,11 @@ the game is closed.
   command that is in your file shows the value the file gives it and changes
   that line. Each was seen to count in the running game, and DCMM looks for the
   names in your installed game: a command it lacks is marked.
+- **Lines that do nothing**: game updates take commands away, and the game skips what
+  it does not know without a word. When you open or save `autoexec.cfg`, DCMM looks up
+  every command in it, those behind keys and aliases as well, in the files of your
+  installed game and names the lines it no longer has. One click puts `//` in front of
+  those that do nothing at all.
 - **Performance configs**: the Performance page keeps `gameinfo.gi` tunings
   other players share. Paste a whole file, its ConVars block or lines from a
   `.cfg`, see every setting next to the game's own value, untick what you do not

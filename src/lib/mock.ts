@@ -3961,7 +3961,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const rules = { refused: a.names.filter((n) => ["r_shadows", "r_drawskybox"].includes(n)), saved: a.names.filter((n) => ["fps_max", "cl_ragdoll_limit"].includes(n)) };
     if (params.has("nodlls")) return { checked: false, build: null, buildDate: null, missing: [], ...rules };
     const gone = params.has("oldgame") ? ["zoom_sensitivity_ratio", "citadel_shop_hide_empty_tiers"] : [];
-    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n) || n.startsWith("r_gone")), ...rules };
+    return { checked: true, build: params.has("oldgame") ? "6916" : "6942", buildDate: params.has("oldgame") ? "Dec 20 2026" : "Dec 22 2026", missing: a.names.filter((n) => gone.includes(n) || n.startsWith("r_gone") || n === "-windowed"), ...rules };
   },
   autoexec_maps: () => [...autoexec.userContent.matchAll(/^map (\S+)/gm)].map((m) => m[1]),
   autoexec_maps_off: () => {

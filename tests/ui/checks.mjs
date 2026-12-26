@@ -1203,6 +1203,30 @@ try {
     expect((await page.inputValue("textarea.editor")).includes("cl_showfps 1"), "the saved text did not come back");
   });
 
+  await check("autoexec: lines with commands the game does not have are named, and only those that do nothing become comments", async () => {
+    const editor = page.locator("textarea.editor");
+    const before = await editor.inputValue();
+    const mine = ["fps_max 240", "r_gone_with_it 1 // an old one", 'bind "F5" "r_gone_with_it 0; toggleconsole"', 'alias "+quick" "r_gone_as_well 1"', "+quick", "// r_gone_long_ago 1", 'bind "F6" "say r_gone_words"'].join("\n");
+    await editor.fill(`${before.trimEnd()}\n${mine}`);
+    expect((await page.locator(".unknown-lines").count()) === 0, "nothing is asked while the text is being written");
+    await page.keyboard.press("Control+S");
+    await page.waitForSelector(".unknown-lines");
+    const first = before.trimEnd().split("\n").length;
+    const lines = (await page.locator(".unknown-lines li").allInnerTexts()).map((l) => l.trim());
+    expect(
+      lines.join("|") === [`Line ${first + 2}: r_gone_with_it 1 // an old one`, `Line ${first + 3}: bind "F5" "r_gone_with_it 0; toggleconsole" (only r_gone_with_it)`, `Line ${first + 4}: alias "+quick" "r_gone_as_well 1"`].join("|"),
+      lines.join("|"),
+    );
+    await page.click('.notice button:has-text("Turn them into comments")');
+    const after = (await editor.inputValue()).split("\n");
+    expect(after[first + 1] === "// r_gone_with_it 1 // an old one" && after[first + 2].startsWith("bind") && after[first + 3].startsWith("// alias"), after.slice(first).join("|"));
+    expect((await page.locator(".unknown-lines li").count()) === 1, "one line is left, which still does something");
+    expect((await page.locator('.notice button:has-text("comment")').count()) === 0, "it stays as it is");
+    await editor.fill(before);
+    await page.keyboard.press("Control+S");
+    await page.waitForSelector(".unknown-lines", { state: "detached" });
+  });
+
   // ---- stats and settings ------------------------------------------------------------
   await check("stats: clicking a column header sorts, the period can be changed", async () => {
     await nav(page, "Stats");
@@ -1255,6 +1279,11 @@ try {
     await settingsSection(page, "Launch options");
     await becomes("-novid -condebug -high -vulkan +fps_max 144");
     expect((await page.locator('.toggle[aria-label="Use them without mods, too"]').getAttribute("aria-checked")) === "false", "the switch for launching without mods was kept");
+    // What the game no longer knows says so, and the rest does not.
+    await add("Old", "-windowed +r_gone_now 1");
+    await page.waitForSelector('.own-options .warning-text:has-text("-windowed and r_gone_now mean nothing to your version of Deadlock")');
+    expect((await page.locator(".own-options .warning-text").count()) === 1, "nothing about the frame limit");
+    await page.click('button[aria-label="Remove Old"]');
     // The settings search finds the page by what is on it.
     await page.fill('input[aria-label="Search settings"]', "vulkan");
     expect((await page.locator(".settings-nav-item").allInnerTexts()).join().trim() === "Launch options", "the search finds the page");
@@ -3587,7 +3616,8 @@ try {
     const head = await library.locator(".command-head").innerText();
     const total = Number(head.match(/(\d+) commands/)?.[1] ?? 0);
     expect(total >= 70 && (await library.locator(".command-row").count()) === total, `the head counts ${total} commands: ${head}`);
-    const asked = await page.evaluate(() => window.__dcmmPreview.consoleQueries);
+    // The file's own few commands are asked about by themselves.
+    const asked = (await page.evaluate(() => window.__dcmmPreview.consoleQueries)).filter((names) => names.length > 20);
     expect(asked.length === 1 && asked[0].length === total, `the game is asked once about every command: ${asked.map((a) => a.length)}`);
 
     // The file sets fps_max already: the row shows its value, and changing it rewrites that line.
@@ -3679,7 +3709,7 @@ try {
     await nav(page, "Autoexec Config");
     const library = page.locator(".command-library");
     await library.locator(".command-row").first().waitFor();
-    await page.waitForFunction(() => window.__dcmmPreview.consoleQueries.length === 1);
+    await page.waitForFunction(() => window.__dcmmPreview.consoleQueries.some((names) => names.length > 20));
     await page.waitForTimeout(300);
     const head = await library.locator(".command-head").innerText();
     expect(/\d+ commands/.test(head) && !head.includes("checked") && (await library.locator(".badge-warning").count()) === 0, `nothing is claimed: ${head}`);

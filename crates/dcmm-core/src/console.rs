@@ -13,16 +13,22 @@
 //! Being named in the files is not the same as being allowed: the game may
 //! still refuse a command in a match. It is the check that can be made
 //! without running the game.
+//!
+//! Launch options (`-novid`) are in the files as well, some as text and the
+//! rest as a number worked out from their name, which stands in the code that
+//! asks for them. A number found by chance says "known" where nothing is;
+//! one that is not found is an option no part of the game asks for.
 
 use crate::game::GamePaths;
 use crate::util;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 /// The game's program files that register console names, below `game/`.
 /// The first two must be readable, or no answer is given.
-const MODULES: [&str; 20] = [
+const MODULES: [&str; 21] = [
     "citadel/bin/win64/client.dll",
     "bin/win64/engine2.dll",
     "citadel/bin/win64/host.dll",
@@ -43,6 +49,7 @@ const MODULES: [&str; 20] = [
     "bin/win64/tier0.dll",
     "bin/win64/vphysics2.dll",
     "bin/win64/worldrenderer.dll",
+    "bin/win64/deadlock.exe",
 ];
 const NEEDED: usize = 2;
 /// Names that a line in `gameinfo.gi` does not change, and why. The game's
@@ -92,7 +99,8 @@ struct Seen {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Cache {
     files: Vec<Seen>,
-    /// Every name asked about so far, and the ones of them that were found.
+    /// Every name asked about so far, and the ones of them that were found, in
+    /// small letters: the console does not tell them apart.
     asked: BTreeSet<String>,
     found: BTreeSet<String>,
 }
@@ -103,13 +111,83 @@ pub fn is_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_NAME && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-' | b'@'))
 }
 
-/// Adds to `found` every wanted name that `bytes` holds as text between two
-/// zero bytes (or at the very start or end).
-fn scan(bytes: &[u8], wanted: &HashSet<&[u8]>, shortest: usize, longest: usize, found: &mut BTreeSet<String>) {
-    for piece in bytes.split(|b| *b == 0) {
-        if piece.len() >= shortest && piece.len() <= longest && wanted.contains(piece) {
-            // Wanted names are ASCII (see `is_name`).
-            found.insert(String::from_utf8_lossy(piece).into_owned());
+/// The number an option's name has in the game's code: the engine's own way of
+/// making numbers of names (MurmurHash2 of the name in small letters).
+fn number_of(name: &str) -> u32 {
+    const MIX: u32 = 0x5bd1_e995;
+    let name = name.to_ascii_lowercase();
+    let mut number = 0x3141_5926 ^ name.len() as u32;
+    let mut rest = name.as_bytes();
+    while let [a, b, c, d, more @ ..] = rest {
+        let mut four = u32::from_le_bytes([*a, *b, *c, *d]).wrapping_mul(MIX);
+        four ^= four >> 24;
+        number = number.wrapping_mul(MIX) ^ four.wrapping_mul(MIX);
+        rest = more;
+    }
+    if !rest.is_empty() {
+        number ^= rest.iter().rev().fold(0, |sum, b| sum << 8 | u32::from(*b));
+        number = number.wrapping_mul(MIX);
+    }
+    number ^= number >> 13;
+    number = number.wrapping_mul(MIX);
+    number ^ number >> 15
+}
+
+/// The names to look for in the program files.
+struct Wanted<'a> {
+    names: HashSet<&'a [u8]>,
+    /// The first letters, the shortest and the longest of them.
+    begins: [bool; 256],
+    lengths: std::ops::RangeInclusive<usize>,
+    /// The options among them by their numbers, and the first halves of these.
+    options: HashMap<u32, &'a str>,
+    halves: Vec<bool>,
+}
+
+impl<'a> Wanted<'a> {
+    /// `names` are names in small letters.
+    fn new(names: &'a BTreeSet<String>) -> Wanted<'a> {
+        let (mut begins, mut halves) = ([false; 256], Vec::new());
+        for name in names.iter().filter(|n| !n.is_empty()) {
+            begins[usize::from(name.as_bytes()[0])] = true;
+        }
+        let options: HashMap<u32, &str> = names.iter().filter(|n| n.starts_with('-')).map(|n| (number_of(n), n.as_str())).collect();
+        if !options.is_empty() {
+            halves = vec![false; 1 << 16];
+            for number in options.keys() {
+                halves[(number & 0xffff) as usize] = true;
+            }
+        }
+        let lengths = names.iter().map(String::len).min().unwrap_or(1)..=names.iter().map(String::len).max().unwrap_or(0);
+        Wanted { names: names.iter().map(String::as_bytes).collect(), begins, lengths, options, halves }
+    }
+
+    /// Adds to `found` every wanted name that `bytes` holds as text between
+    /// two zero bytes (or at the very start or end), and every option whose
+    /// number is anywhere in it.
+    fn look(&self, bytes: &[u8], found: &mut BTreeSet<String>) {
+        let mut small = [0u8; MAX_NAME];
+        for piece in bytes.split(|b| *b == 0) {
+            if !self.lengths.contains(&piece.len()) || piece.len() > MAX_NAME || !self.begins[usize::from(piece[0].to_ascii_lowercase())] {
+                continue;
+            }
+            let small = &mut small[..piece.len()];
+            small.copy_from_slice(piece);
+            small.make_ascii_lowercase();
+            if self.names.contains(&*small) {
+                // Wanted names are ASCII (see `is_name`).
+                found.insert(String::from_utf8_lossy(small).into_owned());
+            }
+        }
+        if self.options.is_empty() {
+            return;
+        }
+        for four in bytes.windows(4) {
+            if self.halves[usize::from(u16::from_le_bytes([four[0], four[1]]))] {
+                if let Some(option) = self.options.get(&u32::from_le_bytes([four[0], four[1], four[2], four[3]])) {
+                    found.insert((*option).to_string());
+                }
+            }
         }
     }
 }
@@ -157,31 +235,33 @@ pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
         log::info!("console names: the game's program files were not found, nothing is checked");
         return nothing(build, build_date);
     };
+    // One look at a time: pages that ask at the same moment find the kept
+    // answer of the first instead of reading everything twice.
+    static LOOK: Mutex<()> = Mutex::new(());
+    let _one = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
     let asked: Vec<&String> = names.iter().take(MAX_NAMES).collect();
     let answer = |found: &BTreeSet<String>| Known {
         checked: true,
         build: build.clone(),
         build_date: build_date.clone(),
-        missing: asked.iter().filter(|n| !found.contains(n.as_str())).map(|n| (*n).clone()).collect(),
+        missing: asked.iter().filter(|n| !found.contains(&n.to_ascii_lowercase())).map(|n| (*n).clone()).collect(),
         refused: refused.clone(),
         saved: saved.clone(),
     };
 
     let old: Cache = util::read_json(cache).ok().flatten().unwrap_or_default();
     let same_game = old.files == files;
-    if same_game && asked.iter().all(|n| old.asked.contains(n.as_str()) || !is_name(n)) {
+    if same_game && asked.iter().all(|n| !is_name(n) || old.asked.contains(&n.to_ascii_lowercase())) {
         return answer(&old.found);
     }
 
     // Look for the new names together with the ones asked before, so the
     // next question about either is answered from the cache.
-    let mut wanted_names: BTreeSet<String> = asked.iter().filter(|n| is_name(n)).map(|n| (*n).clone()).collect();
-    if same_game || old.asked.len() + wanted_names.len() <= MAX_NAMES * 2 {
-        wanted_names.extend(old.asked.iter().filter(|n| is_name(n)).cloned());
+    let mut wanted_names: BTreeSet<String> = asked.iter().filter(|n| is_name(n)).map(|n| n.to_ascii_lowercase()).collect();
+    if old.asked.len() + wanted_names.len() <= MAX_NAMES * 2 {
+        wanted_names.extend(old.asked.iter().filter(|n| is_name(n)).map(|n| n.to_ascii_lowercase()));
     }
-    let wanted: HashSet<&[u8]> = wanted_names.iter().map(|n| n.as_bytes()).collect();
-    let shortest = wanted_names.iter().map(String::len).min().unwrap_or(0);
-    let longest = wanted_names.iter().map(String::len).max().unwrap_or(0);
+    let wanted = Wanted::new(&wanted_names);
     let started = std::time::Instant::now();
     let base = game.root().join("game");
     let mut found = BTreeSet::new();
@@ -190,7 +270,7 @@ pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
         match std::fs::read(base.join(&seen.file)) {
             Ok(bytes) => {
                 read += bytes.len() as u64;
-                scan(&bytes, &wanted, shortest, longest, &mut found);
+                wanted.look(&bytes, &mut found);
             }
             Err(e) if index < NEEDED => {
                 log::warn!("console names: {} could not be read ({e}), nothing is checked", seen.file);
@@ -260,11 +340,30 @@ mod tests {
     #[test]
     fn names_are_found_only_as_whole_texts() {
         let mut found = BTreeSet::new();
-        let wanted: HashSet<&[u8]> = [b"fps_max".as_slice(), b"rate", b"sensitivity", b"m_yaw"].into_iter().collect();
-        scan(b"fps_max_ui\0x\0fps_max\0\0operate\0rate \0sensitivity_y_scale\0m_yaw", &wanted, 4, 11, &mut found);
-        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["fps_max", "m_yaw"], "not as a part of a longer text; the end of the file counts");
+        let wanted = names(&["fps_max", "rate", "sensitivity", "m_yaw", "cl_spelled"]).into_iter().collect();
+        Wanted::new(&wanted).look(b"fps_max_ui\0x\0fps_max\0\0operate\0rate \0sensitivity_y_scale\0cl_Spelled\0m_yaw", &mut found);
+        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["cl_spelled", "fps_max", "m_yaw"], "not as a part of a longer text; the end of the file counts");
         assert!(is_name("cl_hud_telemetry_ping_show") && is_name("+attack") && is_name("r_low_latency"));
         assert!(!is_name("") && !is_name("fps max") && !is_name("a;b") && !is_name(&"x".repeat(81)));
+    }
+
+    #[test]
+    fn launch_options_are_found_as_text_and_as_a_number() {
+        // Numbers seen in the game's own files.
+        const NOVID: u32 = 0x4300_7fa2;
+        const HIGH: u32 = 0xebc9_0c32;
+        const SW: u32 = 0x2579_960a;
+        for (option, number) in [("-novid", NOVID), ("-NoVid", NOVID), ("-high", HIGH), ("-sw", SW)] {
+            assert_eq!(number_of(option), number, "{option}: {:#x}", number_of(option));
+        }
+        let mut file = b"\0\0code".to_vec();
+        file.extend(NOVID.to_le_bytes());
+        file.extend(b"more\0-insecure\0");
+        file.extend(&HIGH.to_le_bytes()[..3]);
+        let mut found = BTreeSet::new();
+        let wanted = names(&["-novid", "-insecure", "-high", "-windowed", "novid"]).into_iter().collect();
+        Wanted::new(&wanted).look(&file, &mut found);
+        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["-insecure", "-novid"], "three bytes of a number are not the number");
     }
 
     #[test]
@@ -292,6 +391,7 @@ mod tests {
         kept["found"].as_array_mut().unwrap().push("gone_with_an_update".into());
         std::fs::write(&cache, kept.to_string()).unwrap();
         assert_eq!(known(&game, &cache, &asked).missing, ["not a name"], "answered from the kept answer");
+        assert_eq!(known(&game, &cache, &names(&["FPS_Max", "Gone"])).missing, ["Gone"], "the console does not tell large letters from small ones");
 
         // Another name, or an updated game, is looked up again.
         let more = known(&game, &cache, &names(&["citadel_hud_visible", "gone_with_an_update"]));

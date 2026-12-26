@@ -1,5 +1,6 @@
 import { FolderOpen, RotateCcw, Save } from "lucide-react";
 import { CommandLibrary } from "../components/CommandLibrary";
+import { UnknownCommands } from "../components/UnknownCommands";
 import { Button, Empty, Notice, PageHead, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useAsync, useDraft } from "../lib/hooks";
@@ -98,6 +99,8 @@ export function Autoexec() {
               </span>
             )}
           </p>
+
+          <UnknownCommands saved={saved} text={text} onChange={setText} />
 
           <CommandLibrary text={text} onChange={setText} />
 

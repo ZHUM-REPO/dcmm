@@ -841,6 +841,17 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.10.0: what the game does not know.** The look into the game's program files that
+marks commands of the library now goes over every name in the user's own text: of each
+statement, of the commands given to keys and aliases, and of the variables behind
+`toggle` and its kin; names the text makes itself are left out. Only the saved text is
+asked about, or each letter typed would be a name of its own and read 130 MB. Launch
+options are not in the files as text: the engine asks for them by a number made of the
+name (MurmurHash2), and that number stands in the code. All switches DCMM offers were
+found that way, and `-windowed`, `-preload`, `-refresh` or `-d3d9ex` of old guides were
+not. The console does not tell large letters from small ones, so the look does not either
+any more.
+
 **1.9.0: line-ups of a party.** `lineups.rs` takes the API's record of every two heroes
 on one team and the win rates of the heroes alone. In log-odds, a line-up is the sum of
 its heroes plus what each two of them add to that; for two heroes this comes back to

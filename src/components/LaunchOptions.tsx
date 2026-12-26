@@ -8,6 +8,7 @@ import { logger } from "../lib/log";
 import type { LaunchOptions as Options, OwnLaunchOption } from "../lib/types";
 import { useApp } from "../store/app";
 import { Button, Field, Segmented, Toggle } from "./ui";
+import { useUnknownOptions } from "./UnknownCommands";
 
 /** One entry is known by its name and options; the same twice is one. */
 const same = (a: OwnLaunchOption, b: OwnLaunchOption) => a.name === b.name && a.args === b.args;
@@ -77,6 +78,7 @@ export function LaunchOptions() {
   };
 
   const line = launchLine(launch);
+  const unknown = useUnknownOptions(launch.own.map((o) => o.args));
 
   return (
     <div className="launch-options">
@@ -117,6 +119,7 @@ export function LaunchOptions() {
               <span className="own-option-text grow">
                 {own.name && <strong>{own.name}</strong>}
                 <code className="launch-flag">{own.args}</code>
+                {unknown(own.args) && <span className="small warning-text">{unknown(own.args)}</span>}
               </span>
               <Button size="sm" variant="ghost" icon={<Pencil size={14} aria-hidden />} aria-label={`Change ${own.name || own.args}`} title="Change" onClick={() => setWriting(i)} />
               <Button

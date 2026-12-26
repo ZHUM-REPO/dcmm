@@ -128,3 +128,52 @@ export function removeCommand(text: string, name: string): string {
   }
   return out.join(nl);
 }
+
+/** Splits a statement at its spaces; what stands in quotes is one word. */
+function words(statement: string): string[] {
+  return [...statement.matchAll(/"([^"]*)"?|[^\s"]+/g)].map((m) => m[1] ?? m[0]);
+}
+
+/** A name that the console has to know for a line to do something. */
+export interface UsedName {
+  /** Zero-based line. */
+  line: number;
+  name: string;
+  /** A command that only hands on others, such as `bind`: with none of those
+   *  left it does nothing. */
+  handsOn: boolean;
+}
+
+/**
+ * The names a text needs the console to know: of every statement, of the
+ * commands a key or an alias is given, and of the variables that commands such
+ * as `toggle` change. Names the text makes itself (`alias`) are left out.
+ */
+export function usedNames(text: string): UsedName[] {
+  const own = new Set<string>();
+  const used: UsedName[] = [];
+  const bare = (name: string) => name.toLowerCase().replace(/^[+-]/, "");
+  const look = (commands: string, line: number, depth = 0) => {
+    for (const statement of parts(commands).statements) {
+      const [name, first, ...rest] = words(statement);
+      if (!name) continue;
+      const kind = name.toLowerCase();
+      const given = (kind === "alias" || kind === "bind") && rest.length > 0 && depth < 4;
+      const variable = kind === "bindtoggle" ? rest[0] : kind === "toggle" || kind === "incrementvar" ? first : undefined;
+      used.push({ line, name, handsOn: given || variable !== undefined });
+      if (kind === "alias" && first) own.add(bare(first));
+      if (given) look(rest.join(" "), line, depth + 1);
+      if (variable) used.push({ line, name: variable, handsOn: false });
+    }
+  };
+  text.split(/\r?\n/).forEach((line, i) => look(line, i));
+  return used.filter((u) => !own.has(bare(u.name)));
+}
+
+/** Turns lines into comments; each keeps its text behind the two slashes. */
+export function commentOut(text: string, lines: number[]): string {
+  return text
+    .split(/\r?\n/)
+    .map((raw, i) => (lines.includes(i) ? raw.replace(/^(\s*)/, "$1// ") : raw))
+    .join(eol(text));
+}
