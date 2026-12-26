@@ -1,12 +1,12 @@
 {
-  "version": "1.22.0",
-  "notes": "Sound mods play from their cards, and DCMM asks when a mod needs another one",
+  "version": "1.23.0",
+  "notes": "A setup for the first start, step by step",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.22.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.22.0-setup.exe",
-    "size": 6649936,
-    "sha256": "bc00b667fdf6f4a6bf296b427344fc0fa214c4ad6522fa28740029e70cac492e"
+    "name": "DCMM-1.23.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.23.0-setup.exe",
+    "size": 6648053,
+    "sha256": "7689b26e452ada79763ad761971bac576067288874de5954916e16b7b283cfa7"
   },
-  "signature": "05IBqk2TIyuI8zDWbZW6JXeyxtidPI2QsNMJdGputqKl2YBc4U1lM3A/DPlAhGEEtJvjWbnEFDv7ZQgKlyOLAA=="
+  "signature": "SpsQdDb0U0NFNmfuoqjhBTY08JBFOMwvRflqKsbuXLzPxMZZILaWGgIsaIN+M9vkTguZWRhYMonAVIamq7ojAQ=="
 }
