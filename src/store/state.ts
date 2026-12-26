@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Plugin, PluginPackage, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -24,9 +24,11 @@ export type PageId =
   | "making"
   | "player"
   | "themes"
-  | "settings";
+  | "settings"
+  /** The page of a plugin; `openPlugin` says of which. */
+  | "plugin";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "plugins" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
 
@@ -300,6 +302,7 @@ export const DEFAULT_SETTINGS: Settings = {
   discord: { enabled: false, manager: true, hero: true, mods: true, party: true, texts: {}, buttons: [], inList: "name", presets: [] },
   liveView: false,
   shareMatches: false,
+  pluginsOn: false,
   notifications: false,
   serverPresets: [],
   skinsTogether: true,
@@ -353,6 +356,9 @@ export interface AppStore {
   storeFilters: StoreFilters;
   /** What the store showed when an author's page was opened, for the way back. */
   storeBeforeAuthor: StoreFilters | null;
+  plugins: Plugin[];
+  /** Whose page is open while `page` is "plugin". */
+  openPlugin: string | null;
   /** The other mod sites somebody added. */
   sites: Site[];
   /** How far the lists that are being read are, by site. */
@@ -463,6 +469,13 @@ export interface AppStore {
   showLink: (id: string | null) => void;
   setWelcome: (open: boolean) => void;
   closeDamaged: () => void;
+
+  loadPlugins: () => Promise<void>;
+  /** Adds the package that was looked at, or updates the plugin that is there. */
+  addPlugin: (path: string, seen: PluginPackage) => Promise<boolean>;
+  enablePlugin: (id: string, on: boolean) => Promise<void>;
+  removePlugin: (plugin: Plugin) => Promise<void>;
+  showPlugin: (id: string) => void;
 
   loadSites: () => Promise<void>;
   /** Adds a site that was looked at and reads its list. */

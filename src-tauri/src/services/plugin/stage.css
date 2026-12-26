@@ -1,0 +1,25 @@
+/* The look of every plugin's page, in the colors of the theme somebody chose. */
+:root {
+  font: 14px/1.5 system-ui, "Segoe UI", sans-serif;
+  color: var(--text, #eceefb);
+  background: var(--bg, #171928);
+}
+body { margin: 0; padding: 24px 28px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+h1, h2, h3 { line-height: 1.25; margin: 0 0 8px; }
+h1 { font-size: 24px; }
+h2 { font-size: 17px; }
+[data-href] { color: var(--accent-text, #98a7fc); text-decoration: underline; cursor: pointer; }
+small, .muted { color: var(--text-muted, #a5abc9); }
+button, input, select, textarea { font: inherit; color: inherit; border: 1px solid var(--border-strong, #3c4260); border-radius: var(--radius-sm, 6px); background: var(--surface-2, #282d45); padding: 7px 12px; }
+input, select, textarea { background: var(--bg, #171928); }
+button { cursor: pointer; font-weight: 600; }
+button:hover { background: var(--surface-3, #31364f); }
+button.primary { background: var(--accent, #98a7fc); color: var(--on-accent, #10121d); border-color: transparent; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent, #98a7fc); outline-offset: 2px; }
+.card { background: var(--surface, #21263c); border: 1px solid var(--border, #2f3550); border-radius: var(--radius, 8px); padding: 16px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border, #2f3550); }
+img { max-width: 100%; }
+.stopped { color: var(--danger, #ff8a80); }

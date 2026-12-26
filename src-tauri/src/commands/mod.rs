@@ -21,6 +21,7 @@ pub mod preview;
 pub mod reinstall;
 pub mod relays;
 pub mod search;
+pub mod plugins;
 pub mod sites;
 pub mod sounds;
 pub mod storage;

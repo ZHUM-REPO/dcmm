@@ -83,7 +83,8 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 - Heroes, your matches with details, a live view of the match you play, and
   Deadlock Wrapped, from the community's Deadlock API.
 
-**And**: ten themes and your own, shortcuts, notifications, a status for
+**And**: ten themes and your own, plugins that are closed off from everything
+they do not name, shortcuts, notifications, a status for
 Discord, and a log that records what DCMM does.
 
 ## What it touches, and what goes out
@@ -96,8 +97,8 @@ put there yourself are left alone.
 
 **Over the network** it talks to GameBanana (store, downloads),
 deadlock-api.com (statistics), GitHub (its own updates), Steam, the servers in
-your list and the mod sites you add. DCMM itself has no accounts and collects nothing. Only when you
-switch it on: your status goes to the Discord app on your PC, keys
+your list, the mod sites you add and the addresses your plugins named. DCMM itself
+has no accounts and collects nothing. Only when you switch it on: your status goes to the Discord app on your PC, keys
 of matches go to deadlock-api.com, and DCMM signs in to your Steam account for
 the keys of your own matches.
 

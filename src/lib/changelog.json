@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-26",
+    "added": [
+      "Plugins: small programs by other people that add a page to DCMM. Switch them on under Settings > Plugins, then choose a plugin's .zip file.",
+      "Before you add a plugin, DCMM shows everything it may do. It runs closed off: without your files, without the internet but for the addresses it names, and without DCMM itself.",
+      "An example to try: Session Log writes down when you played and which mods were on, and shows what changed. It is in docs/plugins on DCMM's GitHub page, with a guide for making your own."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-26",
     "added": [

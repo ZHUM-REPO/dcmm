@@ -110,6 +110,13 @@ const openMod = async (name) => {
   await page.locator(`.mod-row:has-text("${name}") .row-title, .mod-row:has-text("${name}") .truncate, .mod-card:has-text("${name}") .mod-name`).first().click();
   await page.locator(".installed-head").waitFor();
 };
+/** Opens a part of the settings. */
+const openPart = async (label) => {
+  await page.click('nav button:has-text("Settings")');
+  await page.click(`.settings-nav button:has-text("${label}")`);
+};
+/** Takes the errors out of the list that a check brought about itself. */
+const meant = (...texts) => problems.splice(0, problems.length, ...problems.filter((p) => !texts.some((t) => p.includes(t))));
 const stage = () => page.locator(".preview-stage canvas");
 /** Waits until this is drawn: path ends with, VPK, shown with, look. */
 const shown = async (...parts) => page.waitForFunction((want) => (document.querySelector(".preview-stage canvas")?.dataset.shown ?? "").endsWith(want), `.vmdl|${parts.join("|")}`, { timeout: 15_000 });
@@ -8309,10 +8316,6 @@ try {
   });
 
   // ---- other mod sites
-  const openPart = async (label) => {
-    await page.click('nav button:has-text("Settings")');
-    await page.click(`.settings-nav button:has-text("${label}")`);
-  };
   const cardNames = () => page.locator(".mod-grid .mod-card .mod-name").allInnerTexts();
   /** The cards once a list with `n` of them is there and nothing is loading. */
   const cards = async (n) => {
@@ -8320,8 +8323,6 @@ try {
     return cardNames();
   };
 
-  /** Takes the errors out of the list that a check brought about itself. */
-  const meant = (...texts) => problems.splice(0, problems.length, ...problems.filter((p) => !texts.some((t) => p.includes(t))));
 
   page = await openApp(browser, "", problems);
   await check("mod sources: a site shows the addresses it uses before it is added, and its mods in the store after", async () => {
@@ -8569,6 +8570,163 @@ try {
     // Other addresses are another question of trust.
     await row.locator('button[role="switch"][aria-label="Ask before installing from Night Market"][aria-checked="true"]').waitFor();
     meant("The site uses other web addresses now");
+  });
+  await page.context().close();
+
+  // ---- plugins --------------------------------------------------------------
+
+  await check("plugins: off until somebody wants them, and added only after a look", async () => {
+    page = await openApp(browser, "", problems);
+    await openPart("Plugins");
+    expect((await page.locator('button:has-text("Look at a plugin")').count()) === 0, "nothing to add while they are off");
+    await page.click('button[role="switch"][aria-label="Run plugins"]');
+    await page.waitForSelector('.settings-section:has-text("There are none yet.")');
+    const pick = async (path) => {
+      await page.evaluate((p) => (window.__dcmmNextPick = [p]), path);
+      await page.click('button:has-text("Look at a plugin")');
+    };
+    await pick("/x/holiday-photos.zip");
+    await page.waitForSelector('.toast:has-text("there is no manifest.json in it")');
+    meant("there is no manifest.json in it");
+    await pick("/x/souls-diary.zip");
+    const look = page.locator('section[aria-label="The plugin you looked at"]');
+    await look.waitFor();
+    const text = (await look.innerText()).replace(/\s+/g, " ");
+    for (const part of ["Souls Diary", "Version 1.0.0 · by ivy", "Switch mods on and off, and change the profile", "Add mods it makes; DCMM asks you about each one", "Exchange data with api.ivy.example, also what it sees of your mods", "nobody has checked it"]) expect(text.includes(part), `the look says "${part}": ${text}`);
+    expect((await page.locator('nav button:has-text("Souls Diary")').count()) === 0, "a look adds nothing");
+    await look.locator('button:has-text("Cancel")').click();
+    await look.waitFor({ state: "detached" });
+    await pick("/x/souls-diary.zip");
+    await look.locator('button:has-text("Add this plugin")').click();
+    await page.waitForSelector('.toast:has-text(\'"Souls Diary" was added\')');
+    await look.waitFor({ state: "detached" });
+    await page.waitForSelector('nav button:has-text("Souls Diary")');
+  });
+
+  await check("plugins: a page sees the mods, and does what it was allowed to", async () => {
+    await page.click('nav button:has-text("Souls Diary")');
+    await page.waitForSelector('.plugin-head:has-text("1.0.0 · by ivy · a plugin, not part of DCMM")');
+    const frame = page.frameLocator('iframe[title="Souls Diary"]');
+    await frame.locator('#mods li:text-is("Neon Infernus")').waitFor();
+    const lines = frame.locator("#log");
+    const says = async (part) => lines.filter({ hasText: part }).waitFor();
+    await says("theme dark");
+    // What it keeps for itself.
+    const note = frame.locator('input[name="note"]');
+    const press = (what) => frame.locator(`button[data-do="${what}"]`).click();
+    await note.fill("Two wins");
+    await press("save");
+    await page.waitForSelector('.toast:has-text("Souls Diary: saved")');
+    await page.waitForTimeout(100);
+    expect((await note.inputValue()) === "", "the plugin emptied the field");
+    await page.click('.plugin-head button:has-text("Reload")');
+    await frame.locator('#mods li:text-is("Neon Infernus")').waitFor();
+    expect((await note.inputValue()) === "Two wins", "the note is there after a new start");
+    // A switch, which the page hears about itself. What was typed meanwhile stays.
+    await note.fill("Two wins and a");
+    await press("off");
+    await says("switch: null");
+    await frame.locator('#mods li:text-is("Neon Infernus")').waitFor({ state: "detached" });
+    expect((await note.inputValue()) === "Two wins and a", "the text in the field stays when the page is shown again");
+    await frame.locator('input[name="late"]').check();
+    await says("late true true");
+    // A mod is added only after the question.
+    await press("make");
+    const question = page.locator('.modal:has-text("Add a mod?")');
+    await question.waitFor();
+    expect((await question.innerText()).includes('The plugin "Souls Diary" made a mod, "Diary Cover" (7 B)'), await question.innerText());
+    await question.locator('button:has-text("Cancel")').click();
+    await says("make: false");
+    // Another question right away is not put in front of anybody.
+    await press("make");
+    await says("make refused: one at a time; wait a moment");
+    await page.waitForTimeout(3_100);
+    await press("make");
+    await question.locator('.modal-foot button:has-text("Add")').click();
+    await says("make: true");
+    await frame.locator('#mods li:text-is("Diary Cover")').waitFor();
+    // Hosts: its own, and no other.
+    await press("ask");
+    await says('own host: {"status":200,"type":"application/json"');
+    await says("other host refused: https://elsewhere.example is not one of the hosts the plugin named");
+    // A link opens after a question that shows it whole.
+    await page.waitForTimeout(3_100);
+    await frame.locator('a:has-text("Website")').click();
+    await page.waitForSelector('.modal:has-text("wants to open https://ivy.example/diary")');
+    await page.click('.modal-foot button:has-text("Cancel")');
+    meant("plugins: souls-diary asked for");
+  });
+
+  await check("plugins: one that may goes on behind the other pages, the others start anew", async () => {
+    const frame = page.frameLocator('iframe[title="Souls Diary"]');
+    await page.click('nav button:has-text("Dashboard")');
+    await page.waitForSelector("main.page");
+    expect(!(await page.locator(".plugin-stage").isVisible()), "its page is closed");
+    await page.evaluate(() => window.__dcmmPreview.tellRunning(true));
+    await page.click('nav button:has-text("Souls Diary")');
+    // It heard of the game while its page was closed.
+    await frame.locator("#log").filter({ hasText: /hidden\s+game true\s+shown/ }).waitFor();
+    await page.evaluate(() => window.__dcmmPreview.tellRunning(false));
+    await frame.locator("#log").filter({ hasText: "game false" }).waitFor();
+  });
+
+  await check("plugins: what one was not allowed, it does not get", async () => {
+    await openPart("Plugins");
+    await page.evaluate(() => (window.__dcmmNextPick = ["/x/nosy.zip"]));
+    await page.click('button:has-text("Look at a plugin")');
+    const look = page.locator('section[aria-label="The plugin you looked at"]');
+    await look.filter({ hasText: "Nothing but showing its page and remembering things for itself." }).waitFor();
+    await look.locator('button:has-text("Add this plugin")').click();
+    await page.click('nav button:has-text("Nosy")');
+    const lines = page.frameLocator('iframe[title="Nosy"]').locator("#log");
+    await lines.filter({ hasText: "150 at once" }).waitFor({ timeout: 15_000 });
+    const log = await lines.innerText();
+    expect(!log.includes("GOT IT"), log);
+    // Its page has only what can do no harm.
+    const got = await page.frameLocator('iframe[title="Nosy"]').locator("#plugin").evaluate((root) => ({
+      others: root.querySelectorAll("script, style, iframe, form, svg a, [href], [action], [ping], [target], [formaction], [type=submit], [type=password]").length,
+      acts: [...root.querySelectorAll("*")].flatMap((e) => [...e.attributes]).filter((a) => /^on|javascript:/i.test(a.name + a.value)).length,
+      pictures: [...root.querySelectorAll("img")].map((i) => i.getAttribute("src")).join(),
+      named: root.querySelectorAll("img[name]").length,
+      links: [...root.querySelectorAll("[data-href]")].map((a) => a.id).join(),
+      secret: root.querySelector("#secret").type,
+    }));
+    expect(got.others === 0 && got.acts === 0 && got.named === 0 && got.links === "web" && got.secret === "text" && !got.pictures.includes("example.com"), JSON.stringify(got));
+    for (const part of ['mods: its manifest does not ask for "library.read"', 'switch: its manifest does not ask for "library.change"', 'game: its manifest does not ask for "game"', "fetch: it named no hosts", "file: only files of its package can be read", 'add: its manifest does not ask for "mods.add"', 'constructor: DCMM knows no "constructor"', "refused, it asks too often"]) expect(log.includes(part), `"${part}" in ${log}`);
+    // One that never stops talking is stopped, and DCMM goes on.
+    await page.frameLocator('iframe[title="Nosy"]').locator('button[data-do="flood"]').click();
+    await page.frameLocator('iframe[title="Nosy"]').locator('.stopped:has-text("it sends more than DCMM can take")').waitFor();
+    // Without "background" it ends when its page is closed.
+    await page.click('nav button:has-text("Dashboard")');
+    await page.waitForSelector('iframe[title="Nosy"]', { state: "detached" });
+    expect((await page.locator('iframe[title="Souls Diary"]').count()) === 1, "the other one goes on");
+    meant("plugins: nosy asked for", "plugins: nosy:");
+  });
+
+  await check("plugins: a newer version shows what it wants more, and removing asks first", async () => {
+    await openPart("Plugins");
+    await page.evaluate(() => (window.__dcmmNextPick = ["/x/souls-diary-2.zip"]));
+    await page.click('button:has-text("Look at a plugin")');
+    const look = page.locator('section[aria-label="The plugin you looked at"]');
+    await look.filter({ hasText: "You have version 1.0.0. This one takes its place" }).waitFor();
+    await look.locator('li:has-text("Exchange data with api.ivy.example and ads.example"):has(.badge:has-text("New"))').waitFor();
+    expect((await look.locator(".badge").count()) === 1, "only the hosts are new");
+    await look.locator('button:has-text("Change to 2.0.0")').click();
+    await page.waitForSelector('.toast:has-text("is now version 2.0.0")');
+    const row = page.locator('ul[aria-label="Your plugins"] li.site-row:has-text("Souls Diary")');
+    await row.filter({ hasText: "Version 2.0.0" }).waitFor();
+    // Switched off, it does not run and has no place in the menu.
+    await row.locator('button[role="switch"][aria-label="Switch Souls Diary off"]').click();
+    await page.waitForSelector('nav button:has-text("Souls Diary")', { state: "detached" });
+    await page.waitForSelector('iframe[title="Souls Diary"]', { state: "detached" });
+    await row.locator('button:has-text("Remove")').click();
+    await page.waitForSelector('.modal:has-text("Your mods stay as they are.")');
+    await page.click('.modal-foot button:has-text("Remove")');
+    await row.waitFor({ state: "detached" });
+    // The switch for all of them.
+    await page.click('button[role="switch"][aria-label="Run plugins"]');
+    await page.waitForSelector('nav button:has-text("Nosy")', { state: "detached" });
+    expect((await page.locator("iframe.plugin-frame").count()) === 0, "nothing runs any more");
   });
   await page.context().close();
 } finally {

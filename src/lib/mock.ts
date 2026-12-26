@@ -11,6 +11,7 @@ import { hintTiming } from "./hints";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { RELEASES } from "./changelog";
 import { commandWatch, gameWatch, launchTiming } from "./launchTiming";
+import { pluginMock } from "./mockPlugins";
 import { type SiteRequest, siteMock } from "./mockSites";
 import { isUnchanged, type Recolor } from "./recolor";
 import type {
@@ -71,6 +72,7 @@ import type {
   ImportDone,
   ImportModPreview,
   ImportOptions,
+  ImportOutcome,
   ImportPreview,
   InstalledMod,
   ItemRef,
@@ -272,6 +274,7 @@ let settings: Settings = {
   // ?discord: switched on, with texts of the player's own for matches.
   liveView: params.has("live"),
   shareMatches: false,
+  pluginsOn: params.has("plugins"),
   notifications: params.has("notices"),
   serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, party: true, texts: params.has("discord") ? { match: discordOwn({ top: "Losing as {hero}" }) } : {}, buttons: [], inList: "name", presets: [] },
@@ -3505,6 +3508,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   ...sitesMade.commands,
+  ...pluginMock({ params, now, add: (name) => commands.import_files({ paths: [`${name}.vpk`] }) as Promise<ImportOutcome> }),
 
   list_downloads: () => downloads,
   download_mod: (a: { request: SiteRequest }) => {

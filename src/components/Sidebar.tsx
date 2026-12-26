@@ -5,6 +5,7 @@ import { useApp } from "../store/app";
 import { activeDownloads } from "../store/selectors";
 import type { PageId } from "../store/state";
 import { Logo } from "./Logo";
+import { PluginIcon } from "./PluginStage";
 
 interface NavEntry {
   id: PageId;
@@ -61,6 +62,11 @@ export function Sidebar() {
   const narrow = useMedia("(max-width: 780px)");
   const collapsed = chosen || narrow;
   const setCollapsed = useApp((s) => s.setSidebarCollapsed);
+  const pluginsOn = useApp((s) => s.settings.pluginsOn);
+  const allPlugins = useApp((s) => s.plugins);
+  const plugins = pluginsOn ? allPlugins.filter((p) => p.enabled) : [];
+  const openPlugin = useApp((s) => s.openPlugin);
+  const showPlugin = useApp((s) => s.showPlugin);
 
   const current = PARENT[page] ?? page;
   // The library always shows how many mods are installed, downloads only
@@ -110,6 +116,22 @@ export function Sidebar() {
             })}
           </div>
         ))}
+        {plugins.length > 0 && (
+          <div className="nav-group">
+            <div className="nav-title">Plugins</div>
+            {plugins.map((plugin) => {
+              const active = page === "plugin" && openPlugin === plugin.id;
+              return (
+                <button key={plugin.id} type="button" className={`nav-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined} aria-label={plugin.name} title={collapsed ? plugin.name : undefined} onClick={() => showPlugin(plugin.id)}>
+                  <span className="nav-icon" aria-hidden>
+                    <PluginIcon plugin={plugin} />
+                  </span>
+                  <span className="nav-label">{plugin.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {!narrow && (

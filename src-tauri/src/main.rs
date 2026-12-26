@@ -248,6 +248,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Http::new(&proxy, None)
     })?;
     let sites = dcmm_core::sites::Book::open(manager.paths().sites_dir());
+    let plugins = dcmm_core::plugins::Shelf::open(manager.paths().plugins_dir());
     let (discord, discord_woken) = services::discord::Discord::new();
     let state = AppState {
         manager: Arc::new(Mutex::new(manager)),
@@ -272,6 +273,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         match_data: Default::default(),
         seen_configs: Default::default(),
         sites: Mutex::new(sites),
+        plugins: Mutex::new(plugins),
         data_dir: data_dir.clone(),
         log_dir,
     };
@@ -470,6 +472,11 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
+        // The pages of plugins, read beside the thread that draws the window.
+        .register_asynchronous_uri_scheme_protocol(services::plugins::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(services::plugins::answer(&app, request.uri())));
+        })
         .setup(setup)
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -544,6 +551,15 @@ fn main() {
             commands::library::share_import,
             commands::library::shuffle_get,
             commands::library::shuffle_set,
+            commands::plugins::plugins_list,
+            commands::plugins::plugin_look,
+            commands::plugins::plugin_add,
+            commands::plugins::plugin_enable,
+            commands::plugins::plugin_remove,
+            commands::plugins::plugin_kept,
+            commands::plugins::plugin_keep,
+            commands::plugins::plugin_fetch,
+            commands::plugins::plugin_add_mod,
             commands::sites::sites_list,
             commands::sites::site_look,
             commands::sites::site_add,

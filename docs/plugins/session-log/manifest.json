@@ -1,0 +1,19 @@
+{
+  "format": "dcmm-plugin",
+  "api": 1,
+  "id": "session-log",
+  "name": "Session Log",
+  "version": "1.0.0",
+  "author": "DCMM",
+  "description": "Writes down when you played Deadlock and which mods were on, so you can see what changed since everything was fine.",
+  "homepage": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/plugins",
+  "icon": "icon.svg",
+  "script": "plugin.js",
+  "style": "look.css",
+  "may": [
+    "library.read",
+    "game",
+    "background"
+  ],
+  "hosts": []
+}

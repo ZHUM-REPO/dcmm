@@ -19,6 +19,7 @@ import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
+import { pluggingActions } from "./plugging";
 import { searchingActions } from "./searching";
 import { sitingActions } from "./siting";
 import { ALL_MODS, type AppStore, type Choice, DEFAULT_SETTINGS, DEFAULT_SITE_VIEW, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
@@ -56,6 +57,8 @@ export const useApp = create<AppStore>((set, get) => ({
   settingsSection: "game",
   storeFilters: rememberedStoreFilters(),
   storeBeforeAuthor: null,
+  plugins: [],
+  openPlugin: null,
   sites: [],
   siteReading: {},
   siteView: DEFAULT_SITE_VIEW,
@@ -284,6 +287,7 @@ export const useApp = create<AppStore>((set, get) => ({
       // A crash while DCMM was closed, or one that was not answered.
       void get().loadCrash();
       void get().loadSites();
+      void get().loadPlugins();
       // Downloads that finished before this window opened are old news.
       const downloads = await api.listDownloads().catch(() => [] as DownloadItem[]);
       for (const item of downloads) {
@@ -628,6 +632,7 @@ export const useApp = create<AppStore>((set, get) => ({
   ...libraryActions(set, get),
   ...searchingActions(set, get),
   ...sitingActions(set, get),
+  ...pluggingActions(set, get),
 }));
 
 // -- selectors ---------------------------------------------------------------

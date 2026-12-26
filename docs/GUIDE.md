@@ -771,6 +771,36 @@ the game is closed.
   shows its license, and lists every package it ships with that package's own
   license text.
 
+### Plugins
+
+A plugin is a small program by somebody else that adds a page to DCMM, with an entry
+in the menu on the left. **Settings > Plugins** has them. They are off until you
+switch **Run plugins** on.
+
+A plugin comes as a `.zip` file. **Look at a plugin…** reads it and shows who made it
+and everything it may do before you add it:
+
+- see your mods and profiles;
+- switch mods on and off and change the profile;
+- add mods it makes (DCMM asks you about each one);
+- know whether Deadlock is running;
+- keep working while its page is closed;
+- exchange data with web addresses, which it has to name.
+
+What is not in that list it cannot do. Nobody checks plugins, so they run closed off:
+without your files, without the internet but for the addresses they named, and without
+DCMM itself. What a plugin may see, it can also pass on to those addresses, so add only
+plugins from people you trust. The line above its page says whose it is; a plugin never
+needs your password.
+
+For a newer version, look at its file in the same way. DCMM marks what it wants to do
+more than the one you have, and keeps what the plugin remembered. The switch beside a
+plugin turns it off, **Remove** deletes it and all it kept.
+
+An example is [Session Log](plugins/session-log.zip): it writes down when you played and
+which mods were on, and shows what changed since the time before. How to make one is in
+[plugins/README.md](plugins/README.md).
+
 ### Automatic updates
 
 DCMM keeps itself up to date. A copy that was installed with the setup

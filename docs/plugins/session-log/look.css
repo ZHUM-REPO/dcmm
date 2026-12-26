@@ -1,0 +1,17 @@
+.sessions {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.sessions p {
+  margin: 4px 0 0;
+}
+
+.came {
+  color: var(--success);
+}
+
+.went {
+  color: var(--danger);
+}

@@ -107,6 +107,11 @@ impl AppPaths {
         self.root.join("sites")
     }
 
+    /// The plugins somebody added ([`crate::plugins`]).
+    pub fn plugins_dir(&self) -> PathBuf {
+        self.root.join("plugins")
+    }
+
     /// A search for a broken mod that is going on.
     pub fn search_file(&self) -> PathBuf {
         self.store_dir().join("search.json")

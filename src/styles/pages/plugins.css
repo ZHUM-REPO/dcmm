@@ -1,0 +1,56 @@
+/* Plugins: the page of one, and their list in the settings. */
+
+.plugin-stage {
+  grid-column: 2;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.plugin-stage[hidden] {
+  display: none;
+}
+
+/* Says whose page this is; no plugin can draw over it. */
+.plugin-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 4px 14px 4px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.plugin-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
+
+.plugin-frame[hidden] {
+  display: none;
+}
+
+.plugin-icon {
+  object-fit: contain;
+}
+
+.plugin-about {
+  margin: 0;
+}
+
+.plugin-may {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.plugin-may li {
+  margin: 2px 0;
+}

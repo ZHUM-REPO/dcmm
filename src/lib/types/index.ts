@@ -9,6 +9,7 @@ export type * from "./library";
 export type * from "./matches";
 export type * from "./perf";
 export type * from "./player";
+export type * from "./plugins";
 export type * from "./servers";
 export type * from "./settings";
 export type * from "./sites";

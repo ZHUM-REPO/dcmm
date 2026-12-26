@@ -841,6 +841,23 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.3.0: plugins.** Wanted on 26 December 2026 together with the mod sources, with
+a warning. A plugin is a `.zip` with a manifest and one script
+(`dcmm_core::plugins` reads and keeps them; `docs/plugins` has the format and an
+example). The first design showed the plugin's own page in a sandboxed frame. A page
+made to break out of it did not get to DCMM or the files, but in Chromium it did
+reach the internet: through WebRTC, a `<link rel="prerender">` and the address of an
+inner frame, none of which a Content-Security-Policy stops before the connection. So
+the script runs in a worker, where none of these exist and `fetch` and the like are
+stopped by the policy, and the frame's page is DCMM's own
+(`src-tauri/src/services/plugin/stage.js`): it takes HTML from the worker, builds it
+anew from a list of elements and attributes, and changes only what is different. The
+same attempts now reach nothing; Chromium's net log names no host. Messages are
+answered in the window (`src/lib/plugins/answers.ts`), which looks at the manifest
+for each of them; hosts are checked once more in the shell, also after redirects
+(`services::plugins::ask`). A plugin that never stops sending is ended; one that
+never stops computing slows nothing down but itself.
+
 **1.2.0: updates for mods from other sites.** "Check for updates" (and the check at
 the start) reads the lists of the sites that mods of the library came from again,
 unless that was done in the last five minutes, and `dcmm_core::sites::updates` holds

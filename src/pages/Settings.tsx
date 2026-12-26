@@ -8,6 +8,7 @@ import { About } from "../components/About";
 import { DiscordPart } from "../components/Discord";
 import { MatchDataPart } from "../components/MatchDataPart";
 import { ModSourcesPart } from "../components/ModSources";
+import { PluginsPart } from "../components/PluginsPart";
 import { NetworkPart } from "../components/Network";
 import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
@@ -836,6 +837,10 @@ export function SettingsPage() {
 
       <Section id="sources" title="Mod sources" sub="Other sites than GameBanana whose mods the Mods Store can show.">
         <ModSourcesPart />
+      </Section>
+
+      <Section id="plugins" title="Plugins" sub="Small programs by other people that add a page to DCMM.">
+        <PluginsPart />
       </Section>
 
       <Section id="matches" title="Match data" sub="Helps the service behind the Stats pages to know more matches, yours among them.">

@@ -114,6 +114,8 @@ export interface Settings {
   liveView: boolean;
   /** The keys to the data of matches go to deadlock-api.com. */
   shareMatches: boolean;
+  /** Plugins, small programs by other people, may run in the window. */
+  pluginsOn: boolean;
   /** Messages while another window is in front are shown by the system as well. */
   notifications: boolean;
   /** Choices of places for the Server Picker. */

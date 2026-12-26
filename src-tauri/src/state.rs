@@ -88,6 +88,8 @@ pub struct AppState {
     pub match_data: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
+    /// The plugins somebody added.
+    pub plugins: Mutex<dcmm_core::plugins::Shelf>,
     /// The other sites somebody added, and what they list.
     pub sites: Mutex<dcmm_core::sites::Book>,
     pub data_dir: PathBuf,
@@ -104,6 +106,10 @@ pub fn lock(manager: &SharedManager) -> MutexGuard<'_, Manager> {
 }
 
 impl AppState {
+    pub fn plugins(&self) -> MutexGuard<'_, dcmm_core::plugins::Shelf> {
+        self.plugins.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn sites(&self) -> MutexGuard<'_, dcmm_core::sites::Book> {
         self.sites.lock().unwrap_or_else(|e| e.into_inner())
     }

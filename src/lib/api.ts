@@ -87,6 +87,10 @@ import type {
   PerfView,
   PicturesRequest,
   PlayableMaps,
+  Plugin,
+  PluginAsked,
+  PluginManifest,
+  PluginPackage,
   Player,
   PlayerItems,
   PlayerOverview,
@@ -451,6 +455,33 @@ export const api = {
     call<LibraryState>("link_mod", { id, model, itemId }),
   unlinkMod: (id: string) => call<LibraryState>("unlink_mod", { id }),
 
+  // plugins
+  plugins: () => call<Plugin[]>("plugins_list"),
+  /** What is in a package; nothing is kept. */
+  pluginLook: (path: string) => call<PluginPackage>("plugin_look", { path }),
+  /** Adds the package that was looked at. `seen` is what was shown of it. */
+  pluginAdd: (path: string, seen: PluginManifest) => call<Plugin[]>("plugin_add", { path, seen }),
+  pluginEnable: (id: string, on: boolean) => call<Plugin[]>("plugin_enable", { id, on }),
+  pluginRemove: (id: string) => call<Plugin[]>("plugin_remove", { id }),
+  pluginKept: (id: string) => call<Record<string, unknown>>("plugin_kept", { id }),
+  pluginKeep: (id: string, value: unknown) => call<void>("plugin_keep", { id, value }),
+  /** Asks one of the hosts a plugin named. */
+  pluginFetch: async (id: string, asked: PluginAsked) => {
+    const packed = await bytesOf("plugin_fetch", { id, asked });
+    const length = new DataView(packed).getUint32(0, true);
+    const about = JSON.parse(new TextDecoder().decode(new Uint8Array(packed, 4, length))) as { status: number; type: string };
+    return { ...about, bytes: packed.slice(4 + length) };
+  },
+  /** Adds a mod that a plugin made: the bytes of a VPK. */
+  pluginAddMod: (id: string, name: string, bytes: Uint8Array) => {
+    const about = new TextEncoder().encode(JSON.stringify({ id, name }));
+    const packed = new Uint8Array(4 + about.length + bytes.length);
+    new DataView(packed.buffer).setUint32(0, about.length, true);
+    packed.set(about, 4);
+    packed.set(bytes, 4 + about.length);
+    return call<ImportOutcome>("plugin_add_mod", packed);
+  },
+
   // other mod sites
   sites: () => call<Site[]>("sites_list"),
   /** What a site says about itself; nothing is kept. */
@@ -717,6 +748,14 @@ export async function pickVpk(): Promise<string | null> {
     title: "Choose a .vpk file",
     filters: [{ name: "Valve pak", extensions: ["vpk"] }],
   });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** File picker for the package of a plugin; `null` when cancelled. */
+export async function pickPlugin(): Promise<string | null> {
+  if (!isTauri) return previewPick()?.[0] ?? "/preview/souls-diary.zip";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, title: "Choose a plugin", filters: [{ name: "Plugin", extensions: ["zip"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

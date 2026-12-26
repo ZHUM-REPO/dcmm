@@ -131,7 +131,7 @@ Marks used below:
 | Place of messages, and one for each operation with its progress (after 2.4) | since 0.119.0: six places to choose from in **Settings > Application**; a download has one message with its progress |
 | Discord game presence | since 0.106.0: **Settings > Discord** (off until switched on) shows where the player is in Deadlock, the hero with a picture and how many mods are on. Since 0.120.0 like DMM's next version: the size of the party (can be left out), own texts and pictures for everything, for each of ten parts of the game and for each hero, two buttons, what the list of members says, presets that can be given away as a code, and what Discord refuses is said. DMM also names the kind of match; it guesses it from the number of players, so DCMM leaves it out |
 | Squads and friends (**S**, account) | no |
-| Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links. Since 1.1.0 mod sources in the same format: **Settings > Mod sources**, "Mods from" in the store, and a question before every install; since 1.2.0 with updates for their mods. Plugins follow |
+| Plugins, mod sources, browser builders, 1-click installs from other sites (**R** experimental) | `dcmm:` links. Since 1.1.0 mod sources in the same format: **Settings > Mod sources**, "Mods from" in the store, and a question before every install; since 1.2.0 with updates for their mods. Since 1.3.0 plugins: **Settings > Plugins**, a page each, closed off from files, the internet and DCMM but for what stands in their manifest |
 | Telemetry and sign-in | none, on purpose |
 
 ## What cannot be taken over as it is
@@ -203,8 +203,8 @@ Steam login for it. 0.123.0 to 0.126.0 are the rest of the clean-up, and
 first:
 
 1. Plugins and other sources of mods, with a warning before anything from them
-   is installed (decided on 26 December 2026). 1.1.0 has the sources and
-   1.2.0 updates for their mods; plugins come next.
+   is installed (decided on 26 December 2026). 1.1.0 has the sources,
+   1.2.0 updates for their mods, and 1.3.0 plugins.
 2. What GameBanana's own scan says about a mod's files, looked up before the mod
    shows up in the store (asked for on the same day).
 

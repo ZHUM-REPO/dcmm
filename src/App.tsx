@@ -1,6 +1,7 @@
 import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
+import { PluginStage } from "./components/PluginStage";
 import { SiteModModal } from "./components/SiteModModal";
 import { InstalledModal } from "./components/InstalledModal";
 import { HeroPictures } from "./components/HeroPictures";
@@ -46,7 +47,7 @@ import { useApp } from "./store/app";
 import type { PageId } from "./store/state";
 import { Wrapped } from "./wrapped/Wrapped";
 
-const PAGES: Record<PageId, () => React.JSX.Element> = {
+const PAGES: Record<Exclude<PageId, "plugin">, () => React.JSX.Element> = {
   dashboard: Dashboard,
   browse: Browse,
   library: Library,
@@ -127,7 +128,7 @@ export default function App() {
     );
   }
 
-  const Page = PAGES[page];
+  const Page = page === "plugin" ? null : PAGES[page];
   return (
     <div className="app">
       <Backdrop />
@@ -139,11 +140,14 @@ export default function App() {
       </div>
       <div className="app-body">
         <Sidebar />
-        <main className="page" key={page === "autoexec" || page === "themes" ? "settings" : page}>
-          <ErrorBoundary>
-            <Page />
-          </ErrorBoundary>
-        </main>
+        {Page && (
+          <main className="page" key={page === "autoexec" || page === "themes" ? "settings" : page}>
+            <ErrorBoundary>
+              <Page />
+            </ErrorBoundary>
+          </main>
+        )}
+        <PluginStage />
       </div>
       <StatusBar />
       <Wrapped />
