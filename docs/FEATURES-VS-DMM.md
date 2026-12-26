@@ -100,6 +100,7 @@ Marks used below:
 | Background image behind the app (URL or file, opacity, blur) | since 0.70.0: from a file or a link, with strength and blur; themes and the theme builder were there before |
 | 18 interface languages | English |
 | Customizable keyboard shortcuts (**2.4**), menu bar, zoom | since 0.71.0: shortcuts for pages, settings, launching and the window, each can be changed; zoom from 70 to 160 %. No menu bar |
+| Seasonal themes (Halloween, Christmas, New Year, Lunar New Year, Easter) with small games and hidden finds, by themselves | since 1.24.0, with DCMM's own colors, drawings and games; DCMM asks first, or does so always or never |
 | Volume for audio previews; reduced-motion and decoration switches | since 0.72.0: the volume previews start at, and Movement (as in Windows, reduced, full); the background pattern has a switch of its own |
 
 ## 7. Game setup, launch and recovery
@@ -148,8 +149,20 @@ Marks used below:
   crosshairs, squads, announcements and the mod of the week. Using that API
   from another application needs the DMM team's permission. Where a
   server-less form makes sense it is named in the table.
-- Next-match skins touch the running game; DMM's own page carries a warning.
-  They are left out unless asked for explicitly.
+- Next-match skins and DMM's live test touch the running game; DMM's own page
+  carries a warning. They are left out unless asked for explicitly.
+- Browser builders send a mod to DMM through a bridge between DMM and certain
+  websites. Those sites do not know DCMM: a VPK made there is downloaded and
+  dropped into DCMM's window. A site that wants to can use DCMM's own links.
+- Themes made for streamers and artists, with their pictures and names, belong to
+  them and to DMM. DCMM has its own, and any theme can be made or pasted in.
+- The records of the other players in a live match: DCMM shows none, on purpose.
+- Passing on the keys of friends' matches, or of matches from a list of the
+  service: DCMM passes on only those of the player's own.
+
+DMM was compared for the last time on 26 December 2026: its source as of 14
+December (2.4.0), its documentation page by page, its list of changes, and every
+text of its interface.
 
 ## Suggested order
 
@@ -227,6 +240,7 @@ first:
    has the public list of community servers, and 1.21.0 fetches what such a server needs.
 5. The small things that were left: 1.22.0 has sounds that play from their cards, the
    question about mods that others need, the shuffle for all heroes, and the search by
-   number or address. 1.23.0 has the setup for the first start.
+   number or address. 1.23.0 has the setup for the first start, and 1.24.0 dresses up
+   for the seasons.
 
 Other interface languages come last.

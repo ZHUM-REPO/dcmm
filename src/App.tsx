@@ -22,6 +22,7 @@ import { Backdrop } from "./components/Backdrop";
 import { useShortcuts } from "./components/Shortcuts";
 import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
+import { SeasonFind, SeasonLook } from "./components/season/Season";
 import { SkinsTogether } from "./components/SkinsTogether";
 import { SearchBar } from "./components/SearchBar";
 import { Setup } from "./components/Setup";
@@ -133,6 +134,7 @@ export default function App() {
   return (
     <div className="app">
       <Backdrop />
+      <SeasonLook />
       <div>
         <TitleBar />
         <AppUpdateBar />
@@ -142,11 +144,14 @@ export default function App() {
       <div className="app-body">
         <Sidebar />
         {Page && (
-          <main className="page" key={page === "autoexec" || page === "themes" ? "settings" : page}>
-            <ErrorBoundary>
-              <Page />
-            </ErrorBoundary>
-          </main>
+          <div className="page-frame">
+            <main className="page" key={page === "autoexec" || page === "themes" ? "settings" : page}>
+              <ErrorBoundary>
+                <Page />
+              </ErrorBoundary>
+            </main>
+            <SeasonFind page={page} />
+          </div>
         )}
         <PluginStage />
       </div>

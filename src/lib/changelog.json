@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.24.0",
+    "date": "2026-12-26",
+    "added": [
+      "DCMM can dress up for Halloween, Christmas, New Year, Lunar New Year and Easter: its own colors, something in the air, things hidden on its pages, and a small game for each. It asks first; Settings > Application has \"Always\" and \"Never\", and lets you try each one on at any time."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.23.0",
     "date": "2026-12-26",
     "added": [

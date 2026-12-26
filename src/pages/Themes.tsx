@@ -14,6 +14,7 @@ import {
   type Theme,
   type ThemeFont,
 } from "../lib/themes";
+import { isDressed, SEASONS, setSeasonColors, useSeason } from "../lib/seasons";
 import { useApp } from "../store/app";
 
 const FONTS: { value: ThemeFont; label: string }[] = [
@@ -67,6 +68,8 @@ function ColorField({ label, value, onChange }: ColorFieldProps) {
 
 export function Themes() {
   const activeId = useApp((s) => s.settings.theme);
+  const season = useSeason((s) => s.season);
+  const seasonColors = useSeason((s) => s.colors && isDressed(s));
   const custom = useApp((s) => s.customThemes);
   const saveSettings = useApp((s) => s.saveSettings);
   const setCustomThemes = useApp((s) => s.setCustomThemes);
@@ -79,13 +82,19 @@ export function Themes() {
 
   const edit = (patch: Partial<Theme>) => setDraft((d) => (d ? { ...d, ...patch } : d));
 
+  /** One that is picked is to be seen: the season's colors make way. */
+  const pick = async (id: string) => {
+    if (seasonColors) setSeasonColors(false);
+    await saveSettings({ theme: id });
+  };
+
   const saveDraft = async () => {
     if (!draft) return;
     const name = draft.name.trim() || "My theme";
     const id = draft.id || `custom-${Date.now().toString(36)}`;
     const theme: Theme = { ...draft, id, name };
     await setCustomThemes([...custom.filter((t) => t.id !== id), theme]);
-    await saveSettings({ theme: id });
+    await pick(id);
     setDraft(null);
     toast("success", `Theme "${name}" saved and applied`);
   };
@@ -121,7 +130,7 @@ export function Themes() {
     const active = theme.id === activeId;
     return (
       <div key={theme.id} className={`theme-card${active ? " active" : ""}`}>
-        <button type="button" className="theme-pick" aria-pressed={active} onClick={() => void saveSettings({ theme: theme.id })}>
+        <button type="button" className="theme-pick" aria-pressed={active} onClick={() => void pick(theme.id)}>
           <ThemeMini theme={theme} />
           <span className="theme-name">
             {theme.name}
@@ -190,6 +199,18 @@ export function Themes() {
           </>
         }
       />
+      {season && seasonColors && (
+        <Notice
+          tone="info"
+          actions={
+            <Button size="sm" onClick={() => setSeasonColors(false)}>
+              Show my theme
+            </Button>
+          }
+        >
+          DCMM wears the colors of {SEASONS[season.id].name} at the moment. A theme you pick here takes their place.
+        </Notice>
+      )}
 
       <div className="theme-grid">{BUILT_IN_THEMES.map(card)}</div>
 

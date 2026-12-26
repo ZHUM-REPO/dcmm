@@ -14,7 +14,8 @@ import { applyNsfwBlur } from "../lib/mature";
 import { readPref, writePref } from "../lib/prefs";
 import { single } from "../lib/telling";
 import { parseChanges } from "../lib/shortcuts";
-import { type Theme, applyTheme, findTheme, parseTheme } from "../lib/themes";
+import { wear } from "../lib/seasons";
+import { type Theme, findTheme, parseTheme } from "../lib/themes";
 import type {
   AppUpdateStatus,
   Damage,
@@ -265,7 +266,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await kept("nsfw-choices")) });
       set({ shortcutChanges: parseChanges(await kept("shortcuts")) });
       applyNsfwBlur(boot.settings.nsfwBlur);
-      applyTheme(findTheme(boot.settings.theme, customThemes));
+      wear(findTheme(boot.settings.theme, customThemes));
       // The picture behind the app is not needed to start: it follows.
       void api
         .backgroundGet()
@@ -583,7 +584,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (patch.storeScrolling !== undefined) get().setStoreFilters({ page: 1 });
       get().setLibrary(saved.library);
       if (patch.theme !== undefined) {
-        applyTheme(findTheme(saved.settings.theme, get().customThemes));
+        wear(findTheme(saved.settings.theme, get().customThemes));
       }
       if (patch.nsfwBlur !== undefined) applyNsfwBlur(saved.settings.nsfwBlur);
       // Not remembered: nothing stays on disk. Remembered: what was chosen
@@ -610,7 +611,7 @@ export const useApp = create<AppStore>((set, get) => ({
   setCustomThemes: async (customThemes) => {
     set({ customThemes });
     await get().run("themes", () => api.storeSet("themes", customThemes));
-    applyTheme(findTheme(get().settings.theme, customThemes));
+    wear(findTheme(get().settings.theme, customThemes));
   },
 
   loadFollows: async () => {

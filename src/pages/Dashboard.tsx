@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ListenButton } from "../components/ListenButton";
 import { ModCard } from "../components/ModCard";
+import { SeasonNotice } from "../components/season/Season";
 import { StorageNotice } from "../components/Storage";
 import { useVeil } from "../lib/useMature";
 import { PatchList } from "../components/PatchNotes";
@@ -335,6 +336,7 @@ export function Dashboard() {
       <PageHead title="Dashboard" sub="Discover the most liked and popular mods" />
 
       <StorageNotice />
+      <SeasonNotice />
       {!game.found && (
         <Notice tone="danger" actions={<Button size="sm" onClick={() => openSettings("game")}>Open settings</Button>}>
           <strong>{game.problem ?? "Deadlock was not found."}</strong> You can still download mods; they are applied

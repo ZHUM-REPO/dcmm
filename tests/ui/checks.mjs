@@ -275,6 +275,150 @@ try {
   await page.context().close();
 
   // ---- the seasons ------------------------------------------------------------------------
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+  page = await openApp(browser, "?date=2026-12-10", problems);
+  await check("seasons: DCMM asks before it dresses up, wears its colors, and puts all of it away again", async () => {
+    const plain = await accent();
+    const ask = page.locator('.notice:has-text("DCMM can dress up")');
+    expect((await ask.innerText()).startsWith("Christmas:"), "it says which season it is");
+    expect((await page.locator(".season-sky").count()) === 0, "nothing changes before the answer");
+    await ask.locator('button:has-text("Dress up")').click();
+    await page.waitForSelector('.season-sky[data-season="christmas"]');
+    expect((await accent()) !== plain, "the season has its own colors");
+    await page.click('.status-item:has-text("Christmas")');
+    const window = page.locator(".modal:has(.season-found)");
+    await window.locator(':text("15 days until Christmas")').waitFor();
+    await window.locator('.toggle[aria-label="Its colors"]').click();
+    expect((await accent()) === plain, "the colors of the theme can stay");
+    await window.locator('.toggle[aria-label="Its colors"]').click();
+    await window.locator('button:has-text("Put it away until next time")').click();
+    await page.waitForSelector(".season-sky", { state: "detached" });
+    expect((await accent()) === plain && (await ask.count()) === 0, "it is as before, and does not ask again");
+  });
+  await check("seasons: Settings can always dress up or never, and shows each season at any time", async () => {
+    await settingsSection(page, "Application");
+    const plain = await accent();
+    await page.click('[aria-label="Dress up for the seasons"] button:has-text("Always")');
+    await page.waitForSelector('.season-sky[data-season="christmas"]');
+    await page.click('[aria-label="Dress up for the seasons"] button:has-text("Never")');
+    await page.waitForSelector(".season-sky", { state: "detached" });
+    for (const [name, id] of [["Halloween", "halloween"], ["Lunar New Year", "lunarNewYear"], ["Easter", "easter"]]) {
+      await page.click(`[aria-label="Try one on"] button:has-text("${name}")`);
+      await page.waitForSelector(`.season-sky[data-season="${id}"]`);
+    }
+    await page.click('[aria-label="Try one on"] button:has-text("Take it off again")');
+    await page.waitForSelector(".season-sky", { state: "detached" });
+    expect((await accent()) === plain, "the theme is back");
+    await page.click('[aria-label="Dress up for the seasons"] button:has-text("Always")');
+    // A theme that is picked takes the place of the season's colors.
+    await nav(page, "Themes");
+    await page.click('.theme-pick:has-text("Ember")');
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#f0a445");
+    expect((await page.locator(".season-sky").count()) === 1, "the snow stays");
+  });
+  await check("seasons: a door of the Advent calendar opens on its day, and stays open", async () => {
+    await page.click('.status-item:has-text("Christmas")');
+    expect(await page.locator('.door[aria-label="Door 11, opens on December 11"]').isDisabled(), "tomorrow's door is shut");
+    await page.click('.door[aria-label="Open door 10"]');
+    await page.locator('.advent [role="status"]').filter({ hasText: "Door 10." }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.click('.status-item:has-text("Christmas")');
+    await page.waitForSelector('.door.open[aria-label="Door 10, open"]');
+    await page.keyboard.press("Escape");
+  });
+  await check("seasons: the things hidden on the pages can all be found, and are kept", async () => {
+    for (const [i, label] of ["Dashboard", "Mods Library", "Mods Store", "Downloads", "Settings", "Hero Skins", "Crosshairs", "Stats"].entries()) {
+      await nav(page, label);
+      await page.click('.season-find[aria-label="Hidden here: star"]');
+      await page.locator(".toast").filter({ hasText: i < 7 ? `${i + 1} of 8 found` : "you found all 8 stars" }).waitFor();
+    }
+    await nav(page, "Dashboard");
+    expect((await page.locator(".season-find").count()) === 0, "what was found is gone from its page");
+    await page.click('.status-item:has-text("Christmas")');
+    await page.locator(':text("You found all 8 stars.")').waitFor();
+    await page.keyboard.press("Escape");
+    // Pages that are put away hide nothing that would be missing then.
+    await page.evaluate(() => localStorage.removeItem("dcmm.seasons"));
+    await page.reload();
+    await page.click('.notice button:has-text("Dress up")');
+    await settingsSection(page, "Extras");
+    await page.click('.toggle[aria-label="Only mods"]');
+    await page.click('.status-item:has-text("Christmas")');
+    await page.locator(':text("0 of 5 stars found.")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?date=2026-12-28", problems);
+  await check("seasons: New Year's sky can be lit up with rockets, and the fewest are remembered", async () => {
+    await page.click('.notice button:has-text("Dress up")');
+    await page.click('.status-item:has-text("New Year")');
+    await page.waitForSelector(".countdown");
+    const sky = page.locator(".night");
+    const left = async () => Number(await sky.getAttribute("data-dark"));
+    const before = await left();
+    const box = await sky.boundingBox();
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.4);
+    await page.waitForFunction((n) => Number(document.querySelector(".night")?.getAttribute("data-dark")) < n, before);
+    // Each goes to a place that is still dark; a busy machine takes its time with them.
+    for (const end = Date.now() + 45_000; (await left()) > 0 && Date.now() < end; ) {
+      await page.click('.game button:has-text("Launch one")', { timeout: 1500 }).catch(() => undefined);
+      await page.waitForTimeout(250);
+    }
+    await page.locator('.game [role="status"]').filter({ hasText: /^2027 shines, with \d+ rockets\. That is your best!$/ }).waitFor();
+    await page.click('.game button:has-text("Once more")');
+    expect((await left()) === before && /Best: \d+/.test(await page.locator(".game-line").innerText()), "it begins anew, with the best result beside it");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?date=2027-02-06", problems);
+  await check("seasons: the pairs of Lunar New Year, with the animal of the year among them", async () => {
+    await page.click('.notice button:has-text("Dress up")');
+    await page.click('.status-item:has-text("Lunar New Year")');
+    await page.locator(':text("Happy Lunar New Year!")').waitFor();
+    // Look at every card, then turn the pairs.
+    const cards = page.locator(".pair-card");
+    const names = [];
+    for (let i = 0; i < 12; i += 1) {
+      const card = cards.nth(i);
+      if ((await card.getAttribute("class")).includes("paired")) names.push((await card.getAttribute("aria-label")) ?? "");
+      else {
+        await card.click();
+        names.push((await card.locator(".small").innerText()).trim());
+      }
+    }
+    expect(names.includes("Goat"), `2027 is the year of the Goat: ${names.join(", ")}`);
+    for (const animal of new Set(names)) {
+      const [a, b] = names.flatMap((n, i) => (n === animal ? [i] : []));
+      if ((await cards.nth(a).getAttribute("class")).includes("paired")) continue;
+      // A card that lies open from before is turned with another one first.
+      for (const i of [a, b]) if (!(await cards.nth(i).getAttribute("class")).includes("open")) await cards.nth(i).click();
+      if (!(await cards.nth(a).getAttribute("class")).includes("paired")) for (const i of [a, b]) if (!(await cards.nth(i).getAttribute("class")).includes("open")) await cards.nth(i).click();
+    }
+    await page.locator('.game [role="status"]').filter({ hasText: "All pairs with" }).waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?date=2026-10-30", problems);
+  await check("seasons: a ghost at a window of the haunted house counts, and the round ends", async () => {
+    await page.click('.notice button:has-text("Dress up")');
+    await page.click('.status-item:has-text("Halloween")');
+    await page.click('.game button:has-text("Ring the bell")');
+    await page.locator(".room.ghost:not(.caught)").first().click();
+    await page.locator('.ghosts .game-line strong:has-text("1 point")').waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?date=2027-03-20", problems);
+  await check("seasons: an egg is painted band by band, and kept", async () => {
+    await page.click('.notice button:has-text("Dress up")');
+    await page.click('.status-item:has-text("Easter")');
+    await page.click('[aria-label="Band"] button:has-text("4")');
+    await page.click('.paint-colors button[aria-label="Color #7fc4ff"]');
+    await page.click('[aria-label="Pattern"] button:has-text("Dots")');
+    expect((await page.locator(".paint-egg circle").count()) === 4, "the band has dots now");
+    await page.keyboard.press("Escape");
+    await page.click('.status-item:has-text("Easter")');
+    await page.waitForFunction(() => document.querySelectorAll(".paint-egg circle").length === 4);
+  });
+  await page.context().close();
+
   // ---- the setup, step by step ------------------------------------------------------------
   page = await openApp(browser, "?welcome&vanilla&unmanaged", problems);
   await check("setup: every step can be used: mods only from DCMM, files in the game's folder, a theme, and only mods in the menu", async () => {

@@ -1,5 +1,6 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { ExtrasPart, PausedByOnlyMods } from "../components/ExtrasPart";
+import { SeasonSettings } from "../components/season/Season";
 import { ShortcutSettings } from "../components/Shortcuts";
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
@@ -842,6 +843,7 @@ export function SettingsPage() {
         <AppUpdates />
         <PatternToggle />
         <MotionChoice />
+        <SeasonSettings />
         <MessagePlace />
         <NotificationsToggle />
         <HintsToggle />

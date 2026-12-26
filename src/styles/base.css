@@ -732,7 +732,7 @@ button.status-item:hover:not(:disabled) {
 }
 
 .app-body > .sidebar,
-.app-body > .page {
+.app-body > .page-frame > .page {
   position: relative;
   z-index: 1;
 }
@@ -750,6 +750,7 @@ button.status-item:hover:not(:disabled) {
 }
 
 :root[data-pattern="off"] .app-body::before,
+:root[data-season] .app-body::before,
 :root[data-backdrop="page"] .app-body::before,
 :root[data-backdrop="all"] .app-body::before {
   display: none;

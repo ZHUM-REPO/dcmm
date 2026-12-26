@@ -791,6 +791,16 @@ the game is closed.
   which extras you want. At the end it says what is set and whether GameBanana
   answers. Each step can be passed over, and Settings > Application opens the
   setup again.
+- **Seasons**: for Halloween, Christmas, New Year, Lunar New Year and Easter DCMM
+  can dress up, with colors (dark or light, as your theme is), something in the
+  air behind the pages, eight small things hidden at the edges of its pages, and
+  a small game: a house full of ghosts, an Advent calendar with something worth
+  knowing behind each door, a night sky to light up with rockets, a game of
+  pairs, and an egg to paint. When a season begins, the dashboard asks. Its name
+  in the status bar opens its window, where it can be put away until next time or
+  shown in the colors of your theme. Settings > Application can always dress up or
+  never, and shows each season at any time. Nothing moves while Deadlock runs,
+  while another window is in front, or with less movement asked for.
 - **Its own window frame.** The title bar holds the profile chip on the left and
   "Launch without mods", "Launch modded", an "Apply" button while changes are
   waiting, and the window buttons on the right. Drag the window by it;

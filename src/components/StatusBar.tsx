@@ -4,6 +4,7 @@ import { plural } from "../lib/format";
 import { isResolved } from "../lib/tables";
 import { useApp } from "../store/app";
 import { activeProfile, updateCount } from "../store/selectors";
+import { SeasonStatus } from "./season/Season";
 
 type Tone = "ok" | "warn" | "bad" | "plain";
 
@@ -145,6 +146,7 @@ export function StatusBar() {
           onClick={() => openLibrary("updates")}
         />
       )}
+      <SeasonStatus />
       <Item
         tone="plain"
         icon={<RefreshCw size={13} className={busy.updates ? "spin" : undefined} />}

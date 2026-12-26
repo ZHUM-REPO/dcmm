@@ -1,0 +1,368 @@
+/* DCMM dressed up for a time of the year. */
+
+.season-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.confetti {
+  position: fixed;
+  top: 62%;
+  left: 50%;
+  z-index: 200;
+  pointer-events: none;
+}
+
+.confetti span {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: confetti 2.2s cubic-bezier(0.15, 0.7, 0.4, 1) var(--late) both;
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 0.8), var(--y)) rotate(calc(var(--turn) * 0.5));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), 42vh) rotate(var(--turn));
+  }
+}
+
+/* What is hidden on the pages: at an edge, half behind it. */
+.page-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.season-find {
+  position: absolute;
+  z-index: 3;
+  padding: 2px;
+  border: 0;
+  background: none;
+  line-height: 0;
+  opacity: 0.85;
+  transition: scale 0.15s ease, opacity 0.15s ease;
+}
+
+.season-find:hover,
+.season-find:focus-visible {
+  opacity: 1;
+  scale: 1.35;
+}
+
+.season-status span {
+  font-weight: 600;
+}
+
+.season-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.season-greeting {
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.season-found {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 14px;
+}
+
+.season-things {
+  display: inline-flex;
+  gap: 4px;
+  line-height: 0;
+}
+
+.season-things .missing {
+  filter: grayscale(1);
+  opacity: 0.25;
+}
+
+.season-settings {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.game-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 10px;
+}
+
+/* Halloween */
+
+.house {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.house-roof {
+  height: 34px;
+  background: #2a2036;
+  clip-path: polygon(6% 100%, 12% 30%, 26% 30%, 26% 0, 34% 0, 34% 30%, 88% 30%, 94% 100%);
+}
+
+.house-rooms {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px 16px;
+  padding: 16px 22px 20px;
+  background: #2a2036;
+  border-radius: 4px 4px 0 0;
+}
+
+.room {
+  display: grid;
+  place-items: end center;
+  height: 66px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid #453656;
+  border-radius: 5px 5px 0 0;
+  background: #120d18;
+}
+
+.room:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.room.ghost,
+.room.cat {
+  background: #4a3a1c;
+}
+
+.room.caught {
+  background: #7a5a1e;
+}
+
+.room svg {
+  height: 54px;
+  animation: peek 0.16s ease-out;
+}
+
+.room.caught svg {
+  opacity: 0.4;
+  transform: translateY(16px);
+  transition: transform 0.2s ease-in, opacity 0.2s ease-in;
+}
+
+@keyframes peek {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* Christmas */
+
+.advent-doors {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: linear-gradient(#1b3a34, #14302a);
+}
+
+.door {
+  position: relative;
+  aspect-ratio: 4 / 4.6;
+  padding: 0;
+  border: 0;
+  border-radius: 6px 6px 3px 3px;
+  background: #0b1a17;
+  perspective: 320px;
+}
+
+.door:disabled {
+  opacity: 0.55;
+}
+
+.door-inside {
+  position: absolute;
+  inset: 4px;
+  border-radius: 4px 4px 2px 2px;
+  background: radial-gradient(circle at 50% 62%, #ffe9a8, #e79a35 55%, #7b3d18);
+}
+
+.door-leaf {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid #d9b15b;
+  border-radius: 6px 6px 3px 3px;
+  background: #a63a31;
+  color: #ffeecb;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  transform-origin: left center;
+  transition: transform 0.45s ease;
+}
+
+.door:nth-child(3n) .door-leaf {
+  background: #2f6a4a;
+}
+
+.door:nth-child(5n) .door-leaf {
+  background: #37608a;
+}
+
+.door:hover:not(:disabled, .open) .door-leaf {
+  transform: rotateY(-18deg);
+}
+
+/* Seen from its edge: the doors beside it stay free. */
+.door.open .door-leaf {
+  transform: rotateY(-90deg);
+}
+
+.door.shown {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* New Year */
+
+.countdown {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin-bottom: 6px;
+}
+
+.countdown span {
+  display: grid;
+  justify-items: center;
+}
+
+.countdown strong {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.night {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  background: linear-gradient(#060a1c, #18224e);
+  cursor: crosshair;
+}
+
+/* Lunar New Year */
+
+.pair-cards {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+
+.pair-card {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  height: 104px;
+  padding: 0;
+  border: 1px solid #7d1a15;
+  border-radius: 8px;
+  background: #b32a22;
+  color: #4a1412;
+}
+
+.pair-card.open {
+  background: #fff3da;
+}
+
+.pair-card.paired {
+  border-color: #e0a63a;
+  box-shadow: 0 0 0 2px #e0a63a;
+}
+
+.pair-sign {
+  font-size: 42px;
+  line-height: 1.1;
+}
+
+.pair-back {
+  width: 46px;
+  height: 46px;
+  border: 3px solid #f0bd55;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 28%, #f0bd55 29% 40%, transparent 41%);
+}
+
+/* Easter */
+
+.paint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 18px 30px;
+}
+
+.paint-egg {
+  width: 230px;
+  height: 230px;
+}
+
+.paint-egg rect[fill="transparent"] {
+  cursor: pointer;
+}
+
+.paint-tools {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.paint-tools p {
+  margin: 0;
+}
+
+.paint-colors {
+  display: flex;
+  gap: 7px;
+}
+
+.paint-colors button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.paint-colors .active {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}

@@ -841,6 +841,17 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.24.0: seasons.** DMM dresses up by itself around five holidays, with a small game each.
+DCMM has the same occasions with a look, drawings and games of its own, and asks before it
+changes anything: somebody who opens a mod manager to change a skin should not have to
+wonder where the colors went. Everything is drawn by code, one canvas behind the pages at
+30 pictures a second at most, and none while nobody can see it. The games are a file of
+their own that is read when the window is opened. What was decided, found and played is a
+preference of the window, for the last ten seasons. Lunar New Year goes by a list of
+dates up to 2040: the browser's own Chinese calendar is a day off in 2027 and 2030, when
+the new moon falls next to midnight in Beijing (checked on 26 December 2026 against
+several published lists).
+
 **1.23.0: a setup for the first start.** Until now a window with two questions, the game's
 folder and `gameinfo.gi`. With mods only from DCMM (1.11.0), files that are there already,
 other mod managers, extras (1.12.0) and sharing match data there is more to choose, and
