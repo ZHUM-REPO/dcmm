@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-12-26",
+    "added": [
+      "Settings > Mods: \"Mark mods that have an update\" can be switched off, for a library without those marks. The status bar and the Updates filter show updates either way."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.13.0",
     "date": "2026-12-26",
     "added": [

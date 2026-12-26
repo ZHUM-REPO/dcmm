@@ -126,6 +126,8 @@ export interface Settings {
   serverPresets: ServerPreset[];
   autoApply: boolean;
   checkUpdatesOnStart: boolean;
+  /** Mods with a newer file say so on their cards and in the list. */
+  updateBadges: boolean;
   backupBeforeUpdate: boolean;
   /** Where the mod files were moved to; set by moving them, not by the UI. */
   filesFolder: string | null;

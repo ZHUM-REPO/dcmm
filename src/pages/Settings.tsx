@@ -552,6 +552,9 @@ export function SettingsPage() {
         <Field inline label="Check for mod updates on start">
           <Toggle checked={settings.checkUpdatesOnStart} label="Check for updates on start" onChange={(checkUpdatesOnStart) => void saveSettings({ checkUpdatesOnStart })} />
         </Field>
+        <Field inline label="Mark mods that have an update" hint="On their cards and in the list, also for mods that are switched off. The status bar and the Updates filter show them either way.">
+          <Toggle checked={settings.updateBadges} label="Mark mods that have an update" onChange={(updateBadges) => void saveSettings({ updateBadges })} />
+        </Field>
         <Field inline label="Keep the previous version when updating a mod" hint="Lets you roll back in Settings > Backups. Settings > Backups says how many are kept.">
           <Toggle checked={settings.backupBeforeUpdate} label="Back up before update" onChange={(backupBeforeUpdate) => void saveSettings({ backupBeforeUpdate })} />
         </Field>

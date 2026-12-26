@@ -42,6 +42,7 @@ export function Row({ mod, enabled, priority, conflict, drag, first, last, onMov
   const blurred = useInstalledBlur(mod);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
+  const marked = useApp((s) => s.settings.updateBadges);
   const updateMods = useApp((s) => s.updateMods);
   const showInstalled = useApp((s) => s.showInstalled);
 
@@ -97,7 +98,7 @@ export function Row({ mod, enabled, priority, conflict, drag, first, last, onMov
             <FileX size={11} aria-hidden /> Files missing
           </Badge>
         )}
-        {mod.update && (
+        {marked && mod.update && (
           <Badge tone="info" title={`New file: ${mod.update.fileName}`}>
             Update
           </Badge>

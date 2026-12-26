@@ -8483,6 +8483,25 @@ try {
     expect(!(await page.locator(".page-inner").innerText()).includes("My changes"), "nothing is kept");
   });
 
+  // ---- marks of updates -----------------------------------------------------------------
+  await check("library: mods with an update are marked, also those that are off, unless the setting says not to", async () => {
+    await page.context().close();
+    page = await openApp(browser, "", problems);
+    await nav(page, "Mods Library");
+    const marks = () => page.locator('.mod-card .flag-accent:has-text("Update"), .mod-row .badge:has-text("Update")').count();
+    await page.waitForSelector(".mod-card, .mod-row");
+    expect((await marks()) > 0, "marked to begin with");
+    await settingsSection(page, "Mods");
+    await page.click('.toggle[aria-label="Mark mods that have an update"]');
+    await nav(page, "Mods Library");
+    await page.waitForSelector(".mod-card, .mod-row");
+    expect((await marks()) === 0, "no marks");
+    await toLibraryList(page);
+    await page.waitForSelector(".mod-row");
+    expect((await marks()) === 0, "none in the list either");
+    expect((await page.locator(".statusbar").innerText()).includes("update"), "the status bar still counts them");
+  });
+
   // ---- extras -----------------------------------------------------------------------
   await check("extras: one that is put away leaves the menu, its shortcut and its settings stay out of the way, and what is in the game is named", async () => {
     await page.context().close();

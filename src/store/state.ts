@@ -273,6 +273,7 @@ export const DEFAULT_SETTINGS: Settings = {
   launch: { skipIntro: false, console: false, consoleLog: false, highPriority: false, noController: false, noVsync: false, autoexec: false, renderer: "game", window: "game", own: [], withoutMods: true },
   autoApply: true,
   checkUpdatesOnStart: true,
+  updateBadges: true,
   backupBeforeUpdate: true,
   filesFolder: null,
   proxy: { mode: "system", kind: "http", host: "", port: 0, user: "", bypass: "" },

@@ -688,6 +688,8 @@ pub struct Settings {
     /// Apply changes to the addons folder immediately.
     pub auto_apply: bool,
     pub check_updates_on_start: bool,
+    /// Mods with a newer file say so on their cards and in the list.
+    pub update_badges: bool,
     /// Keep the previous files of a mod when updating it.
     pub backup_before_update: bool,
     /// How many addons snapshots to keep: of the player's own, and of the
@@ -794,6 +796,7 @@ impl Default for Settings {
             launch_options: String::new(),
             auto_apply: true,
             check_updates_on_start: true,
+            update_badges: true,
             backup_before_update: true,
             max_snapshots: 5,
             auto_snapshot: AutoSnapshot::Several,

@@ -262,6 +262,9 @@ Everything, by subject. The short list is in the [README](../README.md).
   until a newer file comes out. **Force update** under Manage files puts the
   newest file of a GameBanana mod in place of yours, and **Reinstall** downloads
   the file you have again.
+- **Marks of updates**: mods with a newer file say so on their cards and in the list,
+  those that are switched off as well. **Settings > Mods > Mark mods that have an
+  update** takes the marks away; the status bar and the Updates filter stay.
 - **Snapshots before updates**: DCMM copies the game's addons folder before
   several mods are updated together (or before every update, or never), and
   nothing is updated when the copy cannot be made. You choose how many snapshots

@@ -32,6 +32,7 @@ interface CardProps {
 export function Card({ mod, enabled, priority, conflict, recent, health, selecting, onMenu, filesMissing }: CardProps) {
   const busy = useApp((s) => s.busy[`mod:${mod.id}`]);
   const blurred = useInstalledBlur(mod);
+  const marked = useApp((s) => s.settings.updateBadges);
   const toggleMod = useApp((s) => s.toggleMod);
   const removeMod = useApp((s) => s.removeMod);
   const showInstalled = useApp((s) => s.showInstalled);
@@ -56,7 +57,7 @@ export function Card({ mod, enabled, priority, conflict, recent, health, selecti
               <FileX size={11} aria-hidden /> Files missing
             </span>
           )}
-          {mod.update && (
+          {marked && mod.update && (
             <span className="flag flag-accent" title={`New file: ${mod.update.fileName}`}>
               <ArrowUpCircle size={12} aria-hidden /> Update available
             </span>

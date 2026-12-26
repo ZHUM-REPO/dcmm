@@ -841,6 +841,12 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.14.0: marks of updates.** The library always marked mods with a newer file, those
+that are switched off as well, and an update leaves a mod switched off that was. What
+the comparison had missed was only that somebody may not want to see the marks. The
+status bar and the Updates filter do not change with the setting: they are where one
+looks for updates.
+
 **1.13.0: `gameinfo.gi` changed outside DCMM.** `perf/outside.rs` keeps the game's file
 without DCMM's lines and with the version of the game it belongs to. What differs from
 that in the same version, compared setting by setting as a shared config is, was changed

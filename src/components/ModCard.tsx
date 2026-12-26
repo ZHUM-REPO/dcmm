@@ -72,6 +72,7 @@ function Card({ mod, nsfwMode: nsfwOverride, showComments = false, facts }: ModC
     const fileId = s.quickQueued[key];
     return fileId !== undefined && s.downloads.some((d) => d.fileId === fileId && ACTIVE.includes(d.status));
   });
+  const marked = useApp((s) => s.settings.updateBadges);
   const likelyOn = useApp((s) => s.settings.nsfwLikely);
   const choice = useApp((s) => s.nsfwChoices[key]);
   const setNsfwChoice = useApp((s) => s.setNsfwChoice);
@@ -120,7 +121,7 @@ function Card({ mod, nsfwMode: nsfwOverride, showComments = false, facts }: ModC
               {n.label}
             </span>
           ))}
-          {installed?.update && (
+          {marked && installed?.update && (
             <span className="flag flag-accent">
               <ArrowUpCircle size={12} aria-hidden /> Update available
             </span>
