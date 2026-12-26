@@ -206,6 +206,6 @@ first:
    is installed (decided on 26 December 2026). 1.1.0 has the sources,
    1.2.0 updates for their mods, and 1.3.0 plugins.
 2. What GameBanana's own scan says about a mod's files, looked up before the mod
-   shows up in the store (asked for on the same day).
+   shows up in the store (asked for on the same day): 1.4.0.
 
 Other interface languages come last.

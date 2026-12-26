@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, DownloadRequest, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Plugin, PluginPackage, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, ModKind, ModSearch, Player, Plugin, PluginPackage, Scan, Settings, Site, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -582,10 +582,16 @@ export interface AppStore {
   setCollectionsView: (patch: Partial<CollectionsView>) => void;
   /** Queues every mod of a collection that has exactly one file to install. */
   downloadCollection: (mods: GbSummary[], progress: (done: number) => void) => Promise<CollectionDownload>;
-  /** Download counts by "Model:id", remembered for a day. */
-  downloadCounts: Record<string, DownloadCount>;
-  /** A card asks for its mod's download count; asks are gathered and sent together. */
-  wantCount: (model: string, id: number) => void;
+  /** Download counts and scan results by "Model:id", remembered for a day. */
+  facts: Record<string, Facts>;
+  /** A card asks for what the list does not say about its mod; asks are gathered and sent together. */
+  wantFacts: (model: string, id: number) => void;
+  /** Mods that are shown although the virus scan found something, by "Model:id". */
+  shownAnyway: Record<string, true>;
+  showAnyway: (key: string) => void;
+  /** Files as GameBanana's scan lets them through: without what it objected to,
+   *  and after a question about what was not scanned. */
+  passScan: <T extends { fileName: string; scan: Scan }>(files: T[]) => Promise<T[]>;
   /** Opens the Mods Store on what GameBanana's staff featured. */
   browseFeatured: () => void;
   /** Opens the Mods Store as it starts, with a dashboard row's own category and order. */
@@ -598,12 +604,12 @@ export interface AppStore {
   setStoreView: (view: StoreView) => void;
   setModsEnabled: (enabled: boolean) => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
-  queueDownload: (request: DownloadRequest) => Promise<void>;
+  queueDownload: (request: WantedFile) => Promise<void>;
   /** Several files of one mod at once (the mod page's "Download selected"). */
-  queueDownloads: (requests: DownloadRequest[], modName: string) => Promise<void>;
+  queueDownloads: (requests: WantedFile[], modName: string) => Promise<void>;
   /** Every file of a mod that is in the library, asked for with one click:
    *  one message when all have arrived, and no question about each. */
-  queueAllFiles: (requests: DownloadRequest[], modName: string) => Promise<void>;
+  queueAllFiles: (requests: WantedFile[], modName: string) => Promise<void>;
   /** Mods just installed whose archive held several VPKs: the picker asks which to use. */
   /** Downloads that arrived and may ask which of their VPKs to use: the mod and the GameBanana file. */
   filePicks: { modId: string; fileId: number }[];
@@ -634,8 +640,10 @@ export interface WhatsNewView {
   updatedFrom: string | null;
 }
 
-export interface DownloadCount {
+export interface Facts {
+  /** Downloads; -1: GameBanana did not say. */
   n: number;
+  scan: Scan | null;
   /** When it was asked for (Unix seconds). */
   at: number;
 }

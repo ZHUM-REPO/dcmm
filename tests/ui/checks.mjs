@@ -22,10 +22,16 @@ const PREVIOUS = versionBefore(1);
 // are installed; only the checks for that picker download them.
 const PLAIN_FILE_INSTALL = '.file-row:not(:has-text("_no_fx_")) button.btn-primary';
 
+/** Waits until the store shows its mods and none waits for its scan any more. */
+async function storeCards(page) {
+  await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
+  await page.waitForFunction(() => !document.querySelector(".mod-grid .card-unknown:not(.card-found)"));
+}
+
 /** Opens store cards until one has a plain file to install, installs it and
  *  closes the mod's page. Returns the mod's name. */
 async function installPlainFile(page) {
-  await page.waitForSelector(".mod-grid .mod-card .card-action:not(:disabled)");
+  await storeCards(page);
   const cards = await page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") }).all();
   for (const card of cards.slice(0, 24)) {
     const name = (await card.locator(".mod-name").innerText()).trim();
@@ -2229,7 +2235,7 @@ try {
     // Preview data: GameBanana has no count for one mod; its card simply shows none.
     const without = await page.locator(".mod-grid .mod-card").filter({ hasNot: page.locator(".mod-downloads") }).count();
     expect(without <= 1, `${without} cards of the first page show no download count`);
-    const requests = await page.evaluate(() => window.__dcmmPreview.countQueries);
+    const requests = await page.evaluate(() => window.__dcmmPreview.factQueries);
     const asked = requests.flatMap((r) => r.ids.map((id) => `${r.model}:${id}`));
     expect(new Set(asked).size === asked.length, "no mod's count was asked for twice");
     expect(requests.some((r) => r.ids.length >= 12) && requests.length < asked.length / 4, `the counts are asked for a page at a time: ${requests.map((r) => r.ids.length).join(", ")}`);
@@ -2247,7 +2253,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.toggle[aria-label="Download counts on cards"]')?.getAttribute("aria-checked") === "true");
     await nav(page, "Mods Store");
     await page.waitForFunction(() => document.querySelectorAll(".mod-grid .mod-card .mod-downloads").length >= 20);
-    const after = await page.evaluate(() => window.__dcmmPreview.countQueries.length);
+    const after = await page.evaluate(() => window.__dcmmPreview.factQueries.length);
     expect(after === requests.length, "switching them back on shows the remembered counts without asking again");
   });
 
@@ -5669,7 +5675,7 @@ try {
   const getMod = async () => {
     await nav(page, "Mods Store");
     const free = page.locator(".mod-grid .mod-card").filter({ has: page.locator(".card-action:not(:disabled)") });
-    await free.first().waitFor();
+    await storeCards(page);
     for (const name of (await free.locator(".mod-name").allInnerTexts()).map((t) => t.trim()).slice(0, 8)) {
       await page.locator(".mod-grid .mod-card").filter({ hasText: name }).first().locator(".card-action").click();
       const handle = await page.waitForFunction((n) => (document.querySelector(".gb-details") ? "details" : [...document.querySelectorAll(".toast")].some((t) => t.textContent?.includes(`Downloading "${n}"`)) ? "download" : null), name);
@@ -8727,6 +8733,63 @@ try {
     await page.click('button[role="switch"][aria-label="Run plugins"]');
     await page.waitForSelector('nav button:has-text("Nosy")', { state: "detached" });
     expect((await page.locator("iframe.plugin-frame").count()) === 0, "nothing runs any more");
+  });
+  await page.context().close();
+
+  // ---- what GameBanana's scan says --------------------------------------------
+
+  await check("scans: a mod shows up once its scan is known, and one with a finding is left out", async () => {
+    page = await openApp(browser, "?scans", problems);
+    await nav(page, "Mods Store");
+    await page.waitForSelector(".mod-grid .card-found");
+    const places = await page.locator(".mod-grid > *").count();
+    const left = page.locator(".card-found");
+    expect((await left.innerText()).includes('GameBanana\'s virus scan found something in a file of this mod ("infected").'), await left.innerText());
+    expect((await left.locator("img").count()) === 0, "nothing of the mod is shown");
+    await page.waitForSelector('.mod-card .flag-warning[title="GameBanana has not finished scanning a file of this mod"]:has-text("Not scanned yet")');
+    await page.waitForSelector('.mod-card .flag-warning[title*="Archive extraction failed (corrupt or password-protected)"]:has-text("Not scanned")');
+    // The others say it quietly.
+    expect((await page.locator(".mod-card .mod-scanned").count()) >= places - 4, "the mods that passed have the sign");
+    await left.locator('button:has-text("Show it anyway")').click();
+    const card = page.locator('.mod-card:has(.flag-danger:text-is("Virus found"))');
+    await card.waitFor();
+    expect(await card.locator(".card-action").isDisabled(), "it cannot be installed from its card");
+    await card.locator(".mod-name").click();
+    await page.waitForSelector('.file-row .scan-danger:has-text("Virus found")');
+    await page.waitForSelector('.file-row .badge:has-text("Not downloaded")');
+    expect((await page.locator('.file-row:not(.archived) button:has-text("Install")').count()) === 0, "nor from its page");
+    await page.click('.modal button[aria-label="Close"]');
+  });
+
+  await check("scans: a file without a result is downloaded only after a question", async () => {
+    const card = page.locator('.mod-card:has(.flag-warning:text-is("Not scanned yet"))');
+    await card.locator(".mod-name").click();
+    const row = page.locator(".file-row:not(.archived)").first();
+    await row.locator('.scan-warning:has-text("Not scanned yet")').waitFor();
+    await row.locator('button:has-text("Install")').click();
+    const question = page.locator('.modal:has-text("Download a file that was not scanned?")');
+    await question.waitFor();
+    const text = (await question.innerText()).replace(/\s+/g, " ");
+    for (const part of ["GameBanana has not finished scanning this file", "It is usually done within minutes.", "DCMM never runs anything from a mod"]) expect(text.includes(part), `the question says "${part}": ${text}`);
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    expect((await row.locator('button:has-text("Install")').count()) === 1, "nothing was downloaded");
+    await row.locator('button:has-text("Install")').click();
+    await question.locator('button:has-text("Download anyway")').click();
+    await row.locator('.badge:has-text("Installed")').waitFor({ timeout: 20_000 });
+    await page.click('.modal button[aria-label="Close"]');
+  });
+
+  await check("scans: a download that was stopped for it says so, and can go on", async () => {
+    // Asked for without the window's question, like the mods of a shared profile.
+    const stopped = page.locator('.dl-row:has(.dl-error:has-text("says nothing good or bad about this file"))');
+    await page.evaluate(() => window.__dcmmPreview.downloadUnasked(2));
+    await nav(page, "Downloads");
+    await stopped.waitFor();
+    await stopped.locator('button:has-text("Retry")').click();
+    await page.waitForTimeout(300);
+    await stopped.locator('button:has-text("Download anyway")').click();
+    await stopped.waitFor({ state: "detached" });
   });
   await page.context().close();
 } finally {

@@ -154,6 +154,7 @@ fn request(site: &Site, entry: &SiteMod, release: &Release, file: &SiteFile, rep
         replace_mod_id,
         replaces_file,
         file_label: None,
+        unscanned: false,
         use_after: false,
         md5: file.md5.clone(),
         site: Some(FromSite {

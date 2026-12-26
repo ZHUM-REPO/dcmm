@@ -44,6 +44,8 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 - Browse GameBanana's mods, sounds, works in progress and collections, with
   search, orders and filters by hero, category, date and NSFW, and favorites.
 - Downloads with pause, resume and retry, checked against GameBanana's checksum.
+- Asks what GameBanana's virus scan found before it shows a mod, and leaves out what
+  did not pass.
 - `.zip`, `.7z`, `.rar` and bare `.vpk` files, also dropped on the window.
 - Mods from other sites that you add, with a question before each install.
 

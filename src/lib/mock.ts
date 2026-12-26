@@ -11,9 +11,11 @@ import { hintTiming } from "./hints";
 import { LAUNCH_SWITCHES } from "./launchOptions";
 import { RELEASES } from "./changelog";
 import { commandWatch, gameWatch, launchTiming } from "./launchTiming";
+import { buildDownloadRequest } from "./install";
 import { pluginMock } from "./mockPlugins";
 import { type SiteRequest, siteMock } from "./mockSites";
 import { isUnchanged, type Recolor } from "./recolor";
+import { scanWords } from "./scans";
 import type {
   EffectChoices,
   DiscordPhase,
@@ -57,6 +59,7 @@ import type {
   GbCollectionItems,
   GbCollectionPage,
   GbDetails,
+  GbFacts,
   GbPage,
   GbPostPage,
   GbQuery,
@@ -126,6 +129,7 @@ import type {
   Purchase,
   ReinstallRow,
   RemoteFile,
+  Scan,
   ReplaceRequest,
   ServerStatus,
   ServerTime,
@@ -469,7 +473,7 @@ Object.assign(gameWatch, { everyMs: params.has("nowatch") ? 0 : 700 });
 if (params.has("stuck")) Object.assign(commandWatch, { waitingMs: 1200 });
 /** Every list the store asked for, so a check can see what was requested. */
 const listQueries: GbQuery[] = [];
-const countQueries: { model: string; ids: number[] }[] = [];
+const factQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
 const crashAnswers: boolean[] = [];
 const revealed: string[] = [];
@@ -512,7 +516,12 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   },
   listQueries,
   collectionQueries,
-  countQueries,
+  factQueries,
+  /** A file is asked for that nobody was asked about, as with the mods of a shared profile. */
+  downloadUnasked: (at: number) => {
+    const details = gbDetails(CATALOGUE[at].id);
+    (commands.download_mod as (a: { request: SiteRequest }) => unknown)({ request: buildDownloadRequest(details, details.files[0]) });
+  },
   consoleQueries,
   matchQueries,
   launchedMaps,
@@ -1472,6 +1481,15 @@ const REQUIRED_MISSING = { id: 5001, name: "A mod that is not installed" };
 /** A WAV file with no samples in it. */
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 
+/** What GameBanana's scan says about the files of a page. ?scans: not only good things. */
+function scanOf(id: number): Scan {
+  const at = params.has("scans") ? CATALOGUE.findIndex((m) => m.id === id) : -1;
+  if (at === 0) return { state: "found", note: "infected" };
+  if (at === 1) return { state: "waiting", note: null };
+  if (at === 2) return { state: "unscanned", note: "Archive extraction failed (corrupt or password-protected)" };
+  return { state: "clean", note: null };
+}
+
 function gbDetails(id: number): GbDetails {
   const wip = WIPS.find((m) => m.id === id);
   if (wip) {
@@ -1484,7 +1502,7 @@ function gbDetails(id: number): GbDetails {
       version: null,
       license: null,
       downloads: hasFile ? 40 : 0,
-      files: hasFile ? [{ id: 60_000 + id, name: `wip_${id}_test_build.zip`, size: 3_400_000, dateAdded: wip.dateModified, downloadUrl: "", downloads: 40, description: "Test build", md5: null, archived: false }] : [],
+      files: hasFile ? [{ id: 60_000 + id, name: `wip_${id}_test_build.zip`, size: 3_400_000, dateAdded: wip.dateModified, downloadUrl: "", downloads: 40, description: "Test build", md5: null, archived: false, scan: scanOf(id) }] : [],
       externalLinks: [],
       credits: [`${wip.author} (Author)`],
       removed: false,
@@ -1512,14 +1530,14 @@ function gbDetails(id: number): GbDetails {
     license: null,
     downloads: Math.floor(summary.views / 9),
     files: [
-      ...newer.map((u) => ({ id: u.fileId, name: u.fileName, size: u.fileSize, dateAdded: u.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false })),
-      { id: 4000 + id, name: `${slug}_a1b2c.zip`, size: Math.floor(6_000_000 + rand(id) * 60_000_000), dateAdded: summary.dateModified, downloadUrl: "", downloads: Math.floor(summary.views / 10), description: id % 3 === 0 ? "Main file" : null, md5: null, archived: false },
-      ...(id % 3 === 0 ? [{ id: 30_000 + id, name: `${slug}_no_fx_9f8e7.7z`, size: 5_200_000, dateAdded: summary.dateModified - DAY, downloadUrl: "", downloads: 41, description: "Without particle effects", md5: null, archived: false }] : []),
+      ...newer.map((u) => ({ id: u.fileId, name: u.fileName, size: u.fileSize, dateAdded: u.fileAdded, downloadUrl: "", downloads: 12, description: "Fixed hair physics", md5: null, archived: false, scan: scanOf(id) })),
+      { id: 4000 + id, name: `${slug}_a1b2c.zip`, size: Math.floor(6_000_000 + rand(id) * 60_000_000), dateAdded: summary.dateModified, downloadUrl: "", downloads: Math.floor(summary.views / 10), description: id % 3 === 0 ? "Main file" : null, md5: null, archived: false, scan: scanOf(id) },
+      ...(id % 3 === 0 ? [{ id: 30_000 + id, name: `${slug}_no_fx_9f8e7.7z`, size: 5_200_000, dateAdded: summary.dateModified - DAY, downloadUrl: "", downloads: 41, description: "Without particle effects", md5: null, archived: false, scan: scanOf(id) }] : []),
       // ?manyfiles: a mod whose page has add-ons and other colors besides.
       ...(params.has("manyfiles")
-        ? ["(optional) pink hair", "(optional) white hair", "Bow for the hat, goes with every version", "Shorter coat"].map((description, i) => ({ id: 40_000 + id * 10 + i, name: `${slug}_part_${i + 1}.7z`, size: 800_000 + i * 2_400_000, dateAdded: summary.dateModified - (i + 2) * DAY, downloadUrl: "", downloads: 20 + i, description, md5: null, archived: false }))
+        ? ["(optional) pink hair", "(optional) white hair", "Bow for the hat, goes with every version", "Shorter coat"].map((description, i) => ({ id: 40_000 + id * 10 + i, name: `${slug}_part_${i + 1}.7z`, size: 800_000 + i * 2_400_000, dateAdded: summary.dateModified - (i + 2) * DAY, downloadUrl: "", downloads: 20 + i, description, md5: null, archived: false, scan: scanOf(id) }))
         : []),
-      ...(id % 2 === 0 ? [{ id: 20_000 + id, name: `${slug}_old_3c2b1.zip`, size: 4_100_000, dateAdded: summary.dateAdded, downloadUrl: "", downloads: 300, description: null, md5: null, archived: true }] : []),
+      ...(id % 2 === 0 ? [{ id: 20_000 + id, name: `${slug}_old_3c2b1.zip`, size: 4_100_000, dateAdded: summary.dateAdded, downloadUrl: "", downloads: 300, description: null, md5: null, archived: true, scan: scanOf(id) }] : []),
     ],
     externalLinks: id % 5 === 0 ? [{ url: "https://example.com/mirror", description: "Mirror (example)" }] : [],
     credits: [`${summary.author} (Author)`],
@@ -1623,11 +1641,11 @@ function gbPosts(id: number, page: number): GbPostPage {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: mods[4].id, config: null, isUpdate: false, site: null, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 900, finishedAt: now() - 860 },
-      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 7200, finishedAt: null },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: mods[4].id, config: null, isUpdate: false, site: null, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, site: null, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -3337,11 +3355,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     await delay(200);
     return gbDetails(a.id);
   },
-  gb_download_counts: async (a: { model: string; ids: number[] }) => {
+  gb_facts: async (a: { model: string; ids: number[] }): Promise<Record<string, GbFacts>> => {
     await delay(120);
-    countQueries.push({ model: a.model, ids: [...a.ids] });
+    factQueries.push({ model: a.model, ids: [...a.ids] });
     // Preview data: a number made from the id; one mod has none, as if GameBanana had removed it.
-    return Object.fromEntries(a.ids.filter((id) => id !== 5003).map((id) => [String(id), (id * 37) % 5000]));
+    return Object.fromEntries(a.ids.filter((id) => id !== 5003).map((id) => [String(id), { downloads: (id * 37) % 5000, scan: scanOf(id) }]));
   },
   gb_top: async (): Promise<GbTopSub[]> => {
     await delay(150);
@@ -3524,7 +3542,9 @@ const commands: Record<string, (args: Args) => unknown> = {
     const id = `dl-${Date.now().toString(36)}-${r.fileId}`;
     if (r.replaceModId) replaceTargets.set(id, r.replaceModId);
     requests.set(id, r);
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, startedAt: now(), finishedAt: null }, ...downloads];
+    const scan = scanOf(r.itemId);
+    const refused = scan.state !== "clean" && !(r.unscanned && scan.state !== "found");
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: refused ? "failed" : "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: refused ? scanWords(scan).text : null, scan: refused ? scan : null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, startedAt: now(), finishedAt: refused ? now() : null }, ...downloads];
     tick();
     return downloads;
   },
@@ -3565,10 +3585,12 @@ const commands: Record<string, (args: Args) => unknown> = {
     tick();
     return downloads;
   },
-  retry_download: (a: { id: string }) => {
+  retry_download: (a: { id: string; unscanned: boolean }) => {
     const item = downloads.find((d) => d.id === a.id);
+    // Without a scan result it fails again.
+    if (item?.scan && !a.unscanned) return downloads;
     // A download that was cut off keeps its bytes (the real queue keeps its part).
-    if (item) Object.assign(item, { status: "queued", received: item.status === "failed" ? item.received : 0, error: null, finishedAt: null });
+    if (item) Object.assign(item, { status: "queued", received: item.status === "failed" ? item.received : 0, error: null, scan: null, finishedAt: null });
     tick();
     return downloads;
   },
@@ -3603,7 +3625,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       const id = `dl-${Date.now().toString(36)}-${mod.id}-${file.key}`;
       replaceTargets.set(id, mod.id);
       requests.set(id, { model: mod.source.model, itemId: mod.source.itemId, fileId: update.fileId, fileName: update.fileName, fileSize: update.fileSize, fileAdded: update.fileAdded, name: mod.name, author: mod.author, category: mod.category, hero: mod.hero, thumbnail: mod.thumbnail, images: [], description: null, version: update.version, nsfw: mod.nsfw, replaceModId: mod.id, replacesFile: file.key, fileLabel: file.label, useAfter: false, md5: null });
-      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;
@@ -3819,7 +3841,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const again = mods.filter((m) => a.ids.includes(m.id));
     backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label: `Before reinstalling ${again.length} mods`, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk"], size: 40_000_000, auto: true }, ...backups.snapshots] };
     again.forEach((m, i) => {
-      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, startedAt: now(), finishedAt: null }, ...downloads];
     });
     return downloads;
   },

@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, Clock, ClockAlert, Download, Gauge, Hourglass
 import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
+import { isOpen } from "../lib/scans";
 import type { DownloadItem } from "../lib/types";
 import { useState } from "react";
 import { useApp } from "../store/app";
@@ -88,7 +89,7 @@ export function Downloads() {
   };
   // Many at once, after an update of everything or a reinstall.
   const waiting = downloads.filter((d) => d.status === "queued");
-  const failed = downloads.filter((d) => d.status === "failed");
+  const failed = downloads.filter((d) => d.status === "failed" && d.scan?.state !== "found");
   const each = (items: DownloadItem[], action: (id: string) => Promise<DownloadItem[]>) =>
     act("downloads", async () => {
       let list = downloads;
@@ -116,7 +117,7 @@ export function Downloads() {
               </Button>
             )}
             {failed.length > 1 && (
-              <Button icon={<RotateCcw size={14} aria-hidden />} busy={busy.downloads} onClick={() => void each(failed, api.retryDownload)}>
+              <Button icon={<RotateCcw size={14} aria-hidden />} busy={busy.downloads} onClick={() => void each(failed, (id) => api.retryDownload(id))}>
                 Retry {failed.length} failed
               </Button>
             )}
@@ -242,7 +243,12 @@ export function Downloads() {
                       Cancel
                     </Button>
                   )}
-                  {(item.status === "failed" || item.status === "cancelled") && (
+                  {item.status === "failed" && item.scan && isOpen(item.scan) && (
+                    <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden />} title="DCMM never runs anything from a mod, but look at who made it" onClick={() => void act(`dl:${item.id}`, () => api.retryDownload(item.id, true))}>
+                      Download anyway
+                    </Button>
+                  )}
+                  {(item.status === "failed" || item.status === "cancelled") && item.scan?.state !== "found" && (
                     <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} onClick={() => void act(`dl:${item.id}`, () => api.retryDownload(item.id))}>
                       Retry
                     </Button>

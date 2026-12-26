@@ -11,6 +11,7 @@ pub mod match_data;
 pub mod net;
 pub mod sessions;
 pub mod plugins;
+pub mod scans;
 pub mod sites;
 pub mod steam_account;
 pub mod steam_line;

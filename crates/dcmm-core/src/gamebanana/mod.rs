@@ -7,6 +7,7 @@ mod addresses;
 mod data;
 mod links;
 mod read;
+mod scan;
 #[cfg(test)]
 mod tests;
 
@@ -14,3 +15,4 @@ pub use addresses::*;
 pub use data::*;
 pub use links::*;
 pub use read::*;
+pub use scan::*;

@@ -8,11 +8,13 @@ import { logger } from "../lib/log";
 import { flipped, isMature, itemKey, veilOf } from "../lib/mature";
 import { entryOfPage, fileInUse, holderOf, updatedBy } from "../lib/modFiles";
 import { modNotices } from "../lib/notices";
+import { scanWords } from "../lib/scans";
 import { dayStart } from "../lib/storeFilter";
 import type { GbDetails, GbRequirement, GbVideo, RemoteFile } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { ModPageTabs } from "./ModPageTabs";
+import { ScanLine } from "./ScanLine";
 import { VideoPlayer, providerName, videoStill } from "./VideoPlayer";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
 
@@ -87,7 +89,7 @@ export function GbModModal() {
   };
 
   /** A file that can be ticked, and one of "Download all": not installed, not on its way, readable. */
-  const pickable = (file: RemoteFile) => !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
+  const pickable = (file: RemoteFile) => file.scan.state !== "found" && !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
 
   /** Downloads the ticked files, or every file of the list when none is ticked. */
   const downloadPicked = () => {
@@ -154,7 +156,7 @@ export function GbModModal() {
           <div className="file-name">{file.name}</div>
           <div className="faint small">
             {formatBytes(file.size)} · {formatDate(file.dateAdded)} · {countOf(file.downloads, "download")}
-            {file.archived && " · archived"}
+            {file.archived && " · archived"} · <ScanLine scan={file.scan} />
           </div>
           {file.description && <div className="muted small">{file.description}</div>}
           {isRar && !rarSupported && (
@@ -198,6 +200,10 @@ export function GbModModal() {
               Reinstall
             </Button>
           </>
+        ) : file.scan.state === "found" ? (
+          <Badge tone="danger" title={`${scanWords(file.scan).text}. DCMM does not download it.`}>
+            Not downloaded
+          </Badge>
         ) : updates ? (
           <Button size="sm" variant="primary" icon={<ArrowUpCircle size={14} aria-hidden />} onClick={() => install(file, { modId: updates.mod.id, fileKey: updates.file.key })}>
             Update

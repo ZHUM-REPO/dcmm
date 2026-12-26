@@ -7,7 +7,7 @@ use crate::updates::RemoteFile;
 use crate::GAMEBANANA_GAME_ID;
 use serde_json::Value;
 
-fn text(v: &Value, key: &str) -> Option<String> {
+pub(super) fn text(v: &Value, key: &str) -> Option<String> {
     v.get(key)?
         .as_str()
         .map(str::trim)
@@ -15,7 +15,7 @@ fn text(v: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn uint(v: &Value, key: &str) -> u64 {
+pub(super) fn uint(v: &Value, key: &str) -> u64 {
     match v.get(key) {
         Some(Value::Number(n)) => n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64)),
         Some(Value::String(s)) => s.trim().parse().ok(),
@@ -49,7 +49,7 @@ pub(crate) fn looks_mature(name: &str) -> bool {
     })
 }
 
-fn flag(v: &Value, key: &str) -> bool {
+pub(super) fn flag(v: &Value, key: &str) -> bool {
     match v.get(key) {
         Some(Value::Bool(b)) => *b,
         Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
@@ -59,7 +59,7 @@ fn flag(v: &Value, key: &str) -> bool {
 }
 
 /// GameBanana returns lists either as arrays or as objects keyed by index.
-fn items(v: &Value) -> Vec<&Value> {
+pub(super) fn items(v: &Value) -> Vec<&Value> {
     match v {
         Value::Array(a) => a.iter().collect(),
         Value::Object(o) => o.values().collect(),
@@ -194,6 +194,7 @@ fn parse_file(v: &Value, archived: bool) -> Option<RemoteFile> {
         description: text(v, "_sDescription"),
         md5: text(v, "_sMd5Checksum"),
         archived: archived || flag(v, "_bIsArchived"),
+        scan: Scan::of(v),
     })
 }
 
@@ -617,15 +618,4 @@ pub fn parse_categories(v: &Value) -> Vec<Category> {
         category.children.sort_by_key(|c| c.name.to_lowercase());
     }
     out
-}
-
-/// Parses the answer to [`download_counts_url`]: pairs of id and downloads.
-pub fn parse_download_counts(v: &Value) -> Vec<(u64, u64)> {
-    items(v)
-        .into_iter()
-        .filter_map(|r| {
-            let id = uint(r, "_idRow");
-            (id > 0 && r.get("_nDownloadCount").is_some()).then(|| (id, uint(r, "_nDownloadCount")))
-        })
-        .collect()
 }

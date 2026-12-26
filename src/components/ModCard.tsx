@@ -1,40 +1,62 @@
-import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare } from "lucide-react";
+import { ArrowUpCircle, Bookmark, Calendar, Download, Eye, EyeOff, Heart, Loader2, MessageSquare, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect } from "react";
 import { formatCount, formatDate } from "../lib/format";
 import { flipped, isMature, veilOf } from "../lib/mature";
 import { modNotices } from "../lib/notices";
+import { scanWords } from "../lib/scans";
 import { dayStart } from "../lib/storeFilter";
 import type { GbSummary, NsfwMode } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
-import { Thumb, Toggle } from "./ui";
+import type { Facts } from "../store/state";
+import { Button, Thumb, Toggle } from "./ui";
 
 const ACTIVE = ["queued", "downloading", "waiting", "installing"];
 
-/** A GameBanana submission in the store grid. The picture and the title open
- *  the details; the button in the corner installs it, or, once it is
- *  installed, switches it on and off in the active profile. */
-export function ModCard({
-  mod,
-  nsfwMode: nsfwOverride,
-  showComments = false,
-}: {
+interface ModCardProps {
   mod: GbSummary;
   /** In place of the setting, where a page has its own NSFW switch. */
   nsfwMode?: NsfwMode;
   /** Show the number of comments (where the list is ordered by it). */
   showComments?: boolean;
-}) {
+}
+
+/** A GameBanana submission in the store grid. GameBanana's lists say neither
+ *  what its virus scan found nor how often a mod was downloaded: the card asks,
+ *  and the asks of one page go out together. Until the answer is there the mod
+ *  is not shown, and one with a finding only when somebody wants to see it. */
+export function ModCard(props: ModCardProps) {
+  const { model, id } = props.mod;
+  const key = `${model}:${id}`;
+  const facts = useApp((s) => s.facts[key]);
+  const anyway = useApp((s) => s.shownAnyway[key]);
+  const { wantFacts, showAnyway } = useApp.getState();
+  useEffect(() => wantFacts(model, id), [wantFacts, model, id]);
+  if (!facts) return <article className="card-unknown" aria-busy="true" aria-label="Looking up what GameBanana's scan says about this mod" />;
+  if (facts.scan?.state === "found" && !anyway) {
+    return (
+      <article className="card-unknown card-found">
+        <ShieldAlert size={26} aria-hidden />
+        <strong>Left out</strong>
+        <p className="small muted">{scanWords(facts.scan, true).text}.</p>
+        <Button size="sm" variant="ghost" onClick={() => showAnyway(key)}>
+          Show it anyway
+        </Button>
+      </article>
+    );
+  }
+  return <Card {...props} facts={facts} />;
+}
+
+/** The picture and the title open the details; the button in the corner
+ *  installs it, or, once it is installed, switches it on and off in the active
+ *  profile. */
+function Card({ mod, nsfwMode: nsfwOverride, showComments = false, facts }: ModCardProps & { facts: Facts }) {
   const showMod = useApp((s) => s.showMod);
   const showAuthor = useApp((s) => s.showAuthor);
-  // GameBanana's lists carry no download count: the card asks for it, and
-  // the asks of one page go out together.
   const countsOn = useApp((s) => s.settings.storeDownloadCounts);
-  const count = useApp((s) => s.downloadCounts[`${mod.model}:${mod.id}`]?.n);
-  const wantCount = useApp((s) => s.wantCount);
-  useEffect(() => {
-    if (countsOn) wantCount(mod.model, mod.id);
-  }, [countsOn, wantCount, mod.model, mod.id]);
+  const count = facts.n;
+  const scan = facts.scan && scanWords(facts.scan, true);
   const quickInstall = useApp((s) => s.quickInstall);
   const toggleMod = useApp((s) => s.toggleMod);
   const nsfwSetting = useApp((s) => s.settings.nsfwMode);
@@ -77,6 +99,11 @@ export function ModCard({
         </button>
         <div className="mod-card-flags">
           {installed && <span className="flag">Installed</span>}
+          {scan && scan.tone !== "success" && (
+            <span className={`flag flag-${scan.tone}`} title={scan.text}>
+              {scan.label}
+            </span>
+          )}
           {mature && !hidden && (
             <span className="flag flag-danger" title={why}>
               {label}
@@ -153,9 +180,14 @@ export function ModCard({
                   <Eye size={13} aria-hidden /> {formatCount(mod.views)}
                 </span>
               )}
-              {countsOn && count !== undefined && count >= 0 && (
+              {countsOn && count >= 0 && (
                 <span className="mod-downloads" title="Downloads">
                   <Download size={13} aria-hidden /> {formatCount(count)}
+                </span>
+              )}
+              {scan?.tone === "success" && (
+                <span className="mod-scanned" title={scan.text}>
+                  <ShieldCheck size={13} role="img" aria-label={scan.text} />
                 </span>
               )}
               {showComments && (
@@ -185,7 +217,7 @@ export function ModCard({
               className="card-action"
               aria-label={`Install ${mod.name}`}
               title={working ? "Working…" : "Install"}
-              disabled={working || !mod.hasFiles}
+              disabled={working || !mod.hasFiles || facts.scan?.state === "found"}
               onClick={() => void quickInstall(mod)}
             >
               {working ? <Loader2 size={16} className="spin" aria-hidden /> : <Download size={16} aria-hidden />}

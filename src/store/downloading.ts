@@ -1,10 +1,12 @@
 // Downloads, and what is said when they are done.
 
 import { api, describeError } from "../lib/api";
+import { listed } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
 import { isMature, itemKey, veilOf } from "../lib/mature";
-import type { DownloadItem, GbSummary } from "../lib/types";
+import { isOpen, scanWords } from "../lib/scans";
+import type { DownloadItem, DownloadRequest, GbSummary, WantedFile } from "../lib/types";
 import type { AppStore, CollectionDownload, GetApp, SetApp, Toast } from "./state";
 
 /** Whether a file is still on its way: a paused one is not, and one that waits
@@ -42,6 +44,9 @@ interface Batch {
 
 export const batches = new Map<number, Batch>();
 
+/** A request that passed: one without a scan result is there because somebody wants it. */
+const asked = ({ scan, ...request }: WantedFile): DownloadRequest => ({ ...request, unscanned: isOpen(scan) });
+
 export const downloadingActions = (set: SetApp, get: GetApp) =>
   ({
     downloadCollection: async (mods, progress) => {
@@ -54,7 +59,7 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
           const details = await api.gbDetails(mod.model, mod.id);
           const files = details.files.filter((f) => !f.archived);
           const only = files.length === 1 ? files[0] : null;
-          if (!only || details.removed || veiled(mod) || (/\.rar$/i.test(only.name) && !rarSupported)) {
+          if (only?.scan.state !== "clean" || details.removed || veiled(mod) || (/\.rar$/i.test(only.name) && !rarSupported)) {
             logger.info(`collection download: "${mod.name}" is left for its own page (${files.length} file(s))`);
             result.needChoice.push(mod);
           } else {
@@ -76,17 +81,41 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
       // Results arrive as toasts and a library event from the backend.
       await get().run("import", () => api.importFiles(paths));
     },
+    passScan: async (files) => {
+      const names = (some: typeof files) => listed(some.map((f) => `"${f.fileName}"`), 5);
+      const found = files.filter((f) => f.scan.state === "found");
+      if (found.length > 0) {
+        logger.warn(`left out for what the scan found: ${names(found)}`);
+        get().toast("error", `GameBanana's virus scan found something in ${names(found)}. DCMM does not download ${found.length === 1 ? "it" : "them"}.`);
+      }
+      const open = files.filter((f) => isOpen(f.scan));
+      const clean = files.filter((f) => f.scan.state === "clean");
+      if (open.length === 0) return clean;
+      const one = open.length === 1;
+      const only = scanWords(open[0].scan);
+      const answer = await get().choose({
+        title: one ? "Download a file that was not scanned?" : `Download ${open.length} files that were not scanned?`,
+        message: `${one ? `${only.text}: ${names(open)}` : `GameBanana's virus scan has no result for ${names(open)}`}. ${open.some((f) => f.scan.state === "waiting") ? "It is usually done within minutes. " : ""}DCMM never runs anything from a mod, but look at who made it before you go on.`,
+        confirmLabel: "Download anyway",
+        altLabel: clean.length > 0 ? `Only the other ${clean.length === 1 ? "one" : clean.length}` : undefined,
+      });
+      logger.info(`${open.length} file(s) without a scan result: ${answer}`);
+      return answer === "confirm" ? files.filter((f) => f.scan.state !== "found") : answer === "alt" ? clean : [];
+    },
     queueDownload: async (request) => {
-      const downloads = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
+      const [passed] = await get().passScan([request]);
+      if (!passed) return;
+      const downloads = await get().run(`download:${request.fileId}`, () => api.downloadMod(asked(passed)));
       if (downloads) {
         set({ downloads });
         get().downloadToast(`Downloading "${request.name}"`, [request.fileId]);
       }
     },
-    queueDownloads: async (requests, modName) => {
+    queueDownloads: async (wanted, modName) => {
+      const requests = await get().passScan(wanted);
       let downloads: DownloadItem[] | null = null;
       for (const request of requests) {
-        const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
+        const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(asked(request)));
         if (answer) downloads = answer;
       }
       if (downloads) {
@@ -95,12 +124,14 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
         get().downloadToast(`Downloading ${requests.length} files of "${modName}"`, requests.map((r) => r.fileId));
       }
     },
-    queueAllFiles: async (requests, modName) => {
+    queueAllFiles: async (wanted, modName) => {
+      const requests = await get().passScan(wanted);
+      if (requests.length === 0) return;
       const batch: Batch = { modName, left: new Set(requests.map((r) => r.fileId)), size: requests.length, arrived: 0, off: 0, modId: null };
       for (const request of requests) batches.set(request.fileId, batch);
       let downloads: DownloadItem[] | null = null;
       for (const request of requests) {
-        const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(request));
+        const answer = await get().run(`download:${request.fileId}`, () => api.downloadMod(asked(request)));
         if (answer) downloads = answer;
         else {
           // Not taken: said by the error message, and nothing to wait for.

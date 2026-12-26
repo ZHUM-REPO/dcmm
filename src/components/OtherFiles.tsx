@@ -5,8 +5,10 @@ import { formatBytes, formatDate } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
 import { fileTitle, holderOf } from "../lib/modFiles";
+import { scanWords } from "../lib/scans";
 import type { GbDetails, InstalledMod, RemoteFile } from "../lib/types";
 import { useApp } from "../store/app";
+import { ScanLine } from "./ScanLine";
 import { Badge, Button, Notice, Spinner } from "./ui";
 
 /** States of a download that has not arrived yet. */
@@ -96,7 +98,7 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
   };
   const unreadable = (file: RemoteFile) => /\.rar$/i.test(file.name) && !rarSupported;
   // What "Download all" fetches: every current file whose row says "Download".
-  const missing = live.filter((f) => !entryFor(f) && !downloadFor(f) && !unreadable(f) && !mod.files.some((held) => held.update?.fileId === f.id));
+  const missing = live.filter((f) => f.scan.state !== "found" && !entryFor(f) && !downloadFor(f) && !unreadable(f) && !mod.files.some((held) => held.update?.fileId === f.id));
   const missingSize = formatBytes(missing.reduce((n, f) => n + f.size, 0));
   const addAll = () => {
     logger.info(`"${mod.name}": downloading ${missing.length} files into the mod (${missingSize})`);
@@ -152,7 +154,7 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
                   </div>
                   <div className="faint small">
                     {formatBytes(file.size)} · {formatDate(file.dateAdded)}
-                    {file.archived && " · archived"}
+                    {file.archived && " · archived"} · <ScanLine scan={file.scan} />
                     {file.description && ` · ${file.description}`}
                   </div>
                 </div>
@@ -171,6 +173,10 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
                   <Button size="sm" busy disabled>
                     {active.status === "installing" ? "Installing" : active.status === "waiting" ? "Waiting for Deadlock to close" : "Downloading"}
                   </Button>
+                ) : file.scan.state === "found" ? (
+                  <Badge tone="danger" title={`${scanWords(file.scan).text}. DCMM does not download it.`}>
+                    Not downloaded
+                  </Badge>
                 ) : updates ? (
                   <>
                     <Badge tone="info">{mod.files.length > 1 ? `Update for ${fileTitle(updates)}` : "Update for this mod"}</Badge>

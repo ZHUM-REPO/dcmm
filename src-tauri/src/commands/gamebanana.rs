@@ -2,13 +2,14 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
-use dcmm_core::gamebanana::{self, Category, ListQuery, ModDetails, ModPage};
+use dcmm_core::gamebanana::{self, Category, Facts, ListQuery, ModDetails, ModPage, ScanState};
+use std::collections::HashMap;
 use std::time::Duration;
 use tauri::State;
 
 const LIST_TTL: Duration = Duration::from_secs(90);
 const DETAILS_TTL: Duration = Duration::from_secs(60);
-const COUNTS_TTL: Duration = Duration::from_secs(600);
+const FACTS_TTL: Duration = Duration::from_secs(600);
 const CATEGORY_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
 async fn fetch_page(state: &AppState, query: &ListQuery) -> CmdResult<ModPage> {
@@ -88,39 +89,41 @@ pub async fn gb_details(state: State<'_, AppState>, model: String, id: u64) -> C
     details(&state, &model, id).await
 }
 
-/// Download counts of several submissions of one section. A list that names
-/// a submission GameBanana no longer has is refused as a whole, so a refused
-/// list is halved and asked again; what stays unknown is left out.
+/// The download counts and scan results of several submissions of one section.
+/// A list that names a submission GameBanana no longer has is refused as a
+/// whole, so a refused list is halved and asked again; what stays unknown is
+/// left out.
 #[tauri::command]
-pub async fn gb_download_counts(state: State<'_, AppState>, model: String, ids: Vec<u64>) -> CmdResult<std::collections::HashMap<u64, u64>> {
+pub async fn gb_facts(state: State<'_, AppState>, model: String, ids: Vec<u64>) -> CmdResult<HashMap<u64, Facts>> {
     let mut ids = ids;
     ids.sort_unstable();
     ids.dedup();
     ids.truncate(200);
-    let mut counts = std::collections::HashMap::new();
-    let mut waiting: Vec<Vec<u64>> = ids.chunks(gamebanana::COUNTS_PER_REQUEST).map(<[u64]>::to_vec).collect();
+    let mut facts = HashMap::new();
+    let mut waiting: Vec<Vec<u64>> = ids.chunks(gamebanana::FACTS_PER_REQUEST).map(<[u64]>::to_vec).collect();
     let mut requests = 0;
     while let Some(chunk) = waiting.pop() {
         // A bound on the halving, whatever GameBanana answers.
         if requests >= 24 {
-            log::warn!("download counts for {model}: stopped after {requests} requests, {} id(s) unanswered", chunk.len());
+            log::warn!("facts about {model}: stopped after {requests} requests, {} id(s) unanswered", chunk.len());
             break;
         }
         requests += 1;
-        let url = gamebanana::download_counts_url(&model, &chunk)?;
-        match state.http.json(&url, COUNTS_TTL).await {
-            Ok(json) => counts.extend(gamebanana::parse_download_counts(&json)),
+        let url = gamebanana::facts_url(&model, &chunk)?;
+        match state.http.json(&url, FACTS_TTL).await {
+            Ok(json) => facts.extend(gamebanana::parse_facts(&json)),
             Err(error) if chunk.len() > 1 => {
-                log::debug!("download counts for {} {model} id(s) refused ({}); asking for each half", chunk.len(), error.message);
+                log::debug!("facts about {} {model} id(s) refused ({}); asking for each half", chunk.len(), error.message);
                 let (left, right) = chunk.split_at(chunk.len() / 2);
                 waiting.push(left.to_vec());
                 waiting.push(right.to_vec());
             }
-            Err(error) => log::debug!("no download count for {model} {}: {}", chunk[0], error.message),
+            Err(error) => log::debug!("no facts about {model} {}: {}", chunk[0], error.message),
         }
     }
-    log::debug!("download counts for {model}: {} of {} id(s) in {requests} request(s)", counts.len(), ids.len());
-    Ok(counts)
+    let worse = facts.values().filter(|f| f.scan.as_ref().is_some_and(|s| s.state != ScanState::Clean)).count();
+    log::debug!("facts about {model}: {} of {} id(s) in {requests} request(s), {worse} with a file that was not scanned or not passed", facts.len(), ids.len());
+    Ok(facts)
 }
 
 /// GameBanana's own top lists for Deadlock (today, week, month, ...).

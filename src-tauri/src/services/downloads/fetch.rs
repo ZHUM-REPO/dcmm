@@ -2,7 +2,7 @@
 //! another of its servers.
 
 use super::*;
-use crate::services::sites;
+use crate::services::{scans, sites};
 use dcmm_core::sites::Use;
 
 /// A server that sends nothing for this long is left for another one.
@@ -87,6 +87,14 @@ fn of_gamebanana<'a>(state: &'a AppState, request: &'a DownloadRequest, chosen: 
     }
 }
 
+/// Ends a download that GameBanana's scan speaks against.
+async fn scanned(state: &AppState, id: &str, request: &DownloadRequest) -> Result<(), Stop> {
+    let scan = scans::of_file(state, &request.model, request.item_id, request.file_id).await;
+    let Some(why) = scans::refusal(&scan, &request.file_name, request.unscanned) else { return Ok(()) };
+    state.downloads.update(id, |item| item.scan = Some(scan.clone()));
+    Err(failed(why, true))
+}
+
 /// The file as the site's list has it now: the request only names it.
 async fn of_site(state: &AppState, from: &FromSite) -> Result<Place<'static>, Stop> {
     let name = &from.site_name;
@@ -133,7 +141,10 @@ pub(super) async fn fetch(
     };
     let place = match &request.site {
         Some(from) => of_site(&state, from).await?,
-        None => of_gamebanana(&state, request, chosen),
+        None => {
+            scanned(&state, id, request).await?;
+            of_gamebanana(&state, request, chosen)
+        }
     };
     let job = Transfer {
         client: &place.client,

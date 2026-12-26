@@ -25,6 +25,14 @@ Everything, by subject. The short list is in the [README](../README.md).
   GameBanana's checksum. When a file server of GameBanana fails or goes quiet,
   the rest comes from another one. **Settings > Mods > Faster downloads** fetches
   large files in up to 4 parts at once.
+- **GameBanana's virus scan** decides what the store shows. GameBanana looks through
+  every file that is uploaded; DCMM asks for the result before a card appears, and
+  again right before a download. Mods that passed have a small green shield. One in
+  which the scan found something is left out; its place says so and can show it, but
+  DCMM does not download the file. A file GameBanana has not finished with, or could
+  not look into (a damaged or locked archive), is marked "Not scanned yet" or "Not
+  scanned", and is downloaded only after a question. An update is offered once its file
+  has been scanned. DCMM itself never runs anything from a mod.
 - **Several files, several VPKs**: on a mod's page more than one file can be
   ticked and downloaded together. When a download holds several VPKs DCMM asks
   which of them to use; all of them stay stored, and the choice can be changed

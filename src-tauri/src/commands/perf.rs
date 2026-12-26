@@ -2,7 +2,7 @@
 //! share, kept, and put into the game.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::hold;
+use crate::services::{hold, scans};
 use crate::state::AppState;
 use dcmm_core::perf::{self, Change, Config, Found, Rows, Setting, Step, View};
 use dcmm_core::perf_files::{self, File};
@@ -111,13 +111,18 @@ pub async fn perf_read_file(state: State<'_, AppState>, path: String) -> CmdResu
 /// Reads the configs in a file of a GameBanana page. It is downloaded for
 /// that and deleted again, unless DCMM has just seen it while installing.
 #[tauri::command]
-pub async fn perf_read_gb(state: State<'_, AppState>, file_id: u64, file_name: String) -> CmdResult<Vec<FileReview>> {
+pub async fn perf_read_gb(state: State<'_, AppState>, page: String, file_id: u64, file_name: String, unscanned: bool) -> CmdResult<Vec<FileReview>> {
     if file_id == 0 {
         return Err(CmdError::invalid("This page has no file to look at."));
     }
     let files = match state.seen_configs.of(file_id) {
         Some(files) => files,
         None => {
+            let (model, item) = gamebanana::parse_item_url(&page).ok_or_else(|| CmdError::invalid("It is not known which page this file is from."))?;
+            let scan = scans::of_file(&state, model, item, file_id).await;
+            if let Some(why) = scans::refusal(&scan, &file_name, unscanned) {
+                return Err(CmdError::new("scan", why));
+            }
             let dir = state.run(|m| Ok(m.paths().tmp_dir())).await?.join(util::new_id("config"));
             let archive = dir.join(util::sanitize_file_name(&file_name));
             // The address is made from the file's id; nothing else is trusted

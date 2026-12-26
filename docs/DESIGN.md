@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.3.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.4.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -84,11 +84,11 @@ A Rust panic is logged with a backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 623 tests pass (622 without RAR support) |
-| `cargo test -p dcmm` | 87 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 626 tests pass (625 without RAR support) |
+| `cargo test -p dcmm` | 88 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 322 interface checks pass |
+| `npm run test:ui` | 325 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.
@@ -176,6 +176,15 @@ Temporary files are now unique per write (test added).
 | The list is kept in whole and searched here | A static site cannot search. It is read when the site is opened and older than half an hour, never in the background. |
 | Mods of sites have numbers above 2^48 | Downloads, files and choices go by GameBanana's numbers everywhere; the new ones cannot meet them, and JavaScript still counts them exactly. |
 | What a site does not say about NSFW counts as NSFW | Nobody has looked at its pictures either. |
+
+## GameBanana's virus scan
+
+| Decision | Why |
+|---|---|
+| A mod shows up once its scan result is known | Decided on 26 December 2026. It costs one more request for a page of the store, the one that brought the download counts before. |
+| A mod with a finding is left out, and its file is never downloaded | A wrong alarm costs one mod of thousands; its place in the store says why it is missing. |
+| A question for what was not scanned, no ban | New files wait for some minutes, and GameBanana cannot open every archive. |
+| The shell asks again when a download begins | Updates, shared profiles and links do not come by a card, and a day may have passed. |
 
 ## Plugins
 

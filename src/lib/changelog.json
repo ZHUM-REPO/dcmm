@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-26",
+    "added": [
+      "DCMM asks what GameBanana's virus scan says about a mod's files before the mod shows up in the store. Mods that passed have a small green shield.",
+      "A mod in which the scan found something is left out, and DCMM does not download its file.",
+      "Files that were not scanned yet, or could not be, are marked and downloaded only after a question."
+    ],
+    "changed": [
+      "The result is looked up again right before every download, also for updates and shared profiles. An update is offered once its file has been scanned."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-26",
     "added": [

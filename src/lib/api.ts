@@ -41,6 +41,7 @@ import type {
   GbCollectionItems,
   GbCollectionPage,
   GbDetails,
+  GbFacts,
   GbModel,
   GbPage,
   GbPostPage,
@@ -438,7 +439,7 @@ export const api = {
   gbCollection: (id: number) => call<GbCollection>("gb_collection", { id }),
   gbCollectionItems: (id: number, page: number) => call<GbCollectionItems>("gb_collection_items", { id, page }),
   /** Download counts by id, for up to 200 submissions of one section. */
-  gbDownloadCounts: (model: string, ids: number[]) => call<Record<string, number>>("gb_download_counts", { model, ids }),
+  gbFacts: (model: string, ids: number[]) => call<Record<string, GbFacts>>("gb_facts", { model, ids }),
   gbTop: () => call<GbTopSub[]>("gb_top"),
   gbAuthor: (id: number) => call<GbAuthor>("gb_author", { id }),
   gbUpdates: (model: string, id: number) => call<GbUpdateNotes>("gb_updates", { model, id }),
@@ -499,7 +500,8 @@ export const api = {
   listDownloads: () => call<DownloadItem[]>("list_downloads"),
   downloadMod: (request: DownloadRequest) => call<DownloadItem[]>("download_mod", { request }),
   cancelDownload: (id: string) => call<DownloadItem[]>("cancel_download", { id }),
-  retryDownload: (id: string) => call<DownloadItem[]>("retry_download", { id }),
+  /** `unscanned`: also when GameBanana has no scan result for it. */
+  retryDownload: (id: string, unscanned = false) => call<DownloadItem[]>("retry_download", { id, unscanned }),
   /** Stops a download and keeps what arrived; `resumeDownload` continues from there. */
   pauseDownload: (id: string) => call<DownloadItem[]>("pause_download", { id }),
   resumeDownload: (id: string) => call<DownloadItem[]>("resume_download", { id }),
@@ -573,7 +575,7 @@ export const api = {
   /** The configs in a gameinfo.gi, video.txt, .cfg or an archive. */
   perfReadFile: (path: string) => call<PerfChoice[]>("perf_read_file", { path }),
   /** The configs in a file of a GameBanana page: downloaded, read, deleted. */
-  perfReadGb: (fileId: number, fileName: string) => call<PerfChoice[]>("perf_read_gb", { fileId, fileName }),
+  perfReadGb: (page: string, fileId: number, fileName: string, unscanned: boolean) => call<PerfChoice[]>("perf_read_gb", { page, fileId, fileName, unscanned }),
   perfAdd: (config: Partial<PerfConfig>) => call<PerfConfig>("perf_add", { config }),
   perfChange: (id: string, change: PerfChange) => call<PerfView>("perf_change", { id, change }),
   perfRemove: (id: string) => call<PerfView>("perf_remove", { id }),

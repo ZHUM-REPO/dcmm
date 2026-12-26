@@ -1,6 +1,6 @@
 // Downloads, updates, and linking a local mod to its GameBanana page.
 
-import type { GbModel, RemoteFile } from "./gamebanana";
+import type { GbModel, RemoteFile, Scan } from "./gamebanana";
 import type { LibraryState } from "./library";
 
 export type DownloadStatus =
@@ -36,6 +36,8 @@ export interface DownloadItem {
   /** The download is slow right now. */
   slow: boolean;
   error: string | null;
+  /** What GameBanana's scan says, when that is why the file was not fetched. */
+  scan: Scan | null;
   /** Worth knowing but not an error, e.g. why the mod was added switched off. */
   note: string | null;
   modId: string | null;
@@ -73,6 +75,13 @@ export interface DownloadRequest {
   useAfter: boolean;
   /** GameBanana's MD5 checksum of the file, compared once it has arrived. */
   md5: string | null;
+  /** Somebody was told that the file was not scanned, and wants it. */
+  unscanned?: boolean;
+}
+
+/** A file somebody wants, with what the scan said when its page was read. */
+export interface WantedFile extends DownloadRequest {
+  scan: Scan;
 }
 
 export interface UpdateCheck {

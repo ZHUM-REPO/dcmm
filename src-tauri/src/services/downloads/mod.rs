@@ -29,7 +29,7 @@ use crate::services::http::{is_allowed_host, Http};
 use crate::services::transfer::{failed, transfer, Mirrors, Stop, Transfer};
 use crate::state::{apply_if_auto, lock, snapshot, AppState};
 use dcmm_core::fileservers::{self, FileServer};
-use dcmm_core::gamebanana;
+use dcmm_core::gamebanana::{self, Scan};
 use dcmm_core::manager::InstallPlan;
 use dcmm_core::model::{ModMeta, ModSource, Remote};
 use dcmm_core::perf_files;
@@ -127,6 +127,10 @@ pub struct DownloadRequest {
     /// GameBanana's MD5 checksum of the file, compared once it has arrived.
     #[serde(default)]
     pub md5: Option<String>,
+    /// GameBanana has no scan result for the file, and somebody who was told
+    /// so wants it all the same.
+    #[serde(default)]
+    pub unscanned: bool,
     /// The file is not GameBanana's but of a mod on another site. `model`,
     /// `item_id` and `file_id` are made from its names then.
     #[serde(default)]
@@ -207,6 +211,9 @@ pub struct DownloadItem {
     /// The download is slow right now.
     pub slow: bool,
     pub error: Option<String>,
+    /// What GameBanana's scan says about the file, when that is why it was
+    /// not fetched.
+    pub scan: Option<Scan>,
     /// Something worth knowing that is not an error, e.g. why a mod was
     /// added switched off.
     pub note: Option<String>,
@@ -364,6 +371,7 @@ impl Downloads {
                     quiet: 0,
                     slow: false,
                     error: None,
+                    scan: None,
                     note: None,
                     mod_id: None,
                     config: None,
@@ -517,8 +525,9 @@ impl Downloads {
         }
     }
 
-    pub fn retry(&self, app: &AppHandle, id: &str) -> Result<(), String> {
-        let request = {
+    /// Tries a download once more; `unscanned`: also without a scan result.
+    pub fn retry(&self, app: &AppHandle, id: &str, unscanned: bool) -> Result<(), String> {
+        let mut request = {
             let mut entries = self.entries();
             let index = entries
                 .iter()
@@ -526,6 +535,7 @@ impl Downloads {
                 .ok_or("that download cannot be retried")?;
             entries.remove(index).request
         };
+        request.unscanned |= unscanned;
         self.enqueue(app, request)
     }
 

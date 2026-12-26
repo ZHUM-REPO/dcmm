@@ -2,7 +2,7 @@
 // the details dialog and the install button on a store card.
 
 import { htmlToText } from "./sanitize";
-import type { DownloadRequest, GbDetails, RemoteFile } from "./types";
+import type { GbDetails, RemoteFile, WantedFile } from "./types";
 
 /** A short name for one of a mod's files: the author's description of it
  *  when that is short, otherwise its file name without the extension and the
@@ -24,7 +24,7 @@ export function buildDownloadRequest(
   file: RemoteFile,
   replace: { modId: string; fileKey?: string | null } | null = null,
   useAfter = false,
-): DownloadRequest {
+): WantedFile {
   return {
     model: details.model,
     itemId: details.id,
@@ -47,5 +47,6 @@ export function buildDownloadRequest(
     fileLabel: fileLabel(file),
     useAfter,
     md5: file.md5,
+    scan: file.scan,
   };
 }

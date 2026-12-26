@@ -1,20 +1,21 @@
-// The Mods Store: filters, favorites, download counts.
+// The Mods Store: filters, favorites, download counts and scan results.
 
 import { api, describeError } from "../lib/api";
 import { logger } from "../lib/log";
 import { writePref } from "../lib/prefs";
-import { COUNT_ENTRIES, COUNT_MAX_AGE, MAX_FAVORITES, asFavorite, sameItem, saveNsfwChoices } from "./remembered";
-import { type AppStore, DEFAULT_STORE_FILTERS, type DownloadCount, type GetApp, type SetApp, type StoreFilters } from "./state";
+import type { GbFacts } from "../lib/types";
+import { MAX_FAVORITES, MOST_FACTS, asFavorite, isFresh, sameItem, saveNsfwChoices } from "./remembered";
+import { type AppStore, DEFAULT_STORE_FILTERS, type Facts, type GetApp, type SetApp, type StoreFilters } from "./state";
 
 /** Cards ask one by one; the asks of a moment go out as one request per section. */
-const countQueue = new Map<string, { model: string; id: number }>();
+const factQueue = new Map<string, { model: string; id: number }>();
 
-/** Counts asked for and not answered yet: a card shown again meanwhile waits for that answer. */
-const countAsked = new Set<string>();
+/** Asked for and not answered yet: a card shown again meanwhile waits for that answer. */
+const factsAsked = new Set<string>();
 
-let countTimer: number | null = null;
+let factTimer: number | null = null;
 
-let countSaveTimer: number | null = null;
+let factSaveTimer: number | null = null;
 
 export const storefrontActions = (set: SetApp, get: GetApp) =>
   ({
@@ -98,47 +99,55 @@ export const storefrontActions = (set: SetApp, get: GetApp) =>
       writePref("store-filters", JSON.stringify({ model, sort: kept, rootId, subId, maps, narrow: { categories, heroes, mode, hideOutdated } }));
       set({ storeFilters });
     },
-    wantCount: (model, id) => {
+    showAnyway: (key) => {
+      logger.info(`${key} is shown although GameBanana's virus scan found something in it`);
+      set((s) => ({ shownAnyway: { ...s.shownAnyway, [key]: true } }));
+    },
+    wantFacts: (model, id) => {
       const key = `${model}:${id}`;
-      const known = get().downloadCounts[key];
-      if (known && known.at >= Math.floor(Date.now() / 1000) - COUNT_MAX_AGE) return;
-      if (countQueue.has(key) || countAsked.has(key)) return;
-      countQueue.set(key, { model, id });
-      if (countTimer !== null) return;
-      countTimer = window.setTimeout(async () => {
-        countTimer = null;
-        const wanted = [...countQueue.values()];
-        countQueue.clear();
+      const known = get().facts[key];
+      if (known && isFresh(known)) return;
+      if (factQueue.has(key) || factsAsked.has(key)) return;
+      factQueue.set(key, { model, id });
+      if (factTimer !== null) return;
+      factTimer = window.setTimeout(async () => {
+        factTimer = null;
+        const wanted = [...factQueue.values()];
+        factQueue.clear();
         // Marked at once, also for the parts sent later, so no card asks again meanwhile.
-        for (const w of wanted) countAsked.add(`${w.model}:${w.id}`);
+        for (const w of wanted) factsAsked.add(`${w.model}:${w.id}`);
         const bySection = new Map<string, number[]>();
         for (const w of wanted) bySection.set(w.model, [...(bySection.get(w.model) ?? []), w.id]);
-        const at = Math.floor(Date.now() / 1000);
         for (const [section, ids] of bySection) {
           for (let start = 0; start < ids.length; start += 200) {
             const part = ids.slice(start, start + 200);
-            const keys = part.map((one) => `${section}:${one}`);
+            const at = Math.floor(Date.now() / 1000);
+            let answer: Record<string, GbFacts> = {};
+            let why = "GameBanana did not answer for it";
             try {
-              const counts = await api.gbDownloadCounts(section, part);
-              const fresh: Record<string, DownloadCount> = {};
-              // What GameBanana did not answer for is remembered too (as unknown), so it is not asked again at once.
-              for (const one of part) fresh[`${section}:${one}`] = { n: counts[String(one)] ?? -1, at };
-              set((s) => ({ downloadCounts: { ...s.downloadCounts, ...fresh } }));
+              answer = await api.gbFacts(section, part);
             } catch (error) {
-              logger.warn(`download counts for ${part.length} ${section} item(s) could not be loaded`, error);
-            } finally {
-              for (const k of keys) countAsked.delete(k);
+              why = "The result could not be looked up";
+              logger.warn(`facts about ${part.length} ${section} item(s) could not be loaded`, error);
             }
+            const fresh: Record<string, Facts> = {};
+            // What there is no answer for is remembered too (as unknown), so it is not asked again at once.
+            for (const one of part) {
+              const { downloads, scan } = answer[String(one)] ?? { downloads: -1, scan: { state: "unscanned", note: why } };
+              fresh[`${section}:${one}`] = { n: downloads, scan, at };
+              factsAsked.delete(`${section}:${one}`);
+            }
+            set((s) => ({ facts: { ...s.facts, ...fresh } }));
           }
         }
         // Written a little later, once, however many pages were looked at meanwhile.
-        if (countSaveTimer !== null) window.clearTimeout(countSaveTimer);
-        countSaveTimer = window.setTimeout(() => {
-          countSaveTimer = null;
-          const newest = Object.entries(get().downloadCounts)
+        if (factSaveTimer !== null) window.clearTimeout(factSaveTimer);
+        factSaveTimer = window.setTimeout(() => {
+          factSaveTimer = null;
+          const newest = Object.entries(get().facts)
             .sort((a, b) => b[1].at - a[1].at)
-            .slice(0, COUNT_ENTRIES);
-          void api.storeSet("counts", Object.fromEntries(newest)).catch((e: unknown) => logger.warn("download counts could not be saved", e));
+            .slice(0, MOST_FACTS);
+          void api.storeSet("counts", Object.fromEntries(newest)).catch((e: unknown) => logger.warn("the facts about mods could not be saved", e));
         }, 2000);
       }, 120);
     },

@@ -661,7 +661,7 @@ fn main() {
             commands::gamebanana::gb_list,
             commands::gamebanana::gb_details,
             commands::gamebanana::gb_top,
-            commands::gamebanana::gb_download_counts,
+            commands::gamebanana::gb_facts,
             commands::gamebanana::gb_author,
             commands::gamebanana::gb_collections,
             commands::gamebanana::gb_collection,

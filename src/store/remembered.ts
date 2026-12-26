@@ -6,7 +6,7 @@ import type { NsfwChoice } from "../lib/mature";
 import { readPref } from "../lib/prefs";
 import { NO_NARROWING } from "../lib/storeFilter";
 import type { GbSort, GbSummary } from "../lib/types";
-import { DEFAULT_STORE_FILTERS, type DownloadCount, type Favorite, type StoreFilters } from "./state";
+import { DEFAULT_STORE_FILTERS, type Facts, type Favorite, type StoreFilters } from "./state";
 
 const STORE_SORTS: GbSort[] = ["default", "newest", "updated", "likes", "views", "downloads", "oldest", "name", "nameReverse", "comments", "latestComment"];
 
@@ -140,18 +140,19 @@ export function asFavorite(mod: GbSummary, savedAt: number): Favorite {
 /** The newest version whose notes were shown ("What's new"). */
 export const WHATS_NEW_SEEN = "whats-new-seen";
 
-export function parseCounts(value: unknown): Record<string, DownloadCount> {
-  const out: Record<string, DownloadCount> = {};
+export function parseFacts(value: unknown): Record<string, Facts> {
+  const out: Record<string, Facts> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  const oldest = Math.floor(Date.now() / 1000) - COUNT_MAX_AGE;
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    const e = entry as Partial<DownloadCount> | null;
-    if (/^(Mod|Sound|Wip):\d+$/.test(key) && e && typeof e.n === "number" && typeof e.at === "number" && e.at >= oldest) out[key] = { n: e.n, at: e.at };
+    const e = entry as Facts | null;
+    // Before 1.4.0 there was no scan in them.
+    if (/^(Mod|Sound|Wip):\d+$/.test(key) && e && typeof e.n === "number" && typeof e.at === "number" && e.scan !== undefined && isFresh(e)) out[key] = { n: e.n, scan: e.scan, at: e.at };
   }
   return out;
 }
 
-/** Download counts are remembered for a day, and for at most this many mods. */
-export const COUNT_MAX_AGE = 24 * 3600;
+/** Facts are remembered for a day, and for at most this many mods. What was not
+ *  scanned yet may be in a few minutes. */
+export const isFresh = ({ scan, at }: Facts): boolean => at >= Math.floor(Date.now() / 1000) - (scan === null || scan.state === "clean" ? 24 * 3600 : 300);
 
-export const COUNT_ENTRIES = 4000;
+export const MOST_FACTS = 4000;

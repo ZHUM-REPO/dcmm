@@ -323,3 +323,67 @@ button.mod-name:hover {
   gap: 16px;
   padding-top: 6px;
 }
+
+/* The place of a mod whose scan result is still looked up, or was bad. */
+.card-unknown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 290px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.card-unknown:not(.card-found) {
+  opacity: 0.55;
+}
+
+.card-found {
+  border-style: dashed;
+  color: var(--danger);
+}
+
+.card-found strong {
+  color: var(--text);
+}
+
+.mod-grid.as-list .card-unknown {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-height: 78px;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.mod-grid.as-list .card-found p {
+  flex: 1;
+}
+
+.shelf-track > .card-unknown {
+  flex: 0 0 250px;
+  scroll-snap-align: start;
+}
+
+.scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scan-success,
+.mod-scanned {
+  color: var(--success);
+}
+
+.scan-warning {
+  color: var(--warning);
+}
+
+.scan-danger {
+  color: var(--danger);
+}

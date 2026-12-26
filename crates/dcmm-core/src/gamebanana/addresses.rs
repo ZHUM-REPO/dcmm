@@ -226,19 +226,20 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     ))
 }
 
-/// How many submissions one download-count request may name.
-pub const COUNTS_PER_REQUEST: usize = 50;
+/// How many submissions one request for [`facts_url`] may name.
+pub const FACTS_PER_REQUEST: usize = 50;
 
-/// URL that asks for the download counts of several submissions of one
-/// section at once (checked against the live API, 17 December 2026: up to
-/// 50 ids work, and one id that does not exist fails the whole request).
-pub fn download_counts_url(model: &str, ids: &[u64]) -> Result<String> {
+/// URL that asks for the download counts and the files (with what the scan
+/// says about them) of several submissions of one section at once. Checked
+/// against the live API on 17 and 26 December 2026: up to 50 ids work, and one
+/// id that does not exist fails the whole request.
+pub fn facts_url(model: &str, ids: &[u64]) -> Result<String> {
     let model = check_model(model)?;
-    if ids.is_empty() || ids.len() > COUNTS_PER_REQUEST {
-        return Err(Error::invalid(format!("between 1 and {COUNTS_PER_REQUEST} ids are needed, not {}", ids.len())));
+    if ids.is_empty() || ids.len() > FACTS_PER_REQUEST {
+        return Err(Error::invalid(format!("between 1 and {FACTS_PER_REQUEST} ids are needed, not {}", ids.len())));
     }
     let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-    Ok(format!("{API_BASE}/{model}/Multi?_csvRowIds={list}&_csvProperties=_idRow,_nDownloadCount"))
+    Ok(format!("{API_BASE}/{model}/Multi?_csvRowIds={list}&_csvProperties=_idRow,_nDownloadCount,_aFiles"))
 }
 
 /// URL of GameBanana's own top lists for Deadlock: the most popular

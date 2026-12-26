@@ -1,5 +1,6 @@
 //! Deciding whether a newer file exists on GameBanana for an installed mod.
 
+use crate::gamebanana::Scan;
 use serde::{Deserialize, Serialize};
 
 /// A downloadable file of a GameBanana submission.
@@ -17,6 +18,8 @@ pub struct RemoteFile {
     pub md5: Option<String>,
     /// The author replaced this file with a newer upload.
     pub archived: bool,
+    /// What GameBanana's scan says about it.
+    pub scan: Scan,
 }
 
 /// Reduces a file name to what identifies "the same download" across
@@ -69,6 +72,8 @@ pub fn normalized_name(file_name: &str) -> String {
 ///   name, it is up to date (other files are separate downloads).
 /// * If the installed file was archived or removed, the newest live file that
 ///   is newer than it is the update.
+/// * A file GameBanana has not finished scanning is no update yet, and one
+///   its virus scan objected to never is.
 pub fn pick_update<'a>(
     installed_file_id: u64,
     installed_name: &str,
@@ -84,6 +89,7 @@ pub fn pick_update<'a>(
         .filter(|f| {
             f.id != installed_file_id
                 && f.date_added > installed_added
+                && f.scan.may_be_offered()
                 && normalized_name(&f.name) == wanted
         })
         .max_by_key(|f| f.date_added);
@@ -96,7 +102,7 @@ pub fn pick_update<'a>(
     }
 
     live.into_iter()
-        .filter(|f| f.date_added > installed_added)
+        .filter(|f| f.date_added > installed_added && f.scan.may_be_offered())
         .max_by_key(|f| f.date_added)
 }
 
@@ -216,6 +222,20 @@ mod tests {
         assert_eq!(pick_update(9, "gone.zip", 150, &files).unwrap().id, 3);
         // Nothing newer than what is installed.
         assert_eq!(pick_update(9, "gone.zip", 999, &files), None);
+    }
+
+    #[test]
+    fn what_the_scan_has_not_passed_is_no_update() {
+        use crate::gamebanana::ScanState::*;
+        for (state, offered) in [(Clean, true), (Unscanned, true), (Waiting, false), (Found, false)] {
+            let mut newer = file(2, "skin_v2.zip", 200, false);
+            newer.scan.state = state;
+            // Also when the installed one is not offered any more.
+            for archived in [false, true] {
+                let files = [file(1, "skin_v1.zip", 100, archived), newer.clone()];
+                assert_eq!(pick_update(1, "skin_v1.zip", 100, &files).is_some(), offered, "{state:?} {archived}");
+            }
+        }
     }
 
     #[test]

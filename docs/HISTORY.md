@@ -841,6 +841,22 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.4.0: what GameBanana's scan says.** Wanted on 26 December 2026: every file from
+GameBanana is to be scanned before its mod shows up. DCMM cannot look into a file it
+has not downloaded, but GameBanana does, and tells: each file in its answers has the
+state and the result of two looks, one whether the archive can be read and is what its
+name says (`_sAnalysisState`, `_sAnalysisResult`), one by a virus scanner (`_sAvState`,
+`_sAvResult`). Seen that day: "ok" and "clean" for all of 804 files of 400 Deadlock
+mods, sounds and works in progress; elsewhere on the site also "extraction_error",
+"mime_mismatch", "pending", "skipped" and one "infected". `dcmm_core::gamebanana::Scan`
+makes four of it: clean, waiting, unscanned, found; a word nobody has seen counts as a
+finding, and no words as unscanned. The request for the download counts of the cards
+(`gb_facts`, 50 mods at once) now brings the files as well, and a card waits for the
+answer. The result is asked for once more when a download begins (`services::scans`),
+whoever asked for it: the store, an update, a shared profile, a link. Without a result
+it ends there unless somebody was told and wants it (`unscanned` in the request);
+with a finding it always does.
+
 **1.3.0: plugins.** Wanted on 26 December 2026 together with the mod sources, with
 a warning. A plugin is a `.zip` with a manifest and one script
 (`dcmm_core::plugins` reads and keeps them; `docs/plugins` has the format and an

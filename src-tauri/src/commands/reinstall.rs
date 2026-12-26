@@ -64,6 +64,7 @@ fn plan(m: &InstalledMod, remote: &[RemoteFile], version: Option<&str>) -> (Avai
         replace_mod_id: Some(m.id.clone()),
         replaces_file: Some(key.to_string()),
         file_label: label,
+        unscanned: false,
         use_after: false,
         md5: file.md5.clone(),
         site: None,
@@ -199,6 +200,7 @@ mod tests {
             description: None,
             md5: Some(format!("{id:032x}")),
             archived,
+            ..RemoteFile::default()
         }
     }
 

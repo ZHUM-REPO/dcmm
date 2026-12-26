@@ -136,6 +136,21 @@ export interface GbPage {
   fullText: boolean;
 }
 
+/** What GameBanana's own scan says about a file. */
+export interface Scan {
+  /** "waiting": not finished yet; "unscanned": it could not be, or nobody says. */
+  state: "clean" | "waiting" | "unscanned" | "found";
+  /** Why it was not scanned, or what was found. */
+  note: string | null;
+}
+
+/** What GameBanana's lists do not say about a mod. */
+export interface GbFacts {
+  downloads: number;
+  /** The worst result among its files; null when it has none. */
+  scan: Scan | null;
+}
+
 export interface RemoteFile {
   id: number;
   name: string;
@@ -146,6 +161,7 @@ export interface RemoteFile {
   description: string | null;
   md5: string | null;
   archived: boolean;
+  scan: Scan;
 }
 
 export interface GbDetails extends GbSummary {

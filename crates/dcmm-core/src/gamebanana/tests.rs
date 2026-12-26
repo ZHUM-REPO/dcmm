@@ -335,23 +335,15 @@ fn an_authors_page_is_a_member_profile_plus_a_list_filtered_by_submitter() {
 }
 
 #[test]
-fn download_counts_are_asked_for_many_mods_at_once() {
+fn facts_are_asked_for_many_mods_at_once() {
     assert_eq!(
-        download_counts_url("Mod", &[656341, 706883]).unwrap(),
-        format!("{API_BASE}/Mod/Multi?_csvRowIds=656341,706883&_csvProperties=_idRow,_nDownloadCount")
+        facts_url("Mod", &[656341, 706883]).unwrap(),
+        format!("{API_BASE}/Mod/Multi?_csvRowIds=656341,706883&_csvProperties=_idRow,_nDownloadCount,_aFiles")
     );
-    assert!(download_counts_url("Sound", &(1..=50).collect::<Vec<u64>>()).is_ok());
-    assert!(download_counts_url("Mod", &[]).is_err());
-    assert!(download_counts_url("Mod", &(1..=51).collect::<Vec<u64>>()).is_err());
-    assert!(download_counts_url("Tool", &[1]).is_err());
-    let counts = parse_download_counts(&json!([
-        {"_idRow": 656341, "_nDownloadCount": 1100519},
-        {"_idRow": 706883, "_nDownloadCount": 0},
-        {"_idRow": 5},
-        {"_nDownloadCount": 9}
-    ]));
-    assert_eq!(counts, vec![(656341, 1100519), (706883, 0)]);
-    assert!(parse_download_counts(&json!({"_sErrorCode": "INPUT_ERRORS"})).is_empty());
+    assert!(facts_url("Sound", &(1..=50).collect::<Vec<u64>>()).is_ok());
+    assert!(facts_url("Mod", &[]).is_err());
+    assert!(facts_url("Mod", &(1..=51).collect::<Vec<u64>>()).is_err());
+    assert!(facts_url("Tool", &[1]).is_err());
 }
 
 #[test]

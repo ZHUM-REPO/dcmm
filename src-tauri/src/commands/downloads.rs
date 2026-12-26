@@ -55,8 +55,9 @@ pub fn retry_download(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
+    unscanned: bool,
 ) -> CmdResult<Vec<DownloadItem>> {
-    state.downloads.retry(&app, &id).map_err(CmdError::invalid)?;
+    state.downloads.retry(&app, &id, unscanned).map_err(CmdError::invalid)?;
     Ok(state.downloads.list())
 }
 
@@ -240,6 +241,7 @@ fn update_requests(m: &InstalledMod, file: Option<&str>) -> Vec<DownloadRequest>
             replace_mod_id: Some(m.id.clone()),
             replaces_file: Some(f.key.clone()),
             file_label: f.label.clone(),
+            unscanned: false,
             use_after: false,
             md5: update.md5.clone(),
             site: None,

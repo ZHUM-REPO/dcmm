@@ -11,6 +11,7 @@ use crate::commands::downloads::update_info;
 use crate::commands::gamebanana::details;
 use crate::error::{CmdError, CmdResult};
 use crate::services::http::CANCELLED;
+use crate::services::scans;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
 use dcmm_core::deadlock_api::strip_html;
 use dcmm_core::gamebanana::{self, ModDetails};
@@ -286,6 +287,11 @@ pub async fn link_compare(
         if cancelled() {
             util::discard_dir(&work_dir);
             return Err(stopped());
+        }
+        if let Some(why) = scans::refusal(&file.scan, &file.name, false) {
+            log::warn!("comparison: {why}");
+            files.push(FileComparison { file: (*file).clone(), comparison: None, skipped: None, error: Some(why) });
+            continue;
         }
         // The address is rebuilt from the file's id; nothing else is trusted
         // as a download location.

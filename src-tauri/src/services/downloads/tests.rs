@@ -43,6 +43,7 @@ fn request(file_id: u64, name: &str) -> DownloadRequest {
         replace_mod_id: None,
         replaces_file: None,
         file_label: None,
+        unscanned: false,
         use_after: false,
         md5: None,
         site: None,

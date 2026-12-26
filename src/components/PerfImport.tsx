@@ -10,6 +10,7 @@ import { logger } from "../lib/log";
 import { allValues, countOn, draftOf, lower, NOTHING, offNames, type PerfDraft, writable } from "../lib/perfDraft";
 import { groupOf } from "../lib/perfGroups";
 import type { PerfChoice, PerfConfig, PerfReview, RemoteFile } from "../lib/types";
+import { isOpen } from "../lib/scans";
 import { useApp } from "../store/app";
 import type { ConfigSource } from "../store/state";
 import { PerfSettings } from "./PerfSettings";
@@ -50,6 +51,8 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
   /** What is being waited for, in words. */
   const [waiting, setWaiting] = useState<string | null>(source ? "Reading the config…" : null);
 
+  const { passScan } = useApp.getState();
+
   const attempt = async (words: string, action: () => Promise<void>) => {
     setWaiting(words);
     setError(null);
@@ -73,8 +76,14 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
     const path = await pickConfigFile();
     if (path) await attempt("Reading the file…", async () => show(await api.perfReadFile(path), { ...NOWHERE, name: nameOfFile(path) }));
   };
-  const remote = (id: number, name: string, size: number | null, where: From) =>
-    attempt(size === null ? "Reading the config…" : `Downloading ${name} (${formatBytes(size)}) to look into it…`, async () => show(await api.perfReadGb(id, name), where));
+  /** Reads the configs in a file of a page. One that was just installed has passed its scan. */
+  const remote = async (file: Pick<RemoteFile, "id" | "name"> & Partial<RemoteFile>, where: From) => {
+    const { scan, size } = file;
+    const [passed] = scan ? await passScan([{ fileName: file.name, scan }]) : [{ scan: null }];
+    if (!passed) return;
+    const read = () => api.perfReadGb(where.page ?? "", file.id, file.name, !!passed.scan && isOpen(passed.scan));
+    await attempt(size ? `Downloading ${file.name} (${formatBytes(size)}) to look into it…` : "Reading the config…", async () => show(await read(), where));
+  };
   const look = async (e: FormEvent) => {
     e.preventDefault();
     await attempt("Looking at the page…", async () => {
@@ -85,7 +94,7 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
       const where: From = { name: details.name, author: details.author ?? "", page: details.profileUrl };
       if (files.length === 0) throw new Error("This page has no files to look into.");
       if (files.length > 1) setPage({ ...where, files });
-      else show(await api.perfReadGb(files[0].id, files[0].name), where);
+      else await remote(files[0], where);
     });
   };
   // Opened from a download: its files were just seen.
@@ -94,7 +103,7 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
   useEffect(() => {
     if (!source || started.current) return;
     started.current = true;
-    void remote(source.fileId, source.fileName, null, { name: source.name, author: source.author ?? "", page: source.page });
+    void remote({ id: source.fileId, name: source.fileName }, { name: source.name, author: source.author ?? "", page: source.page });
   }, [source]);
 
   const back = () => {
@@ -133,7 +142,7 @@ export function ImportConfig({ source, onClose, onKept, onOwn }: ImportConfigPro
         <ul className="perf-choices" aria-label="Files of the page">
           {page.files.map((f) => (
             <li key={f.id}>
-              <button type="button" disabled={waiting !== null} onClick={() => void remote(f.id, f.name, f.size, page)}>
+              <button type="button" disabled={waiting !== null} onClick={() => void remote(f, page)}>
                 <Archive size={17} aria-hidden className="faint" />
                 <span className="grow">
                   <strong className="truncate">{f.name}</strong>

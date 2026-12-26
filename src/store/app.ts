@@ -17,7 +17,7 @@ import type { AppUpdateStatus, Damage, DownloadItem, Follow, LaunchProgress, Lib
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
-import { WHATS_NEW_SEEN, parseCounts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
+import { WHATS_NEW_SEEN, parseFacts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { pluggingActions } from "./plugging";
 import { searchingActions } from "./searching";
@@ -89,7 +89,8 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ backdropOptions });
   },
   nsfwChoices: {},
-  downloadCounts: {},
+  facts: {},
+  shownAnyway: {},
   openMod: null,
   openInstalled: null,
   previewing: null,
@@ -246,7 +247,7 @@ export const useApp = create<AppStore>((set, get) => ({
         return null;
       });
       if (player) logger.info(`a Steam account is connected (${player.connectedBy})`);
-      set({ player, favorites, downloadCounts: parseCounts(await kept("counts")) });
+      set({ player, favorites, facts: parseFacts(await kept("counts")) });
       if (boot.settings.nsfwRemember) set({ nsfwChoices: parseNsfwChoices(await kept("nsfw-choices")) });
       set({ shortcutChanges: parseChanges(await kept("shortcuts")) });
       applyNsfwBlur(boot.settings.nsfwBlur);
