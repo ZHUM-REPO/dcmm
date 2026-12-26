@@ -1,12 +1,12 @@
 {
-  "version": "1.24.0",
-  "notes": "DCMM can dress up for the seasons, each with a small game",
+  "version": "1.25.0",
+  "notes": "Clean-up: error messages in whole sentences, a log that tells faults from refusals, and a maintained library for dates",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.24.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.24.0-setup.exe",
-    "size": 6663260,
-    "sha256": "f7554c7d3293908cba903ed02aa471d1e0a2ce122f4b15df190baa25df25db7c"
+    "name": "DCMM-1.25.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.25.0-setup.exe",
+    "size": 6774190,
+    "sha256": "8b3d21708fab1c992f6b887f8efa6504f0dc0a19777fda9940c7df8e8c764597"
   },
-  "signature": "pJTIVYpYVFe7OqIS9MH0+8fQAZx6xuzW4xJsg1Aze5y4IyJunWs5H7yUZcOj7GqT+FmQCegR0JpHnvb5N7NRAw=="
+  "signature": "8jR2j1kw+RKMSathZ0sMtzCDnBx/mo9Y6qfZKMTHh91eKUoOISUVgMYfF7nRNy7gaV+nvKOGPTKZG/B8R1VsCA=="
 }
