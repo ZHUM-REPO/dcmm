@@ -215,7 +215,7 @@ export interface Bootstrap {
 
 /** A file of DCMM's own that could not be read (crates/dcmm-core/src/keeping.rs). */
 export interface Damage {
-  what: "mods" | "profiles" | "settings" | "favorites" | "servers" | "crosshairs" | "themes" | "shortcuts" | "nsfw-choices" | "counts" | "ui";
+  what: "mods" | "profiles" | "settings" | "favorites" | "servers" | "crosshairs" | "themes" | "shortcuts" | "player-pages" | "nsfw-choices" | "counts" | "ui";
   /** When the copy was made that took its place. */
   copy: number | null;
   /** So many entries were left out. */

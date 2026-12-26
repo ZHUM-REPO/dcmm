@@ -10,6 +10,7 @@ export const DAMAGED_NAMES: Partial<Record<Damage["what"], { title: string; entr
   crosshairs: { title: "The list of your crosshairs", entry: "crosshair" },
   themes: { title: "The list of your own themes", entry: "theme" },
   shortcuts: { title: "The list of your shortcuts", entry: "shortcut" },
+  "player-pages": { title: "The pages you made on your profile", entry: "page" },
 };
 
 /** Numbers and remembered places are made again: nobody has to know. */

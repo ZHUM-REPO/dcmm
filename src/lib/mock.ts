@@ -2260,7 +2260,7 @@ let backups: Backups = {
 };
 
 /** The small stores the app lets the interface keep (STORES in commands/app.rs). Any other name is refused there, so it is refused here too. */
-const STORES = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts"];
+const STORES = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts", "player-pages"];
 function storeNamed(name: string): string {
   if (!STORES.includes(name)) throw { code: "invalid", message: `unknown store: ${name}` };
   return name;

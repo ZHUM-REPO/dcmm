@@ -841,6 +841,16 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.19.0: pages of one's own on the profile.** DMM's statistics can be put together from
+pieces. Here they are further tabs behind the four that DCMM has, so nobody has to build
+anything to see something, and a new page starts with seven tiles for the same reason. A
+tile has one to three widths that suit it, out of four columns; there is no free height,
+because rows of different heights leave holes. What is on the pages is kept in a document
+of its own (`player-pages.json`); a tile that this version does not know is left out and
+not the page. The tiles show what the tabs show, from the same numbers, so a page follows
+the kind of match and the time chosen above it. While a page is changed, a click on a tile
+is meant for the tile and opens nothing.
+
 **1.18.0: where to find an author.** A member's profile on GameBanana has a list of
 contacts that the member wrote: a name at a site it knows, which it turns into a link in
 HTML, a whole address, or a bare name (Discord). Only the address in that link is taken,

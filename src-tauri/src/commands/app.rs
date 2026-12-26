@@ -309,7 +309,7 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
 /// The small documents the interface may keep. A name that is not here is
 /// refused, so a new store has to be added (a test compares this list with
 /// what the interface asks for).
-const STORES: [&str; 8] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts"];
+const STORES: [&str; 9] = ["themes", "crosshairs", "servers", "ui", "favorites", "counts", "nsfw-choices", "shortcuts", "player-pages"];
 const MAX_STORE_BYTES: usize = 1024 * 1024;
 
 /// A document that was damaged when the window asked for it.

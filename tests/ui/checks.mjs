@@ -8404,6 +8404,74 @@ try {
     expect((await page.inputValue('input[aria-label="Search collections"]')) === "Classic pack 3", "the collection search is still there");
   });
 
+  // ---- pages of one's own on the profile ---------------------------------------------------
+  await check("own pages: a page is made, its tiles are added, widened, dragged and taken away, and it is there again later", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?player", problems);
+    await toProfile();
+    await page.waitForSelector(".player-tabs");
+    await page.click('.player-tabs button[aria-label="New page of your own"]');
+    const tiles = () => page.locator(".own-tile").evaluateAll((all) => all.map((t) => `${t.dataset.tile} ${/wide-(\d)/.exec(t.className)?.[1]}`));
+    await page.waitForSelector(".own-tile");
+    expect((await tiles()).join() === "won 1,kda 1,streak 1,rank 1,form 4,best 2,days 2", (await tiles()).join());
+    await page.fill('input[aria-label="Name of this page"]', "Evenings");
+    await page.click('.own-more button:has-text("One hero")');
+    await page.click('button[aria-label="Remove Rank"]');
+    await page.click('button[aria-label="Width of Form"]');
+    expect((await tiles()).join() === "won 1,kda 1,streak 1,form 2,best 2,days 2,hero 2", (await tiles()).join());
+    // Another hero than the first of the list.
+    const heroes = page.locator('select[aria-label="Hero of this tile"]');
+    const second = await heroes.locator("option").nth(1).innerText();
+    await heroes.selectOption({ index: 1 });
+    await page.waitForFunction((name) => document.querySelector(".own-hero")?.textContent?.includes(name), second);
+    // Dragged by its grip to where the first one is.
+    await page.locator(".own-head").scrollIntoViewIfNeeded();
+    const from = await page.locator('button[aria-label="Move KDA"]').boundingBox();
+    const to = await page.locator('.own-tile[data-tile="won"]').boundingBox();
+    await page.mouse.move(from.x + 5, from.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 20, from.y - 20, { steps: 3 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector(".own-tile")?.getAttribute("data-tile") === "kda");
+    // The click that ends a drag is no click, and neither is one right behind it.
+    await page.waitForTimeout(150);
+    await page.click('.own-head button:has-text("Done")');
+    await page.waitForSelector(".own-tools", { state: "detached" });
+    // Kept, and shown again after a look at something else.
+    await page.waitForTimeout(600);
+    await nav(page, "Dashboard");
+    await toProfile();
+    await page.waitForSelector('.player-tabs [role="tab"][aria-selected="true"]:has-text("Evenings")');
+    await page.waitForSelector(".own-tile");
+    expect((await tiles()).join() === "kda 1,won 1,streak 1,form 2,best 2,days 2,hero 2", (await tiles()).join());
+    expect((await page.locator(".own-hero").innerText()).includes(second), "with the hero that was chosen");
+    // The kind of match counts for it as well.
+    const before = await page.locator(".win-ring").innerText();
+    await page.click('.segmented button:has-text("Ranked")');
+    await page.waitForFunction((b) => document.querySelector(".win-ring")?.innerText !== b, before);
+  });
+
+  await check("own pages: every tile shows something, and a page can be deleted", async () => {
+    await page.click('.segmented button:has-text("All (")');
+    await page.click('button:has-text("Change this page")');
+    for (const name of ["Souls a minute", "Time played", "Most wins in a row", "Most played heroes", "Last 13 weeks", "Newest matches", "Items", "On your team", "Rank"]) await page.locator(".own-more button").filter({ has: page.locator(`strong:text-is("${name}")`) }).click();
+    await page.click('.own-head button:has-text("Done")');
+    await page.waitForFunction(() => document.querySelectorAll(".own-page .spinner-box").length === 0);
+    const empty = await page.locator(".own-tile").evaluateAll((all) => all.filter((t) => t.innerText.replace(/\s/g, "").length < 6).map((t) => t.dataset.tile));
+    expect(empty.length === 0, `tiles without content: ${empty}`);
+    // A match opens from its tile.
+    await page.locator('.own-tile[data-tile="matches"] .match-open').first().click();
+    await page.waitForSelector(".modal");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".modal", { state: "detached" });
+    await page.click('button:has-text("Change this page")');
+    await page.click('button:has-text("Delete this page")');
+    await page.click('.modal-foot button:has-text("Delete")');
+    await page.waitForSelector('.player-tabs [role="tab"][aria-selected="true"]:has-text("Overview")');
+    expect((await page.locator('.player-tabs [role="tab"]').count()) === 4, "only DCMM's own are left");
+  });
+
   // ---- a party's line-ups ----------------------------------------------------------------
   await check("party: every line-up of what the players offer is rated, best first, and none has a hero twice", async () => {
     await page.context().close();

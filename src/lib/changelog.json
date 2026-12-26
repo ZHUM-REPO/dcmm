@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.19.0",
+    "date": "2026-12-26",
+    "added": [
+      "Pages of your own on your profile: the plus behind the tabs makes one, and you choose its tiles, drag them where you want them and make them wider or narrower."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.18.0",
     "date": "2026-12-26",
     "added": [

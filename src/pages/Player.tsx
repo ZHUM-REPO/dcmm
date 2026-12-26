@@ -1,27 +1,34 @@
-import { ChevronRight, ExternalLink, LogIn, LogOut, Play, RefreshCw, Search, X } from "lucide-react";
+import { ExternalLink, LogIn, LogOut, Play, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../components/Avatar";
-import { KIND_NAMES, MatchDialog } from "../components/MatchDialog";
+import { MatchDialog } from "../components/MatchDialog";
+import { OwnPage } from "../components/player/OwnPage";
+import { Activity, HeroLines, heroName, Kda, MatchLines, soulsAMinute, Stat, Streak, WinRing } from "../components/player/parts";
 import { steamPage } from "../components/PlayerButton";
 import { Form, HeroesTab, ItemsTab, PeopleTab } from "../components/PlayerStats";
 import { Badge, Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
 import { api } from "../lib/api";
-import { formatDate, matchLength, percent, playTime, plural, timeAgo } from "../lib/format";
+import { formatDate, playTime, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
+import { canAddPage, newPage, parsePages, type PlayerPage as OwnPageOf } from "../lib/playerPages";
 import { dayStart } from "../lib/storeFilter";
 import type { FoundPlayer, Hero, MatchKind, PlayerMatch, PlayerOverview, PlayerRecord, Which } from "../lib/types";
 import { useApp } from "../store/app";
 import { Moon } from "../wrapped/shapes";
 
 type Kind = "all" | MatchKind;
-type Tab = "overview" | "heroes" | "items" | "people";
-const TABS: { id: Tab; label: string }[] = [
+/** One of the four, or a page of one's own by its id. */
+type Tab = string;
+const TABS = [
   { id: "overview", label: "Overview" },
   { id: "heroes", label: "Heroes" },
   { id: "items", label: "Items" },
   { id: "people", label: "People" },
 ];
+
+/** Which tab was open last, for as long as the window is. */
+let lastTab: Tab = "overview";
 
 export function PlayerPage() {
   const player = useApp((s) => s.player);
@@ -156,8 +163,6 @@ function Connect() {
 
 // -- the profile ----------------------------------------------------------------------
 
-const kdaOf = (r: { kills: number; deaths: number; assists: number }) => (r.kills + r.assists) / Math.max(1, r.deaths);
-
 function Profile() {
   const player = useApp((s) => s.player);
   const setPlayer = useApp((s) => s.setPlayer);
@@ -168,7 +173,13 @@ function Profile() {
   const [problem, setProblem] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<Kind>("all");
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(lastTab);
+  useEffect(() => {
+    lastTab = tab;
+  }, [tab]);
+  const pages = useOwnPages();
+  const own = pages.list.find((p) => p.id === tab) ?? null;
+  const [editing, setEditing] = useState(false);
   // Which time counts: all of it, a ranked season (by its id), or from one day to another.
   const [time, setTime] = useState("all");
   const [from, setFrom] = useState("");
@@ -205,6 +216,17 @@ function Profile() {
   }, [span]);
 
   const byId = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);
+  const ask = useApp((s) => s.ask);
+  const dropPage = async (page: OwnPageOf) => {
+    const sure = await ask({ title: `Delete "${page.name}"?`, message: "The page and the order of its tiles are gone. Your matches are not touched.", confirmLabel: "Delete", danger: true });
+    if (!sure) return;
+    logger.info(`player page: "${page.name}" is deleted`);
+    pages.save(pages.list.filter((p) => p.id !== page.id));
+    setTab("overview");
+    setEditing(false);
+  };
+  // A page that is not there any more gives way to the overview.
+  const shownTab = own || TABS.some((t) => t.id === tab) ? tab : "overview";
   if (!player) return null;
   const counts = data?.records;
 
@@ -317,16 +339,58 @@ function Profile() {
           ) : (
             <>
               <div className="tabs player-tabs" role="tablist" aria-label="About your matches">
-                {TABS.map((t) => (
-                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
+                {[...TABS, ...pages.list.map((p) => ({ id: p.id, label: p.name || "My page" }))].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={shownTab === t.id}
+                    className={`tab${shownTab === t.id ? " active" : ""}`}
+                    onClick={() => {
+                      setTab(t.id);
+                      if (t.id !== tab) setEditing(false);
+                    }}
+                  >
                     {t.label}
                   </button>
                 ))}
+                {pages.ready && canAddPage(pages.list) && (
+                  <button
+                    type="button"
+                    className="tab"
+                    aria-label="New page of your own"
+                    title="A page of your own: choose what is on it"
+                    onClick={() => {
+                      const page = newPage(pages.list.length === 0 ? "My page" : `My page ${pages.list.length + 1}`);
+                      logger.info(`player page: a page of one's own, "${page.name}"`);
+                      pages.save([...pages.list, page]);
+                      setTab(page.id);
+                      setEditing(true);
+                    }}
+                  >
+                    <Plus size={15} aria-hidden />
+                  </button>
+                )}
               </div>
-              {tab === "overview" && <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />}
-              {tab === "heroes" && <HeroesTab record={counts[kind]} which={which} heroes={byId} />}
-              {tab === "items" && <ItemsTab key={kind} record={counts[kind]} which={which} heroes={byId} />}
-              {tab === "people" && <PeopleTab which={which} />}
+              {own && (
+                <OwnPage
+                  key={own.id}
+                  page={own}
+                  around={{ record: counts[kind], data, matches: data.matches.filter((m) => kind === "all" || m.kind === kind), which, heroes: byId }}
+                  editing={editing}
+                  onEditing={(on) => {
+                    // A page whose name was emptied gets one again.
+                    if (!on && own.name.trim() === "") pages.save(pages.list.map((p) => (p.id === own.id ? { ...p, name: "My page" } : p)));
+                    setEditing(on);
+                  }}
+                  onChange={(page) => pages.save(pages.list.map((p) => (p.id === page.id ? page : p)))}
+                  onDelete={() => void dropPage(own)}
+                />
+              )}
+              {shownTab === "overview" && <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />}
+              {shownTab === "heroes" && <HeroesTab record={counts[kind]} which={which} heroes={byId} />}
+              {shownTab === "items" && <ItemsTab key={kind} record={counts[kind]} which={which} heroes={byId} />}
+              {shownTab === "people" && <PeopleTab which={which} />}
             </>
           )}
         </>
@@ -338,117 +402,71 @@ function Profile() {
   );
 }
 
+/** The pages of one's own, kept with DCMM's other lists. */
+function useOwnPages() {
+  const [list, setList] = useState<OwnPageOf[]>([]);
+  const [ready, setReady] = useState(false);
+  const toast = useApp((s) => s.toast);
+  useEffect(() => {
+    let here = true;
+    void api
+      .storeGet<unknown>("player-pages")
+      .then((kept) => {
+        if (!here) return;
+        setList(parsePages(kept));
+        setReady(true);
+      })
+      // Without the list nothing is added to it: that would write over it.
+      .catch((error: unknown) => logger.warn("the pages of the player page could not be read", error));
+    return () => {
+      here = false;
+    };
+  }, []);
+  // A name is typed letter by letter: one writing after the last of them.
+  const waiting = useRef<number | null>(null);
+  const save = (next: OwnPageOf[]) => {
+    setList(next);
+    if (waiting.current !== null) window.clearTimeout(waiting.current);
+    waiting.current = window.setTimeout(() => {
+      waiting.current = null;
+      void api.storeSet("player-pages", next).catch((error: unknown) => {
+        logger.warn("the pages of the player page could not be saved", error);
+        toast("error", `Your pages could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }, 400);
+  };
+  return { list, ready, save };
+}
+
 function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: PlayerOverview; kind: Kind; byId: Map<number, Hero> }) {
   const [shown, setShown] = useState(10);
   const [open, setOpen] = useState<PlayerMatch | null>(null);
   useEffect(() => setShown(10), [kind, data]);
-  const losses = record.matches - record.wins;
-  const share = record.wins / record.matches;
   const matches = data.matches.filter((m) => kind === "all" || m.kind === kind);
-  const each = (n: number) => (n / record.matches).toFixed(1);
-  const heroName = (id: number) => byId.get(id)?.name ?? `Hero #${id}`;
-  const icon = (id: number) => {
-    const url = byId.get(id)?.icon;
-    return url ? <img src={url} alt="" loading="lazy" /> : <span className="hero-blank" />;
-  };
-  // Circumference of the ring: 2 * pi * 34.
-  const ring = 213.63;
   return (
     <>
       <div className="player-tiles">
-        <div className="player-tile win-ring">
-          <svg viewBox="0 0 80 80" role="img" aria-label={`${percent(share, 0)} of matches won`}>
-            <circle cx="40" cy="40" r="34" className="ring-lost" />
-            <circle cx="40" cy="40" r="34" className="ring-won" strokeDasharray={`${share * ring} ${ring}`} transform="rotate(-90 40 40)" />
-            <text x="40" y="45" textAnchor="middle">
-              {percent(share, 0)}
-            </text>
-          </svg>
-          <div>
-            <strong>
-              {record.wins} W · {losses} L
-            </strong>
-            <span>{plural(record.matches, "match", "matches")}</span>
-          </div>
-        </div>
-        <div className="player-tile">
-          <strong>{playTime(record.timeS)}</strong>
-          <span>played</span>
-        </div>
-        <div className="player-tile">
-          <strong>{Math.round((record.souls * 60) / Math.max(1, record.timeS)).toLocaleString("en-US")}</strong>
-          <span>souls a minute</span>
-        </div>
-        <div className="player-tile">
-          <strong>{kdaOf(record).toFixed(2)}</strong>
-          <span title="Kills / deaths / assists in a match, on average">
-            KDA · {each(record.kills)} / {each(record.deaths)} / {each(record.assists)}
-          </span>
-        </div>
-        <div className="player-tile">
-          <strong className={record.streak > 0 ? "good" : "bad"}>
-            {Math.abs(record.streak)} {record.streak > 0 ? (record.streak === 1 ? "win" : "wins") : record.streak === -1 ? "loss" : "losses"}
-          </strong>
-          <span>in a row now</span>
-        </div>
-        <div className="player-tile">
-          <strong>{record.longestWins}</strong>
-          <span>most wins in a row</span>
-        </div>
+        <WinRing record={record} />
+        <Stat value={playTime(record.timeS)}>played</Stat>
+        <Stat value={soulsAMinute(record)}>souls a minute</Stat>
+        <Kda record={record} />
+        <Streak record={record} />
+        <Stat value={String(record.longestWins)}>most wins in a row</Stat>
       </div>
 
-      <Form matches={matches} record={record} heroName={heroName} />
+      <Form matches={matches} record={record} heroName={(id) => heroName(byId, id)} />
 
       <div className="player-columns">
         <div className="col">
           <section>
             <h2>Most played heroes</h2>
-            <ul className="player-heroes">
-              {record.heroes.slice(0, 6).map((h) => (
-                <li key={h.heroId}>
-                  <span className="hero-cell">
-                    {icon(h.heroId)}
-                    <strong className="truncate">{heroName(h.heroId)}</strong>
-                  </span>
-                  <span className="faint small nowrap">{kdaOf(h).toFixed(2)} KDA</span>
-                  <span className="nowrap">
-                    <span className={h.wins * 2 >= h.matches ? "good" : "bad"}>{percent(h.wins / h.matches, 0)}</span>{" "}
-                    <span className="faint small">
-                      {h.wins} W · {h.matches - h.wins} L
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <HeroLines list={record.heroes.slice(0, 6)} heroes={byId} />
           </section>
           <Activity days={data.activity} />
         </div>
         <section className="player-matches">
           <h2>Matches</h2>
-          <ul>
-            {matches.slice(0, shown).map((m) => (
-              <li key={m.id} className={m.won ? "won" : "lost"}>
-                <button type="button" className="match-open" aria-label={`Details of the match ${m.won ? "won" : "lost"} as ${heroName(m.heroId)} ${timeAgo(m.start)}`} onClick={() => setOpen(m)}>
-                  <span className="hero-cell">{icon(m.heroId)}</span>
-                  <span className="grow">
-                    <span className="block">
-                      <strong className={m.won ? "good" : "bad"}>{m.won ? "Won" : "Lost"}</strong> <strong>{heroName(m.heroId)}</strong>
-                    </span>
-                    <span className="block faint small" title={new Date(m.start * 1000).toLocaleString()}>
-                      {KIND_NAMES[m.kind]} · {matchLength(m.durationS)} · {timeAgo(m.start)}
-                    </span>
-                  </span>
-                  <span className="match-score">
-                    <strong>
-                      {m.kills} / {m.deaths} / {m.assists}
-                    </strong>
-                    <span className="faint small">{Math.round(m.souls / 1000)}k souls</span>
-                  </span>
-                  <ChevronRight size={16} className="faint" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <MatchLines matches={matches.slice(0, shown)} heroes={byId} onOpen={setOpen} />
           {open && <MatchDialog match={open} accountId={data.player.accountId} heroes={byId} onClose={() => setOpen(null)} />}
           {matches.length === 0 && <p className="muted">None of the newest {data.matches.length} matches is of this kind.</p>}
           {matches.length > shown && (
@@ -459,27 +477,5 @@ function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: Pla
         </section>
       </div>
     </>
-  );
-}
-
-/** Matches per day of the last 13 weeks, a column per week. */
-function Activity({ days }: { days: number[] }) {
-  const most = Math.max(1, ...days);
-  const today = new Date();
-  const label = (index: number) => {
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days.length - 1 - index));
-    return `${day.toLocaleDateString("en-US", { day: "numeric", month: "short" })}: ${plural(days[index], "match", "matches")}`;
-  };
-  return (
-    <section>
-      <h2>Last 13 weeks</h2>
-      <div className="activity" role="img" aria-label={`${days.reduce((n, d) => n + d, 0)} matches on ${days.filter((d) => d > 0).length} days of the last 13 weeks`}>
-        {days.map((n, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: one square per day
-          <span key={i} title={label(i)} className={n === 0 ? "none" : undefined} style={n > 0 ? { opacity: 0.35 + 0.65 * (n / most) } : undefined} />
-        ))}
-      </div>
-      <p className="faint small">Every kind of match, a column per week, today at the bottom right.</p>
-    </section>
   );
 }

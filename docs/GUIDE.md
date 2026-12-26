@@ -690,6 +690,11 @@ the game is closed.
   your usual share of wins, per hero if you like) and **People** (who was on
   your team or against you most often). Each follows the kind of match picked
   above, and a column's name sorts by it.
+- **Pages of your own**: the plus behind the tabs makes a page you put together
+  yourself. It starts with a few tiles; **Change this page** adds more (rings, single
+  numbers, one hero, your form, best heroes, days of the week, items, people, matches),
+  each can be dragged by its grip, made wider or narrower, and taken off again. The
+  page that was open last opens first the next time.
 - **A time of your choice**: beside the kinds of match, everything on the page can be
   limited to a ranked season or to the days from one date to another.
 - **Match details**: a click on a match of your profile opens it: both teams
