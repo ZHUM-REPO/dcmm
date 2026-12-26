@@ -841,6 +841,12 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.17.0: earlier versions in mod sources.** The format lets a source tell about them
+(`capabilities.releaseHistory`), at an address of each mod or by one pattern for all.
+They are read when somebody opens the list on a mod's page and are not kept. There is no
+button to install one: the format promises nothing about their files, and an update
+would take the newest at once. A version that cannot be read is left out, not the list.
+
 **1.16.0: the game's own files for plugins.** A plugin names kinds of files in its
 manifest (`"gameFiles": ["vdata_c"]`), somebody sees them in words before adding it, and
 the shell checks each request against that list, not the window. `gamefiles.rs` reads from

@@ -77,6 +77,22 @@ pub async fn look(state: &AppState, text: &str) -> CmdResult<Site> {
     Ok(site)
 }
 
+/// What a site says about the earlier versions of a mod; `mark`: the page
+/// after the one that gave it.
+pub async fn versions(state: &AppState, site: &Site, about: &SiteMod, mark: Option<&str>) -> CmdResult<sites::Versions> {
+    let place = about.history.as_deref().ok_or_else(|| refused("The site has no list of versions for this mod."))?;
+    let mut url = address(place, None).map_err(refused)?;
+    site.hosts.check(Use::Data, &url).map_err(refused)?;
+    if let Some(mark) = mark {
+        url.query_pairs_mut().append_pair("cursor", mark);
+    }
+    let client = client(state, &site.hosts, Use::Data).await?;
+    let (bytes, _) = document(&client, &url, sites::MOST_DESCRIPTION_BYTES * 8).await?;
+    let found = sites::versions(&bytes).map_err(refused)?;
+    log::info!("sites: {} version(s) of \"{}\" from {}", found.items.len(), about.title, site.name);
+    Ok(found)
+}
+
 /// Reads a site's list again unless that was done a moment ago.
 pub async fn refresh_when_old(app: &AppHandle, key: &str, seconds: i64) -> CmdResult<()> {
     let state = app.state::<AppState>();
@@ -184,7 +200,8 @@ fn unchanged<'a>(entry: &Listed, known: &HashMap<&str, &'a SiteMod>) -> Option<&
 async fn whole(client: &Client, site: &Site, heroes: &HeroTable, mut entry: Listed, known: &HashMap<&str, &SiteMod>) -> CmdResult<Result<SiteMod, String>> {
     let named = entry.entry.id.clone();
     if let Some(same) = unchanged(&entry, known).filter(|_| entry.wants().is_some()) {
-        return Ok(Ok(same.clone()));
+        // Whether there are earlier versions stands in the list itself.
+        return Ok(Ok(SiteMod { history: entry.entry.history.clone().or_else(|| same.history.clone()), ..same.clone() }));
     }
     while let Some(url) = entry.wants() {
         let url = match address(url, None) {

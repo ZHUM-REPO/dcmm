@@ -91,9 +91,27 @@ export interface SiteMod {
   homepage: string | null;
   updatedAt: number | null;
   release: SiteRelease | null;
+  /** Where its earlier versions are; `null`: the site does not say. */
+  history: string | null;
   /** The numbers DCMM has for it and for its files, in their order. */
   number: number;
   fileNumbers: number[];
+}
+
+/** An earlier version of a mod, to read about. */
+export interface SiteVersion {
+  id: string;
+  revision: string | null;
+  version: string | null;
+  publishedAt: number | null;
+  changelog: string | null;
+  size: number | null;
+}
+
+/** A page of them, newest first, and the mark of the next one. */
+export interface SiteVersions {
+  items: SiteVersion[];
+  next: string | null;
 }
 
 export interface SiteSearch {

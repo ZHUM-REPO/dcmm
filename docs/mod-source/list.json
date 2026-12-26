@@ -1,5 +1,5 @@
 {
-  "snapshotId": "2026-12-26-3",
+  "snapshotId": "2026-12-26-4",
   "nextUrl": null,
   "items": [
     {
@@ -19,6 +19,7 @@
       ],
       "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
       "updatedAt": "2026-12-26T01:30:00Z",
+      "releaseHistoryUrl": "./history/example.json",
       "release": {
         "id": "1.1",
         "contentRevision": "1.1",

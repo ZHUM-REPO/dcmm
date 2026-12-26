@@ -2,7 +2,7 @@
 // the start; ?sitefail: their lists cannot be read; ?siteslow: reading takes
 // long; ?sitemoved: the first uses another address than when it was added.
 
-import type { DownloadItem, DownloadRequest, InstalledMod, ModFile, ModSource, Site, SiteChoices, SiteFile, SiteFound, SiteMod, SiteSearch, UpdateInfo } from "./types";
+import type { DownloadItem, DownloadRequest, InstalledMod, ModFile, ModSource, Site, SiteChoices, SiteFile, SiteFound, SiteMod, SiteSearch, SiteVersion, SiteVersions, UpdateInfo } from "./types";
 
 type SiteSource = Extract<ModSource, { type: "site" }>;
 /** What the preview's queue remembers of a download from a site. */
@@ -122,6 +122,7 @@ export function siteMock({ params, now, delay, emit, art, queue, held, useVpks }
       homepage: i % 2 === 0 ? `https://nightmarket.example/mods/${id}` : null,
       updatedAt: now() - (i + 1) * DAY,
       release: available ? { id: "r1", revision, version: revision === "c2" ? "1.3" : "1.2", publishedAt: now() - (revision === "c2" ? 0 : i + 2) * DAY, changelog: i % NAMES.length === 0 ? "- the rain falls **down** now" : null, files, choices } : null,
+      history: i % 2 === 0 ? `https://nightmarket.example/history/${id}` : null,
       number: number(`${site.key}\n${id}`),
       fileNumbers: available ? files.map((f) => number(`${site.key}\n${id}\n${f.id}\n${revision}`)) : [],
     };
@@ -227,6 +228,12 @@ export function siteMock({ params, now, delay, emit, art, queue, held, useVpks }
     site_mod: ({ key, id }: { key: string; id: string }) => {
       usable(key, "its mods are not shown");
       return listed(key, id);
+    },
+    site_versions: ({ key, id, mark }: { key: string; id: string; mark: string | null }): SiteVersions => {
+      usable(key, "its mods are not shown");
+      const { release } = listed(key, id);
+      const past = (n: number): SiteVersion => ({ id: `r${n}`, revision: n === 3 ? (release?.revision ?? null) : `old${n}`, version: n === 3 ? (release?.version ?? null) : `0.${n}`, publishedAt: now() - (10 - n) * 10 * DAY, changelog: n === 1 ? "The first one." : `- change ${n}`, size: 1_000_000 * n });
+      return mark === null ? { items: [past(3), past(2)], next: "p2" } : { items: [past(1)], next: null };
     },
     site_install: ({ key, id, files, parts }: { key: string; id: string; files: string[]; parts: string[] | null }) => {
       const site = usable(key, "nothing is downloaded from it");

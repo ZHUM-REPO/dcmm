@@ -255,6 +255,30 @@ fn sites_and_their_lists_are_kept() {
 }
 
 #[test]
+fn earlier_versions_are_read_where_a_site_has_them() {
+    // Without the site saying so, an address for them is not looked at.
+    let mut entry = a_mod("a");
+    entry["releaseHistoryUrl"] = json!("./history/a.json");
+    let list = |s: &Site| read(s, &[json!({ "snapshotId": "s", "items": [entry.clone()] })]).unwrap().remove(0).done().unwrap().history;
+    let mut s = files_site();
+    assert_eq!(list(&s), None);
+    s.history = true;
+    assert!(list(&s).unwrap().ends_with("/history/a.json"));
+
+    let page = json!({ "items": [
+        { "id": "r2", "contentRevision": "c2", "version": "2.0", "publishedAt": "2026-12-01T00:00:00Z", "changelog": "more", "artifacts": [{ "size": 3 }, { "size": 4 }] },
+        { "version": "without an id" },
+        { "id": "r1", "artifacts": [{ "size": 3 }, {}] },
+        { "id": "r2" }
+    ], "nextCursor": "p2" });
+    let found = versions(page.to_string().as_bytes()).unwrap();
+    assert_eq!(found.items.iter().map(|v| (v.id.as_str(), v.revision.as_deref(), v.size)).collect::<Vec<_>>(), [("r2", Some("c2"), Some(7)), ("r1", None, None)], "one that cannot be read is left out");
+    assert_eq!(found.next.as_deref(), Some("p2"));
+    assert_eq!(versions(br#"{ "items": [], "nextCursor": null }"#).unwrap(), Versions::default());
+    assert!(versions(b"{}").unwrap_err().contains("not a list of versions"));
+}
+
+#[test]
 fn a_list_can_be_searched() {
     let s = files_site();
     let mut mods: Vec<SiteMod> = read(&s, &[json!({ "snapshotId": "s", "items": [a_mod("b"), a_mod("a"), a_mod("c")] })]).unwrap().into_iter().map(|m| m.done().unwrap()).collect();

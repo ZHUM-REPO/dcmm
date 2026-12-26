@@ -6,6 +6,9 @@
   "gameId": "deadlock",
   "description": "One small mod that changes nothing, for trying out mod sources and as a pattern for a source of your own.",
   "homepageUrl": "https://github.com/ZHUM-REPO/dcmm/tree/main/docs/mod-source",
+  "capabilities": {
+    "releaseHistory": true
+  },
   "catalog": {
     "kind": "static",
     "indexUrl": "./list.json"

@@ -59,8 +59,17 @@ dashes (`lady-geist`, `mo-and-krill`). Files are `.zip`, `.7z`, `.rar` or `.vpk`
   somebody has looked at the new ones.
 - Before a mod from it is installed, DCMM says that nobody has checked it, unless
   somebody switched that off for this source.
-- Not used yet: older releases, and dependencies on other mods (such a mod is left
-  out).
+- Not used yet: dependencies on other mods (such a mod is left out).
+
+## Earlier versions
+
+With `"capabilities": { "releaseHistory": true }` in `source.json` and a
+`releaseHistoryUrl` at a mod, its page in DCMM has a list of earlier versions to read
+about, as `history/example.json` has them: the releases, newest first, in `items`, with
+`nextCursor` `null` at the end. A program that answers can give a mark there instead;
+DCMM asks for the next page with `?cursor=<mark>`, and the address can stand in
+`source.json` for all mods (`releaseHistoryUrlTemplate` with `{listingId}` in it).
+Installed is always the newest version.
 
 ## Parts to choose from
 

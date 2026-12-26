@@ -118,6 +118,7 @@ import type {
   SiteFound,
   SiteMod,
   SiteSearch,
+  SiteVersions,
   ShareImported,
   SkinOverlap,
   SteamAccountState,
@@ -507,6 +508,8 @@ export const api = {
   siteRemove: (key: string) => call<Site[]>("site_remove", { key }),
   siteMods: (key: string, search: SiteSearch, from: number, count: number) => call<SiteFound>("site_mods", { key, search, from, count }),
   siteMod: (key: string, id: string) => call<SiteMod>("site_mod", { key, id }),
+  /** Its earlier versions, to read about; `mark`: the page after the one that gave it. */
+  siteVersions: (key: string, id: string, mark: string | null) => call<SiteVersions>("site_versions", { key, id, mark }),
   /** `parts`: chosen from what the author offers; the files they are in are fetched unless they are there. */
   siteInstall: (key: string, id: string, files: string[], parts: string[] | null = null) => call<DownloadItem[]>("site_install", { key, id, files, parts }),
 

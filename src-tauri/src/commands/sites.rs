@@ -6,7 +6,7 @@ use crate::services::downloads::{DownloadItem, DownloadRequest, FromSite, EVENT_
 use crate::services::sites;
 use crate::state::AppState;
 use dcmm_core::model::{InstalledMod, ModSource, Remote};
-use dcmm_core::sites::{file_number, find, number, Nsfw, Release, Search, Site, SiteFile, SiteMod};
+use dcmm_core::sites::{file_number, find, number, Nsfw, Release, Search, Site, SiteFile, SiteMod, Versions};
 use dcmm_core::util;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -125,6 +125,19 @@ pub fn site_mod(state: State<'_, AppState>, key: String, id: String) -> CmdResul
     sites::usable(book.get(&key)?, "its mods are not shown")?;
     let found = book.mods(&key).iter().find(|m| m.id == id).cloned();
     Ok(Shown::new(&key, found.ok_or_else(|| gone("this mod"))?))
+}
+
+/// The earlier versions of a mod, to read about.
+#[tauri::command]
+pub async fn site_versions(state: State<'_, AppState>, key: String, id: String, mark: Option<String>) -> CmdResult<Versions> {
+    let (site, about) = {
+        let mut book = state.sites();
+        let site = book.get(&key)?.clone();
+        sites::usable(&site, "its mods are not shown")?;
+        let about = book.mods(&key).iter().find(|m| m.id == id).cloned();
+        (site, about.ok_or_else(|| gone("this mod"))?)
+    };
+    sites::versions(&state, &site, &about, mark.as_deref()).await
 }
 
 fn gone(what: &str) -> CmdError {

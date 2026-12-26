@@ -88,7 +88,13 @@ pub enum ListPlace {
     Files { url: String },
     /// A program answers; the next page is asked for with a mark.
     #[serde(rename_all = "camelCase")]
-    Program { url: String, detail_url: Option<String> },
+    Program {
+        url: String,
+        detail_url: Option<String>,
+        /// Where the earlier versions of a mod are.
+        #[serde(default)]
+        history_url: Option<String>,
+    },
 }
 
 impl ListPlace {
@@ -121,6 +127,9 @@ pub struct Site {
     pub hosts: Hosts,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// It tells about earlier versions of its mods.
+    #[serde(default)]
+    pub history: bool,
     /// No question before each of its mods any more.
     #[serde(default)]
     pub trusted: bool,
@@ -283,6 +292,9 @@ pub struct SiteMod {
     pub updated_at: Option<i64>,
     #[serde(default)]
     pub release: Option<Release>,
+    /// The document with its earlier versions.
+    #[serde(default)]
+    pub history: Option<String>,
 }
 
 /// The library shows this much of a description.
@@ -503,7 +515,11 @@ pub fn describe(bytes: &[u8], url: &Url) -> Result<Site, String> {
     };
     let list = match place.get("kind").and_then(Value::as_str) {
         Some("static") => ListPlace::Files { url: first("indexUrl")? },
-        Some("api") => ListPlace::Program { url: first("listUrl")?, detail_url: may(place, "detailUrlTemplate", 4096)?.map(String::from) },
+        Some("api") => ListPlace::Program {
+            url: first("listUrl")?,
+            detail_url: may(place, "detailUrlTemplate", 4096)?.map(String::from),
+            history_url: may(place, "releaseHistoryUrlTemplate", 4096)?.map(String::from),
+        },
         _ => return Err("the site does not say what kind of list it has".into()),
     };
     let id = id(&value, "sourceId")?;
@@ -519,6 +535,7 @@ pub fn describe(bytes: &[u8], url: &Url) -> Result<Site, String> {
         list,
         hosts,
         enabled: true,
+        history: value.get("capabilities").and_then(|c| c.get("releaseHistory")).and_then(Value::as_bool) == Some(true),
         trusted: false,
         added_at: 0,
         read_at: None,
@@ -640,6 +657,15 @@ fn listed(site: &Site, heroes: &HeroTable, value: &Value, url: &Url) -> Result<O
         }
         (given, _) => given,
     };
+    let history = match (site.history, document("releaseHistoryUrl")?, &site.list) {
+        (false, ..) => None,
+        (true, None, ListPlace::Program { history_url: Some(pattern), .. }) => {
+            let at = address(&pattern.replace("{listingId}", &percent(&id)), Some(url))?;
+            site.hosts.check(Use::Data, &at)?;
+            Some(at.to_string())
+        }
+        (true, given, _) => given,
+    };
     let (category, kind) = kind_of(may(value, "contentType", 256)?);
     let given = value.get("release").filter(|r| !r.is_null());
     let entry = SiteMod {
@@ -663,6 +689,7 @@ fn listed(site: &Site, heroes: &HeroTable, value: &Value, url: &Url) -> Result<O
         homepage: may(value, "homepageUrl", 4096)?.and_then(|t| address(t, Some(url)).ok()).map(String::from),
         updated_at: time(may(value, "updatedAt", 64)?),
         release: if available { given.map(|r| release(site, r, url)).transpose()? } else { None },
+        history,
         available,
         id,
     };
@@ -838,6 +865,59 @@ fn choices(plan: &Value, files: &[SiteFile]) -> Result<Choices, String> {
         return Err(wrong("a part belongs nowhere"));
     }
     Ok(Choices { parts, always, groups })
+}
+
+/// An earlier version of a mod, to read about. A site need not have its files
+/// any more, so there is nothing to install here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Past {
+    pub id: String,
+    pub revision: Option<String>,
+    pub version: Option<String>,
+    pub published_at: Option<i64>,
+    pub changelog: Option<String>,
+    /// Bytes of its files, if the site says so of all of them.
+    pub size: Option<u64>,
+}
+
+/// A page of earlier versions, newest first, and the mark of the next one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Versions {
+    pub items: Vec<Past>,
+    pub next: Option<String>,
+}
+
+/// So many versions of one page are read.
+const MOST_VERSIONS: usize = 200;
+
+pub fn versions(bytes: &[u8]) -> Result<Versions, String> {
+    let value = json(bytes)?;
+    let past = |entry: &Value| -> Result<Past, String> {
+        let sizes: Vec<Option<u64>> = list(entry, "artifacts").iter().map(|f| f.get("size").and_then(Value::as_u64)).collect();
+        Ok(Past {
+            id: id(entry, "id")?,
+            revision: may(entry, "contentRevision", 256)?.map(String::from),
+            version: may(entry, "version", 256)?.map(line),
+            published_at: time(may(entry, "publishedAt", 64)?),
+            changelog: may(entry, "changelog", 64 * 1024)?.map(String::from),
+            size: if sizes.is_empty() { None } else { sizes.into_iter().sum::<Option<u64>>() },
+        })
+    };
+    if !value.get("items").is_some_and(Value::is_array) {
+        return Err("this is not a list of versions (\"items\" is missing)".into());
+    }
+    // One that cannot be read is no reason to hide the others.
+    let mut items: Vec<Past> = Vec::new();
+    for entry in list(&value, "items").iter().take(MOST_VERSIONS) {
+        match past(entry) {
+            Ok(one) if !items.iter().any(|p| p.id == one.id) => items.push(one),
+            Ok(_) => {}
+            Err(why) => log::info!("sites: a version is left out: {why}"),
+        }
+    }
+    let next = value.get("nextCursor").and_then(Value::as_str).filter(|mark| !mark.is_empty() && mark.len() <= 8192).map(String::from);
+    Ok(Versions { items, next })
 }
 
 /// The address a site answers with when it is asked for a file.

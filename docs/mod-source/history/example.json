@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "1.1",
+      "contentRevision": "1.1",
+      "version": "1.1",
+      "publishedAt": "2026-12-26T01:30:00Z",
+      "changelog": "The text in the file has a line more. It is there to try an update with.",
+      "artifacts": [
+        {
+          "id": "main",
+          "filename": "dcmm-example.zip",
+          "format": "zip",
+          "size": 278
+        }
+      ]
+    },
+    {
+      "id": "1.0",
+      "contentRevision": "1.0",
+      "version": "1.0",
+      "publishedAt": "2026-12-26T00:40:00Z",
+      "changelog": "The first one.",
+      "artifacts": [
+        {
+          "id": "main",
+          "filename": "dcmm-example.zip",
+          "format": "zip",
+          "size": 231
+        }
+      ]
+    }
+  ],
+  "nextCursor": null
+}

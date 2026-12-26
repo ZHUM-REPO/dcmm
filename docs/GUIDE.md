@@ -75,6 +75,8 @@ Everything, by subject. The short list is in the [README](../README.md).
 - **NSFW**: a source says for each mod whether it is NSFW. Where it does not, the
   picture is veiled like an NSFW one ("NSFW?"), and with NSFW mods hidden the mod
   is left out; the store says how many are.
+- **Earlier versions**: where the source tells about them, a mod's page lists them with
+  what changed in each. DCMM installs the newest one.
 - **In your library** such a mod carries the name of its source. "Its page" opens
   it in the store, "Reinstall" fetches it again. Removing a source keeps its mods.
 - **Updates**: "Check for updates" asks your sources as well, and a newer version

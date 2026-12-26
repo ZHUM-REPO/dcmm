@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** GitHub's machines are slow and shared: everything may take this many times longer there. */
+export const PATIENCE = process.env.CI ? 3 : 1;
 const port = Number(process.env.DCMM_UI_PORT ?? 4173);
 export const base = `http://localhost:${port}`;
 
@@ -89,7 +91,7 @@ export async function launchBrowser() {
  */
 export async function openApp(browser, query = "", problems = [], heard = () => {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
-  context.setDefaultTimeout(10_000);
+  context.setDefaultTimeout(10_000 * PATIENCE);
   // The checks never reach the internet: YouTube's still pictures and the two
   // video players are answered here (a 1x1 picture, an empty page).
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");

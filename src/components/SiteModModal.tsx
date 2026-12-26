@@ -13,6 +13,7 @@ import { isUnderWay } from "../store/downloading";
 import { Rich } from "./Rich";
 import { useSiteVeil } from "./SiteCard";
 import { SiteParts } from "./SiteParts";
+import { SiteVersions } from "./SiteVersions";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
 
 function Pictures({ mod }: { mod: SiteMod }) {
@@ -175,6 +176,7 @@ function SiteModPage({ site, id, meant }: { site: Site; id: string; meant: strin
                 <Rich html={html.changelog} />
               </>
             )}
+            <SiteVersions site={site} mod={mod} entry={entry} />
             {mod.tags.length > 0 && (
               <div className="site-tags" role="group" aria-label={plural(mod.tags.length, "tag")}>
                 {mod.tags.map((tag) => (

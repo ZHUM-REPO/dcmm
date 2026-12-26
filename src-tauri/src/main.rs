@@ -577,6 +577,7 @@ fn main() {
             commands::sites::site_remove,
             commands::sites::site_mods,
             commands::sites::site_mod,
+            commands::sites::site_versions,
             commands::sites::site_install,
             commands::reinstall::reinstall_plan,
             commands::reinstall::reinstall_mods,

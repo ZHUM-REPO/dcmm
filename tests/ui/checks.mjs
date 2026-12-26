@@ -7,7 +7,7 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, launchBrowser, nav, openApp, root, settingsSection, startPreview } from "./lib.mjs";
+import { expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, startPreview } from "./lib.mjs";
 
 // The preview runs as the version in package.json; the update it "finds" is the
 // next one, and ?updated starts it as the first run after the version before.
@@ -66,7 +66,7 @@ async function check(name, fn) {
     await Promise.race([
       fn(),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("took longer than 60 s")), 60_000);
+        timer = setTimeout(() => reject(new Error(`took longer than ${60 * PATIENCE} s`)), 60_000 * PATIENCE);
       }),
     ]);
     passed += 1;
@@ -78,6 +78,9 @@ async function check(name, fn) {
     const message = waited ? `${first} (${waited})` : first;
     problems.push(`[${name}] ${message}`);
     console.log(`FAIL  ${name}: ${message}`);
+    // GitHub shows these above the log.
+    const plain = (text) => text.replace(/%/g, "%25").replace(/\r?\n/g, "%0A");
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=${plain(name).replace(/:/g, "%3A").replace(/,/g, "%2C")}::${plain(message)}`);
     // A picture of the moment it went wrong (tests/ui/failures/, not committed).
     mkdirSync(failures, { recursive: true });
     const file = join(failures, `${name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`);
@@ -8816,6 +8819,14 @@ try {
     expect((await page.evaluate(() => window.__dcmmPreview.openedLinks.at(-1))) === "https://nightmarket.example/coat", "links open outside");
     const all = (await page.locator(".modal .gb-info").innerText()).replace(/\s+/g, " ");
     for (const part of ["by ivy · from Night Market", "v1.2", "rainy-night-coat.zip", "2.3 MB · checked against its SHA-256", "Installed", "the rain falls down now", "brass"]) expect(all.includes(part), `the page says "${part}": ${all.slice(0, 600)}`);
+    // Its earlier versions are read when somebody wants them.
+    await page.click('section[aria-label="Earlier versions"] button:has-text("Show them")');
+    const versions = page.locator(".site-versions > li");
+    await versions.nth(1).waitFor();
+    expect((await versions.nth(0).innerText()).includes("Newest") && (await versions.nth(1).innerText()).includes("change 2"), "newest first, with what changed");
+    await page.click('section[aria-label="Earlier versions"] button:has-text("Show more")');
+    await versions.nth(2).waitFor();
+    expect((await page.locator('section[aria-label="Earlier versions"] button').count()) === 0, "that is all of them");
     await page.click('.modal button:has-text("In your library")');
     await page.waitForSelector('.modal .source-line:has-text("From Night Market, a mod source you added: rainy-night-coat.zip")');
     await page.click('.modal-foot button:has-text("Its page")');

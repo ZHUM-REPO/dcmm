@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.17.0",
+    "date": "2026-12-26",
+    "added": [
+      "Mod sources can tell about the earlier versions of a mod: when, how large and what changed. The mod's page lists them. DCMM installs the newest one, as before."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.16.0",
     "date": "2026-12-26",
     "added": [
