@@ -490,6 +490,25 @@ fn support_links(member: &Value) -> Vec<ExternalLink> {
         .collect()
 }
 
+/// Where a member can be found. GameBanana makes links of names at the sites
+/// it knows; somebody can also give a whole address, or only a name.
+fn contacts(member: &Value) -> Vec<Contact> {
+    let short = |t: String| t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect::<String>();
+    let page = |address: &str| {
+        let secure = address.strip_prefix("http://").map_or_else(|| address.to_string(), |rest| format!("https://{rest}"));
+        https_host(&secure).map(|_| secure)
+    };
+    // `<a target="_blank" href="https://...">name</a>`
+    let linked = |html: String| page(html.split_once("href=\"")?.1.split_once('"')?.0);
+    let one = |c: &Value| {
+        let value = text(c, "_sValue")?;
+        let url = if value.contains("://") { page(&value) } else { text(c, "_sFormattedValue").and_then(linked) };
+        Some(Contact { name: short(text(c, "_sTitle")?), value: short(value), url })
+    };
+    let found = member.get("_aContactInfo").map(items).unwrap_or_default().into_iter().filter_map(one);
+    found.filter(|c| !c.name.is_empty() && !c.value.is_empty()).take(12).collect()
+}
+
 /// Parses a member's profile page (`Member/<id>/ProfilePage`).
 pub fn parse_author(v: &Value) -> Result<Author> {
     if let Some(code) = text(v, "_sErrorCode") {
@@ -513,6 +532,7 @@ pub fn parse_author(v: &Value) -> Result<Author> {
         submissions: count("_nCurrentSubmissions"),
         featured: count("_nSubmissionsFeatured"),
         support: support_links(v),
+        contacts: contacts(v),
         banned: flag(v, "_bIsBanned"),
         name,
     })

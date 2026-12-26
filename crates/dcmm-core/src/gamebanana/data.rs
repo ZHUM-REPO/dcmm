@@ -192,7 +192,20 @@ pub struct Author {
     pub featured: u64,
     /// Ways to support the author that are links.
     pub support: Vec<ExternalLink>,
+    /// Where the author can be found, as they wrote it on their profile.
+    pub contacts: Vec<Contact>,
     pub banned: bool,
+}
+
+/// One way to reach an author.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Contact {
+    /// "Discord", "Twitter/X", or what the author called it.
+    pub name: String,
+    /// A name there, or an address.
+    pub value: String,
+    /// The page it leads to, if it leads to one.
+    pub url: Option<String>,
 }
 
 /// One update note (changelog entry) of a submission.

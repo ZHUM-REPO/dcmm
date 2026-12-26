@@ -320,9 +320,29 @@ fn an_authors_page_is_a_member_profile_plus_a_list_filtered_by_submitter() {
         "_aDonationMethods": [
             {"_sTitle": "Ko-fi Profile", "_sValue": "https://ko-fi.com/maker", "_bIsUrl": true},
             {"_sTitle": "Handle", "_sValue": "maker", "_bIsUrl": false}
+        ],
+        "_aContactInfo": [
+            {"_sTitle": "Twitter/X", "_sValue": "maker_x", "_sInputType": "text", "_sFormattedValue": "<a target=\"_blank\" href=\"https://twitter.com/maker_x\">maker_x</a>"},
+            {"_sTitle": "STEAM", "_sValue": "maker", "_sFormattedValue": "<a target=\"_blank\" href=\"http://steamcommunity.com/id/maker\">maker</a>"},
+            {"_sTitle": "Discord", "_sValue": "maker", "_sIconClasses": "ContactTypeIcon DiscordIcon"},
+            {"_sTitle": "My  shop", "_sValue": "https://shop.example/maker"},
+            {"_sTitle": "Odd", "_sValue": "javascript://alert(1)"},
+            {"_sTitle": "Empty", "_sValue": " "}
         ]
     }))
     .unwrap();
+    let contacts: Vec<_> = author.contacts.iter().map(|c| (c.name.as_str(), c.value.as_str(), c.url.as_deref())).collect();
+    assert_eq!(
+        contacts,
+        [
+            ("Twitter/X", "maker_x", Some("https://twitter.com/maker_x")),
+            ("STEAM", "maker", Some("https://steamcommunity.com/id/maker")),
+            ("Discord", "maker", None),
+            ("My shop", "https://shop.example/maker", Some("https://shop.example/maker")),
+            ("Odd", "javascript://alert(1)", None),
+        ],
+        "only https pages are links"
+    );
     assert_eq!((author.id, author.name.as_str(), author.joined), (42, "maker", 1_700_000_000));
     assert_eq!((author.subscribers, author.submissions, author.featured), (46, 21, 2));
     assert!(author.avatar.is_some());

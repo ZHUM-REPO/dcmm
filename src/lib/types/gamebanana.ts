@@ -89,6 +89,8 @@ export interface GbAuthor {
   submissions: number;
   featured: number;
   support: { url: string; description: string }[];
+  /** Where the author can be found; `url`: null for a name only. */
+  contacts: { name: string; value: string; url: string | null }[];
   banned: boolean;
 }
 

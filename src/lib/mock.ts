@@ -3487,6 +3487,11 @@ const commands: Record<string, (args: Args) => unknown> = {
       submissions: 33,
       featured: 2,
       support: a.id === 900 ? [{ url: "https://ko-fi.com/preview", description: "Ko-fi Profile" }] : [],
+      contacts: [
+        { name: "Discord", value: name, url: null },
+        { name: "Twitter/X", value: name, url: `https://twitter.com/${name}` },
+        { name: "Shop", value: "https://www.shop.example/maker", url: "https://www.shop.example/maker" },
+      ],
       banned: false,
     };
   },

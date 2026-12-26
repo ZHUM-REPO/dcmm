@@ -2501,6 +2501,11 @@ try {
     expect(header.includes(who) && /\d+ GameBanana subscribers?/.test(header) && /30 mods for Deadlock in this section/.test(header), `the header tells who it is and how many mods they have: ${header}`);
     const asked = (await page.evaluate(() => window.__dcmmPreview.listQueries)).at(-1);
     expect(asked.authorId >= 900 && asked.page === 1, `the list was asked for with the author: ${JSON.stringify(asked)}`);
+    // Where to find them: a page opens in the browser, a bare name is copied.
+    const contacts = page.locator(".author-contacts li");
+    expect((await contacts.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === `Discord ${who}|Twitter/X ${who}|Shop shop.example/maker`, (await contacts.allInnerTexts()).join("|"));
+    await contacts.nth(1).locator("button").click();
+    await page.waitForFunction((w) => window.__dcmmPreview.openedLinks.at(-1) === `https://twitter.com/${w}`, who);
     // Order and search work inside the author's page, and Reset stays on it.
     await storeSort().selectOption("likes");
     await storeShows("the author's mods by likes", (cards) => cards.length === 24 && byLikes(cards) && cards.every((c) => c.by === `By ${who}`));

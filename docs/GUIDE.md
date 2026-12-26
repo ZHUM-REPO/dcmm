@@ -197,6 +197,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   published for Deadlock. Tabs, search, order, filters and favorites work
   there as in the whole store. **Back to the store** brings back the list you
   came from, with its search and filters, where you left it.
+  Where the author gave contacts on GameBanana, they are there as well: a page opens in
+  the browser, a name such as one on Discord is copied.
 - **Notices.** A card is flagged **Obsolete** when its author
   marked it so, and **Outdated** when it was not updated since the game's
   last big update (the day in **Settings > Mods Store**). The mod's page

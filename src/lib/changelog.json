@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.18.0",
+    "date": "2026-12-26",
+    "added": [
+      "An author's page shows where to find them, as they wrote it on GameBanana: Discord, Twitter/X, Steam or a page of their own."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.17.0",
     "date": "2026-12-26",
     "added": [

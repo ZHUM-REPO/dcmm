@@ -841,6 +841,12 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.18.0: where to find an author.** A member's profile on GameBanana has a list of
+contacts that the member wrote: a name at a site it knows, which it turns into a link in
+HTML, a whole address, or a bare name (Discord). Only the address in that link is taken,
+and only `https` pages become links; the rest is text that can be copied. DMM's own
+accounts for authors, with a button for commissions, need its server.
+
 **1.17.0: earlier versions in mod sources.** The format lets a source tell about them
 (`capabilities.releaseHistory`), at an address of each mod or by one pattern for all.
 They are read when somebody opens the list on a mod's page and are not kept. There is no
