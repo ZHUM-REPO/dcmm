@@ -503,7 +503,7 @@ export const useApp = create<AppStore>((set, get) => ({
       // Cancelling is not a failure.
       if (error instanceof AppError && error.code === "cancelled") logger.info("steam sign-in: cancelled");
       else {
-        logger.error("steam sign-in failed", error);
+        logger.failed("steam sign-in failed", error);
         get().toast("error", describeError(error));
       }
     } finally {
@@ -556,7 +556,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (success) get().toast("success", success);
       return result;
     } catch (error) {
-      logger.error(`action "${key}" failed`, error);
+      logger.failed(`action "${key}" failed`, error);
       get().toast("error", describeError(error));
       return undefined;
     } finally {

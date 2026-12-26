@@ -72,7 +72,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
           break;
         } catch (e) {
           // The host's file is not the one the server uses: that is for the player to say.
-          const name = e instanceof AppError && e.code === "mismatch" ? wanted.find((f) => !anyway.includes(f.name) && e.message.startsWith(`${f.name} `))?.name : undefined;
+          const name = e instanceof AppError && e.code === "mismatch" ? wanted.find((f) => !anyway.includes(f.name) && e.message.toLowerCase().startsWith(`${f.name.toLowerCase()} `))?.name : undefined;
           if (!name) throw e;
           const answer = await choose({
             title: `Another build of ${name}`,

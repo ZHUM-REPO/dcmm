@@ -22,7 +22,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 sevenz-rust2 = { version = "0.28", default-features = false, features = ["util", "bzip2", "ppmd", "deflate"] }
 unrar = { version = "0.5", optional = true }
 # Local time for backup names and log lines (std only knows UTC).
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 # Real on-disk spelling of a path without the Windows \\?\ prefix.
 dunce = "1"
 same-file = "1"

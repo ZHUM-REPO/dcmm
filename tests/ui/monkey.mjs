@@ -6,6 +6,7 @@
 //   node tests/ui/monkey.mjs [seeds] [steps]     3 seeds, 250 steps each
 //   MONKEY_SEED=7 node tests/ui/monkey.mjs       only this one, to see it again
 //   MONKEY_SIZE=1024x640                         in the smallest window
+//   MONKEY_QUERY="date=2026-12-27"               with more of the stand-in's switches
 //
 // Like checks.mjs it wants a built app (npm run build).
 import { mkdirSync } from "node:fs";
@@ -15,6 +16,7 @@ import { launchBrowser, openApp, startPreview } from "./lib.mjs";
 const seeds = process.env.MONKEY_SEED ? [Number(process.env.MONKEY_SEED)] : Array.from({ length: Number(process.argv[2] ?? 3) }, (_, i) => i + 1);
 const steps = Number(process.argv[3] ?? 250);
 const flaky = process.env.MONKEY_FLAKY ?? "12";
+const query = process.env.MONKEY_QUERY ? `&${process.env.MONKEY_QUERY}` : "";
 const pictures = resolve(import.meta.dirname, "failures");
 
 /** The same dice for the same seed. */
@@ -53,7 +55,7 @@ try {
   for (const seed of seeds) {
     const roll = dice(seed);
     const problems = [];
-    const page = await openApp(browser, `?flaky=${flaky}&latency=150&seed=${seed}`, problems);
+    const page = await openApp(browser, `?flaky=${flaky}&latency=150&seed=${seed}${query}`, problems);
     if (process.env.MONKEY_SIZE) {
       const [width, height] = process.env.MONKEY_SIZE.split("x").map(Number);
       await page.setViewportSize({ width, height });

@@ -1,5 +1,6 @@
 // What a mod needs of others, by what its author says on GameBanana.
 
+import { listed } from "./format";
 import { activeProfile } from "../store/selectors";
 import type { InstalledMod, LibraryState, NeededMod } from "./types";
 
@@ -31,9 +32,5 @@ export function lackingOf(library: LibraryState, mods: InstalledMod[]): Lacking[
   return [...lacking.values()];
 }
 
-/** `"A"`, `"A" and "B"`, `"A", "B" and 3 more`. */
-export function named(names: string[]): string {
-  const quoted = names.map((n) => `"${n}"`);
-  if (quoted.length <= 2) return quoted.join(" and ");
-  return `${quoted.slice(0, 2).join(", ")} and ${quoted.length - 2} more`;
-}
+/** `"A"`, `"A" and "B"`, `"A", "B", "C" and 3 more`. */
+export const named = (names: string[]) => listed(names.map((n) => `"${n}"`));

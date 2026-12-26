@@ -841,6 +841,33 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.25.0: clean-up.** Nothing new to use; what a version for Stable should be without.
+
+- `chrono`, which read and wrote dates in the core, is no longer maintained
+  (RUSTSEC-2026-0543), and `jiff` took its place. Both were asked side by side for the
+  offset of the PC's clock at 126,442 moments from 2023 to 2030, in eight time zones on
+  Linux and in five as a Windows program (in Wine): no difference. A time as Steam
+  writes it in its logs differed twice a year. For the hour that comes twice when the
+  clocks go back, `chrono` took the later one on Linux; now it is the first everywhere,
+  as was meant. For the hour that is left out in spring there was no answer; now there
+  is one.
+  What RustSec still lists of DCMM's 544 crates: `curve25519-dalek`, whose fault is in a
+  backend that only the nightly compiler builds, and three parts of the library that
+  shows notifications on Linux, which are no longer maintained.
+- An error of the core reaches the window as a sentence, with a capital letter and a
+  period, at the one place where all of them come in. A name in front
+  (`gameinfo.gi: ...`) stays as it is written.
+- In the log an error is a fault of DCMM's: a file that could not be written, something
+  nobody expected. What was refused with a reason (no connection, a wrong entry, the game
+  is running) is a warning. One run of the random tester had left thirty "errors", nearly
+  all of them the same wrong code pasted again and again.
+- Lists of names inside a sentence are made in one place: three names and "4 more".
+- The random tester has a companion for the real program, with a copy of a real library.
+  980 steps in five runs: no crash, no error that nobody caught. The checks that
+  drive the interface on GitHub have three times as long there, and those that fail are
+  named on the page of the run.
+- The README says and shows what DCMM is now; its pictures were from 0.4.0.
+
 **1.24.0: seasons.** DMM dresses up by itself around five holidays, with a small game each.
 DCMM has the same occasions with a look, drawings and games of its own, and asks before it
 changes anything: somebody who opens a mod manager to change a skin should not have to

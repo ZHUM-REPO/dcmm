@@ -80,8 +80,7 @@ impl Manager {
         let (_, Some((_, outside))) = self.plain_change()? else {
             return Err(Error::invalid("gameinfo.gi has no changes of yours any more."));
         };
-        let day = chrono::DateTime::from_timestamp(util::now_unix(), 0).map(|at| at.with_timezone(&chrono::Local).format(" of %-d %B %Y").to_string());
-        let config = Config { name: format!("My changes{}", day.unwrap_or_default()), engine_on: !outside.engine.is_empty(), settings: outside.settings, engine: outside.engine, ..Config::default() };
+        let config = Config { name: format!("My changes{}", jiff::Zoned::now().strftime(" of %-d %B %Y")), engine_on: !outside.engine.is_empty(), settings: outside.settings, engine: outside.engine, ..Config::default() };
         let config = self.perf_add(config)?;
         if !self.perf_in_use() {
             self.perf_choose(Some(&config.id))?;

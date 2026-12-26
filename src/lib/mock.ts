@@ -2404,7 +2404,7 @@ const SAMPLE_FILES: [string, number][] = [
 
 function need(id: string): InstalledMod {
   const mod = mods.find((m) => m.id === id);
-  if (!mod) throw { code: "mod_not_found", message: `mod not found: ${id}` };
+  if (!mod) throw { code: "mod_not_found", message: `that mod is not in the library any more (${id})` };
   return mod;
 }
 

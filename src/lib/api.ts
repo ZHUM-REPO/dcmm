@@ -148,11 +148,18 @@ export class AppError extends Error {
   }
 }
 
+/** What the backend says, as a sentence. A name in front, as in "gameinfo.gi: ...", stays as it is written. */
+function sentence(text: string): string {
+  const said = text.trim();
+  const begun = /^[a-z]+ /.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said;
+  return /[.!?…]$/.test(begun) ? begun : `${begun}.`;
+}
+
 function toAppError(raw: unknown, command: string): AppError {
   if (raw instanceof AppError) return raw;
   if (raw && typeof raw === "object" && "message" in raw) {
     const e = raw as Partial<CmdError>;
-    return new AppError(String(e.code ?? "internal"), String(e.message));
+    return new AppError(String(e.code ?? "internal"), sentence(String(e.message)));
   }
   return new AppError("internal", `${command} failed: ${String(raw)}`);
 }
@@ -860,7 +867,5 @@ export async function copyText(text: string): Promise<boolean> {
 
 /** What to say about something that went wrong. */
 export function describeError(error: unknown): string {
-  if (error instanceof AppError) return error.message;
-  if (error instanceof Error) return error.message;
-  return String(error);
+  return error instanceof Error ? error.message : String(error);
 }

@@ -1,6 +1,9 @@
 //! Small filesystem and time helpers shared by the rest of the crate.
 
 use crate::error::{Error, IoContext, Result};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs;
 use std::io::Write;
@@ -44,19 +47,14 @@ pub fn new_id(prefix: &str) -> String {
 
 /// The start of a year on this PC's clock.
 pub fn year_start(year: i32) -> i64 {
-    use chrono::TimeZone;
-    chrono::Local.with_ymd_and_hms(year, 1, 1, 0, 0, 0).earliest().map_or(0, |t| t.timestamp())
+    let first = i16::try_from(year).ok().and_then(|y| Date::new(y, 1, 1).ok());
+    first.and_then(|day| day.to_zoned(TimeZone::system()).ok()).map_or(0, |t| t.timestamp().as_second())
 }
 
 /// Seconds the local time zone is ahead of UTC at the given moment
 /// (daylight saving included); 0 when the system cannot tell.
 pub fn local_offset_seconds(unix: i64) -> i64 {
-    use chrono::{Offset, TimeZone};
-    chrono::Local
-        .timestamp_opt(unix, 0)
-        .single()
-        .map(|t| i64::from(t.offset().fix().local_minus_utc()))
-        .unwrap_or(0)
+    Timestamp::from_second(unix).map_or(0, |t| i64::from(TimeZone::system().to_offset(t).seconds()))
 }
 
 /// `2026-12-14_21-30-05` in the user's local time. Used for the names of
@@ -70,10 +68,9 @@ pub fn local_stamp(unix: i64) -> String {
 
 /// The moment such a stamp stands for.
 pub fn from_local_stamp(stamp: &str) -> Option<i64> {
-    use chrono::TimeZone;
-    let naive = chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%d %H:%M:%S").ok()?;
+    let written = DateTime::strptime("%Y-%m-%d %H:%M:%S", stamp).ok()?;
     // An hour that happens twice when the clocks change: the first one.
-    chrono::Local.from_local_datetime(&naive).earliest().map(|t| t.timestamp())
+    written.to_zoned(TimeZone::system()).ok().map(|t| t.timestamp().as_second())
 }
 
 /// Keeps a copy of a text file in a folder of copies, as

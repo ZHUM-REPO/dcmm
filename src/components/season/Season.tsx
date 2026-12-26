@@ -154,7 +154,7 @@ export function SeasonNotice() {
 }
 
 /** "3 days until Christmas", "Merry Christmas!" */
-export function greeting(id: SeasonId, day: Date, now: Date): string {
+function greeting(id: SeasonId, day: Date, now: Date): string {
   const days = daysTo(day, now);
   const { name } = SEASONS[id];
   // New Year has a clock of its own that counts down.

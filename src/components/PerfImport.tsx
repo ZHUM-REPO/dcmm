@@ -5,7 +5,7 @@
 import { Archive, Check, FilePlus2, FileUp, Gauge, Globe } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api, pickConfigFile } from "../lib/api";
-import { dayInWords, formatBytes, formatDate, plural } from "../lib/format";
+import { dayInWords, formatBytes, formatDate, listed, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { allValues, countOn, draftOf, lower, NOTHING, offNames, type PerfDraft, writable } from "../lib/perfDraft";
 import { groupOf } from "../lib/perfGroups";
@@ -295,7 +295,8 @@ function Review({ review, from, onBack, onClose, onKept }: ReviewProps) {
 
 /** "12 settings and 4 video settings" */
 function sizeOf({ found }: PerfReview): string {
-  return [found.settings.length > 0 && plural(found.settings.length, "setting"), found.engine.length > 0 && plural(found.engine.length, "engine setting"), found.video.length > 0 && plural(found.video.length, "video setting")].filter(Boolean).join(" and ");
+  const kinds = [[found.settings, "setting"], [found.engine, "engine setting"], [found.video, "video setting"]] as const;
+  return listed(kinds.flatMap(([rows, name]) => (rows.length > 0 ? [plural(rows.length, name)] : [])));
 }
 
 /** What tells a config from the others of its archive: its folder. */

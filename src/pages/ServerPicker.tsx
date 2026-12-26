@@ -5,7 +5,7 @@
 import { Globe, History, RefreshCw, Save, Search, ShieldBan, ShieldCheck, Timer, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Badge, Button, Empty, Modal, Notice, PageHead, Spinner, Toggle } from "../components/ui";
-import { formatDate, plural } from "../lib/format";
+import { formatDate, listed, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import type { RelayPlace, RelayPlaces, RelayRegion, ServerPreset } from "../lib/types";
 import { useApp } from "../store/app";
@@ -234,7 +234,7 @@ function Notices({ data, onApply }: { data: RelayPlaces; onApply: (blocked: Set<
   if (data.firewallOff.includes("all") || off.length > 0)
     notes.push(
       <Notice key="off" tone="warning">
-        {data.firewallOff.includes("all") ? "Windows' firewall does not run on this PC, so blocks do nothing." : `Windows' firewall is off for ${off.join(" and ")}. Blocks do nothing there.`} Another firewall may have taken its place.
+        {data.firewallOff.includes("all") ? "Windows' firewall does not run on this PC, so blocks do nothing." : `Windows' firewall is off for ${listed(off)}. Blocks do nothing there.`} Another firewall may have taken its place.
       </Notice>,
     );
   if (data.oldBecause)

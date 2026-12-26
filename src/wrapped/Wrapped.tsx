@@ -59,7 +59,7 @@ function Theater() {
         setStory(found);
       })
       .catch((e: unknown) => {
-        logger.error("wrapped could not be loaded", e);
+        logger.failed("wrapped could not be loaded", e);
         if (current) setProblem(e instanceof Error ? e.message : String(e));
       });
     return () => {

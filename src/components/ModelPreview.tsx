@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENTS, on, pickPicturePath } from "../lib/api";
 import type { Effects } from "../lib/effects/player";
 import { AHEAD, type How, type Which } from "../lib/effects/show";
-import { plural } from "../lib/format";
+import { listed, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle } from "../lib/modFiles";
 import { isCalm } from "../lib/motion";
@@ -69,7 +69,7 @@ const EFFECTS_PREF = "preview-effects";
 /** What about the picture is not as in the game. */
 function honest(moves: boolean, cloth: boolean, effects: boolean) {
   const near = [...(moves && cloth ? ["cloth"] : []), ...(effects ? ["effects"] : [])];
-  const but = near.length > 0 ? `, and ${near.join(" and ")} ${effects ? "move" : "swings"} near enough, not as in the game` : "";
+  const but = near.length > 0 ? `, and ${listed(near)} ${effects ? "move" : "swings"} near enough, not as in the game` : "";
   const light = `The light is not the game's${but}.`;
   const lacks = effects ? " Lights, models and marks on the ground that belong to effects are left out." : "";
   return moves ? light + lacks : `The model stands in the pose it was made in. ${light}${lacks}`;

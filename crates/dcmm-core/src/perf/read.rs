@@ -89,7 +89,7 @@ pub fn read(text: &str, game: Option<&str>) -> Result<Found> {
 
 /// `2026-10-13`: 13 October 2026.
 fn in_words(day: &str) -> String {
-    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_or_else(|_| day.to_string(), |d| d.format("%-d %B %Y").to_string())
+    jiff::civil::Date::strptime("%Y-%m-%d", day).map_or_else(|_| day.to_string(), |d| d.strftime("%-d %B %Y").to_string())
 }
 
 /// Adds a setting; the last one of a name counts, as in the game.

@@ -6,12 +6,14 @@ use crate::kv3::Node;
 use crate::oldtables::{OldTables, Seen, Table, Version};
 use crate::tables;
 use crate::{console, util, vpk};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Days from the first day of our calendar to 1970.
-const TO_1970: i32 = 719_163;
+/// Seconds of a day.
+const DAY: i64 = 86_400;
 
 /// A table of the game.
 pub struct Current {
@@ -41,8 +43,8 @@ pub struct GameTables {
 
 /// A day in words that sort: `2026-10-14`.
 pub fn day_text(day: u16) -> String {
-    use chrono::NaiveDate;
-    NaiveDate::from_num_days_from_ce_opt(TO_1970 + i32::from(day)).map_or_else(String::new, |d| d.format("%Y-%m-%d").to_string())
+    let (y, m, d, ..) = util::civil_from_unix(i64::from(day) * DAY);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// The archive with the files that all games of this engine share, where the
@@ -54,10 +56,9 @@ pub fn engine(citadel: &Path) -> Option<PathBuf> {
 
 /// The game's version and the day it came out, from its `steam.inf`.
 pub fn version(citadel: &Path) -> Option<Version> {
-    use chrono::{Datelike, NaiveDate};
     let (build, date) = console::version(citadel);
-    let day = NaiveDate::parse_from_str(&date?, "%b %d %Y").ok()?;
-    Some(Version { build: build?.parse().ok()?, day: u16::try_from(day.num_days_from_ce() - TO_1970).ok()? })
+    let day = Date::strptime("%b %d %Y", date?.trim()).ok()?.to_zoned(TimeZone::UTC).ok()?.timestamp().as_second() / DAY;
+    Some(Version { build: build?.parse().ok()?, day: u16::try_from(day).ok()? })
 }
 
 impl GameTables {

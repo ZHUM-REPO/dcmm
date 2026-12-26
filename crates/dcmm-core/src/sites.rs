@@ -463,7 +463,7 @@ fn line(text: &str) -> String {
 }
 
 fn time(text: Option<&str>) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(text?).ok().map(|t| t.timestamp())
+    text?.parse::<jiff::Timestamp>().ok().map(|t| t.as_second())
 }
 
 fn list<'a>(value: &'a Value, name: &str) -> &'a [Value] {

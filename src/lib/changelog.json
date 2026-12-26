@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.25.0",
+    "date": "2026-12-26",
+    "added": [],
+    "changed": [
+      "Messages read better: errors are whole sentences, and lists of mods and settings name a few and count the rest.",
+      "The log tells apart what went wrong in DCMM (errors) and what was refused for a reason, such as no connection (warnings)."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.24.0",
     "date": "2026-12-26",
     "added": [

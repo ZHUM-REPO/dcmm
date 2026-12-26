@@ -631,7 +631,9 @@ the game is closed.
 - **The log**: Settings > Logging shows it. Everything you do in DCMM leaves a
   line that says how it went and how long it took, or why it failed; also a
   step that never ends, every message you saw, and a crash with the place in
-  the program. "Debug" adds the small steps in between.
+  the program. An **error** is something that went wrong in DCMM itself; what was
+  refused for a reason, such as no connection or a wrong entry, is a **warning**.
+  "Debug" adds the small steps in between.
 - **Troubleshooting bundle**: Settings > Logging saves one zip with DCMM's logs,
   your list of mods and the state of the game folder, to send to someone who
   helps you. Your Steam account, proxy, notes and pictures are left out and your
@@ -791,6 +793,9 @@ the game is closed.
   which extras you want. At the end it says what is set and whether GameBanana
   answers. Each step can be passed over, and Settings > Application opens the
   setup again.
+
+  ![The setup of the first start](screenshots/setup.png)
+
 - **Seasons**: for Halloween, Christmas, New Year, Lunar New Year and Easter DCMM
   can dress up, with colors (dark or light, as your theme is), something in the
   air behind the pages, eight small things hidden at the edges of its pages, and

@@ -5,6 +5,7 @@
 //   node tests/ui/looks.mjs                      everything, some four minutes
 //   node tests/ui/looks.mjs themes [name] ...    the contrast only, in these themes
 //   node tests/ui/looks.mjs sizes [640x400] ...  the sizes only
+//   node tests/ui/looks.mjs seasons              the contrast in the colors of the five seasons
 //
 // Like checks.mjs it wants a built app (npm run build).
 import { launchBrowser, openApp, startPreview } from "./lib.mjs";
@@ -131,6 +132,10 @@ async function everywhere(page, look) {
     }
   };
   const button = (text) => page.locator("main.page button", { hasText: text });
+  const tab = async (name, label) => {
+    await page.locator("main.page [role=tab]", { hasText: label }).first().evaluate((e) => e.click());
+    await at(`${name} > ${label}`);
+  };
   const pages = (await page.locator(".nav .nav-item").evaluateAll((list) => list.map((e) => e.getAttribute("aria-label")))).filter((name) => name !== "Settings");
   for (const name of pages) {
     await open(name);
@@ -140,14 +145,60 @@ async function everywhere(page, look) {
       await dialog(`${name} > a mod`, page.locator(".mod-card-open, .row-name"));
     }
     if (name === "Mods Store") await dialog(`${name} > a mod`, page.locator(".mod-card-open"));
-    if (name === "Hero Skins") await dialog(`${name} > a hero`, button("Haze"));
-    if (name === "Server Browser") await dialog(`${name} > Add server`, button("Add server"));
+    if (name === "Hero Skins") {
+      await dialog(`${name} > a hero`, button("Haze"));
+      await dialog(`${name} > Shuffle`, button("Shuffle"));
+    }
+    if (name === "Server Browser") {
+      await tab(name, "Community servers");
+      await dialog(`${name} > Join`, page.locator(".server-row", { hasText: "Hero wars" }).locator("button", { hasText: "Join" }));
+      await tab(name, "Your list");
+      await dialog(`${name} > Add server`, button("Add server"));
+    }
+    if (name === "Stats") for (const label of ["Party", "Live match"]) await tab(name, label);
   }
   await open("Settings");
   await page.waitForSelector(".settings-nav-item");
   for (const label of (await page.locator(".settings-nav-item").allInnerTexts()).map((t) => t.trim())) {
     await page.locator(`.settings-nav-item:text-is("${label}")`).evaluate((e) => e.click());
     await at(`Settings > ${label}`);
+    if (label === "Application") {
+      await button("Go through the setup again").evaluate((e) => e.click());
+      for (let step = 1; step <= 7; step += 1) {
+        await at(`Setup, step ${step}`);
+        if (step < 7) await page.locator(".modal button", { hasText: "Next" }).evaluate((e) => e.click());
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".modal", { state: "detached" });
+    }
+  }
+}
+
+/** A few pages and the window of each season, in its colors. */
+async function seasons(browser) {
+  const DAYS = { Halloween: "2026-10-20", Christmas: "2026-12-10", "New Year": "2026-12-29", "Lunar New Year": "2027-02-06", Easter: "2027-03-20" };
+  for (const theme of ["nocturne", "newsprint"]) {
+    for (const [name, day] of Object.entries(DAYS)) {
+      const page = await openApp(browser, `?date=${day}&theme=${theme}`, []);
+      const look = async (where) => {
+        await page.waitForTimeout(400);
+        say(`${name} on ${theme}, ${where}`, "hard to read", await page.evaluate(poorContrast));
+      };
+      await page.locator(".notice button", { hasText: "Dress up" }).click();
+      for (const label of ["Dashboard", "Mods Library", "Mods Store", "Stats", "Settings"]) {
+        await page.locator(`.nav-item[aria-label="${label}"]`).evaluate((e) => e.click());
+        await look(label);
+      }
+      await page.locator(".season-status").click();
+      await page.waitForSelector(".game");
+      await look("its window");
+      say(`${name} on ${theme}`, "without a name", await page.evaluate(nameless));
+      await page.setViewportSize({ width: 640, height: 400 });
+      await page.waitForTimeout(300);
+      say(`${name}, its window at 640x400`, "sticks out", await page.evaluate(sticksOut));
+      await page.context().close();
+    }
+    console.log(`the seasons on ${theme}: looked at`);
   }
 }
 
@@ -158,7 +209,8 @@ const say = (where, what, list) => {
 };
 
 try {
-  if (part !== "sizes") {
+  if (part === "all" || part === "seasons") await seasons(browser);
+  if (part === "all" || part === "themes") {
     const page = await openApp(browser, "", []);
     await page.setViewportSize({ width: 1280, height: 900 });
     const toThemes = async () => {
@@ -180,7 +232,7 @@ try {
     }
     await page.close();
   }
-  if (part !== "themes") {
+  if (part === "all" || part === "sizes") {
     for (const size of SIZES) {
       const [width, height] = size.split("x").map(Number);
       const page = await openApp(browser, "", []);

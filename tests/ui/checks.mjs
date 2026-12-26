@@ -7,7 +7,7 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, startPreview } from "./lib.mjs";
+import { expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, startPreview, withRefusals } from "./lib.mjs";
 
 // The preview runs as the version in package.json; the update it "finds" is the
 // next one, and ?updated starts it as the first run after the version before.
@@ -1385,14 +1385,14 @@ try {
     await loadCode(`mine is ${code}`);
     await soon(async () => (await page.inputValue('input[aria-label="Dot size value"]')) === "33" && (await page.inputValue('input[aria-label="Border color code"]')) === "#ff8800", "the code of the game to be loaded");
 
+    // A wrong entry is no fault of DCMM's: a warning in the log.
+    const logged = page.waitForEvent("console", (m) => m.type() === "warning" && m.text().includes('action "parse" failed'));
     await page.click('button:has-text("Paste a code")');
     await page.fill(".modal textarea", "hello");
     await page.click('.modal button:has-text("Load it")');
     await page.waitForSelector('.toast:has-text("no crosshair code")');
+    await logged;
     await page.click('.modal button:has-text("Cancel")');
-    const logged = problems.findIndex((p) => p.includes('action "parse" failed'));
-    expect(logged >= 0, "what went wrong is in the log");
-    problems.splice(logged, 1);
   });
 
   await check("crosshair: save a preset, load it again, put it into the game and take it out", async () => {
@@ -3184,7 +3184,7 @@ try {
 
   // ---- storage --------------------------------------------------------------------------
   // Two folders that are refused log one error each; those lines are expected.
-  const storageLogged = [];
+  const storageLogged = withRefusals();
   page = await openApp(browser, "", storageLogged);
   await check("storage: what takes up space is listed and can be cleared; the mods can be moved to another drive, stopped, and moved back", async () => {
     await settingsSection(page, "Storage");
@@ -3289,7 +3289,7 @@ try {
     await page.locator('.backup-list li:has-text("Before reinstalling 4 mods"):has-text("automatic")').waitFor();
   });
   await page.context().close();
-  const refused = (line) => line.startsWith("[console]") && (line.includes("outside Deadlock's own") || line.includes("there are no mod files of DCMM"));
+  const refused = (line) => line.startsWith("[console]") && /outside Deadlock's own|there are no mod files of DCMM/i.test(line);
   expect(storageLogged.filter(refused).length === 2, `the two refused folders should be logged once each: ${storageLogged.join(" / ")}`);
   problems.push(...storageLogged.filter((line) => !refused(line)));
 
@@ -4003,7 +4003,7 @@ try {
 
   // ---- sharing a profile ----------------------------------------------------------------
   // Text that is no profile code logs one error; that line is expected.
-  const shareLogged = [];
+  const shareLogged = withRefusals();
   page = await openApp(browser, "", shareLogged);
   await check("share: a profile's code can be copied or saved as a file; a shared profile is previewed and imported as a new profile, and what is missing is looked up", async () => {
     await page.click(".profile-button");
@@ -4164,7 +4164,7 @@ try {
 
   // ---- a background picture -------------------------------------------------------------
   // A refused link logs one error each; those lines are expected.
-  const backdropLogged = [];
+  const backdropLogged = withRefusals();
   page = await openApp(browser, "", backdropLogged);
   await check("themes: a picture of your own goes behind the pages; strength, blur and the bars can be set; a link is fetched once; it can be removed", async () => {
     await nav(page, "Themes");
@@ -5283,7 +5283,7 @@ try {
   // ---- the Steam folder -----------------------------------------------------------------
   {
   // Choosing a folder that is not Steam's logs one error; that line is expected.
-  const logged = [];
+  const logged = withRefusals();
   page = await openApp(browser, "", logged);
   await check("steam folder: found automatically at first; a folder chosen by hand is checked, shown, and can be given up again", async () => {
     await settingsSection(page, "Game");
@@ -7385,7 +7385,7 @@ try {
     expect((await paints())[0].recolor.changes[0].only === "skin.vtex_c", "only on that texture");
   });
   await page.context().close();
-  // The refusal is logged as an error, which is right; anything else is not.
+  // The refusal is in the log; anything else is not expected.
   problems.push(...colorsLogged.filter((line) => !line.includes("None of these colors is on this model")));
   // ---- parts of a model ----------------------------------------------------------------
   page = await openApp(browser, "", problems);

@@ -14,7 +14,9 @@ Valve, GameBanana, or any other mod manager.
 | | |
 |---|---|
 | ![Mods Store](docs/screenshots/browse.png) | ![Mods Library](docs/screenshots/library.png) |
-| ![Crosshair](docs/screenshots/crosshair.png) | ![Themes](docs/screenshots/themes.png) |
+| ![Hero Skins](docs/screenshots/skins.png) | ![Server Browser](docs/screenshots/servers.png) |
+| ![Your profile](docs/screenshots/profile.png) | ![Stats](docs/screenshots/stats.png) |
+| ![Crosshairs](docs/screenshots/crosshair.png) | ![Themes](docs/screenshots/themes.png) |
 
 The pictures show the interface with sample data.
 
@@ -43,15 +45,18 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 
 - Browse GameBanana's mods, sounds, works in progress and collections, with
   search, orders and filters by hero, category, date and NSFW, and favorites.
+  Sounds play right from their cards.
 - Downloads with pause, resume and retry, checked against GameBanana's checksum.
 - Asks what GameBanana's virus scan found before it shows a mod, and leaves out what
   did not pass.
 - `.zip`, `.7z`, `.rar` and bare `.vpk` files, also dropped on the window.
 - Mods from other sites that you add, with a question before each install.
+- Asks before you switch on a mod that needs another one which is missing or off.
 
 **Your library**
 
-- Load order, profiles, variants of one mod, tags, notes, a hero filter.
+- Load order, profiles, variants of one mod, tags, notes, a hero filter, and
+  groups that are switched together or take turns at each launch.
 - Says which mods change the same game files, and which one wins.
 - Updates with the author's notes, copies of former versions, snapshots.
 - Finds the GameBanana page of a mod you added from a file.
@@ -76,18 +81,24 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
   while the game runs.
 - After a crash it says what is different from the last time the game ran well,
   and it finds a broken mod in a few launches.
+- If you like, Deadlock has mods only when it is launched from DCMM.
 - Launch options as switches, crosshairs, `autoexec.cfg` with a library of
   commands, performance configs.
-- Server list, custom maps, and a choice of the places Deadlock may use servers in.
+- The public list of community servers, and the maps and files they need, which
+  it fetches when you say so; custom maps; a choice of the places Deadlock may use
+  servers in.
 
 **Statistics**
 
-- Heroes, your matches with details, a live view of the match you play, and
-  Deadlock Wrapped, from the community's Deadlock API.
+- Heroes, your matches with details, by date and season, line-ups for a party, a
+  live view of the match you play, and Deadlock Wrapped, from the community's
+  Deadlock API.
+- Pages of your own on your profile, with the tiles you choose.
 
-**And**: ten themes and your own, plugins that are closed off from everything
-they do not name, shortcuts, notifications, a status for
-Discord, and a log that records what DCMM does.
+**And**: a setup for the first start, ten themes and your own, looks for the
+seasons, plugins that are closed off from everything they do not name, shortcuts,
+notifications, a status for Discord, and a log that records what DCMM does. What you
+do not need can be put away: "Only mods" leaves nothing but the mods.
 
 ## What it touches, and what goes out
 
@@ -97,13 +108,15 @@ and a performance config if you use them. It keeps what was there before and can
 [take back everything](docs/DEVELOPMENT.md#undoing-everything); files that you
 put there yourself are left alone.
 
-**Over the network** it talks to GameBanana (store, downloads),
-deadlock-api.com (statistics), GitHub (its own updates), Steam, Deadworks (the list
-of community servers, while that page is open), the servers on it and in your list, the places where
-they keep the files you agreed to download, the mod sites you add and the addresses your plugins named. DCMM itself
-has no accounts and collects nothing. Only when you switch it on: your status goes to the Discord app on your PC, keys
-of matches go to deadlock-api.com, and DCMM signs in to your Steam account for
-the keys of your own matches.
+**Over the network** it talks to GameBanana (store, downloads), deadlock-api.com
+(statistics), GitHub (its own updates), Steam, Deadworks (the list of community
+servers, while that page is open), the servers on it and in your list, the places
+where they keep the files you agreed to download, the mod sites you add, and the
+addresses your plugins named. DCMM itself has no accounts and collects nothing.
+
+Only when you switch it on: your status goes to the Discord app on your PC, keys of
+matches go to deadlock-api.com, and DCMM signs in to your Steam account for the keys
+of your own matches.
 
 **Its own data** is in `%APPDATA%\com.dcmm.modmanager` (Linux:
 `~/.local/share/com.dcmm.modmanager`), the log in
@@ -117,7 +130,7 @@ copy announces new versions but does not install them.
 ## What it does not do
 
 - What needs a server of its own: cloud backup of profiles, a community
-  crosshair library, squads, reports of broken mods, a public server directory.
+  crosshair library, squads, reports of broken mods.
 - GameBanana's "1-Click Install" buttons do not open DCMM: they exist only for
   mod managers registered with GameBanana.
 - English is the only language of the interface.

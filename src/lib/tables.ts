@@ -1,7 +1,7 @@
 // The game's tables of heroes, abilities and the like, in words, for mods that
 // ship an old copy of one.
 
-import { formatDate, plural } from "./format";
+import { formatDate, listed, plural } from "./format";
 import type { Conflict, OutdatedTable } from "./types";
 
 /** What a table is a list of, and what one row and several rows are. */
@@ -25,7 +25,7 @@ export const listWords = (path: string) => WORDS[nameOf(path)]?.[0] ?? `"${nameO
 export const isResolved = (conflict: Conflict) => conflict.combined && conflict.files === conflict.tables.length;
 
 /** "list of heroes and list of abilities and items" */
-export const listsWords = (paths: string[]) => paths.map(listWords).join(" and ");
+export const listsWords = (paths: string[]) => listed(paths.map(listWords));
 
 /** "8 heroes missing, 312 old values" */
 export function tableProblem(table: OutdatedTable): string {

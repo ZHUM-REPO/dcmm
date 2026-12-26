@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 /// Every failure the core can report. The messages are written for end users:
-/// they are shown in the UI as-is and written to the log file.
+/// the window shows them, with a capital letter in front and a period behind, and
+/// they are written to the log file.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("could not {action} {path}: {source}")]
@@ -33,10 +34,10 @@ pub enum Error {
     #[error("no .vpk files were found in {0}")]
     NoVpkFound(String),
 
-    #[error("mod not found: {0}")]
+    #[error("that mod is not in the library any more ({0})")]
     ModNotFound(String),
 
-    #[error("profile not found: {0}")]
+    #[error("that profile does not exist any more ({0})")]
     ProfileNotFound(String),
 
     #[error(

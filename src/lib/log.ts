@@ -56,11 +56,21 @@ async function write(level: Level, message: string, detail?: unknown) {
   }
 }
 
+/** What the backend says when something of DCMM's own went wrong. */
+const FAULTS = new Set(["io", "internal", "bad_data", "gameinfo"]);
+
 export const logger = {
   error: (message: string, detail?: unknown) => void write("error", message, detail),
   warn: (message: string, detail?: unknown) => void write("warn", message, detail),
   info: (message: string, detail?: unknown) => void write("info", message, detail),
   debug: (message: string, detail?: unknown) => void write("debug", message, detail),
+  /** Something did not work: an error if it is a fault, a warning if it was
+   *  refused with a reason (no connection, a wrong entry, the game runs). Who looks
+   *  for errors in the log finds only what has to be repaired. */
+  failed: (message: string, error: unknown) => {
+    const code = (error as { code?: unknown } | null)?.code;
+    void write(typeof code === "string" && !FAULTS.has(code) ? "warn" : "error", message, error);
+  },
 };
 
 /** Asked every few seconds while the window is open: a line only if one is slow or fails. */

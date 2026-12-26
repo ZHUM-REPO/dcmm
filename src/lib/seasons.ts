@@ -36,7 +36,7 @@ const at = (year: number, month: number, day: number) => new Date(year, month - 
 const plus = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
 /** Easter Sunday (the anonymous Gregorian algorithm). */
-export function easterSunday(year: number): Date {
+function easterSunday(year: number): Date {
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;
@@ -62,7 +62,7 @@ export const ANIMALS = [
 export const animalOf = (year: number) => ANIMALS[(year - 4) % 12];
 
 /** The seasons that begin in a year, in their order. */
-export function seasonsOf(year: number): Season[] {
+function seasonsOf(year: number): Season[] {
   const found: Season[] = [];
   const lunar = LUNAR[year];
   if (lunar) {
@@ -83,13 +83,13 @@ export function seasonsOf(year: number): Season[] {
 const around = (now: Date) => [-1, 0, 1].flatMap((by) => seasonsOf(now.getFullYear() + by));
 
 /** The season on this day, if there is one. */
-export const seasonOn = (now: Date): Season | null => around(now).find((s) => now >= s.from && now < plus(s.to, 1)) ?? null;
+const seasonOn = (now: Date): Season | null => around(now).find((s) => now >= s.from && now < plus(s.to, 1)) ?? null;
 
 /** The next one that has not begun. */
 export const seasonAfter = (now: Date): Season => around(now).find((s) => s.from > now) as Season;
 
 /** The one of a kind that is on, or comes next: to look at it at any time. */
-export const seasonOfKind = (id: SeasonId, now: Date): Season => around(now).find((s) => s.id === id && now < plus(s.to, 1)) as Season;
+const seasonOfKind = (id: SeasonId, now: Date): Season => around(now).find((s) => s.id === id && now < plus(s.to, 1)) as Season;
 
 /** Whole days until a day; 0 on it, less than 0 after it. */
 export const daysTo = (day: Date, now: Date): number => Math.round((day.getTime() - at(now.getFullYear(), now.getMonth() + 1, now.getDate()).getTime()) / 86_400_000);

@@ -48,8 +48,9 @@ export function LaunchModal() {
   const { steps, outcome, message, map } = launching;
   const working = outcome === "working";
   const done = steps.filter((s) => s.state === "done").length;
-  // The failed step already carries the reason: it is not said twice.
-  const reasonAtStep = steps.some((s) => s.state === "failed" && s.detail === message);
+  // The failed step already carries the reason: it is not said twice, whether it was written as a sentence or not.
+  const plain = (text: string | null) => (text ?? "").replace(/\.$/, "").toLowerCase();
+  const reasonAtStep = steps.some((s) => s.state === "failed" && s.detail !== null && plain(s.detail) === plain(message));
 
   return (
     <Modal

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.24.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.25.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -27,9 +27,12 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 - **`dcmm-core`** is a plain Rust library with no UI and no network access. It
   takes paths and bytes and can be tested completely with temporary folders.
 - **`src-tauri`** owns everything with side effects outside the file system:
-  the HTTP client (GameBanana and the Deadlock API only), the download queue,
-  UDP server queries, opening Steam links, logging, single instance, and
-  `dcmm:` links.
+  the network, the download queue, UDP server queries, opening Steam links, the
+  Discord status, notifications, logging, single instance, and `dcmm:` links.
+  Each kind of service has a client of its own with the hosts it may ask:
+  GameBanana, the Deadlock API and Deadworks' list of servers; DCMM's updates;
+  Steam for the login; a mod site or a plugin's hosts as they were shown when it
+  was added; and the files of a community server somebody agreed to.
 - **The interface** never reads files or the network. It calls typed commands
   (`src/lib/api.ts`). Outside the desktop shell the same calls go to an
   in-memory stand-in (`src/lib/mock.ts`), which is what the browser preview,
@@ -50,7 +53,7 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | Download addresses are rebuilt from the file id; only GameBanana hosts are allowed | An install link or API response cannot point the downloader elsewhere. |
 | A `dcmm:` link only opens the mod's page | Nothing is installed without the user pressing Install. |
 | Crosshair in `citadel_hero_settings.lst`, both copies of it | The game takes its reticle from there and no longer follows console commands (0.116.0); all other settings stay letter for letter. |
-| Server page = saved addresses + `A2S_INFO` queries | No hosted directory is needed; it works with any Source dedicated server. |
+| Server page = saved addresses + `A2S_INFO` queries, and since 1.20.0 the public list of Deadworks | It works with any Source dedicated server, and DCMM needs no directory of its own. |
 | The window gets only event, dialog and log permissions | Opening links and folders goes through DCMM's own commands, which validate their input. |
 | Library snapshots carry a revision number | Answers from the backend can overtake each other; the interface ignores an older one. |
 | Settings saves are queued | Each save sends the whole settings object; two quick changes would otherwise overwrite each other. |
@@ -108,6 +111,11 @@ By hand, before 1.0:
 - **In the running game**, on a Windows 11 PC with Deadlock from Steam: what
   each version brought was looked at there with the program that was published.
   [HISTORY.md](HISTORY.md) says for each what was seen.
+
+Since 1.11.0 also the whole program on Linux, with stand-ins for Steam, the game,
+a mod site, and a community server and its files: launching with and without mods,
+changes that wait for the game to close, joining a server, the setup without a
+game or a connection, and random clicks on every page.
 
 The published program is built on Linux for Windows (`x86_64-pc-windows-gnu`)
 and packed with the plain NSIS script; that is the one tried in the game.
@@ -205,6 +213,6 @@ Temporary files are now unique per write (test added).
 
 The full comparison, group by group, with what depends on DMM's servers, is in
 [FEATURES-VS-DMM.md](FEATURES-VS-DMM.md). Still missing, in short: other
-languages; and what needs a server: community
-crosshairs, cloud backup, a server directory, squads, broken-mod reports. Left
-out on purpose: next-match skins.
+languages; and what needs a server of DCMM's own: a community library of
+crosshairs, cloud backup, squads, reports of broken mods, and a list of every
+mod file to recognize one by. Left out on purpose: next-match skins.

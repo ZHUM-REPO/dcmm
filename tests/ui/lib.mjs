@@ -85,6 +85,12 @@ export async function launchBrowser() {
 }
 
 /**
+ * A list for `openApp` that also gets what was refused for a reason: a warning in
+ * the log, and no problem anywhere else.
+ */
+export const withRefusals = () => Object.assign([], { refusals: true });
+
+/**
  * Opens the app in a fresh browser context. `query` selects a scenario of the
  * stand-in backend: ?welcome ?nogame ?vanilla ?pending ?unmanaged ?downloads ?theme=<id>
  * `heard` gets every line the app writes to its log (here: the console).
@@ -106,7 +112,8 @@ export async function openApp(browser, query = "", problems = [], heard = () => 
   const page = await context.newPage();
   page.on("console", (m) => {
     heard(m.text());
-    if (m.type() === "error") problems.push(`[console] ${m.text()}`);
+    const refused = problems.refusals && m.type() === "warning" && m.text().includes('" failed');
+    if (m.type() === "error" || refused) problems.push(`[console] ${m.text()}`);
   });
   page.on("pageerror", (e) => problems.push(`[page error] ${e.message}`));
   // DCMM_UI_CPU=4 runs the page as on a machine four times slower, to find

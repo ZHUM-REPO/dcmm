@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { api } from "../lib/api";
 import { commentOut, usedNames } from "../lib/autoexecText";
-import { plural } from "../lib/format";
+import { listed, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { useApp } from "../store/app";
 import { Button, Notice } from "./ui";
@@ -83,6 +83,6 @@ export function useUnknownOptions(all: string[]): (args: string) => string | nul
   return (args) => {
     const gone = [...new Set(optionNames(args).filter((n) => unknown.has(n.toLowerCase())))];
     if (gone.length === 0) return null;
-    return `${gone.join(" and ")} ${gone.length === 1 ? "means" : "mean"} nothing to ${version(build)}.`;
+    return `${listed(gone)} ${gone.length === 1 ? "means" : "mean"} nothing to ${version(build)}.`;
   };
 }

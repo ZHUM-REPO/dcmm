@@ -45,14 +45,14 @@ pub struct ExportSummary {
 /// optionally the profiles and crosshairs. The document is written last, and
 /// a bundle that fails halfway is deleted.
 pub fn export(manager: &Manager, destination: &Path, options: &ExportOptions) -> Result<ExportSummary> {
-    let now = chrono::Local::now();
-    let folder = destination.join(format!("deadlock-mods-export-{}", now.format("%Y%m%d-%H%M%S")));
+    let now = jiff::Zoned::now();
+    let folder = destination.join(format!("deadlock-mods-export-{}", now.strftime("%Y%m%d-%H%M%S")));
     if folder.exists() {
         return Err(Error::invalid(format!("{} already exists", folder.display())));
     }
     fs::create_dir_all(folder.join("files")).ctx("create folder", &folder)?;
     log::info!("interchange: exporting to {}", folder.display());
-    let result = write_bundle(manager, &folder, options, now.with_timezone(&chrono::Utc));
+    let result = write_bundle(manager, &folder, options, now.timestamp());
     match &result {
         Ok(summary) => log::info!(
             "interchange: exported {} mod(s), {} profile(s), {} crosshair(s); {} left out",
@@ -73,7 +73,7 @@ fn write_bundle(
     manager: &Manager,
     folder: &Path,
     options: &ExportOptions,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> Result<ExportSummary> {
     let profiles = manager.profiles();
     let active = profiles.active();
@@ -198,7 +198,7 @@ fn write_bundle(
     let document = Document {
         format: FORMAT.into(),
         version: VERSION,
-        created_at: Some(now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+        created_at: Some(format!("{now:.3}")),
         source: Some(Source {
             manager: MANAGER_ID.into(),
             manager_version: Some(options.manager_version.clone()),

@@ -7,7 +7,7 @@ projects whose file formats DCMM reads with code written after theirs.
     python3 scripts/third-party.py --check  fails if that file is out of date
 
 Run it after dependencies change. The app shows the file under
-Settings > Information > Third-party notices.
+Settings > About > Third-party notices.
 """
 import json
 import os
