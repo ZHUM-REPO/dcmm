@@ -1,12 +1,12 @@
 {
-  "version": "1.7.0",
-  "notes": "More than 99 mods at once: what does not fit into the game's addons folder goes into further folders beside it, up to 990 VPKs in all, and Deadlock loads them in your load order.",
+  "version": "1.8.0",
+  "notes": "Your statistics can be limited to a ranked season or to the days from one date to another.",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.7.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.7.0-setup.exe",
-    "size": 6506669,
-    "sha256": "bd87a33c6fdea7b6da5ec7dcbbc5e2a0dd7e18e777bc4c43e998826b2b1d4947"
+    "name": "DCMM-1.8.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.8.0-setup.exe",
+    "size": 6511185,
+    "sha256": "196e4958378f37132d59ad4a75b43bd24b574ac0df26623f53385329eee0e542"
   },
-  "signature": "ymlf4Ib4O4s0Kynb3LVBXIl2pGXvU1U1tFRyc1Y/PfVumihnVcp1qbl4LvkRuA8PVPhUhhePs+YWhlfwjlpVBg=="
+  "signature": "JwOATS9G2jkoZMOtAI9hofTnnFSpkvLME8/TGf6SW2qZ8loQDiszf8nLpzpLDH4uEKr2WKMfnnXwdqzIIQnmBw=="
 }
