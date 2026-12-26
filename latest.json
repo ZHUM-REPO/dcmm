@@ -1,12 +1,12 @@
 {
-  "version": "1.6.0",
-  "notes": "Groups in the Mods Library: put mods that belong together under a name of your own, switch the whole group at once, and let DCMM pick one of them at random at every launch.",
+  "version": "1.7.0",
+  "notes": "More than 99 mods at once: what does not fit into the game's addons folder goes into further folders beside it, up to 990 VPKs in all, and Deadlock loads them in your load order.",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.6.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.6.0-setup.exe",
-    "size": 6501417,
-    "sha256": "262b5bcfeaac8b6be09023abc75436dbd7ca9d0aa410b1553f9bf738961b47a1"
+    "name": "DCMM-1.7.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.7.0-setup.exe",
+    "size": 6506669,
+    "sha256": "bd87a33c6fdea7b6da5ec7dcbbc5e2a0dd7e18e777bc4c43e998826b2b1d4947"
   },
-  "signature": "SIqXxwzbvKsIzKFfuNNdkLpuCvnHIJBrAKI1lZR2+dWVBjYWcVbzDDzrF7q5dolUS0QMx5P+q+Lyzz/NGcPXDQ=="
+  "signature": "ymlf4Ib4O4s0Kynb3LVBXIl2pGXvU1U1tFRyc1Y/PfVumihnVcp1qbl4LvkRuA8PVPhUhhePs+YWhlfwjlpVBg=="
 }
