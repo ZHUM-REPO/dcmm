@@ -50,11 +50,11 @@ export const NO_NARROWING: Narrowing = { categories: [], heroes: [], mode: "excl
 const DAY = 86_400;
 const PERIOD_DAYS: Partial<Record<DatePeriod, number>> = { day: 1, week: 7, month: 30, quarter: 90, year: 365 };
 
-/** Start of a YYYY-MM-DD day in local time, in seconds; null if it is not a date. */
-export function dayStart(day: string): number | null {
+/** Start of a YYYY-MM-DD day (or of one `later`) in local time, in seconds; null if it is not a date. */
+export function dayStart(day: string, later = 0): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
   if (!match) return null;
-  const time = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
+  const time = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + later).getTime();
   return Number.isNaN(time) ? null : Math.floor(time / 1000);
 }
 

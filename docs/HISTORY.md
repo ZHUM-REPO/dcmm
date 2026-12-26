@@ -841,6 +841,12 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.8.0: statistics by time.** `Which` (kind, since, until) replaces the bare kind of
+match in the commands of the player page: the history is filtered here, and the numbers
+per hero, item and person are asked with the API's own limits (its last second counts,
+ours does not). The seasons come from the API's list of them, which has the present one
+and those before it.
+
 **1.7.0: more than 99 VPKs.** The engine mounts `pak01` to `pak99` of a search path, so
 one folder ends there. `deploy_all` cuts the list of VPKs into what each folder has room
 for and makes a deployment of its own out of each share, with a manifest in each folder:

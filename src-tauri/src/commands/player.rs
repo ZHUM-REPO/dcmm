@@ -4,6 +4,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::steam_login;
 use crate::state::AppState;
+use dcmm_core::habits::Which;
 use dcmm_core::player::{self, ConnectedBy, FoundPlayer, LocalAccount, Match, MatchKind, Player, PlayerQuery, RankBadge, Record};
 use dcmm_core::util::{self, year_start};
 use dcmm_core::wrapped;
@@ -141,7 +142,7 @@ pub struct PlayerOverview {
     records: Records,
     /// The newest matches, newest first.
     matches: Vec<Match>,
-    /// Start of the oldest match that is known.
+    /// Start of the oldest match that is known, whatever time was asked for.
     since: Option<i64>,
     /// Matches started per day of the last 13 weeks, oldest day first, in
     /// the PC's time zone; the last one is today.
@@ -174,9 +175,10 @@ fn records(matches: &[Match]) -> Records {
     Records { all: player::record(matches), standard: of(MatchKind::Standard), ranked: of(MatchKind::Ranked), street_brawl: of(MatchKind::StreetBrawl) }
 }
 
-/// Everything the profile page shows about the connected account.
+/// Everything the profile page shows about the connected account. The records
+/// and the matches are those of the time in `which`; the page has every kind.
 #[tauri::command]
-pub async fn player_overview(state: State<'_, AppState>, refresh: bool) -> CmdResult<PlayerOverview> {
+pub async fn player_overview(state: State<'_, AppState>, refresh: bool, which: Which) -> CmdResult<PlayerOverview> {
     let file = player_file(&state);
     let mut connected = read_player(&file).ok_or_else(|| CmdError::invalid("no Steam account is connected"))?;
     let id = connected.account_id;
@@ -213,13 +215,16 @@ pub async fn player_overview(state: State<'_, AppState>, refresh: bool) -> CmdRe
             None
         }
     };
-    log::info!("player profile: {} match(es) of account {}", matches.len(), player::masked(id));
+    let (since, activity) = (matches.last().map(|m| m.start), activity(&matches, util::now_unix()));
+    let known = matches.len();
+    let matches: Vec<Match> = matches.into_iter().filter(|m| which.in_time(m.start)).collect();
+    log::info!("player profile: {} of {known} match(es) of account {}", matches.len(), player::masked(id));
     Ok(PlayerOverview {
         player: connected,
         rank,
         records: records(&matches),
-        since: matches.last().map(|m| m.start),
-        activity: activity(&matches, util::now_unix()),
+        since,
+        activity,
         matches: matches.into_iter().take(MATCHES_SHOWN).collect(),
         notes,
     })

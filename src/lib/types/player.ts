@@ -85,12 +85,29 @@ export interface PlayerRecord {
   heroes: HeroRecord[];
 }
 
+/** Which matches count: a kind or all (null), from the first second to the
+ *  first one that does not count any more; null: no limit. */
+export interface Which {
+  kind: MatchKind | null;
+  since: number | null;
+  until: number | null;
+}
+
+/** A ranked season that has begun. */
+export interface RankedSeason {
+  id: string;
+  name: string;
+  since: number;
+  until: number;
+}
+
 export interface PlayerOverview {
   player: Player;
   rank: RankBadge | null;
   records: { all: PlayerRecord; standard: PlayerRecord; ranked: PlayerRecord; streetBrawl: PlayerRecord };
   /** The newest matches (at most 100), newest first. */
   matches: PlayerMatch[];
+  /** Start of the oldest match that is known, whatever time was asked for. */
   since: number | null;
   /** Matches per day of the last 13 weeks, oldest first; the last one is today. */
   activity: number[];

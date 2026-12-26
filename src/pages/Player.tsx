@@ -1,5 +1,5 @@
 import { ChevronRight, ExternalLink, LogIn, LogOut, Play, RefreshCw, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../components/Avatar";
 import { KIND_NAMES, MatchDialog } from "../components/MatchDialog";
 import { steamPage } from "../components/PlayerButton";
@@ -9,7 +9,8 @@ import { api } from "../lib/api";
 import { formatDate, matchLength, percent, playTime, plural, timeAgo } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
-import type { FoundPlayer, Hero, MatchKind, PlayerMatch, PlayerOverview, PlayerRecord } from "../lib/types";
+import { dayStart } from "../lib/storeFilter";
+import type { FoundPlayer, Hero, MatchKind, PlayerMatch, PlayerOverview, PlayerRecord, Which } from "../lib/types";
 import { useApp } from "../store/app";
 import { Moon } from "../wrapped/shapes";
 
@@ -168,25 +169,40 @@ function Profile() {
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<Kind>("all");
   const [tab, setTab] = useState<Tab>("overview");
+  // Which time counts: all of it, a ranked season (by its id), or from one day to another.
+  const [time, setTime] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const seasons = useAsync(() => api.playerSeasons(), [], "ranked seasons").data;
+  const span = useMemo(() => {
+    const season = seasons?.find((s) => s.id === time);
+    if (season) return { since: season.since, until: season.until };
+    return time === "dates" ? { since: dayStart(from), until: dayStart(to, 1) } : { since: null, until: null };
+  }, [seasons, time, from, to]);
+  const which = useMemo<Which>(() => ({ kind: kind === "all" ? null : kind, ...span }), [kind, span]);
 
+  const asked = useRef(0);
   const load = async (refresh: boolean) => {
+    const ask = ++asked.current;
     setLoading(true);
     setProblem(null);
     try {
-      const overview = await api.playerOverview(refresh);
+      const overview = await api.playerOverview(refresh, which);
+      if (ask !== asked.current) return;
       setData(overview);
       setPlayer(overview.player);
     } catch (e) {
+      if (ask !== asked.current) return;
       logger.warn("the player profile could not be loaded", e);
       setProblem(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (ask === asked.current) setLoading(false);
     }
   };
   useEffect(() => {
     void load(false);
-    // Once per connected account.
-  }, []);
+    // Once per connected account, and again for another time.
+  }, [span]);
 
   const byId = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);
   if (!player) return null;
@@ -238,12 +254,12 @@ function Profile() {
           {problem}
         </Empty>
       )}
-      {data && counts && counts.all.matches === 0 && (
+      {data && data.since === null && (
         <Empty title="No matches known yet">
           The Deadlock API has no matches of this account. It collects them on its own, so they can appear later.
         </Empty>
       )}
-      {data && counts && counts.all.matches > 0 && (
+      {data && counts && data.since !== null && (
         <>
           <button type="button" className="wrapped-banner" onClick={() => showWrapped(true)}>
             <Moon fill={0.62} size={46} />
@@ -255,19 +271,49 @@ function Profile() {
               Play it <Play size={14} aria-hidden />
             </span>
           </button>
-          <Segmented
-            label="Kind of match"
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "all", label: `All (${counts.all.matches})` },
-              { value: "standard", label: `Standard (${counts.standard.matches})` },
-              { value: "ranked", label: `Ranked (${counts.ranked.matches})` },
-              { value: "streetBrawl", label: `Street Brawl (${counts.streetBrawl.matches})` },
-            ]}
-          />
+          <div className="row wrap player-which">
+            <Segmented
+              label="Kind of match"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "all", label: `All (${counts.all.matches})` },
+                { value: "standard", label: `Standard (${counts.standard.matches})` },
+                { value: "ranked", label: `Ranked (${counts.ranked.matches})` },
+                { value: "streetBrawl", label: `Street Brawl (${counts.streetBrawl.matches})` },
+              ]}
+            />
+            <select
+              className="input"
+              aria-label="Time"
+              value={time}
+              onChange={(e) => {
+                logger.debug(`player page: time "${e.target.value}"`);
+                setTime(e.target.value);
+              }}
+            >
+              <option value="all">All time</option>
+              {seasons?.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.until * 1000 > Date.now() ? `since ${formatDate(s.since)}` : `${formatDate(s.since)} to ${formatDate(s.until)}`})
+                </option>
+              ))}
+              <option value="dates">From one day to another</option>
+            </select>
+            {time === "dates" && (
+              <>
+                <input type="date" className="input" aria-label="From this day on" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+                <span className="faint small">to</span>
+                <input type="date" className="input" aria-label="Up to this day" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+              </>
+            )}
+          </div>
           {counts[kind].matches === 0 ? (
-            <Empty title="No matches of this kind">Pick another kind above.</Empty>
+            time === "all" ? (
+              <Empty title="No matches of this kind">Pick another kind above.</Empty>
+            ) : (
+              <Empty title="No matches in this time">Pick another time or kind above.</Empty>
+            )
           ) : (
             <>
               <div className="tabs player-tabs" role="tablist" aria-label="About your matches">
@@ -278,9 +324,9 @@ function Profile() {
                 ))}
               </div>
               {tab === "overview" && <Summary record={counts[kind]} data={data} kind={kind} byId={byId} />}
-              {tab === "heroes" && <HeroesTab record={counts[kind]} kind={kind === "all" ? null : kind} heroes={byId} />}
-              {tab === "items" && <ItemsTab key={kind} record={counts[kind]} kind={kind === "all" ? null : kind} heroes={byId} />}
-              {tab === "people" && <PeopleTab kind={kind === "all" ? null : kind} />}
+              {tab === "heroes" && <HeroesTab record={counts[kind]} which={which} heroes={byId} />}
+              {tab === "items" && <ItemsTab key={kind} record={counts[kind]} which={which} heroes={byId} />}
+              {tab === "people" && <PeopleTab which={which} />}
             </>
           )}
         </>
@@ -295,7 +341,7 @@ function Profile() {
 function Summary({ record, data, kind, byId }: { record: PlayerRecord; data: PlayerOverview; kind: Kind; byId: Map<number, Hero> }) {
   const [shown, setShown] = useState(10);
   const [open, setOpen] = useState<PlayerMatch | null>(null);
-  useEffect(() => setShown(10), [kind]);
+  useEffect(() => setShown(10), [kind, data]);
   const losses = record.matches - record.wins;
   const share = record.wins / record.matches;
   const matches = data.matches.filter((m) => kind === "all" || m.kind === kind);

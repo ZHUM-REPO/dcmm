@@ -5,41 +5,104 @@
 use crate::deadlock_api::API_BASE;
 use crate::matches::ShopItem;
 use crate::player::MatchKind;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-/// The part of an address that picks a kind of match, or all of them.
-/// Without it the API leaves Street Brawl out.
-fn of_kind(kind: Option<MatchKind>) -> &'static str {
-    match kind {
-        None => "game_mode=normal,street_brawl&match_mode=unranked,ranked",
-        Some(MatchKind::Standard) => "game_mode=normal&match_mode=unranked",
-        Some(MatchKind::Ranked) => "game_mode=normal&match_mode=ranked",
-        Some(MatchKind::StreetBrawl) => "game_mode=street_brawl&match_mode=unranked,ranked",
+/// Which of a player's matches count: one kind of them or all, and from when
+/// to when they were played.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Which {
+    pub kind: Option<MatchKind>,
+    /// The first second that counts, and the first one that does not any more.
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+}
+
+impl Which {
+    /// Whether a match that began then was in time.
+    pub fn in_time(&self, start: i64) -> bool {
+        self.since.is_none_or(|since| start >= since) && self.until.is_none_or(|until| start < until)
+    }
+
+    /// The part of an address that picks these matches. Without the kind the
+    /// API leaves Street Brawl out.
+    fn query(&self) -> String {
+        let kind = match self.kind {
+            None => "game_mode=normal,street_brawl&match_mode=unranked,ranked",
+            Some(MatchKind::Standard) => "game_mode=normal&match_mode=unranked",
+            Some(MatchKind::Ranked) => "game_mode=normal&match_mode=ranked",
+            Some(MatchKind::StreetBrawl) => "game_mode=street_brawl&match_mode=unranked,ranked",
+        };
+        let since = self.since.map_or_else(String::new, |s| format!("&min_unix_timestamp={s}"));
+        // The last second is part of the answer there.
+        let until = self.until.map_or_else(String::new, |u| format!("&max_unix_timestamp={}", u.saturating_sub(1)));
+        format!("{kind}{since}{until}")
     }
 }
 
-pub fn heroes_url(account_id: u32, kind: Option<MatchKind>) -> String {
-    format!("{API_BASE}/v1/players/hero-stats?account_ids={account_id}&{}", of_kind(kind))
+/// A ranked season that has begun.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Season {
+    pub id: String,
+    pub name: String,
+    pub since: i64,
+    pub until: i64,
 }
 
-/// From the first match on: left alone, the API counts the last 30 days.
-pub fn items_url(account_id: u32, kind: Option<MatchKind>, hero: Option<u32>) -> String {
+pub fn seasons_url() -> String {
+    format!("{API_BASE}/v1/assets/ranked-seasons")
+}
+
+/// The seasons that have begun by `now`, the newest first. One can be played
+/// in several stretches; it lasts from the first to the last of them.
+pub fn parse_seasons(v: &Value, now: i64) -> Vec<Season> {
+    let read = |s: &Value| {
+        let text = |key: &str| s.get(key).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(|t| t.chars().take(60).collect::<String>());
+        let stretches: Vec<(i64, i64)> = s
+            .get("intervals")?
+            .as_array()?
+            .iter()
+            .filter_map(|i| Some((i.get("start_timestamp")?.as_i64()?, i.get("end_timestamp")?.as_i64()?)))
+            .filter(|(start, end)| *start > 0 && start < end)
+            .collect();
+        let id = text("class_name")?;
+        Some(Season {
+            name: text("name").unwrap_or_else(|| id.clone()),
+            id,
+            since: stretches.iter().map(|s| s.0).min()?,
+            until: stretches.iter().map(|s| s.1).max()?,
+        })
+    };
+    let mut out: Vec<Season> = v.as_array().into_iter().flatten().filter_map(read).filter(|s| s.since <= now).collect();
+    out.sort_by_key(|s| Reverse(s.since));
+    out
+}
+
+pub fn heroes_url(account_id: u32, which: &Which) -> String {
+    format!("{API_BASE}/v1/players/hero-stats?account_ids={account_id}&{}", which.query())
+}
+
+/// Without a day to start from, from the first match on: left alone, the API
+/// counts the last 30 days.
+pub fn items_url(account_id: u32, which: &Which, hero: Option<u32>) -> String {
     let hero = hero.map_or_else(String::new, |h| format!("&hero_ids={h}"));
-    format!("{API_BASE}/v1/analytics/item-stats?account_ids={account_id}&min_matches=1&min_unix_timestamp=0&{}{hero}", of_kind(kind))
+    let which = Which { since: which.since.or(Some(0)), ..*which };
+    format!("{API_BASE}/v1/analytics/item-stats?account_ids={account_id}&min_matches=1&{}{hero}", which.query())
 }
 
 /// Who was on the player's team, at least twice; `friends` counts only the
 /// matches with Steam friends.
-pub fn mates_url(account_id: u32, kind: Option<MatchKind>, friends: bool) -> String {
+pub fn mates_url(account_id: u32, which: &Which, friends: bool) -> String {
     let friends = if friends { "&same_party=true" } else { "" };
-    format!("{API_BASE}/v1/players/{account_id}/mate-stats?min_matches_played=2&{}{friends}", of_kind(kind))
+    format!("{API_BASE}/v1/players/{account_id}/mate-stats?min_matches_played=2&{}{friends}", which.query())
 }
 
-pub fn opponents_url(account_id: u32, kind: Option<MatchKind>) -> String {
-    format!("{API_BASE}/v1/players/{account_id}/enemy-stats?min_matches_played=2&{}", of_kind(kind))
+pub fn opponents_url(account_id: u32, which: &Which) -> String {
+    format!("{API_BASE}/v1/players/{account_id}/enemy-stats?min_matches_played=2&{}", which.query())
 }
 
 /// What the match history does not say about a player's matches on a hero.
@@ -148,13 +211,44 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_time_is_part_of_the_address_and_picks_matches() {
+        let which = Which { kind: Some(MatchKind::Ranked), since: Some(1000), until: Some(2000) };
+        // The second at which it ends is not part of it any more.
+        assert_eq!([999, 1000, 1999, 2000].map(|at| which.in_time(at)), [false, true, true, false]);
+        assert!(heroes_url(7, &which).ends_with("&match_mode=ranked&min_unix_timestamp=1000&max_unix_timestamp=1999"));
+        let items = items_url(7, &which, None);
+        assert!(items.contains("min_unix_timestamp=1000&max_unix_timestamp=1999") && !items.contains("min_unix_timestamp=0"), "{items}");
+        assert!(mates_url(7, &which, true).ends_with("max_unix_timestamp=1999&same_party=true"));
+        assert!(opponents_url(7, &Which { until: None, ..which }).ends_with("min_unix_timestamp=1000"));
+        assert!(Which::default().in_time(0) && Which::default().in_time(i64::MAX));
+    }
+
+    #[test]
+    fn seasons_that_have_begun_are_listed_newest_first() {
+        let season = |id: &str, name: Value, stretches: Value| json!({ "class_name": id, "name": name, "ranked_type": "normal", "intervals": stretches });
+        let stretch = |from: i64, to: i64| json!({ "interval": 1, "start_timestamp": from, "end_timestamp": to, "leaderboard_id": 1001 });
+        let v = json!([
+            season("season_1", json!("Beta Season 1"), json!([stretch(100, 200), stretch(300, 400)])),
+            season("season_2", json!(null), json!([stretch(400, 900)])),
+            season("season_3", json!("Not yet"), json!([stretch(5000, 6000)])),
+            season("odd", json!("Ends before it starts"), json!([stretch(500, 400)])),
+            season("none", json!("No time"), json!([])),
+            json!("no season"),
+        ]);
+        let read = parse_seasons(&v, 1000);
+        assert_eq!(read.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.since, s.until)).collect::<Vec<_>>(), [("season_2", "season_2", 400, 900), ("season_1", "Beta Season 1", 100, 400)]);
+        assert!(parse_seasons(&json!({ "error": "no" }), 1000).is_empty());
+    }
+
+    #[test]
     fn addresses_name_the_kind_of_match() {
-        assert_eq!(heroes_url(7, Some(MatchKind::Ranked)), format!("{API_BASE}/v1/players/hero-stats?account_ids=7&game_mode=normal&match_mode=ranked"));
-        let all = items_url(7, None, None);
+        let of = |kind| Which { kind, ..Which::default() };
+        assert_eq!(heroes_url(7, &of(Some(MatchKind::Ranked))), format!("{API_BASE}/v1/players/hero-stats?account_ids=7&game_mode=normal&match_mode=ranked"));
+        let all = items_url(7, &of(None), None);
         assert!(all.contains("min_unix_timestamp=0") && all.contains("game_mode=normal,street_brawl") && !all.contains("hero_ids"), "{all}");
-        assert!(items_url(7, Some(MatchKind::StreetBrawl), Some(13)).ends_with("game_mode=street_brawl&match_mode=unranked,ranked&hero_ids=13"));
-        assert!(mates_url(7, Some(MatchKind::Standard), true).ends_with("game_mode=normal&match_mode=unranked&same_party=true"));
-        assert!(!mates_url(7, None, false).contains("same_party") && opponents_url(7, None).contains("/v1/players/7/enemy-stats?"));
+        assert!(items_url(7, &of(Some(MatchKind::StreetBrawl)), Some(13)).ends_with("game_mode=street_brawl&match_mode=unranked,ranked&min_unix_timestamp=0&hero_ids=13"));
+        assert!(mates_url(7, &of(Some(MatchKind::Standard)), true).ends_with("game_mode=normal&match_mode=unranked&same_party=true"));
+        assert!(!mates_url(7, &of(None), false).contains("same_party") && opponents_url(7, &of(None)).contains("/v1/players/7/enemy-stats?"));
     }
 
     #[test]

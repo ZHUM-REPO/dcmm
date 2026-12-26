@@ -67,7 +67,6 @@ import type {
   LocalPreview,
   MadeMod,
   MatchData,
-  MatchKind,
   MatchView,
   ModGroup,
   ModFont,
@@ -97,6 +96,7 @@ import type {
   PlayerItems,
   PlayerOverview,
   PlayerPeople,
+  RankedSeason,
   PreviewModel,
   PreviewWith,
   EffectChoices,
@@ -128,6 +128,7 @@ import type {
   UnmanagedFile,
   UpdateCheck,
   VpkReport,
+  Which,
   WrappedStory,
 } from "./types";
 
@@ -268,11 +269,13 @@ export const api = {
   playerWrapped: (year: number | null) => call<WrappedStory>("player_wrapped", { year }),
   /** Writes a PNG to `path`; returns where it went. */
   savePicture: (path: string, data: number[]) => call<string>("save_picture", { path, data }),
-  playerOverview: (refresh: boolean) => call<PlayerOverview>("player_overview", { refresh }),
+  /** Its records have every kind of match; only the time in `which` counts. */
+  playerOverview: (refresh: boolean, which: Which) => call<PlayerOverview>("player_overview", { refresh, which }),
+  playerSeasons: () => call<RankedSeason[]>("player_seasons"),
   /** `kind` null: all kinds of matches. */
-  playerHeroes: (kind: MatchKind | null) => call<HeroNumbers[]>("player_heroes", { kind }),
-  playerItems: (kind: MatchKind | null, hero: number | null) => call<PlayerItems>("player_items", { kind, hero }),
-  playerPeople: (kind: MatchKind | null, friends: boolean) => call<PlayerPeople>("player_people", { kind, friends }),
+  playerHeroes: (which: Which) => call<HeroNumbers[]>("player_heroes", { which }),
+  playerItems: (which: Which, hero: number | null) => call<PlayerItems>("player_items", { which, hero }),
+  playerPeople: (which: Which, friends: boolean) => call<PlayerPeople>("player_people", { which, friends }),
   /** One match in detail; the error's code is `not_found` when the API lacks it. */
   matchDetails: (id: number) => call<MatchView>("match_details", { id }),
   readLog: (lines = 400) => call<string>("read_log", { lines }),

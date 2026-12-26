@@ -4,9 +4,10 @@
 use crate::commands::{matches, player as profile};
 use crate::error::CmdResult;
 use crate::state::AppState;
-use dcmm_core::habits::{self, HeroNumbers, ItemRecord, Met};
+use dcmm_core::habits::{self, HeroNumbers, ItemRecord, Met, Season, Which};
 use dcmm_core::matches::ShopItem;
-use dcmm_core::player::{self, FoundPlayer, MatchKind};
+use dcmm_core::player::{self, FoundPlayer};
+use dcmm_core::util;
 use serde::Serialize;
 use std::time::Duration;
 use tauri::State;
@@ -14,14 +15,23 @@ use tauri::State;
 /// The API itself keeps these answers for an hour.
 const TTL: Duration = Duration::from_secs(10 * 60);
 const NAMES_TTL: Duration = Duration::from_secs(30 * 60);
+const SEASONS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 /// People listed on each side.
 const PEOPLE: usize = 20;
 
-/// Damage, accuracy and awards per hero, for one kind of match or all.
+/// The ranked seasons there have been, the newest first.
 #[tauri::command]
-pub async fn player_heroes(state: State<'_, AppState>, kind: Option<MatchKind>) -> CmdResult<Vec<HeroNumbers>> {
+pub async fn player_seasons(state: State<'_, AppState>) -> CmdResult<Vec<Season>> {
+    let seasons = habits::parse_seasons(&*state.http.json(&habits::seasons_url(), SEASONS_TTL).await?, util::now_unix());
+    log::info!("player page: {} ranked season(s)", seasons.len());
+    Ok(seasons)
+}
+
+/// Damage, accuracy and awards per hero, in the matches that count.
+#[tauri::command]
+pub async fn player_heroes(state: State<'_, AppState>, which: Which) -> CmdResult<Vec<HeroNumbers>> {
     let id = profile::connected_account(&state)?;
-    let heroes = habits::parse_heroes(&*state.http.json(&habits::heroes_url(id, kind), TTL).await?);
+    let heroes = habits::parse_heroes(&*state.http.json(&habits::heroes_url(id, &which), TTL).await?);
     log::info!("player page: numbers for {} hero(es) of account {}", heroes.len(), player::masked(id));
     Ok(heroes)
 }
@@ -36,9 +46,9 @@ pub struct ItemsView {
 
 /// How the matches with each item went, on one hero or all.
 #[tauri::command]
-pub async fn player_items(state: State<'_, AppState>, kind: Option<MatchKind>, hero: Option<u32>) -> CmdResult<ItemsView> {
+pub async fn player_items(state: State<'_, AppState>, which: Which, hero: Option<u32>) -> CmdResult<ItemsView> {
     let id = profile::connected_account(&state)?;
-    let url = habits::items_url(id, kind, hero);
+    let url = habits::items_url(id, &which, hero);
     let (answer, shop) = futures_util::join!(state.http.json(&url, TTL), matches::shop(&state));
     let mut shop = shop?;
     let items = habits::parse_items(&*answer?, &shop);
@@ -77,9 +87,9 @@ fn named(met: Vec<Met>, names: &[FoundPlayer]) -> Vec<Person> {
 /// The players most often on the same team and on the other one. `friends`
 /// counts only matches played together with Steam friends.
 #[tauri::command]
-pub async fn player_people(state: State<'_, AppState>, kind: Option<MatchKind>, friends: bool) -> CmdResult<PeopleView> {
+pub async fn player_people(state: State<'_, AppState>, which: Which, friends: bool) -> CmdResult<PeopleView> {
     let id = profile::connected_account(&state)?;
-    let (mates_url, opponents_url) = (habits::mates_url(id, kind, friends), habits::opponents_url(id, kind));
+    let (mates_url, opponents_url) = (habits::mates_url(id, &which, friends), habits::opponents_url(id, &which));
     let (mates, opponents) = futures_util::join!(state.http.json(&mates_url, TTL), state.http.json(&opponents_url, TTL));
     let mates = habits::met(&*mates?, "mate_id", id, 2, PEOPLE);
     let opponents = habits::met(&*opponents?, "enemy_id", id, 2, PEOPLE);

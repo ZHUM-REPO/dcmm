@@ -4492,6 +4492,48 @@ try {
   });
   await page.context().close();
 
+  await check("player tabs: a ranked season or days of one's own pick the matches of every tab", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?player", problems);
+    await openPlayer();
+    const all = async () => numberIn(await page.locator('[aria-label="Kind of match"] button').first().innerText());
+    const time = page.locator('select[aria-label="Time"]');
+    const total = await all();
+    const seasons = (await time.locator("option").allInnerTexts()).map((o) => o.trim());
+    expect(seasons.length === 4 && seasons[1].startsWith("Beta Season 2 (since ") && seasons[2].startsWith("Beta Season 1 (") && seasons[2].includes(" to "), seasons.join(", "));
+    /** Picks a time and waits until its matches are counted. */
+    const counted = async (value) => {
+      const before = await all();
+      await time.selectOption(value);
+      await page.waitForFunction((n) => Number(document.querySelector('[aria-label="Kind of match"] button')?.textContent?.replace(/[^0-9]/g, "")) !== n, before);
+      return all();
+    };
+    const now = await counted("season_2");
+    const last = await counted("season_1");
+    expect(now > 0 && last > 0 && now + last < total, `${now} and ${last} of ${total}`);
+    // The other tabs count the same matches.
+    await playerTab("Heroes");
+    await page.locator('table[aria-label="Your heroes"] tbody tr').first().waitFor();
+    const sum = (await column("Your heroes", 2)).reduce((n, text) => n + numberIn(text), 0);
+    expect(sum === last, `the heroes have ${sum} of ${last} matches`);
+    // So are the numbers per hero that the API adds up.
+    await page.waitForFunction(() => (window.__dcmmPreview.lastWhich()?.until ?? 0) > 0);
+    // Days of one's own: the last seven, and then none at all.
+    await playerTab("Overview");
+    const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }, ago);
+    expect((await counted("dates")) === total, "without a day it is all of them");
+    await page.fill('input[aria-label="From this day on"]', await day(7));
+    await page.waitForFunction((n) => Number(document.querySelector('[aria-label="Kind of match"] button')?.textContent?.replace(/[^0-9]/g, "")) < n, total);
+    const week = await all();
+    expect(week > 0 && week < now, `${week} in a week`);
+    await page.fill('input[aria-label="From this day on"]', "");
+    await page.fill('input[aria-label="Up to this day"]', "2001-01-01");
+    await page.waitForSelector(':text("No matches in this time")');
+    await time.selectOption("all");
+    await page.locator(".player-tiles").waitFor();
+    expect((await all()) === total, "all of them again");
+  });
+
   // ---- Deadlock Wrapped ----------------------------------------------------------------
   page = await openApp(browser, "?player&heroart", problems);
   await check("wrapped: the year plays by itself, stops for the space bar, and arrows and the chapter list steer it", async () => {

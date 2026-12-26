@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-12-26",
+    "added": [
+      "Your statistics can be limited to a ranked season, or to the days from one date to another. The choice is beside the kinds of match on your profile and counts for the overview, heroes, items and people."
+    ],
+    "changed": [],
+    "fixed": [
+      "With more than 99 VPKs, Settings > Game said that the addons folder is listed twice in gameinfo.gi. It is not: DCMM's further folders are others."
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-12-26",
     "added": [

@@ -89,7 +89,6 @@ import type {
   LocalPreview,
   MadeMod,
   MatchData,
-  MatchKind,
   MatchPlayer,
   MatchView,
   MetPerson,
@@ -124,6 +123,7 @@ import type {
   PlayerOverview,
   PlayerPeople,
   PlayerRecord,
+  RankedSeason,
   PreviewModel,
   PreviewWith,
   Profile,
@@ -147,6 +147,7 @@ import type {
   UnmanagedFile,
   Verdict,
   VpkReport,
+  Which,
   WrappedStory,
   RelayBlock,
   RelayPlace,
@@ -513,6 +514,8 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   siteNews: () => sitesMade.news(),
   /** The groups of a profile, by its name; the active one without: "Name:mods" of each. */
   groups: (profile?: string) => ((profile ? profiles.profiles.find((p) => p.name === profile) : activeProfile())?.groups ?? []).map((g) => `${g.name}:${g.mods.length}`).join(" "),
+  /** Which matches the numbers per hero were asked for last. */
+  lastWhich: () => lastWhich,
   /** The mods in the active profile's load order. */
   loadOrder: () => activeProfile().entries.map((e) => e.modId),
   /** The VPKs of a mod that are used. */
@@ -1874,17 +1877,22 @@ function recordOf(list: PlayerMatch[]): PlayerRecord {
   heroes.sort((a, b) => b.matches - a.matches);
   return { matches: list.length, wins: list.filter((m) => m.won).length, kills: total((m) => m.kills), deaths: total((m) => m.deaths), assists: total((m) => m.assists), souls: total((m) => m.souls), timeS: total((m) => m.durationS), streak, longestWins, longestLosses, heroes };
 }
-function playerOverview(): PlayerOverview {
+let lastWhich: Which | null = null;
+/** Which made-up matches count. */
+const counts = (which: Which) => (m: PlayerMatch) =>
+  (which.kind === null || m.kind === which.kind) && (which.since === null || m.start >= which.since) && (which.until === null || m.start < which.until);
+function playerOverview(which: Which): PlayerOverview {
   if (!player) throw { code: "invalid", message: "no Steam account is connected" };
-  const list = params.has("nomatches") ? [] : PLAYED;
+  const known = params.has("nomatches") ? [] : PLAYED;
+  const list = known.filter(counts({ ...which, kind: null }));
   const of = (kind: PlayerMatch["kind"]) => recordOf(list.filter((m) => m.kind === kind));
-  const activity = Array.from({ length: 91 }, (_, i) => list.filter((m) => Math.floor((now() - m.start) / DAY) === 90 - i).length);
+  const activity = Array.from({ length: 91 }, (_, i) => known.filter((m) => Math.floor((now() - m.start) / DAY) === 90 - i).length);
   return {
     player,
-    rank: list.length > 0 ? { badge: 84, name: "Oracle 4", color: "#955138", image: null } : null,
+    rank: known.length > 0 ? { badge: 84, name: "Oracle 4", color: "#955138", image: null } : null,
     records: { all: recordOf(list), standard: of("standard"), ranked: of("ranked"), streetBrawl: of("streetBrawl") },
     matches: list.slice(0, 100),
-    since: list.at(-1)?.start ?? null,
+    since: known.at(-1)?.start ?? null,
     activity,
     notes: [],
   };
@@ -1979,12 +1987,12 @@ function matchView(id: number): MatchView {
   };
 }
 
-/** The matches of one kind (null: all) and, when asked for, on one hero. */
-const playedAs = (kind: MatchKind | null, hero: number | null = null) => PLAYED.filter((m) => (kind === null || m.kind === kind) && (hero === null || m.heroId === hero));
+/** The matches that count and, when asked for, on one hero. */
+const playedAs = (which: Which, hero: number | null = null) => PLAYED.filter((m) => counts(which)(m) && (hero === null || m.heroId === hero));
 /** What was bought in a made-up match: twelve items, the same ones each time. */
 const boughtIn = (m: PlayerMatch) => [...new Set(Array.from({ length: 12 }, (_, n) => Math.floor(rand(m.id + n * 13) ** 1.6 * SHOP.length)))].map((i) => SHOP[i]);
-function playerItems(kind: MatchKind | null, hero: number | null): PlayerItems {
-  const list = playedAs(kind, hero);
+function playerItems(which: Which, hero: number | null): PlayerItems {
+  const list = playedAs(which, hero);
   const items = SHOP.map((item) => {
     const matches = list.filter((m) => boughtIn(m).includes(item));
     return { item: item.id, matches: matches.length, wins: matches.filter((m) => m.won).length, boughtAt: 150 + Math.floor((item.cost / 6400) * 1100 + rand(item.id) * 300) };
@@ -1993,8 +2001,8 @@ function playerItems(kind: MatchKind | null, hero: number | null): PlayerItems {
   return { items, shop: SHOP.filter((i) => items.some((r) => r.item === i.id)) };
 }
 /** Fourteen people of the preview's matches; the third has no name to show. */
-function playerPeople(kind: MatchKind | null, friends: boolean): PlayerPeople {
-  const list = playedAs(kind);
+function playerPeople(which: Which, friends: boolean): PlayerPeople {
+  const list = playedAs(which);
   const side = (from: number, often: number): MetPerson[] =>
     Array.from({ length: 7 }, (_, i) => {
       const matches = list.filter((m) => rand(m.id + from + i) < often / (i + 1));
@@ -2684,29 +2692,38 @@ const commands: Record<string, (args: Args) => unknown> = {
     pictures.push({ path: a.path, bytes: a.data.length, png: a.data.slice(1, 4).map((b) => String.fromCharCode(b)).join("") === "PNG", data: a.data });
     return a.path;
   },
-  player_overview: async () => {
+  player_overview: async (a: { which: Which }) => {
     await delay(150);
-    return playerOverview();
+    return playerOverview(a.which);
+  },
+  // Two made-up seasons: one that is over, and one that began 40 days ago.
+  player_seasons: async (): Promise<RankedSeason[]> => {
+    await delay(100);
+    return [
+      { id: "season_2", name: "Beta Season 2", since: now() - 40 * DAY, until: now() + 80 * DAY },
+      { id: "season_1", name: "Beta Season 1", since: now() - 100 * DAY, until: now() - 40 * DAY },
+    ];
   },
   // ?statsfail: the numbers of the player page's tabs cannot be loaded, until ?statsfail is switched off again.
-  player_heroes: async (a: { kind: MatchKind | null }) => {
+  player_heroes: async (a: { which: Which }) => {
     await delay(150);
+    lastWhich = a.which;
     if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
-    return [...new Set(playedAs(a.kind).map((m) => m.heroId))].map((heroId): HeroNumbers => {
-      const matches = playedAs(a.kind, heroId).length;
+    return [...new Set(playedAs(a.which).map((m) => m.heroId))].map((heroId): HeroNumbers => {
+      const matches = playedAs(a.which, heroId).length;
       const r = (n: number) => rand(heroId * 17 + n);
       return { heroId, matches, damagePerMin: 500 + r(1) * 700, objectiveDamagePerMin: 60 + r(2) * 200, accuracy: 0.4 + r(3) * 0.25, headshots: 0.05 + r(4) * 0.2, mvp: Math.floor(matches * 0.12), rated: matches };
     });
   },
-  player_items: async (a: { kind: MatchKind | null; hero: number | null }) => {
+  player_items: async (a: { which: Which; hero: number | null }) => {
     await delay(150);
     if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
-    return playerItems(a.kind, a.hero);
+    return playerItems(a.which, a.hero);
   },
-  player_people: async (a: { kind: MatchKind | null; friends: boolean }) => {
+  player_people: async (a: { which: Which; friends: boolean }) => {
     await delay(150);
     if (statsFail) throw { code: "network", message: "Could not connect to api.deadlock-api.com. Check your internet connection." };
-    return playerPeople(a.kind, a.friends);
+    return playerPeople(a.which, a.friends);
   },
   // ?nomatch: the API has no record of any match; ?matchfail: it does not answer the first time.
   match_details: async (a: { id: number }) => {

@@ -43,6 +43,7 @@ use crate::error::{Error, IoContext, Result};
 use crate::game::GamePaths;
 use crate::util;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -748,13 +749,17 @@ pub fn validate(text: &str) -> Vec<Finding> {
         }
     }
     let mut in_managed = false;
-    let (mut addons, mut manual) = (0, 0);
+    let mut addons: BTreeMap<String, usize> = BTreeMap::new();
+    let mut manual = 0;
     for line in &lines {
         match line.kind {
             Kind::MarkBegin => in_managed = true,
             Kind::MarkEnd => in_managed = false,
             _ if line.is_addons_game() => {
-                addons += 1;
+                // DCMM's further folders are others, each with a line of its own.
+                if let Kind::Entry { value, .. } = &line.kind {
+                    *addons.entry(normalize(value)).or_insert(0) += 1;
+                }
                 if !in_managed {
                     manual += 1;
                 }
@@ -762,8 +767,8 @@ pub fn validate(text: &str) -> Vec<Finding> {
             _ => {}
         }
     }
-    if addons > 1 {
-        say("warning", format!("citadel/addons is listed {addons} times; once is enough."));
+    for (folder, times) in addons.iter().filter(|(_, times)| **times > 1) {
+        say("warning", format!("{folder} is listed {times} times; once is enough."));
     }
     if manual > 0 {
         say(
@@ -944,6 +949,7 @@ mod tests {
         let values: Vec<String> = inspect(&both).unwrap().search_paths.into_iter().filter(|p| p.key.eq_ignore_ascii_case("game")).map(|p| p.value).take(4).collect();
         assert_eq!(values, ["citadel/addons", "citadel/addons_dcmm2", "citadel/addons_dcmm3", "citadel"]);
         assert_eq!(patch(&both, &more).unwrap(), None);
+        assert!(validate(&both).iter().all(|f| !f.message.contains("times")), "each of them is a folder of its own: {:?}", validate(&both));
         // One of them is empty now, then the other; without mods all lines go.
         let one = patch(&both, &more[..1]).unwrap().unwrap();
         assert!(one.contains("addons_dcmm2") && !one.contains("addons_dcmm3"));

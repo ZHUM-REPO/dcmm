@@ -6,7 +6,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { formatDate, matchLength, percent, playTime, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
-import type { Hero, HeroNumbers, HeroRecord, ItemRecord, MatchKind, MetPerson, PlayerMatch, PlayerRecord, ShopItem, ShopSlot } from "../lib/types";
+import type { Hero, HeroNumbers, HeroRecord, ItemRecord, MetPerson, PlayerMatch, PlayerRecord, ShopItem, ShopSlot, Which } from "../lib/types";
 import { Avatar } from "./Avatar";
 import { BalanceChart } from "./BalanceChart";
 import { ItemIcon } from "./MatchDialog";
@@ -103,8 +103,8 @@ function Unavailable({ what, error, retry }: { what: string; error: string; retr
 
 interface TabProps {
   record: PlayerRecord;
-  /** `null` for all kinds of matches. */
-  kind: MatchKind | null;
+  /** The matches it is about. */
+  which: Which;
   heroes: Map<number, Hero>;
 }
 
@@ -126,9 +126,9 @@ interface HeroRow {
   numbers: HeroNumbers | undefined;
 }
 
-export function HeroesTab({ record, kind, heroes }: TabProps) {
+export function HeroesTab({ record, which, heroes }: TabProps) {
   const [least, setLeast] = useState(1);
-  const numbers = useAsync(() => api.playerHeroes(kind), [kind], "numbers per hero");
+  const numbers = useAsync(() => api.playerHeroes(which), [which], "numbers per hero");
   const rows = useMemo<HeroRow[]>(() => {
     const byHero = new Map((numbers.data ?? []).map((n) => [n.heroId, n]));
     return record.heroes.filter((h) => h.matches >= least).map((h) => ({ record: h, numbers: byHero.get(h.heroId) }));
@@ -181,13 +181,13 @@ interface ItemRow {
 }
 const SLOT_NAMES: Record<ShopSlot, string> = { weapon: "Weapon", vitality: "Vitality", spirit: "Spirit" };
 
-export function ItemsTab({ record, kind, heroes }: TabProps) {
+export function ItemsTab({ record, which, heroes }: TabProps) {
   const [hero, setHero] = useState<number | null>(null);
   const [slot, setSlot] = useState<ShopSlot | "all">("all");
   const [least, setLeast] = useState(record.matches >= 30 ? 3 : 1);
-  // A hero that was not played in this kind of match has no items there.
+  // A hero that was not played in these matches has no items there.
   const picked = hero !== null && record.heroes.some((h) => h.heroId === hero) ? hero : null;
-  const answer = useAsync(() => api.playerItems(kind, picked), [kind, picked], "numbers per item");
+  const answer = useAsync(() => api.playerItems(which, picked), [which, picked], "numbers per item");
   const base = picked === null ? record : (record.heroes.find((h) => h.heroId === picked) ?? record);
   const usual = base.wins / Math.max(1, base.matches);
   const rows = useMemo<ItemRow[]>(() => {
@@ -272,9 +272,9 @@ export function ItemsTab({ record, kind, heroes }: TabProps) {
 
 // -- people -----------------------------------------------------------------------------
 
-export function PeopleTab({ kind }: { kind: MatchKind | null }) {
+export function PeopleTab({ which }: { which: Which }) {
   const [friends, setFriends] = useState(false);
-  const answer = useAsync(() => api.playerPeople(kind, friends), [kind, friends], "people met");
+  const answer = useAsync(() => api.playerPeople(which, friends), [which, friends], "people met");
   if (!answer.data && answer.loading) return <Spinner label="Loading the people you met…" />;
   if (answer.error) return <Unavailable what="The people you met" error={answer.error} retry={answer.reload} />;
   const { mates, opponents } = answer.data ?? { mates: [], opponents: [] };

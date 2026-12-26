@@ -669,6 +669,8 @@ the game is closed.
   your usual share of wins, per hero if you like) and **People** (who was on
   your team or against you most often). Each follows the kind of match picked
   above, and a column's name sorts by it.
+- **A time of your choice**: beside the kinds of match, everything on the page can be
+  limited to a ranked season or to the days from one date to another.
 - **Match details**: a click on a match of your profile opens it: both teams
   with score, souls, damage, healing and accuracy, who was ahead and by how
   much, what each team took, and every player's build at any moment of the

@@ -696,6 +696,7 @@ fn main() {
             commands::appearance::background_clear,
             commands::appearance::background_fetch,
             commands::matches::match_details,
+            commands::habits::player_seasons,
             commands::habits::player_heroes,
             commands::habits::player_items,
             commands::habits::player_people,
