@@ -1,12 +1,12 @@
 {
-  "version": "1.14.0",
-  "notes": "A switch for the marks of mods that have an update",
+  "version": "1.15.0",
+  "notes": "Plugins can react to more: launches, matches, downloads and profiles",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.14.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.14.0-setup.exe",
-    "size": 6542016,
-    "sha256": "829492c6d3b22d7ee44e7e1753ca0cfc38da0833933426b363305e9db5f150fe"
+    "name": "DCMM-1.15.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.15.0-setup.exe",
+    "size": 6541281,
+    "sha256": "6ce2df823fc2a90f1b5d771dcadc104f6501206e65e599ccfca8421da4c49685"
   },
-  "signature": "vypClB1qHEFBznMQaaefxzdThuq9MbmppkHdIeptN/l2xUANMIt5VByHxenmmuyqGSwY1SKQtj1/v6DxSWlyCg=="
+  "signature": "DrZqOPDQaQofjnwTrZVrSVzkyQ36J2rC4f8yBFjWGa3Scfuhqqh/0LFR3aZzbg+9E1fWN7+oZCU31p0ak56LCg=="
 }
