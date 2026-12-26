@@ -1,12 +1,12 @@
 {
-  "version": "1.5.0",
-  "notes": "Mod sources: choose which parts of a mod you want, and buttons on websites that open DCMM on a mod.",
+  "version": "1.6.0",
+  "notes": "Groups in the Mods Library: put mods that belong together under a name of your own, switch the whole group at once, and let DCMM pick one of them at random at every launch.",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.5.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.5.0-setup.exe",
-    "size": 6485308,
-    "sha256": "ea58392d44772a2e86cc1aa98653a4511997cfaffa7aa85cabaef0f8fec3801f"
+    "name": "DCMM-1.6.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.6.0-setup.exe",
+    "size": 6501417,
+    "sha256": "262b5bcfeaac8b6be09023abc75436dbd7ca9d0aa410b1553f9bf738961b47a1"
   },
-  "signature": "XlHams0DB7Tx1J1SY6kcMGcMgDWXz1e5FnmzEYXzvxc7y6OvlnFLVRHac+QM6quuZXfcNHBggPdvUFMRtrAGBA=="
+  "signature": "SIqXxwzbvKsIzKFfuNNdkLpuCvnHIJBrAKI1lZR2+dWVBjYWcVbzDDzrF7q5dolUS0QMx5P+q+Lyzz/NGcPXDQ=="
 }
