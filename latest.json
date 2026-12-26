@@ -1,12 +1,12 @@
 {
-  "version": "1.10.0",
-  "notes": "Lines of autoexec.cfg and launch options that your version of Deadlock no longer knows are pointed out",
+  "version": "1.11.0",
+  "notes": "A setting for mods only when Deadlock is launched from DCMM: started from Steam, the game has none",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.10.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.10.0-setup.exe",
-    "size": 6528723,
-    "sha256": "ef125ea21a504a2aad0f66328a3ac805f87fb3457d7c0762a08389a07770c140"
+    "name": "DCMM-1.11.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.11.0-setup.exe",
+    "size": 6529292,
+    "sha256": "bb927e0198782a7c3cb7ed4ac884158fb11a134f3d218b37fcaaca4fdc9d3381"
   },
-  "signature": "UjQ/t31/JWdgOYIa95yWuWHSciYgxm6H38ryamQBilWc4+fha6rOt7qQ+/oBszcMC71iNVvg/6zA98bcZdzUAw=="
+  "signature": "gedGksQ1CRHGWnrdx1PEUOzDgE9XcFYqYyvvUbGnqERz0wNgNCJuQyrGYDZo1qGlVYVxvlx1oE68U9qPSOV9Dw=="
 }
