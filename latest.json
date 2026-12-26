@@ -1,12 +1,12 @@
 {
-  "version": "1.13.0",
-  "notes": "DCMM notices when another program changed gameinfo.gi, says what is different, and can put it right",
+  "version": "1.14.0",
+  "notes": "A switch for the marks of mods that have an update",
   "published": "2026-12-26",
   "installer": {
-    "name": "DCMM-1.13.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.13.0-setup.exe",
-    "size": 6545390,
-    "sha256": "bc9b93fe1722cd587d418e3efe057bf169723aa781c7ccade751a638381dfc40"
+    "name": "DCMM-1.14.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.14.0-setup.exe",
+    "size": 6542016,
+    "sha256": "829492c6d3b22d7ee44e7e1753ca0cfc38da0833933426b363305e9db5f150fe"
   },
-  "signature": "70PViLixpqAzcg036gTSLu2lMKaDaOAw5ru/iCj0RwiSlx1ZQaa6Gd29oEMAV4QNFIggpeaaj64vhhQO+8o4CQ=="
+  "signature": "vypClB1qHEFBznMQaaefxzdThuq9MbmppkHdIeptN/l2xUANMIt5VByHxenmmuyqGSwY1SKQtj1/v6DxSWlyCg=="
 }
