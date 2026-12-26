@@ -98,8 +98,8 @@ and a performance config if you use them. It keeps what was there before and can
 put there yourself are left alone.
 
 **Over the network** it talks to GameBanana (store, downloads),
-deadlock-api.com (statistics), GitHub (its own updates), Steam, the servers in
-your list, the mod sites you add and the addresses your plugins named. DCMM itself
+deadlock-api.com (statistics), GitHub (its own updates), Steam, Deadworks (the list
+of community servers, while that page is open), the servers on it and in your list, the mod sites you add and the addresses your plugins named. DCMM itself
 has no accounts and collects nothing. Only when you switch it on: your status goes to the Discord app on your PC, keys
 of matches go to deadlock-api.com, and DCMM signs in to your Steam account for
 the keys of your own matches.

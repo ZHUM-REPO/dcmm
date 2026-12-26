@@ -713,6 +713,7 @@ fn main() {
             commands::tweaks::remove_crosshair,
             commands::tweaks::crosshair_code,
             commands::tweaks::parse_crosshair,
+            commands::online::community_servers,
             commands::online::query_servers,
             commands::preview::covers,
             commands::preview::cover_save,

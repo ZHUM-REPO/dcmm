@@ -16,6 +16,7 @@ const CHECKS: { id: string; label: string }[] = [
   { id: "pictures", label: "Pictures from GameBanana" },
   { id: "files", label: "Files from GameBanana" },
   { id: "stats", label: "Deadlock statistics" },
+  { id: "servers", label: "List of community servers" },
   { id: "updates", label: "DCMM updates" },
   { id: "windows", label: "Windows network settings" },
 ];

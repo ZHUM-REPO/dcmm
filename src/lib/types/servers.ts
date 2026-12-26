@@ -19,6 +19,24 @@ export interface ServerInfo {
   keywords: string | null;
 }
 
+/** One of the public list of community servers. */
+export interface CommunityServer {
+  /** Where it is joined. */
+  address: string;
+  /** Where it is asked; nearly always the same. */
+  askedAt: string;
+  name: string;
+  map: string;
+  players: number;
+  maxPlayers: number;
+  /** Besides the players. */
+  bots: number;
+  /** Two letters, when it registered itself. */
+  country: string | null;
+  /** Players need files of the server's own, besides the map. */
+  addons: boolean;
+}
+
 /** Somebody playing on a server; the name is empty while they are joining. */
 export interface ServerPlayer {
   name: string;

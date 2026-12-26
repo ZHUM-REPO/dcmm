@@ -4,6 +4,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::hold;
 use crate::state::AppState;
 use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
+use dcmm_core::community::{self, CommunityServer};
 use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
 use dcmm_core::lineups::{self, Book, Party};
@@ -90,6 +91,19 @@ pub async fn query_servers(addresses: Vec<String>) -> Vec<ServerStatus> {
         );
     }
     results
+}
+
+/// The public list of community servers. Without the countries, which come
+/// from a list of its own, it is as good.
+#[tauri::command]
+pub async fn community_servers(state: State<'_, AppState>) -> CmdResult<Vec<CommunityServer>> {
+    // Deadworks answers for a minute from what it has, too.
+    const FRESH: Duration = Duration::from_secs(60);
+    let (steam, registered) = tokio::join!(state.http.json(community::STEAM_URL, FRESH), state.http.json(community::REGISTERED_URL, FRESH));
+    let registered = registered.map_err(|e| log::warn!("community servers: no countries: {}", e.message)).ok();
+    let all = community::list(&*steam?, registered.as_deref());
+    log::info!("community servers: {} on the list, {} with players, {} with a country", all.len(), all.iter().filter(|s| s.players > 0).count(), all.iter().filter(|s| s.country.is_some()).count());
+    Ok(all)
 }
 
 /// Who is playing on a server right now, best score first.

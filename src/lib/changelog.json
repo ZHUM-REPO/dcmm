@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20.0",
+    "date": "2026-12-26",
+    "added": [
+      "The Server Browser has the public list of community servers now: search it, see map, players, country and ping, keep only those with players or room for you, and join. The list you made yourself is the second tab, and the bookmark on a server puts it there."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.19.0",
     "date": "2026-12-26",
     "added": [

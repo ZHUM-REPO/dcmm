@@ -841,6 +841,17 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.20.0: the public list of community servers.** The comparison with DMM said that its
+list of servers needs its own server. That was wrong: DMM's server only passes on what the
+Deadworks project publishes, and Deadworks' documentation tells launchers how to use it.
+DCMM asks Deadworks itself: Steam's list with Deadworks' mark says who is up, and the list of those that
+registered adds the country (`community.rs`; the values are written by whoever runs a
+server, so each is checked and cut). The names of players, the ping and whether there is a
+password come from the servers themselves, as for one's own list. That tells their hosts
+the player's address before joining, which the page says, with a switch beside it. Steam
+counts bots beside the players and not among them. The page has two tabs now; joining, the
+row and the maps are shared by both.
+
 **1.19.0: pages of one's own on the profile.** DMM's statistics can be put together from
 pieces. Here they are further tabs behind the four that DCMM has, so nobody has to build
 anything to see something, and a new page starts with seven tiles for the same reason. A

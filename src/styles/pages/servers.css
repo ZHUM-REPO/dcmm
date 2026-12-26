@@ -52,3 +52,22 @@
   min-width: 56px;
   text-align: right;
 }
+
+.server-filters {
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.server-filters .search-box {
+  flex: 0 1 180px;
+}
+
+.server-filters [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.server-filters + .muted {
+  margin: 0 0 8px;
+}

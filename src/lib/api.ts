@@ -37,6 +37,7 @@ import type {
   GameUpdate,
   GbAuthor,
   GbCategory,
+  CommunityServer,
   GbCollection,
   GbCollectionItems,
   GbCollectionPage,
@@ -624,6 +625,7 @@ export const api = {
   parseCrosshair: (code: string) => call<Crosshair>("parse_crosshair", { code }),
 
   // servers and stats
+  communityServers: () => call<CommunityServer[]>("community_servers"),
   queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
   /** `withMods`: puts the mods in place first, when the server's map is a mod. */
   connectServer: (address: string, password: string | null, withMods = false) =>

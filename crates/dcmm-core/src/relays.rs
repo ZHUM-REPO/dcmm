@@ -13,6 +13,7 @@
 
 use crate::error::{Error, Result};
 use crate::game::GAME_EXECUTABLES;
+use crate::util::is_public;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -156,17 +157,6 @@ pub struct Relays {
 /// A code becomes part of a rule's name and of a command.
 fn is_code(code: &str) -> bool {
     !code.is_empty() && code.len() <= 16 && code.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
-}
-
-/// An address on the internet: never one of the home network or this PC.
-fn is_public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => {
-            let [a, b, ..] = ip.octets();
-            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || a == 0 || a >= 224 || (a == 100 && (64..128).contains(&b)))
-        }
-        IpAddr::V6(ip) => ip.segments()[0] & 0xe000 == 0x2000,
-    }
 }
 
 /// Reads Valve's list. An entry that is not as expected is left out; the

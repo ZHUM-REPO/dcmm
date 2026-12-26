@@ -729,8 +729,10 @@ export function SettingsPage() {
           <dd>when you connect your profile through its page, and for the list of places in the Server Picker, which are pinged while that page is open.</dd>
           <dt>GitHub</dt>
           <dd>for new versions of DCMM.</dd>
+          <dt>Deadworks</dt>
+          <dd>for the public list of community servers, when you open the Server Browser.</dd>
           <dt>Game servers</dt>
-          <dd>in your Server Browser, for who is playing on them.</dd>
+          <dd>in the Server Browser, for their ping and who is playing on them. Whoever runs one can see your IP address, as when you join. "Ping: on" there switches it off for the public list.</dd>
           <dt>Only when you switch it on</dt>
           <dd>your status goes to the Discord app on this PC (Settings &gt; Discord), keys to matches go to deadlock-api.com, and DCMM signs in to your Steam account for more of them (Settings &gt; Match data).</dd>
         </dl>

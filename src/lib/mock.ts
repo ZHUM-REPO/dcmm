@@ -34,6 +34,7 @@ import type {
   Autoexec,
   Backups,
   Bootstrap,
+  CommunityServer,
   CompareReport,
   Conflict,
   ConsoleKnown,
@@ -2254,6 +2255,17 @@ let autoexec: Autoexec = {
   blocks: [],
 };
 
+const communityServers: CommunityServer[] = [
+  { address: "203.0.113.20:27015", askedAt: "203.0.113.20:27016", name: "Lantern Street | Free for all", map: "dl_midtown", players: 14, maxPlayers: 24, bots: 0, country: "DE", addons: false },
+  { address: "203.0.113.21:27015", askedAt: "203.0.113.21:27015", name: "Rooftop runners", map: "rooftop_arena", players: 12, maxPlayers: 12, bots: 0, country: "US", addons: false },
+  { address: "203.0.113.22:27015", askedAt: "203.0.113.22:27015", name: "Jump school for beginners", map: "dl_jump_school", players: 5, maxPlayers: 31, bots: 0, country: "NL", addons: true },
+  { address: "203.0.113.23:27015", askedAt: "203.0.113.23:27015", name: "Friends of Baba", map: "dl_midtown", players: 3, maxPlayers: 16, bots: 5, country: null, addons: false },
+  { address: "203.0.113.24:27015", askedAt: "203.0.113.24:27015", name: "Hero wars, new every week", map: "dl_harbor", players: 1, maxPlayers: 16, bots: 9, country: "DE", addons: false },
+  { address: "203.0.113.25:27015", askedAt: "203.0.113.25:27015", name: "Quiet corner", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 0, country: null, addons: false },
+  { address: "203.0.113.26:27015", askedAt: "203.0.113.26:27015", name: "Tag, you are it", map: "dl_midtown", players: 0, maxPlayers: 32, bots: 1, country: "LT", addons: false },
+  { address: "203.0.113.27:27015", askedAt: "203.0.113.27:27015", name: "Tournament practice", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 20, country: null, addons: false },
+];
+
 let backups: Backups = {
   snapshots: [{ id: "2026-12-10_19-02-11_before-tournament", label: "before tournament", createdAt: now() - 4 * DAY, profile: "Default", files: ["pak01_dir.vpk", "pak02_dir.vpk", "pak03_dir.vpk", ".dcmm-deploy.json"], size: 61_000_000, auto: false }],
   modBackups: [{ id: "gb-5002-9002/2026-12-01_08-15-00", modId: mods[1].id, name: "Noir Detective Haze", version: "1.0", fileName: "noir_haze_v1_a1b2c.zip", createdAt: now() - 13 * DAY, size: 29_000_000, installed: true }],
@@ -3857,6 +3869,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       { id: "pictures", result: "ok", ms: 95, about: "images.gamebanana.com", status: null, detail: null },
       { id: "files", result: bad ? "timeout" : "ok", ms: bad ? null : 180, about: "files.gamebanana.com", status: null, detail: bad ? "operation timed out" : null },
       { id: "stats", result: "slow", ms: 3400, about: "api.deadlock-api.com", status: null, detail: null },
+      { id: "servers", result: "ok", ms: 180, about: "api.deadworks.net", status: null, detail: null },
       { id: "updates", result: "ok", ms: 60, about: "raw.githubusercontent.com", status: null, detail: null },
       { id: "windows", result: bad ? "restricted" : "ok", ms: null, about: bad ? "disabled" : "normal", status: null, detail: null },
     ];
@@ -4006,9 +4019,21 @@ const commands: Record<string, (args: Args) => unknown> = {
   crosshair_code: (a: { crosshair: Crosshair }) => crosshairCode(a.crosshair),
   parse_crosshair: (a: { code: string }) => parseCrosshair(a.code),
 
+  community_servers: async (): Promise<CommunityServer[]> => {
+    await delay(300);
+    if (params.has("nocommunity")) throw { code: "network", message: "api.deadworks.net answered with HTTP 503." };
+    return communityServers;
+  },
   query_servers: async (a: { addresses: string[] }): Promise<ServerStatus[]> => {
     await delay(500);
     return a.addresses.map((address, i) => {
+      const listed = communityServers.findIndex((s) => s.askedAt === address);
+      if (listed >= 0) {
+        const s = communityServers[listed];
+        // One of them does not answer, and one asks for a password.
+        if (listed === 5) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
+        return { address, online: true, pingMs: [48, 131, 22, 210, 96, 0, 65, 174][listed] ?? 80, info: { name: s.name, map: s.map, folder: "citadel", game: "Deadlock", players: s.players, maxPlayers: s.maxPlayers, bots: s.bots, password: listed === 3, vac: false, version: "6.7.1", keywords: null }, error: null };
+      }
       if (!/^[\w.-]+(:\d+)?$/.test(address)) return { address, online: false, pingMs: null, info: null, error: `invalid server address: ${address}` };
       if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
       // The address says the map: "jump.example.com" plays one nobody has, "arena..." the one of ?mapmod.

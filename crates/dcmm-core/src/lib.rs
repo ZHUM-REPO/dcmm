@@ -23,6 +23,7 @@ pub mod backup;
 pub mod bc7;
 pub mod cloth;
 pub mod codes;
+pub mod community;
 pub mod conflicts;
 pub mod console;
 pub mod covers;

@@ -738,6 +738,14 @@ the game is closed.
 
 ## Servers and maps
 
+- **Community servers**: the Server Browser has the public list of servers that players
+  run, with their own maps and rules: name, map, how many are on it, country and ping.
+  Search it, keep only those with players, with room, without a password or with a map
+  you have, and sort by players, ping or name. A click on the number shows who is
+  playing, **Join** goes in through Steam, and the bookmark puts a server into **Your
+  list**, where you can also add one by its address. The list comes from Deadworks, the
+  project most of these servers run on. For the ping DCMM asks each server, so whoever
+  runs it can see your IP address, as when you join; **Ping: on** switches that off.
 - **Servers and their maps**: the Server Browser says when you do not have the
   map a server plays, looks for it in the store, or switches on the mod it comes
   from before you join. A server's player count opens the list of who is

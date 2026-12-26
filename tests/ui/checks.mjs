@@ -31,6 +31,13 @@ async function storeCards(page) {
   });
 }
 
+/** To the player's own profile, by the picture in the title bar. */
+async function toProfile(page) {
+  await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
+  await page.click('.player-menu button:has-text("Your profile")');
+  await page.locator(".player-head").waitFor();
+}
+
 /** Opens store cards until one has a plain file to install, installs it and
  *  closes the mod's page. Returns the mod's name. */
 async function installPlainFile(page) {
@@ -314,6 +321,7 @@ try {
 
   await check("servers: add one by typing its address and pressing Enter", async () => {
     await nav(page, "Server Browser");
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
     await page.click('button:has-text("Add server")');
     await page.waitForSelector(".modal");
     const before = await page.locator(".server-row").count();
@@ -4118,7 +4126,7 @@ try {
     await part.locator('.net-list li:has-text("Deadlock statistics"):has-text("3.4 s")').waitFor();
     await part.locator('.net-list li:has-text("Windows network settings"):has-text("autotuninglevel=normal")').waitFor();
     await part.locator('p:has-text("4 checks need attention")').waitFor();
-    expect((await part.locator(".net-list li.net-ok").count()) === 3, "three are fine");
+    expect((await part.locator(".net-list li.net-ok").count()) === 4, "four are fine");
 
     await part.locator('button:has-text("Compare the servers")').click();
     await part.locator('span:has-text("filecache41 answers first (48 ms)")').waitFor();
@@ -4161,6 +4169,7 @@ try {
   page = await openApp(browser, "?slowstore", problems);
   await check("lists: before a list was read nothing can be added to it, so nothing takes its place", async () => {
     await page.click('.nav-item:has-text("Server Browser")');
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
     const add = page.getByRole("button", { name: "Add server", exact: true });
     expect(await add.isDisabled(), "no server is added to a list that is not there yet");
     await page.locator(".server-row").nth(2).waitFor();
@@ -4177,6 +4186,7 @@ try {
   await check("lists: one that cannot be read is said, is not written over, and can be read again", async () => {
     await page.locator('.toast:has-text("The list of your favorites could not be read. Nothing is saved over it")').waitFor();
     await nav(page, "Server Browser");
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
     await page.locator('.empty:has-text("Your list of servers could not be read"):has-text("Access is denied")').waitFor();
     expect(await page.getByRole("button", { name: "Add server", exact: true }).isDisabled(), "nothing is added to it");
     await page.click('.empty button:has-text("Try again")');
@@ -4302,13 +4312,8 @@ try {
 
   // ---- match details -------------------------------------------------------------------
   page = await openApp(browser, "?player", problems);
-  const toProfile = async () => {
-    await page.click('.titlebar button[aria-label="Your player profile: Preview Player"]');
-    await page.click('.player-menu button:has-text("Your profile")');
-    await page.locator(".player-head").waitFor();
-  };
   await check("match details: a match of the list opens with both teams, the soul lead and what a player had bought at any moment", async () => {
-    await toProfile();
+    await toProfile(page);
     const row = page.locator(".match-open").first();
     const won = (await row.locator("strong").first().innerText()) === "Won";
     const score = await row.locator(".match-score strong").innerText();
@@ -4375,7 +4380,7 @@ try {
   await page.context().close();
   page = await openApp(browser, "?player&nomatch", problems);
   await check("match details: a match the Deadlock API has no record of says so and shows what is known", async () => {
-    await toProfile();
+    await toProfile(page);
     await page.locator(".match-open").first().click();
     await page.locator('.modal:has-text("No details of this match yet")').waitFor();
     expect((await page.locator(".match-known > div").count()) === 5, "the numbers of the match history are shown");
@@ -4384,7 +4389,7 @@ try {
     await page.locator('.modal button:has-text("Share match data...")').click();
     await page.locator('.toggle[aria-label="Share match data"]').click();
     await page.locator('[role="status"]:has-text("12 matches shared so far")').waitFor();
-    await toProfile();
+    await toProfile(page);
     await page.locator(".match-open").first().click();
     await page.locator('.modal:has-text("open this match in Deadlock, and DCMM shares its key")').waitFor();
     expect((await page.locator('.modal button:has-text("Share match data...")').count()) === 0, "it is not offered again");
@@ -4392,7 +4397,7 @@ try {
   await page.context().close();
   page = await openApp(browser, "?player&matchfail", problems);
   await check("match details: a failed request can be tried again", async () => {
-    await toProfile();
+    await toProfile(page);
     await page.locator(".match-open").nth(2).click();
     await page.locator('.modal:has-text("Could not connect to api.deadlock-api.com")').waitFor();
     await page.click('.modal button:has-text("Try again")');
@@ -5814,6 +5819,55 @@ try {
   };
   const serverRow = (name) => page.locator(`.server-row:has-text("${name}")`);
   const joinedServers = () => page.evaluate(() => window.__dcmmPreview.joined);
+  const ownServers = () => page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
+  const shownServers = () => page.locator('.server-list[aria-label="Community servers"] .server-row strong').allInnerTexts();
+  await check("servers: the public list comes first and can be searched, narrowed and sorted", async () => {
+    await nav(page, "Server Browser");
+    await page.waitForSelector('.server-list[aria-label="Community servers"] .server-row');
+    expect((await shownServers())[0] === "Lantern Street | Free for all" && (await shownServers()).length === 8, `most players first: ${await shownServers()}`);
+    const line = page.locator('.page-inner > .muted[role="status"]');
+    expect((await line.innerText()) === "8 servers, 35 players on them", await line.innerText());
+    // The servers answer for themselves: ping, password, or not at all.
+    await serverRow("Lantern Street").locator('.server-ping:has-text("48 ms")').waitFor();
+    await serverRow("Friends of Baba").locator('.badge:has-text("Password")').waitFor();
+    await serverRow("Quiet corner").locator('.server-ping:has-text("no reply")').waitFor();
+    expect((await serverRow("Jump school").innerText()).includes("You do not have this map") && (await serverRow("Jump school").innerText()).includes("Own files"), await serverRow("Jump school").innerText());
+    await page.selectOption('select[aria-label="Order"]', "ping");
+    expect((await shownServers()).slice(0, 2).join() === "Jump school for beginners,Lantern Street | Free for all" && (await shownServers()).at(-1) === "Quiet corner", `closest first: ${await shownServers()}`);
+    // One filter after the other.
+    await page.click('.server-filters button:has-text("With players")');
+    expect((await shownServers()).length === 5, "with players");
+    await page.click('.server-filters button:has-text("Room for me")');
+    expect(!(await shownServers()).includes("Rooftop runners"), "a full one is left out");
+    await page.click('.server-filters button:has-text("No password")');
+    await page.click('.server-filters button:has-text("I have the map")');
+    expect((await shownServers()).join() === "Lantern Street | Free for all", `what is left: ${await shownServers()}`);
+    await page.selectOption('select[aria-label="Country"]', { label: "Lithuania (1)" });
+    await page.click('.empty button:has-text("Show all")');
+    expect((await shownServers()).length === 8, "all again");
+    await page.fill('input[aria-label="Search servers"]', "harbor");
+    expect((await shownServers()).join() === "Hero wars, new every week", "a map is found by its name");
+    await page.fill('input[aria-label="Search servers"]', "");
+  });
+  await check("servers: one of the public list is joined, and kept in one's own list", async () => {
+    await serverRow("Lantern Street").locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "203.0.113.20:27015");
+    await serverRow("Friends of Baba").locator('button:has-text("Join")').click();
+    await page.fill('#server-join-form input[type="password"]', "pumpkin");
+    await page.click('.modal-foot button:has-text("Join")');
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "203.0.113.23:27015");
+    await serverRow("Lantern Street").locator('button[aria-label^="Keep"]').click();
+    await serverRow("Lantern Street").locator('button[aria-label$="is in your list"]').waitFor();
+    // Without the ping nobody is asked.
+    await page.click('.server-filters button:has-text("Ping: on")');
+    await page.waitForFunction(() => ![...document.querySelectorAll(".server-ping")].some((p) => /ms|reply/.test(p.textContent)));
+    expect((await page.locator('select[aria-label="Order"]').inputValue()) === "players", "nothing to sort by any more");
+    await ownServers();
+    await page.locator('.server-list[aria-label="Your servers"] .server-row:has-text("Lantern Street") .server-ping:has-text("48 ms")').waitFor();
+    await page.click('button[aria-label^="Forget Lantern Street"]');
+    await page.click('.modal-foot button:has-text("Forget")');
+    await page.waitForSelector('.server-row:has-text("Lantern Street")', { state: "detached" });
+  });
   await check("servers: a map nobody here has is said, looked for in the store, or joined anyway", async () => {
     await nav(page, "Server Browser");
     await addServer("jump.example.com", "Jumpers");
@@ -5822,10 +5876,11 @@ try {
     const question = page.locator('.modal:has(h2:has-text("You do not have the map dl_jump_school"))');
     await question.waitFor();
     await question.locator('button:has-text("Cancel")').click();
-    expect((await joinedServers()).length === 0, "Cancel does not join");
+    const before = (await joinedServers()).length;
+    expect((await joinedServers()).at(-1) !== "jump.example.com", "Cancel does not join");
     await serverRow("Jumpers").locator('button:has-text("Join")').click();
     await question.locator('button:has-text("Join anyway")').click();
-    await page.waitForFunction(() => window.__dcmmPreview.joined.join() === "jump.example.com");
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 1 && window.__dcmmPreview.joined.at(-1) === "jump.example.com", before);
     await serverRow("Jumpers").locator('button:has-text("Join")').click();
     await question.locator('button:has-text("Look in the store")').click();
     await page.locator('h1:has-text("Mods Store")').waitFor();
@@ -5864,6 +5919,16 @@ try {
     expect((await page.locator(".server-more").count()) === 1, "one list at a time");
     await row.locator('button[aria-label="Copy the command to join Midtown nights"]').click();
     await page.locator('.toast:has-text("connect mid.example.com:27020")').waitFor();
+  });
+  await page.context().close();
+  page = await openApp(browser, "?nocommunity", problems);
+  await check("servers: when the public list cannot be loaded that is said, and one's own is there all the same", async () => {
+    await nav(page, "Server Browser");
+    await page.locator('.empty:has-text("The list could not be loaded")').locator("text=api.deadworks.net answered with HTTP 503").waitFor();
+    await page.locator('.empty button:has-text("Try again")').click();
+    await page.locator('.empty:has-text("The list could not be loaded")').waitFor();
+    await ownServers();
+    await addServer("mid.example.com", "Midtown nights");
   });
   await page.context().close();
 
@@ -8408,7 +8473,7 @@ try {
   await check("own pages: a page is made, its tiles are added, widened, dragged and taken away, and it is there again later", async () => {
     await page.context().close();
     page = await openApp(browser, "?player", problems);
-    await toProfile();
+    await toProfile(page);
     await page.waitForSelector(".player-tabs");
     await page.click('.player-tabs button[aria-label="New page of your own"]');
     const tiles = () => page.locator(".own-tile").evaluateAll((all) => all.map((t) => `${t.dataset.tile} ${/wide-(\d)/.exec(t.className)?.[1]}`));
@@ -8441,7 +8506,7 @@ try {
     // Kept, and shown again after a look at something else.
     await page.waitForTimeout(600);
     await nav(page, "Dashboard");
-    await toProfile();
+    await toProfile(page);
     await page.waitForSelector('.player-tabs [role="tab"][aria-selected="true"]:has-text("Evenings")');
     await page.waitForSelector(".own-tile");
     expect((await tiles()).join() === "kda 1,won 1,streak 1,form 2,best 2,days 2,hero 2", (await tiles()).join());
