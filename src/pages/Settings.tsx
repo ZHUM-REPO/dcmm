@@ -1,4 +1,5 @@
 import { Camera, Copy, ExternalLink, FolderOpen, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ExtrasPart, PausedByOnlyMods } from "../components/ExtrasPart";
 import { ShortcutSettings } from "../components/Shortcuts";
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Field, Notice, Segmented, Spinner, Toggle } from "../components/ui";
@@ -841,6 +842,7 @@ export function SettingsPage() {
       </Section>
 
       <Section id="discord" title="Discord" sub="Shows your friends in Discord what you are playing.">
+        <PausedByOnlyMods />
         <DiscordPart />
       </Section>
 
@@ -849,11 +851,17 @@ export function SettingsPage() {
       </Section>
 
       <Section id="plugins" title="Plugins" sub="Small programs by other people that add a page to DCMM.">
+        <PausedByOnlyMods />
         <PluginsPart />
       </Section>
 
       <Section id="matches" title="Match data" sub="Helps the service behind the Stats pages to know more matches, yours among them.">
+        <PausedByOnlyMods />
         <MatchDataPart />
+      </Section>
+
+      <Section id="extras" title="Extras" sub="DCMM can do more than look after your mods. Put away what you do not need.">
+        <ExtrasPart />
       </Section>
 
       <Section id="network" title="Network" sub="How DCMM reaches GameBanana and the other services it uses.">

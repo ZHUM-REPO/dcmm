@@ -121,7 +121,7 @@ pub async fn save_settings(
         }
     }
     state.downloads.set_limit(saved.settings.concurrent_downloads);
-    if saved.settings.discord != before.discord {
+    if saved.settings.discord != before.discord || saved.settings.only_mods != before.only_mods {
         state.discord.wake();
     }
     if before.notifications && !saved.settings.notifications {

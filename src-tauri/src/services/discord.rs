@@ -299,8 +299,11 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
         let mut last: Option<(Value, Instant)> = None;
         let mut refused: Option<String> = None;
         loop {
-            let settings = lock(&state.manager).settings().discord.clone();
-            if settings.enabled {
+            let (settings, paused) = {
+                let m = lock(&state.manager);
+                (m.settings().discord.clone(), m.settings().only_mods)
+            };
+            if settings.enabled && !paused {
                 let seen = watch.look(&app, &settings);
                 let portrait = seen.as_ref().and_then(|(scene, _)| scene.hero.clone()).and_then(|name| {
                     let heroes = state.heroes.lock().unwrap_or_else(|e| e.into_inner());

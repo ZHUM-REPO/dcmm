@@ -8462,6 +8462,53 @@ try {
     await page.waitForSelector(':text("Who wants to play what?")');
   });
 
+  // ---- extras -----------------------------------------------------------------------
+  await check("extras: one that is put away leaves the menu, its shortcut and its settings stay out of the way, and what is in the game is named", async () => {
+    await page.context().close();
+    page = await openApp(browser, "?player&plugins", problems);
+    const menu = () => page.locator(".nav .nav-item").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+    const all = await menu();
+    expect(all.includes("Crosshairs") && all.includes("Server Browser") && all.length > 12, all.join());
+    // A crosshair goes into the game first.
+    await nav(page, "Crosshairs");
+    await page.click('button:has-text("Use in game")');
+    await page.waitForSelector('.notice:has-text("Your crosshair is in the game.")');
+    await settingsSection(page, "Extras");
+    await page.click('.toggle[aria-label="Crosshairs"]');
+    await page.waitForFunction(() => !document.querySelector('.nav-item[aria-label="Crosshairs"]'));
+    await page.waitForSelector('.extra-left:has-text("Your crosshair is still in the game")');
+    await page.click('.toggle[aria-label="Server Browser"]');
+    await page.click('.toggle[aria-label="Server Picker"]');
+    await page.waitForFunction(() => ![...document.querySelectorAll(".nav-title")].some((t) => t.textContent === "Servers"));
+    expect((await menu()).length === all.length - 3, "nothing else went");
+    // Its shortcut does nothing, another one works.
+    await page.keyboard.press("Control+6");
+    await page.waitForTimeout(150);
+    expect((await page.locator('.page-head:has-text("Crosshairs")').count()) === 0, "the shortcut leads nowhere");
+    // What leads to the page still opens it.
+    await page.click('.extra-left button:has-text("Open the page")');
+    await page.waitForSelector('.page-head:has-text("Crosshairs")');
+    await settingsSection(page, "Extras");
+    await page.click('.toggle[aria-label="Crosshairs"]');
+    await page.waitForSelector('.nav-item[aria-label="Crosshairs"]');
+  });
+
+  await check("extras: only mods puts everything away and pauses the rest, and brings back what was there", async () => {
+    const menu = () => page.locator(".nav .nav-item").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")).join());
+    const before = await menu();
+    expect((await page.locator(".titlebar .player-button, .titlebar [aria-label^='Your profile']").count()) > 0 || (await page.locator(".titlebar img").count()) > 0, "the profile's picture is there");
+    await page.click('.toggle[aria-label="Only mods"]');
+    await page.waitForFunction(() => document.querySelectorAll(".nav .nav-item").length === 5);
+    expect((await menu()) === "Dashboard,Downloads,Settings,Mods Library,Mods Store", await menu());
+    expect(await page.locator('.toggle[aria-label="Stats"]').isDisabled(), "they are not switched one by one now");
+    await settingsSection(page, "Discord");
+    await page.waitForSelector('.extra-left:has-text("Paused")');
+    await page.click('.extra-left button:has-text("Extras")');
+    await page.click('.toggle[aria-label="Only mods"]');
+    await page.waitForFunction((n) => document.querySelectorAll(".nav .nav-item").length === n, before.split(",").length);
+    expect((await menu()) === before, "as it was, with the two that were away before");
+  });
+
   // ---- mods only when launched from DCMM ------------------------------------------------
   await check("mods only when launched from DCMM: the game's own file is back once the game closes, and nothing calls that a fault", async () => {
     await page.context().close();

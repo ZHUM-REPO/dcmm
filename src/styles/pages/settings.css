@@ -99,3 +99,12 @@
 .privacy dt:last-of-type {
   max-width: 130px;
 }
+
+/* What an extra that is put away still does in the game. */
+.extra-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 10px;
+}

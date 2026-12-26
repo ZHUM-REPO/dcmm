@@ -1,6 +1,7 @@
 import { Copy, Hourglass, Loader2, Minus, OctagonX, Play, RefreshCw, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isTauri, onMaximizedChange, windowAction, type WindowAction } from "../lib/api";
+import { inMenu } from "../lib/extras";
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
 import { useApp } from "../store/app";
@@ -61,6 +62,7 @@ function WindowControls() {
  *  launch buttons, the player's Steam account and the window controls on the right. Empty parts of it
  *  move the window when dragged (and maximize it on a double click). */
 export function TitleBar() {
+  const profileShown = useApp((s) => inMenu(s.settings, "player"));
   const library = useApp((s) => s.library);
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
@@ -140,7 +142,7 @@ export function TitleBar() {
           </Button>
         </>
       )}
-      <PlayerButton />
+      {profileShown && <PlayerButton />}
       <WindowControls />
     </header>
   );

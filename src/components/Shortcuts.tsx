@@ -5,6 +5,7 @@
 import { Minus, Plus, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, windowAction } from "../lib/api";
+import { inMenu } from "../lib/extras";
 import { logger } from "../lib/log";
 import { actionFor, assign, comboOf, currentKeys, refusal, reset, SHORTCUT_ACTIONS, SHORTCUT_GROUPS, ZOOM, zoomStep, type ShortcutAction } from "../lib/shortcuts";
 import { useApp } from "../store/app";
@@ -77,6 +78,9 @@ function perform(action: ShortcutAction): void {
   }
 }
 
+/** The page a shortcut opens; for one that opens none, a page that is always there. */
+const pageOf = (action: ShortcutAction): PageId => PAGES[action.id] ?? "dashboard";
+
 /**
  * Listens for the shortcuts in the whole window. While a dialog is open only
  * the window's own (zoom, maximize) run: a dialog asked something first.
@@ -93,6 +97,8 @@ export function useShortcuts(): void {
       if (app.phase !== "ready") return;
       const action = actionFor(combo, app.shortcutChanges);
       if (!action) return;
+      // A page that is put away has no shortcut either.
+      if (!inMenu(app.settings, pageOf(action))) return;
       if (action.group !== "window") {
         if (event.repeat) return;
         if (document.querySelector(".modal, .wrapped")) return;
@@ -110,6 +116,7 @@ export function useShortcuts(): void {
 export function ShortcutSettings() {
   const changes = useApp((s) => s.shortcutChanges);
   const setChanges = useApp((s) => s.setShortcutChanges);
+  const settings = useApp((s) => s.settings);
   const toast = useApp((s) => s.toast);
   const zoom = useApp((s) => s.settings.zoom);
   const saveSettings = useApp((s) => s.saveSettings);
@@ -187,7 +194,7 @@ export function ShortcutSettings() {
         <div key={group.id} className="shortcut-group">
           <h3>{group.label}</h3>
           <ul className="shortcut-list">
-            {SHORTCUT_ACTIONS.filter((a) => a.group === group.id).map((action) => {
+            {SHORTCUT_ACTIONS.filter((a) => a.group === group.id && inMenu(settings, pageOf(a))).map((action) => {
               const mine = keys.get(action.id) ?? null;
               const isEditing = editing === action.id;
               return (

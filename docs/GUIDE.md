@@ -764,6 +764,11 @@ the game is closed.
 - **Settings** has its own list on the left, from Game to About. The autoexec
   editor and the theme builder live there, too. The search above the list also
   finds a part by what is in it ("nsfw" finds Privacy & Content).
+- **Extras**: **Settings > Extras** lists what DCMM does beside looking after mods
+  (servers, crosshairs, hero skins, performance, statistics, your profile, making
+  mods). One that is put away leaves the menu; what it put into the game stays, and
+  the page says so. **Only mods** puts all of them away at once and pauses Discord,
+  plugins and sharing match data. Switched off again, everything is as it was.
 - **Themes**: Nocturne, night blue with a faint pattern behind the pages
   (Settings > Application switches it off), is the first of ten. **Settings >
   Themes** also builds one of your own from four colors, and imports and exports

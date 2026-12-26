@@ -28,7 +28,7 @@ export type PageId =
   /** The page of a plugin; `openPlugin` says of which. */
   | "plugin";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "plugins" | "content" | "application" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "plugins" | "content" | "application" | "extras" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
 
@@ -304,6 +304,8 @@ export const DEFAULT_SETTINGS: Settings = {
   liveView: false,
   shareMatches: false,
   pluginsOn: false,
+  onlyMods: false,
+  extrasOff: [],
   notifications: false,
   serverPresets: [],
   skinsTogether: true,

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2026-12-26",
+    "added": [
+      "Settings > Extras: put away what you do not need, such as the Server Picker or Making Mods. Its page leaves the menu, and DCMM says when something of it is still in the game.",
+      "\"Only mods\" on the same page puts all extras away at once and pauses Discord, plugins and sharing match data, until you switch it off again."
+    ],
+    "changed": [],
+    "fixed": []
+  },
+  {
     "version": "1.11.0",
     "date": "2026-12-26",
     "added": [

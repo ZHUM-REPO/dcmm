@@ -105,7 +105,11 @@ async fn ask_for_ended(state: &AppState, shared: &mut Shared) -> CmdResult<()> {
 /// Looks for new keys and gives them on. Nothing happens while it is off.
 pub async fn look(app: &AppHandle, why: &str) -> CmdResult<MatchData> {
     let state = app.state::<AppState>();
-    if !lock(&state.manager).settings().share_matches {
+    let shares = {
+        let m = lock(&state.manager);
+        m.settings().share_matches && !m.settings().only_mods
+    };
+    if !shares {
         return Ok(self::state(&state));
     }
     // One look at a time: two would give on the same.

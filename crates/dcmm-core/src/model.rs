@@ -731,6 +731,11 @@ pub struct Settings {
     pub enable_new_mods: bool,
     /// Plugins, small programs by other people, may run in the window.
     pub plugins_on: bool,
+    /// DCMM for mods and nothing else: the extras are not in its menu, and
+    /// what runs beside the mods pauses.
+    pub only_mods: bool,
+    /// Extras that somebody put away one by one, by the window's names.
+    pub extras_off: Vec<String>,
     /// Skins without a picture get one of their 3D model.
     pub make_covers: bool,
     /// Switching on a skin while another skin for the same hero is on says
@@ -808,6 +813,8 @@ impl Default for Settings {
             vanilla_from_steam: false,
             enable_new_mods: true,
             plugins_on: false,
+            only_mods: false,
+            extras_off: Vec::new(),
             make_covers: true,
             hero_conflict_warning: true,
             several_skins: true,
@@ -856,6 +863,10 @@ impl Settings {
         self.launch.take_over(&std::mem::take(&mut self.launch_options));
         self.launch = self.launch.sanitized();
         self.discord = self.discord.sanitized();
+        self.extras_off.retain(|e| !e.is_empty() && e.len() <= 40);
+        self.extras_off.sort();
+        self.extras_off.dedup();
+        self.extras_off.truncate(40);
         self.server_presets.retain_mut(|preset| {
             preset.name = preset.name.trim().chars().take(40).collect();
             preset.blocked.truncate(200);

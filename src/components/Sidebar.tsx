@@ -1,5 +1,6 @@
 import { ChartColumn, Crosshair, Download, Gauge, Globe, Hammer, House, Package, PanelLeftClose, PanelLeftOpen, Search, Server, Settings, Shirt } from "lucide-react";
 import type { ReactNode } from "react";
+import { inMenu } from "../lib/extras";
 import { useMedia } from "../lib/hooks";
 import { useApp } from "../store/app";
 import { activeDownloads } from "../store/selectors";
@@ -62,13 +63,16 @@ export function Sidebar() {
   const narrow = useMedia("(max-width: 780px)");
   const collapsed = chosen || narrow;
   const setCollapsed = useApp((s) => s.setSidebarCollapsed);
-  const pluginsOn = useApp((s) => s.settings.pluginsOn);
+  const onlyMods = useApp((s) => s.settings.onlyMods);
+  const extrasOff = useApp((s) => s.settings.extrasOff);
+  const pluginsOn = useApp((s) => s.settings.pluginsOn && !s.settings.onlyMods);
   const allPlugins = useApp((s) => s.plugins);
   const plugins = pluginsOn ? allPlugins.filter((p) => p.enabled) : [];
   const openPlugin = useApp((s) => s.openPlugin);
   const showPlugin = useApp((s) => s.showPlugin);
 
   const current = PARENT[page] ?? page;
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => inMenu({ onlyMods, extrasOff }, i.id)) })).filter((g) => g.items.length > 0);
   // The library always shows how many mods are installed, downloads only
   // while something is running.
   const counts: Partial<Record<PageId, { value: number; label: string; always?: boolean }>> = {
@@ -87,7 +91,7 @@ export function Sidebar() {
       </div>
 
       <nav className="nav" aria-label="Sections">
-        {GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.title} className="nav-group">
             <div className="nav-title">{group.title}</div>
             {group.items.map((item) => {

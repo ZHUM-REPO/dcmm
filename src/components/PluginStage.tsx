@@ -78,7 +78,7 @@ function PluginFrame({ plugin, shown }: { plugin: Plugin; shown: boolean }) {
 }
 
 export function PluginStage() {
-  const on = useApp((s) => s.settings.pluginsOn);
+  const on = useApp((s) => s.settings.pluginsOn && !s.settings.onlyMods);
   const plugins = useApp((s) => s.plugins);
   const open = useApp((s) => (s.page === "plugin" ? s.openPlugin : null));
   const openSettings = useApp((s) => s.openSettings);

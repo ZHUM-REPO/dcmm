@@ -841,6 +841,15 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.12.0: extras that can be put away.** `lib/extras.ts` lists what DCMM does beside
+looking after mods, by page. One that is put away has no entry in the menu and no
+shortcut; what leads to it from somewhere else still opens it, so there are no dead
+links. Nothing in the game changes with it: the page of the extras asks whether a
+crosshair, a config, a closed region, a shuffle or the live view is still at work and
+says so. "Only mods" is a switch of its own and not a list of all of them, so that
+switching it off brings back exactly what was there; Discord, plugins and sharing match
+data keep their settings and pause.
+
 **1.11.0: mods only when launched from DCMM.** `services/vanilla.rs` sets `gameinfo.gi`
 back when the watch over the game sees it close, when DCMM opens, after a launch that
 came to nothing, and when the setting is switched on. The watch looks every ten seconds,

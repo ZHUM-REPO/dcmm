@@ -284,6 +284,8 @@ let settings: Settings = {
   liveView: params.has("live"),
   shareMatches: false,
   pluginsOn: params.has("plugins"),
+  onlyMods: params.has("onlymods"),
+  extrasOff: [],
   notifications: params.has("notices"),
   serverPresets: [],
   discord: { enabled: params.has("discord"), manager: true, hero: true, mods: true, party: true, texts: params.has("discord") ? { match: discordOwn({ top: "Losing as {hero}" }) } : {}, buttons: [], inList: "name", presets: [] },

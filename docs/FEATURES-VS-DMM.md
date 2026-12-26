@@ -214,6 +214,7 @@ first:
    to 2.4.0 once more: 1.6.0 has groups in the library, 1.7.0 more than 99 VPKs
    at once, 1.8.0 statistics by date and ranked season, 1.9.0 the line-ups of a
    party, 1.10.0 lines and options the game no longer knows,
-   1.11.0 mods only when the game is launched from DCMM.
+   1.11.0 mods only when the game is launched from DCMM, 1.12.0 extras that can be
+   put away, all at once if you like.
 
 Other interface languages come last.

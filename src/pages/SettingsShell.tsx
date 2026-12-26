@@ -1,5 +1,6 @@
-import { AppWindow, ChartColumn, DatabaseBackup, EyeOff, Gamepad2, Globe, HardDrive, Info, Keyboard, MessageSquare, Network, Package, Palette, Puzzle, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
+import { AppWindow, ChartColumn, DatabaseBackup, EyeOff, Gamepad2, Globe, HardDrive, Info, Keyboard, LayoutList, MessageSquare, Network, Package, Palette, Puzzle, Rocket, ScrollText, Search, ShoppingBag, SquareTerminal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { EXTRAS } from "../lib/extras";
 import { logger } from "../lib/log";
 import { useApp } from "../store/app";
 import type { PageId, SettingsSection } from "../store/state";
@@ -35,6 +36,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     title: "Application",
     entries: [
       { label: "Application", keywords: "dcmm update version channel stable experimental testing beta preview nightly welcome what's new whats new changelog release notes changes hints tips help windows toast popup message", settings: ["Update DCMM automatically", "Update channel", "Background pattern", "Movement", "Place of messages", "Notifications", "Did you know?"], icon: <AppWindow size={15} />, section: "application" },
+      { label: "Extras", keywords: "features pages menu sidebar hide remove simple minimal only mods crosshairs servers stats performance", settings: ["Only mods", ...EXTRAS.map((e) => e.name)], icon: <LayoutList size={15} />, section: "extras" },
       { label: "Discord", keywords: "rich presence status friends activity playing show hero picture button link member list preset code share", settings: ["Show what you play in Discord", "Say which hero you play", "Say how many mods are on", "Say how large your party is", "Also while only DCMM is open", "What it shows", "Presets"], icon: <MessageSquare size={15} />, section: "discord" },
       { label: "Match data", keywords: "stats share deadlock-api salts keys replay steam cache contribute missing details privacy", settings: ["Share match data"], icon: <ChartColumn size={15} />, section: "matches" },
       { label: "Plugins", keywords: "extensions add-ons addons programs scripts third party install zip permissions sandbox", settings: ["Run plugins"], icon: <Puzzle size={15} />, section: "plugins" },
