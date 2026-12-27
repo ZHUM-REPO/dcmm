@@ -129,6 +129,23 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo test -p dcmm-core
 
+      # Filled to the last byte, on a small disk made for it.
+      - name: A full disk on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $commands = "$env:RUNNER_TEMP\small.txt"
+          @(
+            "create vdisk file=`"$env:RUNNER_TEMP\small.vhd`" maximum=64 type=fixed",
+            'attach vdisk',
+            'create partition primary',
+            'format fs=ntfs quick label=small',
+            'assign letter=V'
+          ) | Set-Content -Encoding ascii $commands
+          diskpart /s $commands
+          $env:DCMM_SMALL_DISK = 'V:\'
+          cargo test -p dcmm-core really_full -- --ignored --nocapture
+
       # Runs `npm run build` first (see beforeBuildCommand in tauri.conf.json).
       - name: Build the installer
         run: npm run tauri build

@@ -232,17 +232,23 @@ pub(crate) mod full_disk {
 /// The room DCMM keeps for itself in its data folder. When the disk is full, it
 /// can still save what somebody changes, and above all take mods away.
 const RESERVE: &str = "reserve.bin";
-const RESERVE_BYTES: usize = if cfg!(test) { 4096 } else { 4 * 1024 * 1024 };
+const RESERVE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Hundreds of tests open a library each; only one of them needs all of it.
+fn reserve_bytes() -> usize {
+    if cfg!(test) && std::env::var_os("DCMM_SMALL_DISK").is_none() { 4096 } else { RESERVE_BYTES }
+}
 
 /// Makes the reserve, unless it is there or the disk has no room for it. The
 /// bytes are of no pattern: a compressed folder would keep no room with others.
 pub fn keep_reserve(root: &Path) {
     let file = root.join(RESERVE);
-    if fs::metadata(&file).is_ok_and(|m| m.len() == RESERVE_BYTES as u64) {
+    let size = reserve_bytes();
+    if fs::metadata(&file).is_ok_and(|m| m.len() == size as u64) {
         return;
     }
     let mut state = 0x2545_f491_4f6c_dd1d_u64;
-    let bytes: Vec<u8> = (0..RESERVE_BYTES / 8)
+    let bytes: Vec<u8> = (0..size / 8)
         .flat_map(|_| {
             state ^= state << 13;
             state ^= state >> 7;
@@ -262,7 +268,7 @@ fn use_reserve(path: &Path) -> bool {
     let Some(file) = path.ancestors().skip(1).map(|dir| dir.join(RESERVE)).find(|file| file.is_file()) else { return false };
     let gone = fs::remove_file(&file);
     match &gone {
-        Ok(()) => log::warn!("the disk is full: DCMM uses the {} KB it had kept for this", RESERVE_BYTES / 1024),
+        Ok(()) => log::warn!("the disk is full: DCMM uses the {} KB it had kept for this", reserve_bytes() / 1024),
         Err(e) => log::warn!("the disk is full, and {} could not be removed: {e}", file.display()),
     }
     gone.is_ok()
@@ -614,7 +620,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (file, reserve) = (dir.path().join("store/a.json"), dir.path().join(RESERVE));
         keep_reserve(dir.path());
-        assert_eq!(fs::metadata(&reserve).unwrap().len(), RESERVE_BYTES as u64);
+        assert_eq!(fs::metadata(&reserve).unwrap().len(), reserve_bytes() as u64);
         atomic_write(&file, b"one").unwrap();
         // The room that was kept is enough for this once...
         full_disk::set(0, 1);

@@ -24,7 +24,10 @@ struct World {
 
 impl World {
     fn new() -> World {
-        let dir = tempfile::tempdir().unwrap();
+        World::within(tempfile::tempdir().unwrap())
+    }
+
+    fn within(dir: tempfile::TempDir) -> World {
         let game = fake_game(dir.path());
         let mut manager = Manager::open(dir.path().join("data")).unwrap();
         manager
@@ -705,6 +708,57 @@ fn on_a_disk_that_runs_full(what: &str, act: impl Fn(&mut World, &InstalledMod) 
         }
         assert!(fine < 40, "{what} never gets through");
     }
+}
+
+/// With a small disk, real or virtual: DCMM_SMALL_DISK=V:\ cargo test -p dcmm-core really_full -- --ignored
+#[test]
+#[ignore = "fills up the disk that DCMM_SMALL_DISK names"]
+fn a_disk_that_is_really_full() {
+    let disk = std::env::var_os("DCMM_SMALL_DISK").expect("DCMM_SMALL_DISK is a folder on a small disk");
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut w = World::within(tempfile::tempdir_in(disk).unwrap());
+    let mut noise = 1u32;
+    let mut a_mod = |n: usize| {
+        let bytes: Vec<u8> = (0..5_000_000).map(|_| { noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (noise >> 24) as u8 }).collect();
+        let zip = elsewhere.path().join(format!("mod {n}.zip"));
+        write_zip(&zip, &[("pak01_dir.vpk", &build_vpk(&[(&format!("sounds/s{n}.vsnd_c"), &bytes)]))]);
+        zip
+    };
+    let mut installed = Vec::new();
+    let refused = loop {
+        let zip = a_mod(installed.len());
+        match w.manager.install(&zip, ModMeta { name: format!("Mod {}", installed.len()), ..Default::default() }, None) {
+            Ok(m) => installed.push(m.id),
+            Err(e) => break e,
+        }
+        w.manager.deploy().unwrap();
+        assert!(installed.len() < 60, "that disk is not small");
+    };
+    assert_eq!(refused.code(), "disk_full", "{refused}");
+    assert_eq!(w.manager.mods().len(), installed.len());
+    // Now to the last byte.
+    let mut filler = fs::File::create(w.dir.path().join("filler")).unwrap();
+    for size in [1 << 20, 1 << 16, 1 << 12, 1 << 9, 1] {
+        while std::io::Write::write_all(&mut filler, &vec![7; size]).and_then(|()| filler.sync_all()).is_ok() {}
+    }
+    println!("{} mods, then full; {refused}", installed.len());
+    let in_game = |w: &mut World| w.manager.deploy_status().map(|s| (s.in_sync, s.deployed));
+    // DCMM still saves, and what goes out of the game makes room.
+    w.manager.set_enabled(&installed[0], false).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(in_game(&mut w), Some((true, installed.len() - 1)));
+    w.manager.remove_mod(&installed[1]).unwrap();
+    w.manager.deploy().unwrap();
+    w.manager.patch_mod(&installed[2], ModPatch { name: Some("Still here".into()), ..Default::default() }).unwrap();
+    let state = (w.manager.mods().to_vec(), w.manager.profiles().clone());
+    w.reopen();
+    assert_eq!(state, (w.manager.mods().to_vec(), w.manager.profiles().clone()));
+    assert_eq!(in_game(&mut w), Some((true, installed.len() - 2)));
+    // There is room again: for the reserve, and for a mod.
+    w.manager.remove_mod(&installed[3]).unwrap();
+    w.manager.deploy().unwrap();
+    let zip = a_mod(99);
+    w.manager.install(&zip, ModMeta { name: "One more".into(), ..Default::default() }, None).unwrap();
 }
 
 #[test]
