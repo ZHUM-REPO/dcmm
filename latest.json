@@ -1,12 +1,12 @@
 {
-  "version": "1.28.0",
-  "notes": "Community servers that run another version of Deadlock are marked, and DCMM says why a server turned the game away",
+  "version": "1.30.0",
+  "notes": "Server cards: add a server once and Join always finds it, also from a secret page, with the small mods its players need. New version numbers: this is 1.0.0.30",
   "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.28.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.28.0-setup.exe",
-    "size": 6830697,
-    "sha256": "81463ab578a1a65a00ef4a7f363aff7259d5ccaff6850fc3f7a24402a186f148"
+    "name": "DCMM-1.30.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.30.0-setup.exe",
+    "size": 6887028,
+    "sha256": "d00e42fb2e82421a28e4e34fb2aad536d494fb86108f9ccdd49348753d97b585"
   },
-  "signature": "BOAzN3U4CoZmAI/33jcphwu0/GyGXTUfENlRhd18/gk7JwCR7yIHPQHW6FnAkQNmo9VDLsyWXO31QKhPAl4/Dw=="
+  "signature": "kex8mP7C2KlJECSeMMMkWrZv0OhFOomkSTNDjdc7lhNBLS8Y7HJpqFQ8+dQ51QM+brKl6u4quyGWENsWw51CCQ=="
 }
