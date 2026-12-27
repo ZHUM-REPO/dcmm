@@ -4114,6 +4114,19 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.0: the second version on the Stable channel.** Asked for on 27 December, after reports
+of problems (1.0.0.27) and the check of all logs that were to come first. It is 1.0.0.30
+under another number: nothing in the program differs but the number and its notes.
+
+- It is announced in both channels, so nobody on Experimental stays behind a number that is
+  higher than theirs. For them nothing changes.
+- Copies of 1.0.0 on Stable count in the old way. For them the same installer stands in
+  `stable.json` as 1.1000.0.
+- An older installer was called `DCMM-1.1.0-setup.exe`: that of 1.0.0.1, from the time when
+  each version had a middle number of its own. No version file names it any more, and it
+  made way.
+- The Experimental versions after it start again at 1: 1.1.0.1.
+
 **1.0.0.30: server cards, small mods in them, and new numbers for versions.** A server behind relays has another address after every start.
 Pasting it anew each evening is what 1.0.0.29 still asked of friends. The host's side, written
 by the chat that builds ZZ's mode, puts a small file on the web at every start; DCMM's side

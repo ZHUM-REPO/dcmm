@@ -218,7 +218,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.0.0.30. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.1.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

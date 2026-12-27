@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-27",
+    "added": [],
+    "changed": [
+      "The second version on the Stable channel. It is the same program as Experimental version 1.0.0.30, which was tried in the running game.",
+      "To Stable it brings everything since 1.0.0: mod sources and plugins, GameBanana's scan results, groups, more than 99 mods at once, the community's servers and server cards, statistics by season, line-ups for your party, a button to report problems, a setup for the first start and looks for the seasons. Each of those versions has its notes in this window.",
+      "Experimental goes on from here with 1.1.0.1."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.0.0.30",
     "date": "2026-12-27",
     "added": [
