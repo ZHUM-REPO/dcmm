@@ -371,7 +371,7 @@ try {
     await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.4);
     await page.waitForFunction((n) => Number(document.querySelector(".night")?.getAttribute("data-dark")) < n, before);
     // Each goes to a place that is still dark; a busy machine takes its time with them.
-    for (const end = Date.now() + 45_000; (await left()) > 0 && Date.now() < end; ) {
+    for (const end = Date.now() + (process.env.CI ? 150_000 : 45_000); (await left()) > 0 && Date.now() < end; ) {
       await page.click('.game button:has-text("Launch one")', { timeout: 1500 }).catch(() => undefined);
       await page.waitForTimeout(250);
     }
@@ -6885,7 +6885,8 @@ try {
     await row.locator('button[title="Forget"]').click();
     await page.click('.modal-foot button:has-text("Forget")');
     await row.waitFor({ state: "detached" });
-    expect((await page.evaluate(() => window.__dcmmPreview.forgotten)).join() === SECRET, "what the card brought is not used any more");
+    // Once the list is saved.
+    await page.waitForFunction((a) => window.__dcmmPreview.forgotten.join() === a, SECRET);
     expect(lines.some((l) => l.includes("Harbor at night")) && !lines.some((l) => l.includes("0123456789abcdef")), `the log names the page: ${lines.find((l) => l.includes("0123456789abcdef"))}`);
   });
   await page.context().close();
