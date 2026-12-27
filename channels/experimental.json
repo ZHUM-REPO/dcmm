@@ -1,12 +1,12 @@
 {
-  "version": "1.1.0",
-  "notes": "The same program as 1.0.0.30, now on the Stable channel, too. Experimental goes on with 1.1.0.1.",
+  "version": "1.1.0.1",
+  "notes": "DCMM says when the disk is full, and nothing is lost then. Archives that hold one archive per version can be installed, and SOCKS5 proxies work.",
   "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.1.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.0-setup.exe",
-    "size": 6889940,
-    "sha256": "1b36dda7c67fef236b7ded41e285fa27418cd5d48d7d8c5d87b8a7875820a8de"
+    "name": "DCMM-1.1.0.1-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.0.1-setup.exe",
+    "size": 6972918,
+    "sha256": "03116ef85388c38ad1d2d58336131f66f0583f32b57161a2a907357a220f7df1"
   },
-  "signature": "L+uaiwYL2K28x5GCdvU3qUuTsn9moHEJPBh5cZ2zUGR197feOwVpBiSjxSowrB9S9Q0IY7VGqCYN1QDdH1NuBg=="
+  "signature": "a2teThUia/i9bi4W281Q7N5G2ny1zv6rP+CqhRrAwSptYlx5fj0qKR5RmmiqHqX4VESsQHXwJwFh0cKwm90lAA=="
 }
