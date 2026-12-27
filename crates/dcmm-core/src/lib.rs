@@ -108,6 +108,7 @@ pub mod sites;
 pub mod sounds;
 pub mod server_card;
 pub mod server_files;
+pub mod server_mods;
 pub mod sessions;
 pub mod steam;
 pub mod steamlog;

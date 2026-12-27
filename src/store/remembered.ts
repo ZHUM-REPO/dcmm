@@ -1,6 +1,7 @@
 // What the store remembers from one start to the next.
 
 import { api } from "../lib/api";
+import { calledToday } from "../lib/changelog";
 import { logger } from "../lib/log";
 import type { NsfwChoice } from "../lib/mature";
 import { readPref } from "../lib/prefs";
@@ -138,14 +139,21 @@ export function asFavorite(mod: GbSummary, savedAt: number): Favorite {
 }
 
 /** The newest version whose notes were shown ("What's new"). */
-export const WHATS_NEW_SEEN = "whats-new-seen";
+export const WHATS_NEW_SEEN = "notes-seen";
+
+/** The same as it was kept before 1.0.0.30, when versions were counted in
+ *  another way, if there is nothing newer. */
+export function notesSeen(): string | null {
+  const before = readPref("whats-new-seen");
+  return readPref(WHATS_NEW_SEEN) ?? (before === null ? null : calledToday(before));
+}
 
 export function parseFacts(value: unknown): Record<string, Facts> {
   const out: Record<string, Facts> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     const e = entry as Facts | null;
-    // Before 1.4.0 there was no scan in them.
+    // Before 1.0.0.4 there was no scan in them.
     if (/^(Mod|Sound|Wip):\d+$/.test(key) && e && typeof e.n === "number" && typeof e.at === "number" && e.scan !== undefined && isFresh(e)) out[key] = { n: e.n, scan: e.scan, at: e.at };
   }
   return out;

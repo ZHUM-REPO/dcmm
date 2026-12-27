@@ -4,7 +4,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::http::{self, Http};
 use crate::state::AppState;
-use dcmm_core::server_card::{self, Card, Source};
+use dcmm_core::server_card::{self, Card, InGist, Source};
 use dcmm_core::util;
 use reqwest::Url;
 use serde::Serialize;
@@ -72,21 +72,29 @@ pub async fn read(state: &AppState, address: &str, fresh: bool) -> CmdResult<Rea
     Ok(read)
 }
 
+/// What GitHub's API is asked for: the file as it is, instead of a
+/// description of it, or all that is on a gist.
+const THE_FILE: &str = "application/vnd.github.raw+json";
+const THE_GIST: &str = "application/vnd.github+json";
+
 /// The file, and whether it may be an old one.
 async fn fetch(client: &reqwest::Client, source: &Source) -> CmdResult<(Vec<u8>, bool)> {
-    let missing = || CmdError::new("not_found", "There is no server card at this address (any more). Ask whoever runs the server for the right one.");
-    match (get(client, &source.url, source.instead.is_some()).await, &source.instead) {
-        (Ok(bytes), _) => Ok((bytes, false)),
-        (Err(Trouble::Missing), _) => Err(missing()),
-        (Err(Trouble::Other(e)), None) => Err(e),
+    let found = |answer: Result<Vec<u8>, Trouble>| match answer {
+        Ok(bytes) => Ok(bytes),
+        Err(Trouble::Missing) => Err(CmdError::new("not_found", "There is no server card at this address (any more). Ask whoever runs the server for the right one.")),
+        Err(Trouble::Other(e)) => Err(e),
+    };
+    let api = source.instead.as_ref().map(|_| if source.gist { THE_GIST } else { THE_FILE });
+    match (get(client, &source.url, api).await, &source.instead) {
+        (Ok(answer), _) if source.gist => match server_card::in_gist(&answer)? {
+            InGist::Card(bytes) => Ok((bytes, false)),
+            InGist::At(url) => Ok((found(get(client, &url, None).await)?, false)),
+        },
         (Err(Trouble::Other(e)), Some(plain)) => {
             log::info!("GitHub's API did not give a server card ({}), so the file itself is read", e.message);
-            match get(client, plain, false).await {
-                Ok(bytes) => Ok((bytes, true)),
-                Err(Trouble::Missing) => Err(missing()),
-                Err(Trouble::Other(e)) => Err(e),
-            }
+            Ok((found(get(client, plain, None).await)?, true))
         }
+        (answer, _) => Ok((found(answer)?, false)),
     }
 }
 
@@ -96,21 +104,22 @@ fn for_trials(url: &Url) -> Url {
     here.and_then(|here| Url::parse(&format!("{here}/{}{}", url.host_str()?, &url[url::Position::BeforePath..])).ok()).unwrap_or_else(|| url.clone())
 }
 
-async fn get(client: &reqwest::Client, url: &Url, api: bool) -> Result<Vec<u8>, Trouble> {
+/// `api`: what GitHub's API is asked for; `None` for any other address.
+async fn get(client: &reqwest::Client, url: &Url, api: Option<&str>) -> Result<Vec<u8>, Trouble> {
     let host = url.host_str().unwrap_or_default();
     let fail = |message: String| Trouble::Other(CmdError::new("network", message));
-    let lost = |e: reqwest::Error| Trouble::Other(http::describe(&e, url.as_str()));
+    // Without the address, which can be a secret.
+    let lost = |e: reqwest::Error| Trouble::Other(http::describe(&e.without_url(), url.as_str()));
     let mut address = url.clone();
-    if api {
+    if api.is_some() {
         // For a minute GitHub gives everybody without a login the answer it
         // gave last, unless the address is another one: after a start of the
         // server that would be the old card.
         address.query_pairs_mut().append_pair("now", &std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis().to_string());
     }
     let mut request = client.get(for_trials(&address)).timeout(PATIENCE).header("Cache-Control", "no-cache");
-    if api {
-        // The file as it is, instead of a description of it.
-        request = request.header("Accept", "application/vnd.github.raw+json").header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(what) = api {
+        request = request.header("Accept", what).header("X-GitHub-Api-Version", "2022-11-28");
     }
     let mut response = request.send().await.map_err(lost)?;
     match response.status().as_u16() {
@@ -142,16 +151,22 @@ mod tests {
     /// The internet on this PC: each host is a folder.
     fn answer(path: &str, asked: &str) -> String {
         // Each question to GitHub is one of its own.
-        assert_eq!(path.starts_with("/api.github.com/"), path.contains("&now=1"), "{path}");
-        let path = path.split("&now=").next().unwrap_or(path);
+        assert_eq!(path.starts_with("/api.github.com/"), path.contains("now=1"), "{path}");
+        let path = path.split(['&', '?']).filter(|p| !p.starts_with("now=")).collect::<Vec<_>>().join("?");
         let file = |body: &str| format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-        match path {
+        match path.as_str() {
+            "/api.github.com/gists/11111111111111111111" if asked.contains("application/vnd.github+json") => file(r#"{"files":{"server.json":{"content":"the card","truncated":false},"README.md":{"content":"x"}}}"#),
+            "/api.github.com/gists/22222222222222222222" => file(r#"{"files":{"server.json":{"content":"the","truncated":true,"raw_url":"https://gist.githubusercontent.com/me/22222222222222222222/raw/3/server.json"}}}"#),
+            "/gist.githubusercontent.com/me/22222222222222222222/raw/3/server.json" => file("the large card"),
+            "/api.github.com/gists/33333333333333333333" => "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            "/gist.githubusercontent.com/me/33333333333333333333/raw/server.json" => file("a while ago"),
+            "/api.github.com/gists/44444444444444444444" => file(r#"{"files":{}}"#),
             "/api.github.com/repos/a/b/contents/now.json?ref=main" if asked.contains("application/vnd.github.raw+json") => file("now"),
             "/api.github.com/repos/a/b/contents/often.json?ref=main" => "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
             "/raw.githubusercontent.com/a/b/main/often.json" => file("a while ago"),
             "/cards.example.com/large.json" => file(&"x".repeat(server_card::MOST_BYTES as usize + 1)),
             // Without saying how much it is.
-            "/cards.example.com/endless.json" => format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}", "x".repeat(200_000)),
+            "/cards.example.com/endless.json" => format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}", "x".repeat(server_card::MOST_BYTES as usize + 1)),
             "/cards.example.com/moved.json" => "HTTP/1.1 302 Found\r\nLocation: http://cards.example.com/x.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
             _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
         }
@@ -176,7 +191,12 @@ mod tests {
         let read = |address: &str| tauri::async_runtime::block_on(fetch(&client, &server_card::source(address).unwrap()));
         assert_eq!(read("https://github.com/a/b/blob/main/now.json").unwrap(), (b"now".to_vec(), false));
         assert_eq!(read("https://github.com/a/b/blob/main/often.json").unwrap(), (b"a while ago".to_vec(), true));
+        assert_eq!(read("https://gist.github.com/11111111111111111111").unwrap(), (b"the card".to_vec(), false));
+        assert_eq!(read("https://gist.github.com/me/22222222222222222222").unwrap(), (b"the large card".to_vec(), false));
+        assert_eq!(read("https://gist.github.com/me/33333333333333333333").unwrap(), (b"a while ago".to_vec(), true));
         for (address, why) in [
+            ("https://gist.github.com/me/44444444444444444444", "no server.json on this page"),
+            ("https://gist.github.com/me/55555555555555555555", "no server card at this address"),
             ("https://github.com/a/b/blob/main/gone.json", "no server card at this address"),
             ("https://cards.example.com/gone.json", "no server card at this address"),
             ("https://cards.example.com/large.json", "far too large"),

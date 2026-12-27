@@ -35,6 +35,9 @@ Two channels, to choose in **Settings > Application**:
 - **Experimental**: every version as soon as it is there. Every copy starts here.
 - **Stable**: finished versions that were tried in the running game.
 
+Version 1.2.0 is one for Stable, 1.2.1 the same with bugs fixed, and 1.2.1.19 the
+nineteenth Experimental version after that.
+
 On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 
 ## What it can do

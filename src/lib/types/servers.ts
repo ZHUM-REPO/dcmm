@@ -45,8 +45,9 @@ export type ServerFileState = "here" | "missing" | "older" | "yours" | "otherGam
 
 /** A file that a community server needs its players to have. */
 export interface ServerFile {
-  /** `interface`: Deadworks' own additions to the game's interface. */
-  kind: "map" | "addon" | "interface";
+  /** `interface`: Deadworks' own additions to the game's interface. `mod`: a
+   *  small mod that came with the server's card. */
+  kind: "map" | "addon" | "interface" | "mod";
   name: string;
   /** Unpacked, if the server said it. */
   size: number | null;
@@ -63,6 +64,8 @@ export interface ServerNeeds {
   incomplete: boolean;
   /** Deadlock is open, and looked for such files when it started. */
   loaded: boolean;
+  /** Files in the server's card that are not as they should be, and why. */
+  leftOut: string[];
 }
 
 /** The card of a server: a small file on the web that its host keeps, with

@@ -111,7 +111,14 @@ export function Servers() {
     setStatus((s) => ({ ...s, [at]: { address: at, online: false, pingMs: null, info: null, card, error: null } }));
     const others = servers.filter((s) => s.id === entry.id || s.askedAt !== at);
     logger.info(`servers: ${old ? "changed" : "added"} "${entry.name}", which has a card`);
+    if (old) letGo(old, at);
     return await save(old ? others.map((s) => (s.id === old.id ? entry : s)) : [...others, entry]);
+  };
+
+  /** What the card of a server brought is not used any more when that leaves the list. */
+  const letGo = (server: SavedServer, now?: string) => {
+    if (!server.askedAt || !isCard(server.askedAt) || server.askedAt === now) return;
+    api.forgetServer(server.askedAt).catch((e: unknown) => logger.warn(`servers: what the card of "${server.name}" brought could not be forgotten`, e));
   };
 
   /** Adds a server, or changes `old`. Whether that worked. */
@@ -136,6 +143,7 @@ export function Servers() {
     };
     const others = servers.filter((s) => s.id === entry.id || !isAt(s, address));
     logger.info(`servers: ${old ? "changed" : "added"} ${address}${entry.password ? ", with a password" : ""}`);
+    if (old) letGo(old);
     return await save(old ? others.map((s) => (s.id === old.id ? entry : s)) : [...others, entry]);
   };
 
@@ -150,7 +158,7 @@ export function Servers() {
 
   const remove = async (server: SavedServer) => {
     const ok = await ask({ title: `Forget "${server.name}"?`, message: "The server is removed from this list only.", confirmLabel: "Forget", danger: true });
-    if (ok) await save(servers.filter((s) => s.id !== server.id));
+    if (ok && (await save(servers.filter((s) => s.id !== server.id)))) letGo(server);
   };
 
   const tabs = (

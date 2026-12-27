@@ -153,6 +153,11 @@ pub(crate) fn civil_from_unix(unix: i64) -> (i64, u32, u32, u32, u32, u32) {
     )
 }
 
+/// Bytes in small hexadecimal digits, as checksums are written.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Modification time of a file in milliseconds since the epoch (0 if unknown).
 pub fn mtime_millis(meta: &fs::Metadata) -> i64 {
     meta.modified()

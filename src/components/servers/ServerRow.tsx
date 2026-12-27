@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { api, copyText } from "../../lib/api";
 import { dayAndTime, matchLength, plural } from "../../lib/format";
 import { useAsync } from "../../lib/hooks";
-import { isCard, isRelay } from "../../lib/serverAddress";
+import { isCard, isRelay, shownCard } from "../../lib/serverAddress";
 import type { CommunityServer, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { Badge, Button, Spinner } from "../ui";
@@ -112,7 +112,7 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
             )}
           </div>
           <div className="faint small truncate">
-            <span className="mono">{server.address || askedAt}</span>
+            <span className="mono">{server.address || shownCard(askedAt)}</span>
             {/* The name the server reports, when you saved it under your own. */}
             {s?.info?.name && s.info.name !== server.name && !listed && ` · ${s.info.name}`}
             {now && ` · ${now.map || "unknown map"}`}

@@ -17,21 +17,33 @@ export interface Release {
 /** Every version with notes, newest first. */
 export const RELEASES: Release[] = [...(notes as Release[])].sort((a, b) => compareVersions(b.version, a.version));
 
-/** The numbers of "1.2.3" (missing or odd parts count as 0). */
+/** The numbers of "1.2.3.4" (missing or odd parts count as 0). */
 function parts(version: string): number[] {
   return version
     .trim()
     .replace(/^v/i, "")
     .split(/[.+-]/)
-    .slice(0, 3)
+    .slice(0, 4)
     .map((p) => (/^\d+$/.test(p) ? Number(p) : 0));
+}
+
+/** What a version is called today that was counted in the old way, as all were
+ *  before 1.0.0.30: each had a middle number of its own, and 1.28.0 is 1.0.0.28
+ *  now. (It is only asked about versions that somebody had seen by then.) */
+export const calledToday = (version: string): string => version.replace(/^1\.([1-9]\d?)\.0$/, "1.0.0.$1");
+
+/** What the numbers of a version say: 1.2.1.19 is the nineteenth Experimental
+ *  version after Stable 1.2 with its first bug fixes. */
+export function inWords(version: string): string {
+  const [major = 0, stable = 0, fixes = 0, experimental = 0] = parts(version);
+  return `Stable version ${major}.${stable}${fixes > 0 ? `, bug fixes ${fixes}` : ""}${experimental > 0 ? `, Experimental version ${experimental}` : ""}`;
 }
 
 /** Negative when a is older than b, positive when newer, 0 when equal. */
 function compareVersions(a: string, b: string): number {
   const x = parts(a);
   const y = parts(b);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
     if (d !== 0) return d;
   }

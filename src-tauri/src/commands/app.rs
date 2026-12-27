@@ -43,7 +43,7 @@ pub async fn bootstrap(state: State<'_, AppState>) -> CmdResult<Bootstrap> {
     state
         .run(move |m| {
             Ok(Bootstrap {
-                version: env!("CARGO_PKG_VERSION").to_string(),
+                version: env!("DCMM_VERSION").to_string(),
                 platform: std::env::consts::OS,
                 data_dir,
                 log_dir,
@@ -372,7 +372,7 @@ pub async fn export_interchange(
     let options = dcmm_core::interchange::ExportOptions {
         profiles,
         crosshairs: presets,
-        manager_version: env!("CARGO_PKG_VERSION").to_string(),
+        manager_version: env!("DCMM_VERSION").to_string(),
     };
     let destination = PathBuf::from(destination);
     state.run(move |m| dcmm_core::interchange::export(m, &destination, &options)).await

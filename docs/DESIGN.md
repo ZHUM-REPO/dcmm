@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.30.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.0.0.30. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -54,7 +54,7 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | Download addresses are rebuilt from the file id; only GameBanana hosts are allowed | An install link or API response cannot point the downloader elsewhere. |
 | A `dcmm:` link only opens the mod's page | Nothing is installed without the user pressing Install. |
 | Crosshair in `citadel_hero_settings.lst`, both copies of it | The game takes its reticle from there and no longer follows console commands (0.116.0); all other settings stay letter for letter. |
-| Server page = saved addresses + `A2S_INFO` queries, and since 1.20.0 the public list of Deadworks | It works with any Source dedicated server, and DCMM needs no directory of its own. |
+| Server page = saved addresses + `A2S_INFO` queries, and since 1.0.0.20 the public list of Deadworks | It works with any Source dedicated server, and DCMM needs no directory of its own. |
 | Games people host at home stand folded below the servers, and are not asked for a ping | On an evening in December 2026 they were 44 of 48 entries, and none of them answered. |
 | The window gets only event, dialog and log permissions | Opening links and folders goes through DCMM's own commands, which validate their input. |
 | Library snapshots carry a revision number | Answers from the backend can overtake each other; the interface ignores an older one. |
@@ -96,11 +96,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 675 tests pass (674 without RAR support) |
+| `cargo test -p dcmm-core` | 682 tests pass (681 without RAR support) |
 | `cargo test -p dcmm` | 97 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 387 interface checks pass |
+| `npm run test:ui` | 389 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.
@@ -121,7 +121,7 @@ By hand, before 1.0:
   each version brought was looked at there with the program that was published.
   [HISTORY.md](HISTORY.md) says for each what was seen.
 
-Since 1.11.0 also the whole program on Linux, with stand-ins for Steam, the game,
+Since 1.0.0.11 also the whole program on Linux, with stand-ins for Steam, the game,
 a mod site, and a community server and its files: launching with and without mods,
 changes that wait for the game to close, joining a server, the setup without a
 game or a connection, and random clicks on every page.
@@ -139,17 +139,22 @@ Requested after 0.1.0: DCMM should update itself. Chosen behaviour: download
 quietly, install at the next start.
 
 Where things are: the source is on `main` of
-<https://github.com/ZHUM-REPO/dcmm>, the releases (`latest.json` and the
-installers, from 0.2.0 on) on its `updates` branch, with `stable.json` for the
-newest version on the Stable channel. The private signing key is kept by the
-maintainer, outside the repository. Each update raises the middle number of the
-version, and the installer carries the version in its name.
+<https://github.com/ZHUM-REPO/dcmm>, the releases (a version file for each
+channel in `channels`, and the installers, from 0.2.0 on) on its `updates`
+branch. The private signing key is kept by the maintainer, outside the
+repository. The installer carries the version in its name.
+
+Versions are `major.stable.fixes.experimental` since 1.0.0.30: 1.2.0 is one for
+Stable, 1.2.1 the same with reported bugs fixed, and 1.2.1.19 the nineteenth
+Experimental version after that. Cargo, Tauri and npm write the last number behind
+a plus sign.
 
 | Decision | Why |
 |---|---|
-| Releases are published on an `updates` branch of the public repository (`latest.json` + installer), fetched from `raw.githubusercontent.com` | The session that maintains DCMM may push branches but not create GitHub Releases. A branch needs no extra service, and the files have stable addresses. |
+| Releases are published on an `updates` branch of the public repository (version files + installer), fetched from `raw.githubusercontent.com` | The session that maintains DCMM may push branches but not create GitHub Releases. A branch needs no extra service, and the files have stable addresses. |
 | Every release is signed (Ed25519); the public key is built in, the private key is outside the repository | The download location alone is not trusted. Without the private key nobody can make DCMM install a file, even with control over the repository branch or the connection. |
 | The signature covers version, SHA-256 and size; the installer's name and address are derived from the version and must match exactly | Nothing in the version file can point the updater at another file, host or path. Notes are unsigned and only shown as text. |
+| Copies from before 1.0.0.30 are brought over by `latest.json` and `stable.json`, where the same installers stand under a number of the old kind (`1.30.0` for 1.0.0.30) | They counted `1.28.0` for `1.0.0.28` and cannot read a fourth number. What they left in the record of a waiting update is read in the old way. |
 | The updater has its own HTTP client: one host, no redirects | The general client (GameBanana, Deadlock API) and the updater cannot be used to reach each other's hosts. |
 | The rules live in `dcmm-core::selfupdate` without network access | Signature, checksum, version comparison, the pending record and the start-up decision are unit tested (15 tests), including tampered files and records. |
 | Installed at the next start, before the window exists; the setup program runs silently in an update mode and starts DCMM again | The user is never interrupted; a start with an update takes about a second longer. The setup's update mode waits for DCMM to close, keeps the desktop as it is, and starts DCMM again even if the installation failed. |

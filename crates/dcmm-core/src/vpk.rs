@@ -89,14 +89,20 @@ struct Location {
 
 /// Reads the header and tree; returns where the embedded data starts.
 fn read_tree(path: &Path) -> Result<(u32, u64, Vec<u8>)> {
-    let bad = |reason: &str| Error::Vpk {
-        path: path.to_path_buf(),
-        reason: reason.to_string(),
-    };
-
-    let mut file = File::open(path).ctx("open", path)?;
+    let file = File::open(path).ctx("open", path)?;
     let file_len = file.metadata().ctx("inspect", path)?.len();
+    tree_of(file, file_len).map_err(|reason| Error::Vpk { path: path.to_path_buf(), reason })
+}
 
+/// The directory of a VPK that is not on a disk, or why it is none.
+pub fn directory_of(bytes: &[u8]) -> std::result::Result<VpkDirectory, String> {
+    let (version, _, tree) = tree_of(bytes, bytes.len() as u64)?;
+    let entries = parse_tree(&tree)?.into_iter().map(|l| l.entry).collect();
+    Ok(VpkDirectory { version, entries })
+}
+
+fn tree_of(mut file: impl Read, file_len: u64) -> std::result::Result<(u32, u64, Vec<u8>), String> {
+    let bad = |reason: &str| reason.to_string();
     let mut header = [0u8; 12];
     file.read_exact(&mut header)
         .map_err(|_| bad("the file is too small to be a VPK"))?;

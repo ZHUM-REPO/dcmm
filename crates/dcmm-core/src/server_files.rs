@@ -14,7 +14,7 @@
 
 use crate::error::{Error, IoContext, Result};
 use crate::game::GamePaths;
-use crate::util;
+use crate::util::{self, hex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -202,10 +202,6 @@ fn sha256_of(path: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     std::io::copy(&mut file, &mut hasher).ctx("read", path)?;
     Ok(hex(&hasher.finalize()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Record {

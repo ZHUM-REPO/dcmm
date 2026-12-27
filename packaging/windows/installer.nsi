@@ -29,6 +29,10 @@ RequestExecutionLevel user
 !ifndef VERSION
   !error "pass -DVERSION=x.y.z"
 !endif
+; The same with all four numbers, as Windows wants it.
+!ifndef FILE_VERSION
+  !define FILE_VERSION "${VERSION}.0"
+!endif
 !ifndef APP_DIR
   !error "pass -DAPP_DIR=<folder that holds dcmm.exe>"
 !endif
@@ -56,7 +60,7 @@ BrandingText "${SHORT_NAME} ${VERSION} · unofficial, not affiliated with Valve"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${FILE_VERSION}"
 VIAddVersionKey "ProductName"     "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} setup"
 VIAddVersionKey "FileVersion"     "${VERSION}"

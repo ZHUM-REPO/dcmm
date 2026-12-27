@@ -31,7 +31,7 @@ import type {
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
 import { launchingActions } from "./launching";
 import { libraryActions } from "./library";
-import { WHATS_NEW_SEEN, parseFacts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
+import { WHATS_NEW_SEEN, notesSeen, parseFacts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { pluggingActions } from "./plugging";
 import { reportingActions } from "./reporting";
@@ -365,7 +365,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }
 
       // What changed since the version this person had, once per version.
-      const seen = readPref(WHATS_NEW_SEEN);
+      const seen = notesSeen();
       const plan = planWhatsNew({ current: boot.version, lastSeen: seen, updatedFrom, firstRun: !boot.settings.onboarded });
       if (plan.releases.length > 0) {
         logger.info(`what's new: showing ${plan.releases.map((r) => r.version).join(", ")} (since ${plan.from})`);
@@ -435,7 +435,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   closeWhatsNew: () => {
     const version = get().boot?.version;
-    if (version) writePref(WHATS_NEW_SEEN, newerOf(readPref(WHATS_NEW_SEEN), version));
+    if (version) writePref(WHATS_NEW_SEEN, newerOf(notesSeen(), version));
     logger.info("what's new: closed");
     set({ whatsNew: null });
   },

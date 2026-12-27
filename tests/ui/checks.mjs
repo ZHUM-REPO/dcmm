@@ -11,7 +11,7 @@ import { expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, s
 
 // The preview runs as the version in package.json; the update it "finds" is the
 // next one, and ?updated starts it as the first run after the version before.
-const VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+const VERSION = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version.replace("+", ".");
 const NEXT = VERSION.replace(/^(\d+)\.(\d+).*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
 const RELEASES = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
 /** The version that came out so many before this one. */
@@ -268,9 +268,9 @@ try {
   });
   await check("first run: no What's new window, and this version counts as seen", async () => {
     // Remembered a moment after start (later on a busy machine).
-    await page.waitForFunction((v) => localStorage.getItem("dcmm.whats-new-seen") === v, VERSION, { timeout: 5000 }).catch(() => undefined);
+    await page.waitForFunction((v) => localStorage.getItem("dcmm.notes-seen") === v, VERSION, { timeout: 5000 }).catch(() => undefined);
     expect((await page.locator('[role="dialog"]').count()) === 0, "a new user gets the welcome guide only");
-    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the running version should be remembered");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.notes-seen"))) === VERSION, "the running version should be remembered");
   });
   await page.context().close();
 
@@ -1874,7 +1874,7 @@ try {
     expect(RELEASES.length > 0 && RELEASES[0].version === VERSION, `changelog.json should start with ${VERSION}, starts with ${RELEASES[0]?.version}`);
     const seen = new Set();
     for (const [i, r] of RELEASES.entries()) {
-      expect(/^\d+\.\d+\.\d+$/.test(r.version) && !seen.has(r.version), `version ${r.version} should be unique and look like 1.2.3`);
+      expect(/^\d+\.\d+\.\d+(\.[1-9]\d*)?$/.test(r.version) && !seen.has(r.version), `version ${r.version} should be unique and look like 1.2.3 or 1.2.3.4`);
       seen.add(r.version);
       expect(/^\d{4}-\d{2}-\d{2}$/.test(r.date), `${r.version} needs a date like 2026-12-17`);
       const lines = [...r.added, ...r.changed, ...r.fixed];
@@ -1902,7 +1902,7 @@ try {
   await check("what's new: one click closes it, and it does not come back for the same version", async () => {
     await page.click('[role="dialog"] button:has-text("Got it")');
     await page.waitForSelector('[role="dialog"]', { state: "detached" });
-    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "the version should be remembered as seen");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.notes-seen"))) === VERSION, "the version should be remembered as seen");
     // The next start is an ordinary one (the update is no longer "just finished").
     await page.goto(page.url().replace(/\?.*$/, ""));
     await page.waitForSelector(".app");
@@ -1943,23 +1943,41 @@ try {
   page = await openApp(browser, "", problems);
   await check("what's new: a newer version installed by hand shows what changed since the one used before", async () => {
     // As if the version before had been the last one opened (no update just finished).
-    await page.evaluate((v) => localStorage.setItem("dcmm.whats-new-seen", v), PREVIOUS);
+    await page.evaluate((v) => localStorage.setItem("dcmm.notes-seen", v), PREVIOUS);
     await page.reload();
     const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
     await dialog.locator(`text=You are now on DCMM ${VERSION}; the version you used before was ${PREVIOUS}.`).waitFor();
     expect((await dialog.locator(".release").count()) === 1, "one version since then");
     await page.keyboard.press("Escape");
     await page.waitForSelector('[role="dialog"]', { state: "detached" });
-    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === VERSION, "closing with Escape counts as seen too");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.notes-seen"))) === VERSION, "closing with Escape counts as seen too");
+  });
+
+  await check("what's new: what a copy from before 1.0.0.30 had seen is known by its new number", async () => {
+    await page.evaluate(() => {
+      localStorage.removeItem("dcmm.notes-seen");
+      localStorage.setItem("dcmm.whats-new-seen", "1.28.0");
+    });
+    await page.reload();
+    const dialog = page.locator('[role="dialog"]:has-text("What\'s new in DCMM")');
+    await dialog.locator("text=the version you used before was 1.0.0.28.").waitFor();
+    const order = await dialog.locator(".release").evaluateAll((els) => els.map((e) => e.getAttribute("data-version")));
+    expect(order[0] === VERSION && order.at(-1) === "1.0.0.29", `since then: ${order.join(", ")}`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+    await page.reload();
+    await page.waitForSelector(".app");
+    await page.waitForTimeout(800);
+    expect((await page.locator('[role="dialog"]:has-text("What\'s new")').count()) === 0, "once is enough");
   });
 
   await check("what's new: a copy older than the newest notes seen shows nothing and keeps the newer mark", async () => {
-    await page.evaluate((v) => localStorage.setItem("dcmm.whats-new-seen", v), NEXT);
+    await page.evaluate((v) => localStorage.setItem("dcmm.notes-seen", v), NEXT);
     await page.reload();
     await page.waitForSelector(".app");
     await page.waitForTimeout(800);
     expect((await page.locator('[role="dialog"]:has-text("What\'s new")').count()) === 0, "nothing should open");
-    expect((await page.evaluate(() => localStorage.getItem("dcmm.whats-new-seen"))) === NEXT, "the newer version stays remembered");
+    expect((await page.evaluate(() => localStorage.getItem("dcmm.notes-seen"))) === NEXT, "the newer version stays remembered");
   });
   await page.context().close();
 
@@ -6833,6 +6851,42 @@ try {
     await row.locator('button[title^="Change"]').click();
     expect((await page.locator("#server-add-form input.mono").inputValue()) === "https://github.com/some-one/cards/blob/main/arena.json", "the address that was typed");
     await page.keyboard.press("Escape");
+  });
+  await check("servers with a card: a secret page stays secret, the small mod in the card needs a yes, and it leaves with the server", async () => {
+    const SECRET = "https://gist.github.com/some-one/0123456789abcdef0123456789abcdef";
+    const lines = [];
+    page.on("console", (m) => lines.push(m.text()));
+    const add = page.locator('.modal:has(h2:text-is("Add a server"))');
+    await page.click('button:has-text("Add server")');
+    // As a browser shows it, without its beginning and with a file behind it.
+    await page.fill("#server-add-form input.mono", `${SECRET.slice(8)}#file-server-json`);
+    await add.locator('.field-hint:has-text("keeps it out of its log")').waitFor();
+    await add.locator('button:has-text("Add")').click();
+    const row = cardRow("Harbor at night");
+    await row.locator('.mono:text-is("[A:1:7:8]")').waitFor();
+    const files = page.locator(`.modal:has(h2:text-is('Files for "Harbor at night"'))`);
+    const before = (await joinedWhere()).length;
+    await joinButton("Harbor at night").click();
+    await files.locator(`li:has-text("harbor_targets.vpk"):has-text("It came with the server's card")`).waitFor();
+    await files.locator('.notice:has-text("Nobody has looked at it. The game has it only on this server")').waitFor();
+    expect((await joinedWhere()).length === before, "nothing before a yes");
+    await files.locator('button:has-text("Add and join")').click();
+    await joinedNow("[A:1:7:8] with mods with files");
+    // Once is enough. A file that is not as it should be is said, and does not stop anybody.
+    await page.evaluate((a) => { window.__dcmmPreview.serverNeeds[a].leftOut = ["harbor_sounds.vpk: it is not the file that the card names"]; }, SECRET);
+    await joinButton("Harbor at night").click();
+    await page.locator('.toast:has-text("harbor_sounds.vpk: it is not the file that the card names")').waitFor();
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 2, before);
+    await setCard(SECRET, { address: null });
+    await page.click('.page-head button:has-text("Refresh")');
+    await row.locator('.badge:has-text("Closed")').waitFor();
+    const shown = await row.innerText();
+    expect(shown.includes("A secret page on gist.github.com") && !shown.includes("0123456789"), shown);
+    await row.locator('button[title="Forget"]').click();
+    await page.click('.modal-foot button:has-text("Forget")');
+    await row.waitFor({ state: "detached" });
+    expect((await page.evaluate(() => window.__dcmmPreview.forgotten)).join() === SECRET, "what the card brought is not used any more");
+    expect(lines.some((l) => l.includes("Harbor at night")) && !lines.some((l) => l.includes("0123456789abcdef")), `the log names the page: ${lines.find((l) => l.includes("0123456789abcdef"))}`);
   });
   await page.context().close();
 

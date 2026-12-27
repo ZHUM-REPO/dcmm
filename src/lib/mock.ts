@@ -488,6 +488,8 @@ const joined: string[] = [];
 const joinPasswords: (string | null)[] = [];
 const askedServers: string[] = [];
 const cardsRead: string[] = [];
+/** Servers with a card that left the list. */
+const forgotten: string[] = [];
 /** The maps Deadlock was asked to open. */
 const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
@@ -571,6 +573,10 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   joinPasswords,
   askedServers,
   cardsRead,
+  forgotten,
+  get serverNeeds() {
+    return serverNeeds;
+  },
   get cards() {
     return cards;
   },
@@ -2308,6 +2314,8 @@ let autoexec: Autoexec = {
 };
 
 const deadworksOwn: ServerFile = { kind: "interface", name: "interface", size: null, state: "missing", offered: true };
+/** Where the card of one of them lies: whoever has this address has the server. */
+const SECRET_PAGE = "https://gist.github.com/some-one/0123456789abcdef0123456789abcdef";
 /** What some of the servers below say they need, by the address they are asked at. */
 const serverNeeds: Record<string, ServerNeeds> = {
   "203.0.113.22:27015": {
@@ -2320,17 +2328,21 @@ const serverNeeds: Record<string, ServerNeeds> = {
     host: "files.jumpschool.example",
     incomplete: false,
     loaded: false,
+    leftOut: [],
   },
-  "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false },
-  "203.0.113.27:27015": { files: [{ kind: "map", name: "dl_midtown", size: 1_231_000_000, state: "otherGame", offered: true }], host: "dl.example.com", incomplete: false, loaded: false },
-  "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false, loaded: false },
+  "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false, leftOut: [] },
+  "203.0.113.27:27015": { files: [{ kind: "map", name: "dl_midtown", size: 1_231_000_000, state: "otherGame", offered: true }], host: "dl.example.com", incomplete: false, loaded: false, leftOut: [] },
+  "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false, loaded: false, leftOut: [] },
   // The mode of this one shows windows of its own; what it needs stands in its card.
-  "https://cards.example.com/harbor.json": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false },
+  "https://cards.example.com/harbor.json": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false, leftOut: [] },
+  // This one is on a secret page, with a small mod in it.
+  [SECRET_PAGE]: { files: [{ ...deadworksOwn, state: "here" }, { kind: "mod", name: "harbor_targets.vpk", size: 4018, state: "missing", offered: true }], host: null, incomplete: false, loaded: false, leftOut: [] },
 };
 /** The cards of servers, by address. The checks write another one as a host would. */
 const cards: Record<string, ServerCard | string> = {
   "https://cards.example.com/harbor.json": { name: "Harbor defense", address: "[A:1:3481551874:53236]", started: Math.floor(Date.now() / 1000) - 40 * 60, map: "dl_midtown", password: false, mayBeOld: false },
   "https://github.com/some-one/cards/blob/main/arena.json": { name: "Arena with a password", address: "arena.example.com:27016", started: null, map: null, password: true, mayBeOld: true },
+  [SECRET_PAGE]: { name: "Harbor at night", address: "[A:1:7:8]", started: Math.floor(Date.now() / 1000) - 5 * 60, map: "dl_midtown", password: false, mayBeOld: false },
   "https://cards.example.com/closed.json": { name: "Weekend server", address: null, started: null, map: null, password: false, mayBeOld: false },
   "https://cards.example.com/newer.json": "This server card is for a newer DCMM than yours. Update DCMM, then try again.",
   "https://cards.example.com/broken.json": "The file at this address is not a server card: it cannot be read (EOF while parsing an object at line 3 column 0).",
@@ -4169,6 +4181,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   server_address: (a: { text: string }) => {
     const address = bareAddress(a.text);
+    if (/^(https:\/\/)?gist\.github\.com\//.test(address)) return address.replace(/^(https:\/\/)?/, "https://").replace(/#.*$/, "");
     if (isCard(address) && !address.startsWith("https://")) throw { code: "invalid", message: `"${address}" cannot be the address of a server card: it has to begin with https://.` };
     if (isCard(address) || isRelay(address)) return address;
     if (/^\[[AG]:\d/.test(address)) throw { code: "invalid", message: `"${address}" is not a server's Steam address. One looks like [A:1:3481551874:53236], with nothing before or after it.` };
@@ -4321,7 +4334,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   perf_again: () => perfSync(),
   perf_rows: (a: { id: string }) => perfRowsOf(perfNeed(a.id)),
   perf_text: (a: { id: string }) => `// ${perfNeed(a.id).name}\nConVars\n{\n${perfOn(perfNeed(a.id)).map((s) => `\t"${s.name}"\t"${s.value}"\n`).join("")}}\n`,
-  connect_server: (a: { address: string; password: string | null; withMods: boolean; files: boolean }) => {
+  connect_server: (a: { address: string; password: string | null; withMods: boolean; files: boolean; askedAt: string }) => {
     if (isRelay(a.address) && a.password && /[\s"';]|^[+-]/.test(a.password)) throw { code: "invalid", message: "DCMM cannot hand this password to Deadlock: no spaces, quotes or semicolons may be in it, and no + or - at its beginning. Type it into the game's console instead (F7), or ask the host for another one." };
     joinPasswords.push(a.password);
     joined.push(`${a.address}${a.withMods ? " with mods" : ""}${a.files ? " with files" : ""}`);
@@ -4330,6 +4343,10 @@ const commands: Record<string, (args: Args) => unknown> = {
   servers_of_other_versions: async (a: { addresses: string[] }) => {
     await delay(150);
     return a.addresses.filter((s) => serverNeeds[s]?.files.some((f) => f.state === "otherGame"));
+  },
+  forget_server: (a: { address: string }) => {
+    forgotten.push(a.address);
+    return null;
   },
   server_needs: async (a: { address: string }): Promise<ServerNeeds | null> => {
     askedServers.push(a.address);

@@ -2,11 +2,11 @@
 //!
 //! How an update travels:
 //!
-//! 1. A small version file is published next to the installer: `latest.json`
-//!    for every version, `stable.json` for those that were tried in the
-//!    running game ([`Channel`]). It names the version, the installer, its
-//!    size and SHA-256, and carries an Ed25519 signature over exactly those
-//!    values.
+//! 1. A small version file is published next to the installer:
+//!    `channels/experimental.json` for every version, `channels/stable.json`
+//!    for those that were tried in the running game ([`Channel`]). It names
+//!    the version, the installer, its size and SHA-256, and carries an Ed25519
+//!    signature over exactly those values.
 //! 2. The desktop shell downloads the version file, and [`Manifest::verify`]
 //!    accepts it only if the signature matches the public key built into the
 //!    program and the installer lies at the one published location.
@@ -18,6 +18,11 @@
 //! The signature is what makes this safe: without the private key nobody can
 //! make a copy of DCMM install a file, even if they control the download
 //! location or the connection.
+//!
+//! Until 1.0.0.30 versions were counted in another way ([`Version`]), with
+//! three numbers, and a copy from then cannot read a fourth. Those copies look
+//! at `latest.json` and `stable.json`. There the same installers stand under a
+//! number of the old kind, 1.30.0 for 1.0.0.30, which brings them over.
 
 use crate::error::{Error, Result};
 use crate::util;
@@ -29,11 +34,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// Where the version file of every version is published. Copies from before
-/// 0.99.0 know only this one.
-pub const EXPERIMENTAL_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/latest.json";
+/// Where the version file of every version is published.
+pub const EXPERIMENTAL_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/channels/experimental.json";
 /// Where the version file of the newest Stable version is published.
-pub(crate) const STABLE_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/stable.json";
+pub(crate) const STABLE_URL: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/channels/stable.json";
 /// Installers are only ever fetched from below this address.
 pub(crate) const DOWNLOAD_PREFIX: &str = "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/";
 /// The only host the updater talks to.
@@ -50,6 +54,8 @@ pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_INSTALL_ATTEMPTS: u32 = 2;
 
 const PENDING_FILE: &str = "pending.json";
+/// How versions are counted since 1.0.0.30, for records that name some.
+const COUNTING: u32 = 2;
 const SIGNED_PREFIX: &str = "dcmm-update-v1";
 
 /// Which versions of DCMM a copy fetches.
@@ -90,28 +96,44 @@ impl std::fmt::Display for Channel {
     }
 }
 
-/// `major.minor.patch`, numbers only.
+/// `major.stable.fixes.experimental`, numbers only. 1.2.0 is a version for
+/// Stable, and 1.2.1 the same with the first bugs fixed that were reported.
+/// 1.2.1.19 is the nineteenth Experimental version after that; the last number
+/// is left out when it is 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(pub u64, pub u64, pub u64);
+pub struct Version(pub u64, pub u64, pub u64, pub u64);
 
 impl Version {
+    /// What a version is called today that was counted in the old way, in
+    /// which each had a middle number of its own: 1.28.0 is 1.0.0.28. For
+    /// copies that still count so, later ones go on from there: 1.0.1 is
+    /// 1.100.0, and 1.1.0 is 1.1000.0.
+    fn counted_today(self) -> Version {
+        match self {
+            Version(1, n, 0, 0) => Version(1, n / 1000, n / 100 % 10, n % 100),
+            other => other,
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Version> {
-        let mut parts = text.trim().trim_start_matches('v').split('.');
-        let mut next = || -> Option<u64> {
-            let part = parts.next()?;
+        let mut numbers = [0u64; 4];
+        let mut found = 0;
+        for part in text.trim().trim_start_matches('v').split('.') {
             if part.is_empty() || part.len() > 9 || !part.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            part.parse().ok()
-        };
-        let version = Version(next()?, next()?, next()?);
-        parts.next().is_none().then_some(version)
+            *numbers.get_mut(found)? = part.parse().ok()?;
+            found += 1;
+        }
+        let [major, stable, fixes, experimental] = numbers;
+        (found >= 3).then_some(Version(major, stable, fixes, experimental))
     }
 }
 
 impl std::fmt::Display for Version {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}.{}.{}", self.0, self.1, self.2)
+        write!(f, "{}.{}.{}", self.0, self.1, self.2)?;
+        if self.3 > 0 { write!(f, ".{}", self.3) } else { Ok(()) }
     }
 }
 
@@ -291,6 +313,10 @@ pub struct Pending {
     pub from_version: String,
     #[serde(default)]
     pub downloaded_at: i64,
+    /// How the versions here are counted. A copy from before 1.0.0.30 does not
+    /// say it, and means the old way.
+    #[serde(default)]
+    counting: u32,
 }
 
 impl Pending {
@@ -306,7 +332,22 @@ impl Pending {
             attempts: 0,
             from_version: String::new(),
             downloaded_at: util::now_unix(),
+            counting: COUNTING,
         }
+    }
+
+    fn today(&self, version: &str) -> Option<Version> {
+        Version::parse(version).map(|v| if self.counting < COUNTING { v.counted_today() } else { v })
+    }
+
+    /// Which version waits here, as it is called today.
+    pub fn target(&self) -> Option<Version> {
+        self.today(&self.version)
+    }
+
+    /// Which version started the installer, as it is called today.
+    pub fn came_from(&self) -> Option<String> {
+        self.today(&self.from_version).map(|v| v.to_string())
     }
 
     pub fn load(dir: &Path) -> Result<Option<Pending>> {
@@ -408,25 +449,20 @@ pub fn on_start(dir: &Path, current: &str, public_key: &str, channel: Channel) -
     let Some(running) = Version::parse(current) else {
         return give_up(format!("the running version {current:?} is unreadable"));
     };
-    let Some(target) = Version::parse(&pending.version) else {
+    let Some(target) = pending.target() else {
         return give_up("its version is unreadable".into());
     };
     if running >= target {
+        let from_version = pending.came_from().unwrap_or_default();
         log::info!(
-            "selfupdate: now running {running}; the downloaded update {target} is done{}",
-            if pending.from_version.is_empty() {
-                String::new()
-            } else {
-                format!(" (updated from {})", pending.from_version)
-            }
+            "selfupdate: now running {running}; the downloaded update {target} is done{}{}",
+            if from_version.is_empty() { String::new() } else { format!(" (updated from {from_version})") },
+            if pending.counting < COUNTING { format!("; it was announced as {}", pending.version) } else { String::new() }
         );
         if let Err(e) = clear(dir) {
             log::warn!("selfupdate: could not clear {}: {e}", dir.display());
         }
-        return StartAction::Finished {
-            version: target.to_string(),
-            from_version: pending.from_version.clone(),
-        };
+        return StartAction::Finished { version: target.to_string(), from_version };
     }
     if drop_foreign(dir, channel).is_some() {
         return StartAction::Nothing;
@@ -443,6 +479,9 @@ pub fn on_start(dir: &Path, current: &str, public_key: &str, channel: Channel) -
     let mut next = pending.clone();
     next.attempts += 1;
     next.from_version = running.to_string();
+    if pending.counting < COUNTING {
+        log::info!("selfupdate: {target} was fetched by an older DCMM, as {}", pending.version);
+    }
     if let Err(e) = next.save(dir) {
         // Without the counter a failing installer would run at every start.
         return give_up(format!("the attempt could not be recorded ({e})"));
@@ -506,14 +545,18 @@ mod tests {
 
     #[test]
     fn versions_parse_and_compare() {
-        assert_eq!(Version::parse("0.2.0"), Some(Version(0, 2, 0)));
-        assert_eq!(Version::parse("v1.10.3"), Some(Version(1, 10, 3)));
+        assert_eq!(Version::parse("0.2.0"), Some(Version(0, 2, 0, 0)));
+        assert_eq!(Version::parse("v1.10.3"), Some(Version(1, 10, 3, 0)));
+        assert_eq!(Version::parse("1.0.0.30"), Some(Version(1, 0, 0, 30)));
         assert!(Version::parse("0.10.0").unwrap() > Version::parse("0.9.9").unwrap());
         assert!(Version::parse("1.0.0").unwrap() > Version::parse("0.99.99").unwrap());
-        for bad in ["", "1", "1.2", "1.2.3.4", "1.2.x", "1..3", "-1.2.3", "1.2.3-beta", "1.2.99999999999"] {
+        for bad in ["", "1", "1.2", "1.2.3.4.5", "1.2.3.", "1.0.0+30", "1.2.x", "1..3", "-1.2.3", "1.2.3-beta", "1.2.99999999999"] {
             assert_eq!(Version::parse(bad), None, "{bad:?} should not parse");
         }
-        assert_eq!(Version(0, 3, 0).to_string(), "0.3.0");
+        assert_eq!((Version(0, 3, 0, 0).to_string(), Version(1, 0, 0, 30).to_string()), ("0.3.0".into(), "1.0.0.30".into()));
+        // Each is newer than the one before it.
+        let row = ["0.99.0", "1.0.0", "1.0.0.28", "1.0.0.30", "1.0.1", "1.0.1.1", "1.1.0", "1.1.0.1", "1.1.1"].map(|v| Version::parse(v).unwrap());
+        assert!(row.windows(2).all(|two| two[0] < two[1]));
     }
 
     #[test]
@@ -529,7 +572,9 @@ mod tests {
     fn a_signed_manifest_is_accepted() {
         let (signing, public) = test_key();
         let manifest = manifest_for(&signing, "0.3.0", b"abc");
-        assert_eq!(manifest.verify(&public).unwrap(), Version(0, 3, 0));
+        assert_eq!(manifest.verify(&public).unwrap(), Version(0, 3, 0, 0));
+        assert_eq!(manifest_for(&signing, "1.0.0.30", b"abc").verify(&public).unwrap(), Version(1, 0, 0, 30));
+        assert!(manifest_for(&signing, "1.0.0.0", b"abc").verify(&public).is_err(), "it has one spelling");
         // It survives the trip through JSON.
         let text = serde_json::to_vec(&manifest).unwrap();
         assert_eq!(Manifest::parse(&text).unwrap(), manifest);
@@ -647,7 +692,7 @@ mod tests {
             return;
         };
         let mut checked = 0;
-        for name in ["latest.json", "stable.json"] {
+        for name in ["channels/experimental.json", "channels/stable.json", "latest.json", "stable.json"] {
             let Ok(bytes) = fs::read(dir.join(name)) else { continue };
             let manifest = Manifest::parse(&bytes).unwrap_or_else(|e| panic!("{name} parses: {e}"));
             let version = manifest.verify(PUBLIC_KEY).unwrap_or_else(|e| panic!("{name} is signed with the built-in key: {e}"));
@@ -657,6 +702,46 @@ mod tests {
             checked += 1;
         }
         assert!(checked > 0, "{} has no version file", dir.display());
+    }
+
+    #[test]
+    fn versions_from_before_are_known_by_todays_numbers() {
+        for (old, now) in [("1.28.0", "1.0.0.28"), ("1.1.0", "1.0.0.1"), ("1.30.0", "1.0.0.30"), ("1.0.0", "1.0.0"), ("1.100.0", "1.0.1"), ("1.1000.0", "1.1.0"), ("1.2119.0", "1.2.1.19"), ("0.99.0", "0.99.0")] {
+            assert_eq!(Version::parse(old).unwrap().counted_today().to_string(), now, "{old}");
+        }
+    }
+
+    /// The record as a copy with the old numbers left it.
+    fn by_an_old_copy(dir: &Path, attempts: u32, from: &str) {
+        let path = dir.join(PENDING_FILE);
+        let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        record.as_object_mut().unwrap().remove("counting");
+        record["attempts"] = attempts.into();
+        record["fromVersion"] = from.into();
+        fs::write(&path, record.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_copy_with_the_old_numbers_comes_over() {
+        let (signing, public) = test_key();
+        // 1.28.0 found the installer of 1.0.0.30 as 1.30.0, and that ran.
+        let (_tmp, dir) = pending_dir(&signing, "1.30.0");
+        by_an_old_copy(&dir, 1, "1.28.0");
+        let finished = |version: &str, from: &str| StartAction::Finished { version: version.into(), from_version: from.into() };
+        assert_eq!(on_start(&dir, "1.0.0.30", &public, Channel::Experimental), finished("1.0.0.30", "1.0.0.28"));
+        assert!(!dir.exists());
+        // It had fetched an older one, and 1.0.0.30 was installed by hand: that one is not put back.
+        let (_tmp, dir) = pending_dir(&signing, "1.28.0");
+        by_an_old_copy(&dir, 0, "");
+        assert_eq!(on_start(&dir, "1.0.0.30", &public, Channel::Experimental), finished("1.0.0.28", ""));
+        // The next Stable version, as an old copy knows it.
+        let (_tmp, dir) = pending_dir(&signing, "1.1000.0");
+        by_an_old_copy(&dir, 0, "");
+        assert_eq!(on_start(&dir, "1.0.0.31", &public, Channel::Experimental), StartAction::Install { version: "1.1.0".into(), installer: dir.join("DCMM-1.1000.0-setup.exe") });
+        // From now on numbers mean what they say.
+        let (_tmp, dir) = pending_dir(&signing, "1.1.0");
+        assert_eq!(on_start(&dir, "1.0.0.31", &public, Channel::Experimental), StartAction::Install { version: "1.1.0".into(), installer: dir.join("DCMM-1.1.0-setup.exe") });
+        assert_eq!(on_start(&dir, "1.1.0", &public, Channel::Experimental), finished("1.1.0", "1.0.0.31"));
     }
 
     #[test]

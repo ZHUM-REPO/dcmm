@@ -24,6 +24,10 @@ command -v makensis >/dev/null || { echo "error: makensis (NSIS 3) is not instal
 # The version comes from the app's own configuration.
 version="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/src-tauri/tauri.conf.json" | head -n 1)"
 [ -n "$version" ] || { echo "error: no version found in src-tauri/tauri.conf.json" >&2; exit 1; }
+# Tauri writes the fourth number behind a plus sign; Windows wants four in any case.
+file_version="$version.0"
+[ "$version" = "${version/+/.}" ] || file_version="${version/+/.}"
+version="${version/+/.}"
 
 mkdir -p "$out_dir"
 app_dir="$(cd "$app_dir" && pwd)"
@@ -37,6 +41,7 @@ fi
 
 makensis -V2 -INPUTCHARSET UTF8 \
   "-DVERSION=$version" \
+  "-DFILE_VERSION=$file_version" \
   "-DAPP_DIR=$app_dir" \
   "-DICON=$root/src-tauri/icons/icon.ico" \
   "-DOUT_FILE=$out_file" \

@@ -16,6 +16,7 @@ import { Troubleshooting } from "../components/Troubleshooting";
 import { StoragePart } from "../components/Storage";
 import { api, copyText, describeError, pickFolder } from "../lib/api";
 import { upToDateLine } from "../lib/appUpdate";
+import { inWords } from "../lib/changelog";
 import { formatBytes, formatDateTime, plural, timeAgo, versionLabel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { changeProgress, useHintProgress } from "../lib/hints";
@@ -109,7 +110,7 @@ function AppUpdates() {
         />
       </Field>
       <p className="muted small" role="status">
-        Version {status?.current ?? "…"}. {line}
+        Version {status ? `${status.current} (${inWords(status.current)})` : "…"}. {line}
       </p>
       {status?.notes && (status.phase === "ready" || status.phase === "available" || status.phase === "downloading") && (
         <p className="small app-update-notes">

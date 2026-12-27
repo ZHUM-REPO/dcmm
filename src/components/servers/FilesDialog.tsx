@@ -1,6 +1,6 @@
 // What a server needs its players to have, before anything of it is fetched.
 
-import { Download, Map as MapIcon, Package, PanelTop } from "lucide-react";
+import { Download, Map as MapIcon, Package, PanelTop, Puzzle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AppError, api, EVENTS, on } from "../../lib/api";
 import { formatBytes, plural } from "../../lib/format";
@@ -14,6 +14,7 @@ const KINDS = {
   map: { label: "Map", icon: MapIcon },
   addon: { label: "Addon", icon: Package },
   interface: { label: "Deadworks' additions to the game's interface", icon: PanelTop },
+  mod: { label: "Small mod", icon: Puzzle },
 } as const;
 
 /** It is not here, and somebody said where to get it. */
@@ -22,6 +23,7 @@ export const canFetch = (f: ServerFile) => (f.state === "missing" || f.state ===
 function about(f: ServerFile): string {
   if (f.state === "yours") return "You have another map of this name. DCMM leaves it alone.";
   if (!f.offered) return "The server does not say where to get it";
+  if (f.kind === "mod") return f.state === "older" ? "The server's card has a new version" : "It came with the server's card";
   return f.state === "older" ? "You have another version" : "Not here yet";
 }
 
@@ -61,7 +63,8 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
   const lacking = needs.files.filter((f) => f.state !== "here" && f.state !== "otherGame");
   const wanted = lacking.filter(canFetch);
   const size = wanted.reduce((sum, f) => sum + (f.size ?? 0), 0);
-  const fromHost = wanted.some((f) => f.kind !== "interface");
+  const fromHost = wanted.some((f) => f.kind === "map" || f.kind === "addon");
+  const small = wanted.filter((f) => f.kind === "mod").length;
   const here = needs.files.filter((f) => f.state === "here").length;
 
   const fetchAll = async () => {
@@ -82,7 +85,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
             confirmLabel: "Take it anyway",
             altLabel: "Join without it",
           });
-          logger.info(`server ${askedAt}: ${name} is another build: ${answer}`);
+          logger.info(`server "${server.name}": ${name} is another build: ${answer}`);
           if (answer === "cancel") return;
           if (answer === "alt") break;
           anyway.push(name);
@@ -119,7 +122,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
           </Button>
           {wanted.length > 0 && (
             <Button variant="primary" icon={<Download size={15} aria-hidden />} busy={busy} disabled={running} onClick={() => void fetchAll()}>
-              Download and join{size > 0 ? ` (${formatBytes(size)})` : ""}
+              {small === wanted.length ? "Add and join" : "Download and join"}{size > 0 ? ` (${formatBytes(size)})` : ""}
             </Button>
           )}
         </>
@@ -134,7 +137,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
       {lacking.length > 0 && (
         <>
           <p>
-            {fromHost ? "This server uses files of its own." : wanted.length > 0 ? "This server shows more in the game's interface than Deadlock itself does." : "Some files of this server are not here."} They lie in folders beside your
+            {fromHost || small > 0 ? "This server uses files of its own." : wanted.length > 0 ? "This server shows more in the game's interface than Deadlock itself does." : "Some files of this server are not here."} They lie in folders beside your
             mods, and the game looks there only while you play on such servers.
           </p>
           <ul className="server-files">
@@ -166,6 +169,13 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
           this server uses. Take them only from people you trust.
         </Notice>
       )}
+      {small > 0 && (
+        <Notice tone="warning">
+          {small === 1 ? "The small mod comes" : `${small} small mods come`} from whoever runs the server, inside the server's card. Nobody has looked at {small === 1 ? "it" : "them"}. The game has{" "}
+          {small === 1 ? "it" : "them"} only on this server; take {small === 1 ? "it" : "them"} only from people you trust.
+        </Notice>
+      )}
+      {needs.leftOut.length > 0 && <p className="muted small">Left out, because something is wrong with it: {needs.leftOut.join("; ")}. Tell whoever runs the server.</p>}
       {running && wanted.length > 0 && <Notice tone="warning">Deadlock is running. It looks for such files when it starts, so close it before you download them and join.</Notice>}
       {busy && progress ? (
         <div className="server-fetch" role="status">

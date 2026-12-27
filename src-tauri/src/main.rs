@@ -81,7 +81,7 @@ fn install_panic_hook() {
     std::panic::set_hook(Box::new(move |info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         log::error!("PANIC: {info}\n{backtrace}");
-        services::ending::broke(&in_one_line(info), &backtrace.to_string(), env!("CARGO_PKG_VERSION"));
+        services::ending::broke(&in_one_line(info), &backtrace.to_string(), env!("DCMM_VERSION"));
         default_hook(info);
     }));
 }
@@ -220,7 +220,7 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     services::ending::known_folder(&data_dir);
     log::info!(
         "DCMM {} starting on {} ({}): {}",
-        env!("CARGO_PKG_VERSION"),
+        env!("DCMM_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
         services::pc::system()
@@ -242,7 +242,7 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("leaving so the update can be installed");
         std::process::exit(0);
     }
-    services::ending::begin(env!("CARGO_PKG_VERSION"));
+    services::ending::begin(env!("DCMM_VERSION"));
 
     // Downloads that were not finished in the last run come back paused, with
     // the bytes they had; everything else in the downloads folder is removed.
@@ -779,6 +779,7 @@ fn main() {
             commands::servers::cancel_server_files,
             commands::servers::server_files_kept,
             commands::servers::clear_server_files,
+            commands::servers::forget_server,
             commands::online::server_players,
             commands::online::playable_maps,
             commands::online::get_heroes,

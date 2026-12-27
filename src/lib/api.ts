@@ -665,9 +665,12 @@ export const api = {
   serverFilesKept: () => call<{ files: number; bytes: number }>("server_files_kept"),
   clearServerFiles: () => call<number>("clear_server_files"),
   /** `files`: the server has files of its own, so the game looks into their folders. */
-  /** `name`: for the message when the server turns the game away. */
-  connectServer: (address: string, name: string, password: string | null, withMods: boolean, files: boolean) =>
-    call<void>("connect_server", { address, name, password, withMods, files }),
+  /** `name`: for the message when the server turns the game away. `askedAt`:
+   *  where it was asked for its files; its card's address, if it has one. */
+  connectServer: (address: string, name: string, password: string | null, withMods: boolean, files: boolean, askedAt: string) =>
+    call<void>("connect_server", { address, name, password, withMods, files, askedAt }),
+  /** A server with a card left the list: what that brought is not used any more. */
+  forgetServer: (address: string) => call<void>("forget_server", { address }),
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
   /** The fonts a mod brings, and whether the game has them. */

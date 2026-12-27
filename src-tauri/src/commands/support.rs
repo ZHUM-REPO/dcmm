@@ -97,7 +97,7 @@ impl Facts {
 
     fn write(&self, library: Result<&mut dcmm_core::Manager, String>, folder: &Path, with_dump: bool, problem: Option<&Problem>) -> dcmm_core::Result<Bundle> {
         let request = Request {
-            version: env!("CARGO_PKG_VERSION"),
+            version: env!("DCMM_VERSION"),
             platform: &self.platform,
             about: &self.about,
             data_dir: &self.data_dir,
@@ -199,7 +199,7 @@ pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
         if let Some(error) = &mut problem.error {
             error.message = private.clean(&error.message);
         }
-        let about = format!("DCMM {} on {} {}, {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, pc::system());
+        let about = format!("DCMM {} on {} {}, {}", env!("DCMM_VERSION"), std::env::consts::OS, std::env::consts::ARCH, pc::system());
         if let Err(e) = tauri_plugin_opener::open_url(report::short(&problem, &private.clean(&about), None).link, None::<&str>) {
             log::error!("the page for reports could not be opened: {e}");
         }

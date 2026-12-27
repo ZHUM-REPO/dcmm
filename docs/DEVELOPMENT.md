@@ -95,20 +95,29 @@ DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
   packaging/release/make-update.sh target/installer/DCMM-x.y.z-setup.exe out "What changed"
 # 3. let the program's own rules check the result
 DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
-# 4. copy out/latest.json and out/DCMM-x.y.z-setup.exe to the `updates` branch,
+# 4. copy out/channels and out/DCMM-x.y.z-setup.exe to the `updates` branch,
 #    write its README, and push
 packaging/release/downloads.sh /path/to/updates-branch
 ```
 
-Every version goes out as Experimental first. A finished one that was tried in
-the running game is announced as Stable, with the installer that is already on
-the branch. The first one is 1.0.0:
+A version is `major.stable.fixes.experimental`. Each new one raises the last number
+and goes out as Experimental. When one is finished and was tried in the running
+game, it is built once more as the next Stable version, without a last number: 1.1.0,
+or 1.0.1 if it only fixes bugs that were reported for 1.0.0. That one is announced in
+both channels. Cargo, Tauri and npm write the last number behind a plus sign
+(`1.0.0+30`); everywhere else it is `1.0.0.30`.
 
 ```bash
 DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
   packaging/release/make-update.sh /path/to/updates-branch/DCMM-x.y.z-setup.exe /path/to/updates-branch "What changed" stable
 packaging/release/downloads.sh /path/to/updates-branch
 ```
+
+Copies from before 1.0.0.30 counted in another way, `1.28.0` for `1.0.0.28`, and cannot
+read a fourth number. They read `latest.json` and `stable.json` in the first
+folder of the branch, where the installer stands under a number of the old kind.
+`latest.json` stays at 1.0.0.30 for ever (as `1.30.0`), which is enough: from there a
+copy goes on by itself. For Stable the script writes `stable.json` each time.
 
 `cargo test -p dcmm live_update -- --ignored` then fetches the published files
 the way the program does (version file, signature, download, checksum).
@@ -176,9 +185,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 675 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 682 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 98 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 387 interface checks in a real browser
+npm run test:ui             # 389 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -209,7 +218,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.30.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.0.0.30. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

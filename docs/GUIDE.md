@@ -803,11 +803,19 @@ the game is closed.
   a *server card* on the web, a small file that says where the server is now
   ([for hosts](SERVER-CARD.md)). Add the https address of the card once; for one on GitHub
   the page you see there will do, of the file or of the whole repository. From then on
-  **Join** reads the card again each time and goes to where the server is. The list shows the name, the map and when the
-  server started. Whether it still runs nobody can say, so the list does not either. If the
-  card names files the server needs, DCMM lists them first, as for any community server. A
-  card starts nothing and downloads nothing by itself. If it cannot be read, DCMM says why
-  and offers the last address it knows.
+  **Join** reads the card again each time and goes to where the server is. The list shows
+  the name, the map and when the server started. Whether it still runs nobody can say, so
+  the list does not either. If the card names files the server needs, DCMM lists them
+  first, as for any community server. A card starts nothing and downloads nothing by
+  itself. If it cannot be read, DCMM says why and offers the last address it knows.
+- **A card on a secret page**: it can lie on a page of GitHub (a gist) that only those find
+  who have its link. Whoever has the link finds the server, so treat it like a password.
+  DCMM does: its log, reports about problems and the list on your screen say
+  `gist.github.com` and no more.
+- **Small mods in a card**: a card can bring some for the server's players, for something
+  its mode shows. DCMM asks before it uses them, and again when the host has put in another
+  version. The game has them on that server only: DCMM puts them in place when you join and
+  takes them out when the game was closed. Forget the server, and they are gone.
 - **When joining does not work**: DCMM reads in the game's console log what became of it
   and says why: another version, a wrong password, a full server, no answer. It can do
   that when DCMM starts the game for the server, which happens with your launch options,
@@ -988,6 +996,12 @@ which versions a copy gets:
 - **Stable**: finished versions that were tried in the running game. Fewer
   updates, and what is new comes later. The first one is 1.0.
 
+**What the numbers say.** 1.2.0 is a version for Stable, and 1.2.1 is the same
+with the first bugs fixed that were reported. A fourth number is an Experimental
+version: 1.2.1.19 is the nineteenth one after 1.2.1. A higher number is always
+newer. Until 1.0.0.30 there were three numbers, and each version had a middle one
+of its own: 1.0.0.28 was called 1.28.0 then.
+
 A new choice is looked at right away. Going from Experimental to Stable never
 takes you back to an older version: DCMM stays as it is until a newer one is
 Stable. An Experimental version that was downloaded and is not installed yet is
@@ -1003,9 +1017,11 @@ Copies that were not installed by the setup program (a
 announce a newer version; they never run an installer over themselves.
 
 **Where updates come from.** The `updates` branch of
-<https://github.com/ZHUM-REPO/dcmm> holds `latest.json` (version, size and
-SHA-256 of the installer, and a signature), `stable.json` with the same for
-the newest Stable version, and the installers. The updater talks to
+<https://github.com/ZHUM-REPO/dcmm> holds `channels/experimental.json` (version,
+size and SHA-256 of the installer, and a signature), `channels/stable.json` with
+the same for the newest Stable version, and the installers. (`latest.json` and
+`stable.json` beside them are for copies from before 1.0.0.30, which count
+versions in the old way.) The updater talks to
 `raw.githubusercontent.com` only and follows no redirects.
 
 **Why this is safe.** Every release is signed with an Ed25519 key whose public

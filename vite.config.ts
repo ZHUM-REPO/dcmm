@@ -2,7 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 
-// The version the browser preview reports (the desktop app asks its shell).
+// The version the browser preview reports (the desktop app asks its shell). npm
+// writes 1.0.0.30 as 1.0.0+30.
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 // Tauri says so when it builds; a build without it (packaging/windows) sets the other one.
@@ -13,7 +14,7 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [react()],
-  define: { __DCMM_VERSION__: JSON.stringify(version), __DCMM_DESKTOP__: JSON.stringify(desktop) },
+  define: { __DCMM_VERSION__: JSON.stringify(version.replace("+", ".")), __DCMM_DESKTOP__: JSON.stringify(desktop) },
   clearScreen: false,
   server: {
     port: 1420,

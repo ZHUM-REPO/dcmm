@@ -1,7 +1,7 @@
 // A server for one's own list: a new one, or other details for one in it.
 
 import { useState } from "react";
-import { bareAddress, isCard, isRelay } from "../../lib/serverAddress";
+import { bareAddress, isCard, isRelay, isSecretPage } from "../../lib/serverAddress";
 import { useApp } from "../../store/app";
 import { Button, Modal } from "../ui";
 
@@ -22,6 +22,7 @@ interface Props {
 
 /** What an address is, and what comes with it. */
 function about(address: string): string {
+  if (isSecretPage(address)) return "The server's card on a secret page: whoever has this link finds the server, so DCMM keeps it out of its log and of problem reports. DCMM reads the card each time you join, so this stays right.";
   if (isCard(address)) return "The address of the server's card: a small file in which the host keeps where the server is now. DCMM reads it each time you join, so this stays right.";
   if (!isRelay(address)) {
     return "A name or an IP, with port 27015 if you give none; a Steam address such as [A:1:3481551874:53236]; or the https address of the server's card, if the host gave you one.";

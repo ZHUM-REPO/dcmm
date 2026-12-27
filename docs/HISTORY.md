@@ -2,6 +2,8 @@
 
 What each version brought, how it works inside and how it was checked, newest first from "One feature per version" on. It is written along the way and not changed afterwards: what a version says about itself was true then. How DCMM stands now is in [DESIGN.md](DESIGN.md).
 
+One thing was changed afterwards: since 1.0.0.30 versions are counted as `major.stable.fixes.experimental`, and the ones after 1.0.0 got their numbers of today here. What is called 1.0.0.1 to 1.0.0.28 was released as 1.1.0 to 1.28.0.
+
 ## One feature per version (from 0.5.0)
 
 Requested on 17 December 2026: add everything Deadlock Mod Manager has, one
@@ -841,7 +843,7 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
-**1.26.0: what a day on the test PC showed.** 1.16.0 to 1.25.0 were looked at there on
+**1.0.0.26: what a day on the test PC showed.** 1.0.0.16 to 1.0.0.25 were looked at there on
 26 December, on a PC where the Deadworks launcher was in use as well.
 
 - DCMM took two lines of the Deadworks launcher out of `gameinfo.gi`. That launcher
@@ -861,10 +863,10 @@ sections; an interface check covers the dialog.
   every game is until its host gives it a name: games people had started on their own
   PC. None of them answered; the four with a name did. Sorted by players, the 44 stood on
   top. They are folded below the servers now, and not asked for a ping until they show.
-- The search by address (1.22.0) opened a mod for another game, with an Install button
+- The search by address (1.0.0.22) opened a mod for another game, with an Install button
   and a remark about Deadlock's last update. GameBanana names the game of each page;
   DCMM says it, and neither installs nor links such a mod.
-- The lights of the Christmas look (1.24.0) hung behind the titles and tabs. A theme that
+- The lights of the Christmas look (1.0.0.24) hung behind the titles and tabs. A theme that
   is picked in the setup is seen during a season too, as on the Themes page.
 - Smaller things: no count of the whole store on an author's page while it loads, a
   3D preview that knows when the fix for an old skin is on, "+1 bot", one color for all
@@ -876,7 +878,7 @@ profile, a 2024 skin that moves in the 3D preview, ping and countries of the ser
 Three games of 47, 6 and 67 minutes were played there with six mods on while DCMM stood
 open; its log has no warning from these fifteen hours.
 
-**1.25.0: clean-up.** Nothing new to use; what a version for Stable should be without.
+**1.0.0.25: clean-up.** Nothing new to use; what a version for Stable should be without.
 
 - `chrono`, which read and wrote dates in the core, is no longer maintained
   (RUSTSEC-2026-0543), and `jiff` took its place. Both were asked side by side for the
@@ -903,7 +905,7 @@ open; its log has no warning from these fifteen hours.
   named on the page of the run.
 - The README says and shows what DCMM is now; its pictures were from 0.4.0.
 
-**1.24.0: seasons.** DMM dresses up by itself around five holidays, with a small game each.
+**1.0.0.24: seasons.** DMM dresses up by itself around five holidays, with a small game each.
 DCMM has the same occasions with a look, drawings and games of its own, and asks before it
 changes anything: somebody who opens a mod manager to change a skin should not have to
 wonder where the colors went. Everything is drawn by code, one canvas behind the pages at
@@ -914,16 +916,16 @@ dates up to 2040: the browser's own Chinese calendar is a day off in 2027 and 20
 the new moon falls next to midnight in Beijing (checked on 26 December 2026 against
 several published lists).
 
-**1.23.0: a setup for the first start.** Until now a window with two questions, the game's
-folder and `gameinfo.gi`. With mods only from DCMM (1.11.0), files that are there already,
-other mod managers, extras (1.12.0) and sharing match data there is more to choose, and
+**1.0.0.23: a setup for the first start.** Until now a window with two questions, the game's
+folder and `gameinfo.gi`. With mods only from DCMM (1.0.0.11), files that are there already,
+other mod managers, extras (1.0.0.12) and sharing match data there is more to choose, and
 most of it was only to be found by somebody who looked through Settings. The setup changes
 nothing by itself except what its own step is about, uses the same switches as Settings,
 and marks what is set. `gameinfo.gi` is only written when "Next" leaves its step. The
 connection is looked at while the first steps are read, so nobody waits for it. No account
 and no usage data are asked for: DCMM has neither.
 
-**1.22.0: small gaps.** What the last comparison with DMM had left over, none of it large
+**1.0.0.22: small gaps.** What the last comparison with DMM had left over, none of it large
 enough for a version of its own. GameBanana's `_aRequirements` holds pairs of a name and an
 address; it can be asked for together with the files of a mod or a sound, but for a work in
 progress the whole request is an error, so it is left out there. About 2 % of the most
@@ -936,7 +938,7 @@ plays. Checked: the list of requirements from the API to the library and back, t
 in a shuffle and all heroes at once (core); the questions, the lists, the clips and the
 search in the interface.
 
-**1.21.0: files of community servers.** Deadworks describes how a server tells its players
+**1.0.0.21: files of community servers.** Deadworks describes how a server tells its players
 what they need: rules that a server answers with (`dw_maps`, `dw_addons`, `dw_fastdl`),
 and files packed with zstd or bzip2 under names that contain their checksum.
 `server_files.rs` reads that, believing nothing: names are letters, digits and `_`, sizes
@@ -952,7 +954,7 @@ For a visit `gameinfo.gi` lists `citadel/deadworks_mods` above the mods and name
 the next time DCMM opens, and the mods are on or off as they were before
 (`manager/visits.rs`).
 
-**1.20.0: the public list of community servers.** The comparison with DMM said that its
+**1.0.0.20: the public list of community servers.** The comparison with DMM said that its
 list of servers needs its own server. That was wrong: DMM's server only passes on what the
 Deadworks project publishes, and Deadworks' documentation tells launchers how to use it.
 DCMM asks Deadworks itself: Steam's list with Deadworks' mark says who is up, and the list of those that
@@ -963,7 +965,7 @@ the player's address before joining, which the page says, with a switch beside i
 counts bots beside the players and not among them. The page has two tabs now; joining, the
 row and the maps are shared by both.
 
-**1.19.0: pages of one's own on the profile.** DMM's statistics can be put together from
+**1.0.0.19: pages of one's own on the profile.** DMM's statistics can be put together from
 pieces. Here they are further tabs behind the four that DCMM has, so nobody has to build
 anything to see something, and a new page starts with seven tiles for the same reason. A
 tile has one to three widths that suit it, out of four columns; there is no free height,
@@ -973,19 +975,19 @@ not the page. The tiles show what the tabs show, from the same numbers, so a pag
 the kind of match and the time chosen above it. While a page is changed, a click on a tile
 is meant for the tile and opens nothing.
 
-**1.18.0: where to find an author.** A member's profile on GameBanana has a list of
+**1.0.0.18: where to find an author.** A member's profile on GameBanana has a list of
 contacts that the member wrote: a name at a site it knows, which it turns into a link in
 HTML, a whole address, or a bare name (Discord). Only the address in that link is taken,
 and only `https` pages become links; the rest is text that can be copied. DMM's own
 accounts for authors, with a button for commissions, need its server.
 
-**1.17.0: earlier versions in mod sources.** The format lets a source tell about them
+**1.0.0.17: earlier versions in mod sources.** The format lets a source tell about them
 (`capabilities.releaseHistory`), at an address of each mod or by one pattern for all.
 They are read when somebody opens the list on a mod's page and are not kept. There is no
 button to install one: the format promises nothing about their files, and an update
 would take the newest at once. A version that cannot be read is left out, not the list.
 
-**1.16.0: the game's own files for plugins.** A plugin names kinds of files in its
+**1.0.0.16: the game's own files for plugins.** A plugin names kinds of files in its
 manifest (`"gameFiles": ["vdata_c"]`), somebody sees them in words before adding it, and
 the shell checks each request against that list, not the window. `gamefiles.rs` reads from
 Deadlock's archive and the engine's and from nowhere else: a path cannot lead out of an
@@ -999,7 +1001,7 @@ one of the list. Behind it is the archive every game of the engine has, though, 
 knows no heroes: such skins stood still. An archive says now whether it is the game's
 (`Archive::game`), and nothing depends on the place in the list any more.
 
-**1.15.0: what plugins are told.** `library` said only that something had changed, and a
+**1.0.0.15: what plugins are told.** `library` said only that something had changed, and a
 plugin had to compare lists to find out what. `plugins/happened.ts` compares the window's
 state before and after for all of them: `mods` names what was added, removed, updated and
 switched, `profile` the profile that is used now (which is no switching of mods, although
@@ -1007,13 +1009,13 @@ other ones are on afterwards), and `download` each download that began or is in 
 state. How far one has come changes many times a second and is asked for instead. The
 downloads are a permission of their own.
 
-**1.14.0: marks of updates.** The library always marked mods with a newer file, those
+**1.0.0.14: marks of updates.** The library always marked mods with a newer file, those
 that are switched off as well, and an update leaves a mod switched off that was. What
 the comparison had missed was only that somebody may not want to see the marks. The
 status bar and the Updates filter do not change with the setting: they are where one
 looks for updates.
 
-**1.13.0: `gameinfo.gi` changed outside DCMM.** `perf/outside.rs` keeps the game's file
+**1.0.0.13: `gameinfo.gi` changed outside DCMM.** `perf/outside.rs` keeps the game's file
 without DCMM's lines and with the version of the game it belongs to. What differs from
 that in the same version, compared setting by setting as a shared config is, was changed
 by somebody; another version brings a file of its own, and comments and the order of
@@ -1022,7 +1024,7 @@ so there is nothing to write until an update puts the game's own file there. The
 from before an accepted change is kept as well, because going back to it (by hand or
 with Steam's check of the files) is no change that anybody wants to keep.
 
-**1.12.0: extras that can be put away.** `lib/extras.ts` lists what DCMM does beside
+**1.0.0.12: extras that can be put away.** `lib/extras.ts` lists what DCMM does beside
 looking after mods, by page. One that is put away has no entry in the menu and no
 shortcut; what leads to it from somewhere else still opens it, so there are no dead
 links. Nothing in the game changes with it: the page of the extras asks whether a
@@ -1031,7 +1033,7 @@ says so. "Only mods" is a switch of its own and not a list of all of them, so th
 switching it off brings back exactly what was there; Discord, plugins and sharing match
 data keep their settings and pause.
 
-**1.11.0: mods only when launched from DCMM.** `services/vanilla.rs` sets `gameinfo.gi`
+**1.0.0.11: mods only when launched from DCMM.** `services/vanilla.rs` sets `gameinfo.gi`
 back when the watch over the game sees it close, when DCMM opens, after a launch that
 came to nothing, and when the setting is switched on. The watch looks every ten seconds,
 so somebody who closes the game and presses **Launch modded** at once would have had the
@@ -1039,7 +1041,7 @@ file taken away under the launch: a launch marks itself first, and nothing is se
 until the game was open (or 25 minutes went by). With the setting on, neither the status
 bar nor the dashboard calls the game's own file a fault.
 
-**1.10.0: what the game does not know.** The look into the game's program files that
+**1.0.0.10: what the game does not know.** The look into the game's program files that
 marks commands of the library now goes over every name in the user's own text: of each
 statement, of the commands given to keys and aliases, and of the variables behind
 `toggle` and its kin; names the text makes itself are left out. Only the saved text is
@@ -1050,7 +1052,7 @@ found that way, and `-windowed`, `-preload`, `-refresh` or `-d3d9ex` of old guid
 not. The console does not tell large letters from small ones, so the look does not either
 any more.
 
-**1.9.0: line-ups of a party.** `lineups.rs` takes the API's record of every two heroes
+**1.0.0.9: line-ups of a party.** `lineups.rs` takes the API's record of every two heroes
 on one team and the win rates of the heroes alone. In log-odds, a line-up is the sum of
 its heroes plus what each two of them add to that; for two heroes this comes back to
 their own record. A pair is drawn towards what its heroes do apart by a weight of 200
@@ -1059,13 +1061,13 @@ the answer has 900 KB and most rows a handful of matches. The advice tries every
 hero in each place of a player and compares the means over all line-ups, because nobody
 knows which one the queue will make.
 
-**1.8.0: statistics by time.** `Which` (kind, since, until) replaces the bare kind of
+**1.0.0.8: statistics by time.** `Which` (kind, since, until) replaces the bare kind of
 match in the commands of the player page: the history is filtered here, and the numbers
 per hero, item and person are asked with the API's own limits (its last second counts,
 ours does not). The seasons come from the API's list of them, which has the present one
 and those before it.
 
-**1.7.0: more than 99 VPKs.** The engine mounts `pak01` to `pak99` of a search path, so
+**1.0.0.7: more than 99 VPKs.** The engine mounts `pak01` to `pak99` of a search path, so
 one folder ends there. `deploy_all` cuts the list of VPKs into what each folder has room
 for and makes a deployment of its own out of each share, with a manifest in each folder:
 nothing about placing, renaming and repairing had to change. A mod at the border moves
@@ -1076,7 +1078,7 @@ is a VPK in it, which `ensure_patched` reads off the disk, so a deployment that 
 more or one less is followed by it. Snapshots keep the files of a further folder in one
 of the same name.
 
-**1.6.0: groups in the library.** Going through Deadlock Mod Manager's list of changes
+**1.0.0.6: groups in the library.** Going through Deadlock Mod Manager's list of changes
 once more showed that `FEATURES-VS-DMM.md` had missed some of them; this is the first.
 A profile has groups (`groups.rs`): a name, the mods in it, and whether one of them is
 to be on at random. The window hands the whole list over each time and the core tidies
@@ -1086,9 +1088,9 @@ in the Groups view changes the group, dragging in Load order the order. The rand
 is the skin shuffle's (`shuffle_now`), which now takes pools of any mods; a skin that
 takes part in its hero's own shuffle is left to that.
 
-**1.5.0: parts to choose from, and buttons on websites.** The rest of the "dmm-source"
+**1.0.0.5: parts to choose from, and buttons on websites.** The rest of the "dmm-source"
 format that people meet. An author can name the VPKs in the files as parts, some always
-there, others in groups with how many of each may be chosen; DCMM read these since 1.1.0
+there, others in groups with how many of each may be chosen; DCMM read these since 1.0.0.1
 and did nothing with them. Now the mod's page shows them (`SiteParts.tsx`),
 `Choices::vpks` says which VPKs of which files a choice needs, and the downloads carry
 that list (`FromSite.vpks`), so that whichever file arrives, exactly these VPKs are in
@@ -1098,7 +1100,7 @@ is read back from what is in use (`Choices::chosen`), also for an update.
 Manager's links (`sites::button`); like all links they only show something. The example
 source has a second mod with parts.
 
-**1.4.0: what GameBanana's scan says.** Wanted on 26 December 2026: every file from
+**1.0.0.4: what GameBanana's scan says.** Wanted on 26 December 2026: every file from
 GameBanana is to be scanned before its mod shows up. DCMM cannot look into a file it
 has not downloaded, but GameBanana does, and tells: each file in its answers has the
 state and the result of two looks, one whether the archive can be read and is what its
@@ -1114,7 +1116,7 @@ whoever asked for it: the store, an update, a shared profile, a link. Without a 
 it ends there unless somebody was told and wants it (`unscanned` in the request);
 with a finding it always does.
 
-**1.3.0: plugins.** Wanted on 26 December 2026 together with the mod sources, with
+**1.0.0.3: plugins.** Wanted on 26 December 2026 together with the mod sources, with
 a warning. A plugin is a `.zip` with a manifest and one script
 (`dcmm_core::plugins` reads and keeps them; `docs/plugins` has the format and an
 example). The first design showed the plugin's own page in a sandboxed frame. A page
@@ -1131,7 +1133,7 @@ for each of them; hosts are checked once more in the shell, also after redirects
 (`services::plugins::ask`). A plugin that never stops sending is ended; one that
 never stops computing slows nothing down but itself.
 
-**1.2.0: updates for mods from other sites.** "Check for updates" (and the check at
+**1.0.0.2: updates for mods from other sites.** "Check for updates" (and the check at
 the start) reads the lists of the sites that mods of the library came from again,
 unless that was done in the last five minutes, and `dcmm_core::sites::updates` holds
 them against what is installed. A site says itself when files changed: it gives them
@@ -1143,7 +1145,7 @@ copy of the former version work as they are. It is fetched as the site has it at
 moment. Before mods of a site that DCMM is to ask about are updated there is one
 question (`mayUpdate` in the store's `siting.ts`), which can also leave them out.
 
-**1.1.0: mod sources.** Wanted on 26 December 2026, together with plugins, with a
+**1.0.0.1: mod sources.** Wanted on 26 December 2026, together with plugins, with a
 warning before anything from them is installed. Mods from other sites, in the
 format Deadlock Mod Manager documents for them ("dmm-source", version 1.0), so that a
 site works in both. Written from that description of the format; none of DMM's code.
@@ -1181,7 +1183,7 @@ about Stable. Approved on 26 December 2026 ("publish when ready"). It was built,
 checked and tried on the Windows test PC like every version before it, and then
 announced twice from the same installer: `latest.json` for Experimental, where
 every copy starts and stays unless somebody chooses otherwise, and `stable.json`
-for Stable, which had been empty until then. Features go on as 1.1.0, 1.2.0 and
+for Stable, which had been empty until then. Features go on as 1.0.0.1, 1.0.0.2 and
 so on, on Experimental; Stable gets a version when it is finished and tried.
 
 **0.126.0: clean-up for 1.0, part 5: the log, damaged files, a slow PC.**
@@ -4112,8 +4114,8 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
-**1.30.0: server cards.** A server behind relays has another address after every start.
-Pasting it anew each evening is what 1.29.0 still asked of friends. The host's side, written
+**1.0.0.30: server cards, small mods in them, and new numbers for versions.** A server behind relays has another address after every start.
+Pasting it anew each evening is what 1.0.0.29 still asked of friends. The host's side, written
 by the chat that builds ZZ's mode, puts a small file on the web at every start; DCMM's side
 is this version. The two chats agreed on the file in a document both can read, and hosts
 find it in [SERVER-CARD.md](SERVER-CARD.md).
@@ -4125,7 +4127,7 @@ find it in [SERVER-CARD.md](SERVER-CARD.md).
   the card names, fetches them after a yes, and goes to the address. If the card cannot be
   read, it says why and offers the last address with its time.
 - The card is somebody else's word. It is read over https only, also after a redirect, from
-  no address in the home network, up to 64 KB, for up to ten seconds. The server's address
+  no address in the home network, up to 7 MB, for up to ten seconds. The server's address
   in it has to pass the same check as a typed one. It starts nothing and fetches nothing.
 - Most cards will be on GitHub, and people copy the address of the page they see: of the file,
   or of the repository, where the card is the `server.json`. DCMM turns
@@ -4139,10 +4141,32 @@ find it in [SERVER-CARD.md](SERVER-CARD.md).
   the hideout, and DCMM said nothing, because it waited for a line the game never writes then.
   Now it says that the server is off or has another address.
 - The game looks for a server's files only when it starts. For a server that needs some,
-  Join now offers to close an open game first, as it does since 1.29.0 for servers behind
+  Join now offers to close an open game first, as it does since 1.0.0.29 for servers behind
   relays. Not when the game was started for such a server already: then it has them.
+- While this was being tested, the host's side moved to a secret page: a gist, which only
+  those find who have its address. GitHub's API answers with all files of a gist at once,
+  and with a cut one above a megabyte; then the whole one is read at the address the answer
+  names, which is the one of that very version. The address is a secret, so it is in no
+  message and no log line: `for_log` makes `gist.github.com` of it, errors of the web client
+  are written down without their address, and the list shows it nowhere. A gist has many
+  addresses, and the one behind "Raw" stays at an old version for ever, so what somebody
+  pastes becomes the address of the page.
+- A card can bring small mods with the file itself inside (`server_mods.rs`), because ZZ's
+  mode hides a text of the game that makes no sense there. Deadworks has a way of its own
+  for that, in which the game loads a file while it joins and drops it when it leaves; on
+  the test PC Deadlock crashed in two of five such steps. As a mod that the game loads when
+  it starts it did not. So DCMM lays it into Deadworks' folder before it starts the game for
+  that server and takes it out at the end of the visit, together with the lines in
+  `gameinfo.gi`. That also keeps one server's mod away from the next server.
+- Asked for the same evening: 1.x.0 is a version for Stable, 1.x.1 the same with reported
+  bugs fixed, and a fourth number counts the Experimental ones (`1.0.0.30`). The copies out
+  there cannot read four numbers, so none would ever have updated again. The version files
+  have a new place now, `channels/`, and the old `latest.json` offers this installer a last
+  time under a number of the old kind, 1.30.0. DCMM reads the record such a copy leaves
+  behind in the old way: otherwise it would take the update for one that did not work and
+  start the installer again.
 
-**1.29.0: servers behind Steam's relays.** ZZ runs a mode of his own on his PC and plays it
+**1.0.0.29: servers behind Steam's relays.** ZZ runs a mode of his own on his PC and plays it
 with friends. The server has no open port: players reach it through Valve's relays, by an
 address such as `[A:1:3481551874:53236]` that they typed into the game's console. DCMM took
 that for an IPv6 address, asked it in vain, called the server offline, and gave Steam a link
@@ -4170,8 +4194,8 @@ that leads nowhere.
 - The address of such a server changes at every start, so a server of one's own list can be
   changed now, with a pencil. Before, it had to be forgotten and added again.
 
-**1.28.0: why a community server turns the game away.** On 27 December the test PC joined a
-real community server for the first time, with 1.26.0. DCMM did its part: the list of files,
+**1.0.0.28: why a community server turns the game away.** On 27 December the test PC joined a
+real community server for the first time, with 1.0.0.26. DCMM did its part: the list of files,
 the game started by Steam with `+connect`, the connection made. Then the server and the game
 disagreed about their "class tables" and the game opened the hideout, without a word that a
 player would understand. The server ran another version of Deadlock.
@@ -4195,7 +4219,7 @@ player would understand. The server ran another version of Deadlock.
   that anybody can open without an account. DCMM's warning says whose address it is; these
   files were not fetched.
 
-**1.27.0: reports of a problem.** Asked for on 27 December, before anything newer than
+**1.0.0.27: reports of a problem.** Asked for on 27 December, before anything newer than
 1.0.0 goes to the Stable channel: how does somebody send a file that shows how an error
 happened, and is there a line in the log for every error?
 

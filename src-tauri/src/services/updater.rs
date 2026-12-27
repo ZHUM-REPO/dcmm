@@ -43,7 +43,7 @@ const UPDATES_DIR: &str = "updates";
 /// The version file does not exist.
 const NOTHING_THERE: &str = "no version has been published yet (HTTP 404)";
 
-const USER_AGENT: &str = concat!("DCMM/", env!("CARGO_PKG_VERSION"), " (self-update)");
+const USER_AGENT: &str = concat!("DCMM/", env!("DCMM_VERSION"), " (self-update)");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -196,7 +196,7 @@ pub struct StartOutcome {
 
 /// Whether the update in this folder is newer than the running version.
 fn waits_for(dir: &Path, current: &str) -> bool {
-    matches!(Pending::load(dir), Ok(Some(pending)) if Version::parse(&pending.version) > Version::parse(current))
+    matches!(Pending::load(dir), Ok(Some(pending)) if pending.target() > Version::parse(current))
 }
 
 /// Runs before the window exists. Installs a waiting update, or tidies up
@@ -204,16 +204,13 @@ fn waits_for(dir: &Path, current: &str) -> bool {
 /// update for the next one: the installer could not hand them on.
 pub fn at_start(data_dir: &Path, kind: &InstallKind, enabled: bool, channel: Channel, errand: bool) -> StartOutcome {
     let dir = data_dir.join(UPDATES_DIR);
-    let current = env!("CARGO_PKG_VERSION");
+    let current = env!("DCMM_VERSION");
     if !enabled || !kind.can_install() {
         // Nothing is installed by this copy, but a finished update is still
         // worth reporting and leftovers must not pile up.
         let outcome = match Pending::load(&dir) {
-            Ok(Some(pending)) => match (Version::parse(current), Version::parse(&pending.version)) {
-                (Some(running), Some(target)) if running >= target && !pending.from_version.is_empty() => StartOutcome {
-                    updated_from: Some(pending.from_version),
-                    ..StartOutcome::default()
-                },
+            Ok(Some(pending)) => match (Version::parse(current), pending.target()) {
+                (Some(running), Some(target)) if running >= target => StartOutcome { updated_from: pending.came_from(), ..StartOutcome::default() },
                 _ => StartOutcome::default(),
             },
             _ => StartOutcome::default(),
@@ -294,7 +291,7 @@ impl Updater {
         };
         Ok(Updater {
             status: Mutex::new(UpdateStatus {
-                current: env!("CARGO_PKG_VERSION").to_string(),
+                current: env!("DCMM_VERSION").to_string(),
                 channel: Channel::default(),
                 can_install,
                 cannot_install_reason: reason,
@@ -471,7 +468,7 @@ impl Updater {
     }
 
     async fn round(&self, app: &AppHandle, download: bool, channel: Channel) {
-        let current = env!("CARGO_PKG_VERSION");
+        let current = env!("DCMM_VERSION");
         log::info!("selfupdate: checking {channel} for a version newer than {current}");
         selfupdate::drop_foreign(&self.dir, channel);
         // A version that is downloaded goes on being offered while DCMM looks

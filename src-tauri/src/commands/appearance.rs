@@ -22,7 +22,7 @@ const MAX_STORED: usize = 6 * 1024 * 1024;
 /// A picture from a link, before the interface scales it down.
 const MAX_FETCHED: usize = 25 * 1024 * 1024;
 const JPEG_URL: &str = "data:image/jpeg;base64,";
-const USER_AGENT: &str = concat!("DCMM/", env!("CARGO_PKG_VERSION"), " (background picture)");
+const USER_AGENT: &str = concat!("DCMM/", env!("DCMM_VERSION"), " (background picture)");
 
 fn file(state: &AppState) -> PathBuf {
     state.data_dir.join(FILE)

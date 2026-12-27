@@ -102,7 +102,7 @@ export function useJoin(
    *  `files`: the game looks into the folders with the files of servers. */
   const connect = async (server: JoinTarget, pass: string | null, withMods: boolean, files: boolean) => {
     // A password that cannot be used can be typed again.
-    if ((await run(`join:${server.id}`, () => api.connectServer(server.address, server.name, pass, withMods, files), `Joining ${server.name} through Steam`)) === undefined) return;
+    if ((await run(`join:${server.id}`, () => api.connectServer(server.address, server.name, pass, withMods, files, askedOf(server)), `Joining ${server.name} through Steam`)) === undefined) return;
     setAsking(null);
     setPassword("");
   };
@@ -204,8 +204,16 @@ export function useJoin(
         return;
       }
       const missing = needs.files.filter((f) => f.state !== "here");
-      if (missing.some(canFetch) || (missing.length > 0 && !told.has(askedOf(server)))) setLacking({ server, needs, password: needsPassword });
-      else await goOn(server, needsPassword, modsOn, true);
+      if (missing.some(canFetch) || (missing.length > 0 && !told.has(askedOf(server)))) {
+        setLacking({ server, needs, password: needsPassword });
+        return;
+      }
+      const odd = `${askedOf(server)} ${needs.leftOut.join()}`;
+      if (needs.leftOut.length > 0 && !told.has(odd)) {
+        told.add(odd);
+        toast("warning", `The card of "${server.name}" brings something that cannot be used, so you play without it: ${needs.leftOut.join("; ")}. Tell whoever runs the server.`);
+      }
+      await goOn(server, needsPassword, modsOn, true);
       return;
     }
     const map = mapOf ? mapName(mapOf) : "";

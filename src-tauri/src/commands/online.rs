@@ -1,6 +1,7 @@
 //! Server browser (A2S queries) and Deadlock API statistics.
 
 use crate::commands::game::start_through_steam;
+use crate::commands::servers::mods_of;
 use crate::error::{CmdError, CmdResult};
 use crate::services::{cards, hold, http, links};
 use crate::state::AppState;
@@ -105,11 +106,14 @@ async fn query_one(address: String) -> ServerStatus {
 /// The address of a server, or of its card, in what somebody typed or pasted.
 #[tauri::command]
 pub fn server_address(text: String) -> CmdResult<String> {
-    if server_card::is_card(&text) {
-        let address = text.trim().to_string();
+    if let Some(address) = server_card::typed(&text) {
         http::may_read_card(&server_card::source(&address)?.url).map_err(CmdError::invalid)?;
         log::info!("the address of a server card: {}", server_card::for_log(&address));
         return Ok(address);
+    }
+    // One of a secret page that is not whole: what was typed is not repeated.
+    if server_card::is_secret(&text) {
+        return Err(CmdError::invalid("This is not the whole link of a secret page. It looks like https://gist.github.com/, a name, and a long number."));
     }
     let (address, place) = Place::read(&text).inspect_err(|e| log::info!("not the address of a server: {e}"))?;
     log::info!("the address of a server: {address}{}", if matches!(place, Place::Steam(_)) { ", behind Valve's relays" } else { "" });
@@ -181,9 +185,12 @@ pub async fn playable_maps(state: State<'_, AppState>) -> CmdResult<PlayableMaps
 /// of those the game has to be closed. `with_mods` puts the mods in place
 /// first, for a server whose map comes from one of them. `files`: the server
 /// has files of its own, so the game looks into the folders for those until
-/// it is closed, and has the mods only `with_mods`. `name` is for messages.
+/// it is closed, and has the mods only `with_mods`. `asked_at`: where it was
+/// asked for them, which for one with a card is the card's address. `name` is
+/// for messages.
 #[tauri::command]
-pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, name: String, password: Option<String>, with_mods: bool, files: bool) -> CmdResult<()> {
+#[allow(clippy::too_many_arguments)]
+pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, name: String, password: Option<String>, with_mods: bool, files: bool, asked_at: String) -> CmdResult<()> {
     let place = Place::parse(&address)?;
     let password = password.filter(|p| !p.trim().is_empty());
     let relayed = matches!(place, Place::Steam(_));
@@ -199,16 +206,20 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
             log::info!("server {place}: Deadlock is open, so what it loads stays as it is");
         } else {
             state.launching.begin();
-            let placed = state
+            let mods = if files { mods_of(&state, &asked_at) } else { Vec::new() };
+            let (placed, trouble) = state
                 .run(move |m| {
                     if files {
-                        return m.visit_server(with_mods);
+                        return m.visit_server(with_mods, Some((&asked_at, &mods)));
                     }
                     m.enable_mods()?;
-                    Ok(m.deploy()?.deployed)
+                    Ok((m.deploy()?.deployed, None))
                 })
                 .await?;
             log::info!("server {place}: {placed} mod file(s) in place before joining");
+            if let Some(why) = trouble {
+                links::toast(&app, "warning", format!("Something that this server brings could not be put in place, so you play without it: {why}"));
+            }
         }
     }
     let (citadel, steam_path, options) = state.run(move |m| Ok((m.game().ok().map(|g| g.citadel()), m.game_status().steam_path, m.settings().launch.args(with_mods)))).await?;

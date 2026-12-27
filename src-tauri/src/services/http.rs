@@ -16,7 +16,7 @@ use tokio::io::AsyncWriteExt;
 
 const USER_AGENT: &str = concat!(
     "DCMM/",
-    env!("CARGO_PKG_VERSION"),
+    env!("DCMM_VERSION"),
     " (Deadlock Custom Mod Manager; desktop app)"
 );
 /// JSON responses larger than this are refused.
