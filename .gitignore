@@ -6,6 +6,9 @@ target/
 # Tauri: generated schemas
 src-tauri/gen/
 
+# what Cloudflare's tool leaves while the server runs here
+server/.wrangler/
+
 # screenshots of failed UI checks
 tests/ui/failures/
 
