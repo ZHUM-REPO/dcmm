@@ -17,7 +17,11 @@ export function EndingBar() {
     <div className="game-update-bar" role="status">
       <Bug size={15} aria-hidden />
       <p className="grow">
-        {ending.wentOn ? (
+        {ending.wentOn && ending.page ? (
+          <>
+            <strong>DCMM's window crashed ({when}) and was opened again.</strong> Downloads and mods are not touched by that. With a report it can be repaired.
+          </>
+        ) : ending.wentOn ? (
           <>
             <strong>Something inside DCMM broke ({when}).</strong> DCMM goes on, but it is better to close it and open it again.
           </>

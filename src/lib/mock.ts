@@ -3894,11 +3894,12 @@ const commands: Record<string, (args: Args) => unknown> = {
       short: { text: `${said}\n\`${name}\` goes with this.`, link: `https://github.com/ZHUM-REPO/dcmm/issues/new?title=${encodeURIComponent(a.problem.error?.message ?? "A problem with DCMM")}&body=${encodeURIComponent(said)}` },
     };
   },
-  // ?ended: DCMM did not close as it should. ?ended=crash: and it is known why. ?ended=on: it goes on.
+  // ?ended: DCMM did not close as it should. ?ended=crash: and it is known why. ?ended=on: it goes on. ?ended=page: only its window crashed.
   own_ending: (): Ending | null => {
     if (endingAnswered || !params.has("ended")) return null;
     const how = params.get("ended");
-    return { at: now() - 3600, version: "1.0.0", message: how ? "panicked at crates/dcmm-core/src/vpk.rs:77:5: the tree has no end" : null, detail: how ? "0: dcmm::main" : "", wentOn: how === "on" };
+    if (how === "page") return { at: now() - 5, version: "1.0.0", message: "The page in DCMM's window crashed: its process found no more memory (code 0xe0000008)", detail: "", wentOn: true, page: true };
+    return { at: now() - 3600, version: "1.0.0", message: how ? "panicked at crates/dcmm-core/src/vpk.rs:77:5: the tree has no end" : null, detail: how ? "0: dcmm::main" : "", wentOn: how === "on", page: false };
   },
   own_ending_answered: () => {
     endingAnswered = true;

@@ -184,6 +184,8 @@ export interface Ending {
   detail: string;
   /** DCMM goes on. */
   wentOn: boolean;
+  /** Only the page in the window crashed, and was loaded again. */
+  page: boolean;
 }
 
 /** One result of the connection check. */

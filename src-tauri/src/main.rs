@@ -199,6 +199,7 @@ fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy, zoom: u
     if zoom != 100 {
         commands::appearance::apply_zoom(&window, zoom);
     }
+    services::page::watch(&window);
     Ok(())
 }
 

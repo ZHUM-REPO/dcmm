@@ -7,7 +7,8 @@
 //!
 //! What breaks inside DCMM is written into a second file at once, by the panic
 //! hook in `main.rs`, together with the place in the program. DCMM often goes
-//! on after that, so the window hears of it, too.
+//! on after that, so the window hears of it, too. A crash of the window's own
+//! page (`page.rs`) is written there as well.
 //!
 //! Both stay until the player has said whether they want to report it.
 
@@ -46,6 +47,8 @@ struct Broke {
     trace: String,
     /// How often something broke since then.
     times: u32,
+    /// It was the page in the window, not DCMM itself.
+    page: bool,
 }
 
 /// What the player has not been told, or has not answered.
@@ -61,6 +64,8 @@ pub struct Ending {
     pub detail: String,
     /// DCMM went on after it.
     pub went_on: bool,
+    /// Only the page in the window crashed, and was loaded again.
+    pub page: bool,
 }
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
@@ -114,11 +119,20 @@ pub fn end() {
 /// Something broke. Called by the panic hook, in whatever state DCMM is: it
 /// takes no lock and does not mind when this fails as well.
 pub fn broke(message: &str, trace: &str, version: &str) {
+    note(message, trace, version, false);
+}
+
+/// The page in the window crashed. It hears of it once it is loaded again.
+pub fn page_crashed(why: &str, version: &str) {
+    note(&format!("The page in DCMM's window crashed: {why}"), "", version, true);
+}
+
+fn note(message: &str, trace: &str, version: &str, page: bool) {
     let Some(folder) = FOLDER.get() else { return };
     let file = folder.join(BROKE);
     // The first one is what the others come from.
     let known = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Broke>(&bytes).ok()); // quiet: the log has it already
-    let now = noted(known, message, trace, version, util::now_unix());
+    let now = noted(known, message, trace, version, util::now_unix(), page);
     let _ = serde_json::to_vec_pretty(&now).map(|bytes| std::fs::write(&file, bytes)); // quiet: the log has it already
     if let Some(app) = APP.get().cloned() {
         // Not from here: this thread may hold what the window needs.
@@ -130,7 +144,7 @@ pub fn broke(message: &str, trace: &str, version: &str) {
     }
 }
 
-fn noted(known: Option<Broke>, message: &str, trace: &str, version: &str, now: i64) -> Broke {
+fn noted(known: Option<Broke>, message: &str, trace: &str, version: &str, now: i64, page: bool) -> Broke {
     match known {
         Some(known) => Broke { times: known.times + 1, ..known },
         None => Broke {
@@ -139,6 +153,7 @@ fn noted(known: Option<Broke>, message: &str, trace: &str, version: &str, now: i
             message: message.to_string(),
             trace: trace.chars().take(LONGEST_TRACE).collect(),
             times: 1,
+            page,
         },
     }
 }
@@ -156,9 +171,9 @@ fn told_as(broke: Option<Broke>, unfinished: Option<Running>) -> Option<Ending> 
             let again = if broke.times > 1 { format!("\nIt happened {} times.", broke.times) } else { String::new() };
             // It went on, unless the run it broke in has no end.
             let went_on = before.is_none_or(|before| broke.at < before.started);
-            Some(Ending { at: broke.at, version: broke.version, message: Some(broke.message), detail: format!("{}{again}", broke.trace), went_on })
+            Some(Ending { at: broke.at, version: broke.version, message: Some(broke.message), detail: format!("{}{again}", broke.trace), went_on, page: broke.page })
         }
-        (None, Some(before)) => Some(Ending { at: before.started, version: before.version, message: None, detail: String::new(), went_on: false }),
+        (None, Some(before)) => Some(Ending { at: before.started, version: before.version, message: None, detail: String::new(), went_on: false, page: false }),
         (None, None) => None,
     }
 }
@@ -218,10 +233,12 @@ mod tests {
 
     #[test]
     fn the_first_that_broke_is_what_is_told() {
-        let first = noted(None, "one at a.rs:1", &"x".repeat(9000), "1.27.0", 100);
+        let first = noted(None, "one at a.rs:1", &"x".repeat(9000), "1.27.0", 100, false);
         assert_eq!((first.trace.len(), first.times), (LONGEST_TRACE, 1));
-        let again = noted(Some(first), "two at b.rs:2", "y", "1.27.0", 120);
-        assert_eq!((again.message.as_str(), again.at, again.times), ("one at a.rs:1", 100, 2));
+        let again = noted(Some(first), "two at b.rs:2", "y", "1.27.0", 120, true);
+        assert_eq!((again.message.as_str(), again.at, again.times, again.page), ("one at a.rs:1", 100, 2, false));
+        let page = told_as(Some(noted(None, "the page", "", "1.27.0", 100, true)), None).unwrap();
+        assert!(page.page && page.went_on);
         let of = |before: Option<Running>| told_as(Some(again.clone()), before).unwrap();
         assert!(of(None).went_on && of(None).detail.ends_with("It happened 2 times."));
         assert!(!of(Some(running("s1", 90))).went_on, "the run it broke in has no end");

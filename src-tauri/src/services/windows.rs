@@ -1,9 +1,10 @@
-//! The four things DCMM has to ask Windows itself for, because Rust's library
+//! The five things DCMM has to ask Windows itself for, because Rust's library
 //! has no way to: starting a copy of DCMM with an administrator's rights, a
 //! ping, locking a secret away so that only this Windows account can read it,
-//! and a plain message when DCMM has no window of its own. This is the only
-//! file with `unsafe` in it.
+//! a plain message when DCMM has no window of its own, and word of the web
+//! view when a part of it crashes. This is the only file with `unsafe` in it.
 
+use crate::services::page::Gone;
 use std::ffi::OsStr;
 use std::io;
 use std::net::Ipv4Addr;
@@ -12,13 +13,16 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr::null;
 use std::time::Duration;
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use webview2_com::{take_pwstr, ProcessFailedEventHandler};
+use windows::core::{Interface as _, PWSTR};
 use windows_sys::Win32::Foundation::{LocalFree, WAIT_OBJECT_0};
 use windows_sys::Win32::NetworkManagement::IpHelper::{IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, ICMP_ECHO_REPLY};
 use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO, SW_HIDE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO, SM_SHUTTINGDOWN, SW_HIDE};
 
 /// What Windows answers when the player says No to its question.
 pub const SAID_NO: i32 = 1223;
@@ -133,6 +137,74 @@ pub fn ping(ip: Ipv4Addr, patience: Duration) -> Option<u32> {
         let first = &*(answer.as_ptr() as *const ICMP_ECHO_REPLY);
         (answers > 0 && first.Status == 0).then_some(first.RoundTripTime)
     }
+}
+
+/// Calls `heard` when a process of the web view ends by itself, with a few
+/// words for the log. Not while Windows shuts down, which ends them all.
+///
+/// Has to be called on the thread of the window; `with_webview` does that.
+pub fn on_view_failed(view: &ICoreWebView2Controller, heard: impl Fn(Gone, &str) + 'static) -> windows::core::Result<()> {
+    let listener = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+        // SAFETY: takes a number and gives a number.
+        let shutting_down = unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0;
+        if let Some(args) = args {
+            let (gone, why) = what_failed(&args);
+            if shutting_down {
+                log::info!("Windows shuts down: {why}");
+            } else {
+                heard(gone, &why);
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: both objects are alive, and the web view keeps the listener. The
+    // token would only be needed to stop listening before the window is gone.
+    unsafe { view.CoreWebView2()?.add_ProcessFailed(&listener, &mut token) }
+}
+
+/// Which part of the web view ended, and why.
+fn what_failed(args: &ICoreWebView2ProcessFailedEventArgs) -> (Gone, String) {
+    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED;
+    let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON_UNEXPECTED;
+    let (mut code, mut name) = (0, PWSTR::null());
+    // SAFETY: each call writes one value into the place it is given. The name
+    // belongs to us then, and `take_pwstr` frees it. An older web view that
+    // cannot tell more than the kind says so when it is asked for the rest.
+    let name = unsafe {
+        let mut told = args.ProcessFailedKind(&mut kind);
+        if let Ok(more) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+            told = told.and(more.Reason(&mut reason)).and(more.ExitCode(&mut code)).and(more.ProcessDescription(&mut name));
+        }
+        if let Err(e) = told {
+            log::debug!("the web view does not say everything about it: {e}");
+        }
+        take_pwstr(name)
+    };
+    let gone = match kind {
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => Gone::View,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => Gone::Page,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => Gone::Hangs,
+        _ => Gone::Helper,
+    };
+    let part = match kind {
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "the web view",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => "its process",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED => "the process of a page inside the page",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "the process for the graphics card",
+        _ if name.is_empty() => "a helper",
+        _ => name.as_str(),
+    };
+    let how = match reason {
+        COREWEBVIEW2_PROCESS_FAILED_REASON_UNRESPONSIVE => "does not answer",
+        COREWEBVIEW2_PROCESS_FAILED_REASON_TERMINATED => "was ended from outside",
+        COREWEBVIEW2_PROCESS_FAILED_REASON_CRASHED => "crashed",
+        COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED => "could not be started",
+        COREWEBVIEW2_PROCESS_FAILED_REASON_OUT_OF_MEMORY => "found no more memory",
+        COREWEBVIEW2_PROCESS_FAILED_REASON_PROFILE_DELETED => "lost its folder",
+        _ => "ended unexpectedly",
+    };
+    (gone, format!("{part} {how} (code {code:#x})"))
 }
 
 #[cfg(test)]

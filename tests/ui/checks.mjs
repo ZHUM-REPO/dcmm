@@ -3553,6 +3553,17 @@ try {
     expect((await madeReports()).length === 0, "nothing was made");
   });
   await page.context().close();
+  page = await openApp(browser, "?ended=page", problems);
+  await check("report: after only the window crashed, the bar says that it is open again and nothing is lost", async () => {
+    const bar = page.locator('.game-update-bar:has-text("DCMM\'s window crashed")');
+    await bar.locator(':text("was opened again")').waitFor();
+    await bar.locator('button:has-text("Report it")').click();
+    await reportWindow().locator('.report-error:has-text("found no more memory")').waitFor();
+    await page.keyboard.press("Escape");
+    await bar.locator('button:has-text("Not now")').click();
+    await bar.waitFor({ state: "detached" });
+  });
+  await page.context().close();
 
   // ---- Discord ------------------------------------------------------------------------------
   page = await openApp(browser, "", problems);

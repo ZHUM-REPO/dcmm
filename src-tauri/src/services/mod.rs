@@ -10,6 +10,7 @@ pub mod http;
 pub mod links;
 pub mod match_data;
 pub mod net;
+pub mod page;
 pub mod pc;
 pub mod sessions;
 pub mod plugins;
