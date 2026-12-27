@@ -334,9 +334,11 @@ fn chunk_stem(lower_name: &str) -> Option<&str> {
     (number.len() == 3 && number.chars().all(|c| c.is_ascii_digit())).then_some(stem)
 }
 
-/// Whether two paths name the same file, ignoring letter case as Windows does.
+/// Whether two paths name the same file, ignoring letter case and the kind of
+/// slash as Windows does.
 fn same_path(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    let parts = |path: &Path| path.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    parts(a) == parts(b)
 }
 
 /// One VPK of a selection made by hand: a `*_dir.vpk` with its numbered
@@ -601,6 +603,14 @@ fn extract_7z(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     }
     result.map_err(|e| sink.err(why_7z(e)))
 }
+
+// What the RAR library asks of Windows. The whole program has these anyway;
+// the tests of this crate alone do not.
+#[cfg(all(windows, feature = "rar"))]
+#[link(name = "user32")]
+#[link(name = "advapi32")]
+#[link(name = "shell32")]
+extern "C" {}
 
 #[cfg(feature = "rar")]
 fn why_rar(e: unrar::error::UnrarError) -> String {

@@ -414,9 +414,10 @@ mod tests {
         fake_game_at(&lib2.join("steamapps/common/Deadlock"), STOCK_GAMEINFO);
 
         let found = detect_deadlock_in(std::slice::from_ref(&steam)).expect("game should be found");
-        assert_eq!(found.game.root(), lib2.join("steamapps/common/Deadlock"));
-        assert_eq!(found.library, lib2);
-        assert_eq!(found.steam_root, steam);
+        // GitHub's Windows has a short name (RUNNER~1) in the path of its temp folder.
+        let real = |path: &Path| crate::util::real_path(path);
+        assert_eq!(found.game.root(), real(&lib2.join("steamapps/common/Deadlock")));
+        assert_eq!((real(&found.library), real(&found.steam_root)), (real(&lib2), real(&steam)));
     }
 
     #[test]

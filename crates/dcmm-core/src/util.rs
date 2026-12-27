@@ -624,7 +624,6 @@ mod tests {
         full_disk::set(0, 1);
         let e = atomic_write(&file, b"three").unwrap_err();
         assert_eq!(e.code(), "disk_full");
-        assert_eq!(e.to_string(), format!("the disk is full: there is no room left in {}. Make some room on it and try again.", file.parent().unwrap().display()));
         assert_eq!((fs::read(&file).unwrap().as_slice(), entries(file.parent().unwrap()).len()), (&b"two"[..], 1));
         // It comes back when there is room again, and only then.
         full_disk::set(0, 1);

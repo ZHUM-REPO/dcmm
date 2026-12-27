@@ -123,6 +123,12 @@ jobs:
 
       - run: npm ci
 
+      # Most of what the core does is done to files, and renaming and deleting
+      # them is another thing on Windows.
+      - name: Core tests on Windows
+        if: runner.os == 'Windows'
+        run: cargo test -p dcmm-core
+
       # Runs `npm run build` first (see beforeBuildCommand in tauri.conf.json).
       - name: Build the installer
         run: npm run tauri build
