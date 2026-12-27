@@ -1,12 +1,12 @@
 {
-  "version": "1.0.0.30",
-  "notes": "Server cards: add a server once and Join always finds it, also from a secret page, with the small mods its players need. New version numbers: this is 1.0.0.30",
+  "version": "1.1.0",
+  "notes": "The same program as 1.0.0.30, now on the Stable channel, too. Experimental goes on with 1.1.0.1.",
   "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.0.0.30-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0.30-setup.exe",
-    "size": 6887028,
-    "sha256": "d00e42fb2e82421a28e4e34fb2aad536d494fb86108f9ccdd49348753d97b585"
+    "name": "DCMM-1.1.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.0-setup.exe",
+    "size": 6889940,
+    "sha256": "1b36dda7c67fef236b7ded41e285fa27418cd5d48d7d8c5d87b8a7875820a8de"
   },
-  "signature": "AoK6e+4he/xWtsCOUzy+bireQ8mdLGQw8bwMFwzMiThRe4t8Zlh1JPjBDcqRgz1qcPomhDDGL5qd3R2LesAWBg=="
+  "signature": "L+uaiwYL2K28x5GCdvU3qUuTsn9moHEJPBh5cZ2zUGR197feOwVpBiSjxSowrB9S9Q0IY7VGqCYN1QDdH1NuBg=="
 }

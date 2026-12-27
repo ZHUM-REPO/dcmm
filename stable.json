@@ -1,12 +1,12 @@
 {
-  "version": "1.0.0",
-  "notes": "The first version on the Stable channel",
-  "published": "2026-12-26",
+  "version": "1.1000.0",
+  "notes": "Everything since 1.0.0: mod sources and plugins, more than 99 mods at once, community servers and server cards, statistics by season, a button to report problems, and more.",
+  "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.0.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.0.0-setup.exe",
-    "size": 6272098,
-    "sha256": "cf1accc8a5a9be5da2ef066b7ab4d593bf18061b4d31ae304b9b58414cec70a9"
+    "name": "DCMM-1.1000.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1000.0-setup.exe",
+    "size": 6889940,
+    "sha256": "1b36dda7c67fef236b7ded41e285fa27418cd5d48d7d8c5d87b8a7875820a8de"
   },
-  "signature": "C0N5U4S0PUbgYO1QyE1KQikrQWpEaZb626ISjbXEYvPQj7R73WM4xOz8guVb7swndx+pcMkT1AN433l9c3yMAw=="
+  "signature": "b+uE3GyMoulP3yiOJG7k3J8a73b7XaPqSuGKb8OizhnNJurIv3S8zXM5qCxnn+UZlUWy55PQiIN7sIYX8NSyAQ=="
 }
