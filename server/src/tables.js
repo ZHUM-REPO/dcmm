@@ -1,11 +1,11 @@
-// The tables. Every one is made when it is missing, at the first request after
-// a deployment, so nobody has to prepare the database.
+// The tables. Every one is made when it is missing, so nobody has to prepare
+// anything.
 //
 // Nothing in them says who somebody is. `by` is a scrambled number that DCMM
 // makes anew for every file and every crosshair: it can only tell that the
 // same copy of DCMM voted on the same thing before.
 
-const TABLES = [
+export const TABLES = [
   // One vote of a copy of DCMM about one file of a mod.
   `CREATE TABLE IF NOT EXISTS broken (
     file INTEGER NOT NULL, by TEXT NOT NULL, model INTEGER NOT NULL, mod INTEGER NOT NULL,
@@ -25,22 +25,9 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS likes (
     crosshair INTEGER NOT NULL, by TEXT NOT NULL,
     PRIMARY KEY (crosshair, by)) WITHOUT ROWID`,
+  // The day on which old things were taken away last.
+  "CREATE TABLE IF NOT EXISTS tidied (id INTEGER PRIMARY KEY, day INTEGER NOT NULL)",
 ];
-
-/** Databases that have their tables: one entry while this copy of the server runs. */
-const made = new WeakMap();
-
-/** The database, with its tables. */
-export async function tables(db) {
-  if (!made.has(db)) {
-    const making = db.batch(TABLES.map((sql) => db.prepare(sql)));
-    made.set(db, making);
-    // Did not work: the next request tries again.
-    making.catch(() => made.delete(db));
-  }
-  await made.get(db);
-  return db;
-}
 
 /** Days since 1970: exact enough, and says less than a time. */
 export const today = (now = Date.now()) => Math.floor(now / 86_400_000);

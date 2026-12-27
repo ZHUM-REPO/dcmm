@@ -4,10 +4,10 @@ Three lists that people fill together, without an account: reports of broken mod
 mod a file belongs to, and crosshairs. DCMM works without it; every list only adds
 something.
 
-It is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) with a
-[D1 database](https://developers.cloudflare.com/d1/) and fits into the free plan:
-100,000 requests and 100,000 written rows a day. Above that it pauses until the next day,
-and DCMM goes on without it.
+It is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that keeps its
+lists in one [Durable Object](https://developers.cloudflare.com/durable-objects/) with a
+small SQLite database, and fits into the free plan: 100,000 requests and 100,000 written
+rows a day. Above that it pauses until the next day, and DCMM goes on without it.
 
 ## What it keeps, and what not
 
@@ -36,8 +36,8 @@ Once, in a browser, by the owner of the Cloudflare account:
    see: only this one is needed.
 2. Pick the repository. The project's name is `dcmm`, the root directory is `server`,
    and the deploy command stays `npx wrangler deploy`.
-3. **Save and Deploy**. The database is made by itself, and its tables at the first
-   request.
+3. **Save and Deploy**. The database comes with the server, and its tables are made at
+   the first request.
 4. The address is `https://dcmm.<name>.workers.dev`. Opening it shows the page about what
    the server keeps. The `<name>` is chosen once for the account, and everybody can read
    it in DCMM's source.
@@ -50,12 +50,13 @@ Every push to `main` deploys again. To do that only when something here changed,
 ```bash
 cd server
 npm test              # the whole server against the SQLite that comes with Node
-npx wrangler dev      # runs it here, with a database of its own
+npm ci                # Cloudflare's tool, in the version of the lock file
+npx wrangler dev      # runs the server here, with a database of its own
 ```
 
-`src/index.js` has the addresses, `src/checks.js` refuses what DCMM would not send, and
-each list has a file. What DCMM sends is written in
-`src-tauri/src/services/commons.rs`.
+`src/index.js` counts and passes on what comes in, `src/lists.js` answers it,
+`src/checks.js` refuses what DCMM would not send, and each list has a file. What DCMM
+sends is written in `src-tauri/src/services/commons.rs`.
 
 | Address | What |
 |---|---|

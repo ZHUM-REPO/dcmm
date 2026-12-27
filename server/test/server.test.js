@@ -6,11 +6,12 @@ import { KEPT_DAYS } from "../src/broken.js";
 import { UNLIKED_KEPT, VALUES } from "../src/crosshairs.js";
 import server from "../src/index.js";
 import { today } from "../src/tables.js";
-import { d1 } from "./d1.js";
+import { lists } from "./object.js";
 
 let env;
-beforeEach(() => {
-  env = { DB: d1() };
+beforeEach((t) => {
+  t.mock?.method(console, "log", () => {});
+  env = { LISTS: lists() };
 });
 
 const ask = async (method, path, sent, headers = {}) => {
@@ -21,6 +22,12 @@ const ask = async (method, path, sent, headers = {}) => {
 };
 const get = (path) => ask("GET", path);
 const post = (path, sent) => ask("POST", path, sent);
+/** What happens at the first request of a day. */
+const tidied = async () => {
+  env.LISTS.all("UPDATE tidied SET day = day - 1");
+  env.LISTS.restart();
+  assert.equal((await get("/v1/broken?files=1&build=1")).status, 200);
+};
 /** A scrambled number as DCMM makes them. */
 const by = (n) => `${String(n).padStart(4, "0")}AAAAAAAAAAAAAAAAAA`;
 const vote = (n, file, kind, build = 500) => post("/v1/broken", { model: "Mod", mod: 77, file, kind, build, by: by(n) });
@@ -40,10 +47,10 @@ test("\"it works\" counts for one version of the game, what is broken for all, a
   await vote(2, 10, "crash", 400);
   assert.deepEqual((await get("/v1/broken?files=10&build=500")).body.files[10], { works: 1, crash: 1 });
   assert.deepEqual((await get("/v1/broken?files=10&build=501")).body.files[10], { crash: 1 });
-  await env.DB.prepare("UPDATE broken SET day = ? WHERE by = ?").bind(today() - KEPT_DAYS, by(2)).run();
+  env.LISTS.all("UPDATE broken SET day = ? WHERE by = ?", today() - KEPT_DAYS, by(2));
   assert.deepEqual((await get("/v1/broken?files=10&build=501")).body.files, {});
-  await server.scheduled({}, env);
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM broken").first()).n, 1, "the old one is deleted");
+  await tidied();
+  assert.equal(env.LISTS.all("SELECT COUNT(*) AS n FROM broken")[0].n, 1, "the old one is deleted");
 });
 
 test("a file is known by its checksum once somebody noted it, the best known mod first", async () => {
@@ -73,7 +80,7 @@ test("crosshairs are shared once, liked once, and taken back by whoever shared t
   assert.equal((await post("/v1/crosshairs/1/remove", { by: by(2) })).status, 404, "not theirs");
   assert.deepEqual((await post("/v1/crosshairs/1/remove", { by: by(1) })).body, { ok: true });
   assert.equal((await post("/v1/crosshairs/1/like", { by: by(1), on: true })).status, 404);
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM likes").first()).n, 0);
+  assert.equal(env.LISTS.all("SELECT COUNT(*) AS n FROM likes")[0].n, 0);
 });
 
 test("pages of crosshairs, and what goes when there are far too many", async () => {
@@ -81,19 +88,16 @@ test("pages of crosshairs, and what goes when there are far too many", async () 
   const [one, two, three] = await Promise.all([1, 2, 3].map(async (n) => (await get(`/v1/crosshairs?sort=new&page=${n}`)).body));
   assert.deepEqual([one.crosshairs.length, one.more, two.crosshairs.length, two.more, three.crosshairs.length], [30, true, 5, false, 0]);
   await post("/v1/crosshairs/1/like", { by: by(1), on: true });
-  await env.DB.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO crosshairs (look, by, day) SELECT 'flood ' || i, 'x', 1 FROM n").bind(UNLIKED_KEPT).run();
-  const { log } = console;
-  console.log = () => {};
-  await server.scheduled({}, env);
-  console.log = log;
-  const left = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(id) AS first FROM crosshairs").first();
+  env.LISTS.all("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO crosshairs (look, by, day) SELECT 'flood ' || i, 'x', 1 FROM n", UNLIKED_KEPT);
+  await tidied();
+  const [left] = env.LISTS.all("SELECT COUNT(*) AS n, MIN(id) AS first FROM crosshairs");
   assert.deepEqual({ ...left }, { n: UNLIKED_KEPT + 1, first: 1 }, "the liked one stays, the newest of the others too");
 });
 
 test("a hundred files at once are one statement with few values", async () => {
   const most = [];
-  const { prepare } = env.DB;
-  env.DB = { ...env.DB, prepare: (sql) => ({ ...prepare(sql), bind: (...v) => (most.push(v.length), prepare(sql).bind(...v)) }) };
+  const { sql } = env.LISTS.storage;
+  env.LISTS.storage.sql = { exec: (text, ...values) => (most.push(values.length), sql.exec(text, ...values)) };
   const prints = Array.from({ length: 100 }, (_, i) => i.toString(16).padStart(64, "0"));
   assert.equal((await post("/v1/files", { files: prints.slice(0, 50).map((print, i) => ({ print, model: "Mod", mod: 1, file: i + 1 })) })).status, 200);
   assert.equal(Object.keys((await post("/v1/files/find", { prints })).body.found).length, 50);
@@ -127,13 +131,14 @@ test("what DCMM would not send is refused, and nothing is kept of it", async () 
     assert.ok(body.error.length > 5);
   }
   assert.equal((await post("/v1/files/find", `{"prints":["${"a".repeat(20_000)}"]}`)).status, 413);
+  assert.equal((await ask("POST", "/v1/files/find", "{}", { "content-length": "20000" })).status, 413, "before it is read");
   for (const path of ["/v1/broken?files=&build=1", "/v1/broken?files=1&build=x", "/v1/broken?files=1,a&build=1", "/v1/crosshairs?page=0", "/v1/crosshairs?page=5000"]) assert.equal((await get(path)).status, 400, path);
   for (const path of ["/v2", "/v1/other", "/v1/crosshairs/1/steal"]) assert.equal((await get(path)).status, 404, path);
   assert.equal((await post("/v1/toString", {})).status, 404);
   assert.equal((await ask("DELETE", "/v1/broken")).status, 405);
   // The tables exist after the first good request, and are empty.
   await get("/v1/crosshairs");
-  for (const table of ["broken", "files", "crosshairs", "likes"]) assert.equal((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
+  for (const table of ["broken", "files", "crosshairs", "likes"]) assert.equal(env.LISTS.all(`SELECT COUNT(*) AS n FROM ${table}`)[0].n, 0, table);
 });
 
 test("too many requests from one place are refused, and which place it was is kept nowhere", async () => {
@@ -143,20 +148,53 @@ test("too many requests from one place are refused, and which place it was is ke
   const send = (n) => ask("POST", "/v1/broken", { model: "Mod", mod: 1, file: 1, build: 1, kind: "crash", by: by(n) }, { "cf-connecting-ip": "203.0.113.9" });
   assert.deepEqual([(await send(1)).status, (await send(2)).status, (await send(3)).status], [200, 200, 429]);
   assert.deepEqual(asked, Array(3).fill("203.0.113.9"));
-  const kept = JSON.stringify((await env.DB.prepare("SELECT * FROM broken").all()).results);
+  const kept = JSON.stringify(env.LISTS.all("SELECT * FROM broken"));
   assert.ok(!kept.includes("203.0.113.9"), kept);
 });
 
 test("a database that is down is said without details, and the next request tries again", async (t) => {
-  const good = env.DB;
-  let down = true;
-  env.DB = { prepare: good.prepare, batch: (all) => (down ? Promise.reject(new Error("D1 is down at secret-place")) : good.batch(all)) };
+  const { storage } = env.LISTS;
+  const { sql } = storage;
+  storage.sql = {
+    exec: () => {
+      throw new Error("the disk of secret-place is broken");
+    },
+  };
   const errors = t.mock.method(console, "error", () => {});
   const { status, body } = await get("/v1/crosshairs");
   assert.deepEqual([status, body.error], [500, "The server had a problem. DCMM goes on without it."]);
-  assert.match(errors.mock.calls[0].arguments[0], /GET \/v1\/crosshairs: Error: D1 is down/);
-  down = false;
+  assert.match(errors.mock.calls[0].arguments[0], /GET \/v1\/crosshairs: Error: the disk of secret-place/);
+  storage.sql = sql;
+  env.LISTS.restart();
   assert.equal((await get("/v1/crosshairs")).status, 200);
+});
+
+test("an object that does not answer is the server's problem, not DCMM's", async (t) => {
+  t.mock.method(console, "error", () => {});
+  env.LISTS = { idFromName: () => "x", get: () => ({ fetch: async () => { throw new Error("gone"); } }) };
+  assert.deepEqual([(await get("/v1/crosshairs")).status, (await get("/v1")).status], [500, 200]);
+});
+
+test("old things are taken away once a day, however often Cloudflare starts the object", async () => {
+  const old = () => env.LISTS.all("INSERT INTO broken (file, by, model, mod, kind, build, day) VALUES (1, 'x', 1, 1, 1, 1, 1)");
+  const left = () => env.LISTS.all("SELECT COUNT(*) AS n FROM broken")[0].n;
+  await get("/v1/broken?files=1&build=1");
+  old();
+  env.LISTS.restart();
+  await get("/v1/broken?files=1&build=1");
+  assert.equal(left(), 1, "the same day");
+  await tidied();
+  assert.equal(left(), 0, "the next day");
+});
+
+test("the lists survive a restart, and get neither the address nor the headers of who asks", async () => {
+  await vote(1, 10, "crash");
+  env.LISTS.restart();
+  const { get: object } = env.LISTS;
+  const seen = [];
+  env.LISTS.get = (id) => ({ fetch: (url, init) => (seen.push([url, Object.keys(init)]), object(id).fetch(url, init)) });
+  assert.deepEqual((await ask("GET", "/v1/broken?files=10&build=500", undefined, { "cf-connecting-ip": "203.0.113.9", "user-agent": "me" })).body, { files: { 10: { crash: 1 } } });
+  assert.deepEqual(seen, [["https://lists/v1/broken?files=10&build=500", ["method", "body"]]]);
 });
 
 test("the page says what is kept; answers may be kept for a moment, votes never", async () => {

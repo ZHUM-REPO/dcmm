@@ -34,50 +34,42 @@ function look(values) {
 }
 
 /** `?sort=new|liked&page=1` */
-export async function page(db, query) {
+export function page(db, query) {
   const at = whole(Number(query.get("page") ?? 1), "the page");
   if (at > 1000) throw new Refusal(400, "there are not so many pages");
   const order = query.get("sort") === "new" ? "id DESC" : "likes DESC, id DESC";
-  const { results } = await db.prepare(`SELECT id, look, likes, day FROM crosshairs ORDER BY ${order} LIMIT ? OFFSET ?`).bind(PAGE + 1, (at - 1) * PAGE).all();
-  return { crosshairs: results.slice(0, PAGE).map(({ id, look, likes, day }) => ({ id, values: JSON.parse(look), likes, day })), more: results.length > PAGE };
+  const rows = db.all(`SELECT id, look, likes, day FROM crosshairs ORDER BY ${order} LIMIT ? OFFSET ?`, PAGE + 1, (at - 1) * PAGE);
+  return { crosshairs: rows.slice(0, PAGE).map(({ id, look, likes, day }) => ({ id, values: JSON.parse(look), likes, day })), more: rows.length > PAGE };
 }
 
-export async function add(db, sent) {
+export function add(db, sent) {
   const [values, by] = [look(sent.values), mark(sent.by)];
-  const there = await db.prepare("SELECT id FROM crosshairs WHERE look = ?").bind(values).first();
+  const there = db.first("SELECT id FROM crosshairs WHERE look = ?", values);
   // Somebody had the same idea: it is one crosshair.
   if (there) return { id: there.id, new: false };
-  await db.prepare("INSERT INTO crosshairs (look, by, day) VALUES (?, ?, ?) ON CONFLICT (look) DO NOTHING").bind(values, by, today()).run();
-  const made = await db.prepare("SELECT id FROM crosshairs WHERE look = ?").bind(values).first();
-  return { id: made.id, new: true };
+  const { id } = db.first("INSERT INTO crosshairs (look, by, day) VALUES (?, ?, ?) RETURNING id", values, by, today());
+  return { id, new: true };
 }
 
 /** Only the copy of DCMM that shared it can take it back. */
-export async function remove(db, id, sent) {
-  const { meta } = await db.prepare("DELETE FROM crosshairs WHERE id = ? AND by = ?").bind(whole(id, "the crosshair"), mark(sent.by)).run();
-  if (meta.changes === 0) throw new Refusal(404, "You have no such crosshair there.");
-  await db.prepare("DELETE FROM likes WHERE crosshair = ?").bind(id).run();
+export function remove(db, id, sent) {
+  const [crosshair, by] = [whole(id, "the crosshair"), mark(sent.by)];
+  db.together(() => {
+    if (!db.first("DELETE FROM crosshairs WHERE id = ? AND by = ? RETURNING id", crosshair, by)) throw new Refusal(404, "You have no such crosshair there.");
+    db.all("DELETE FROM likes WHERE crosshair = ?", crosshair);
+  });
   return { ok: true };
 }
 
-export async function like(db, id, sent) {
+export function like(db, id, sent) {
   const [crosshair, by] = [whole(id, "the crosshair"), mark(sent.by)];
   if (typeof sent.on !== "boolean") throw new Refusal(400, "on or off?");
-  if (!(await db.prepare("SELECT id FROM crosshairs WHERE id = ?").bind(crosshair).first())) throw new Refusal(404, "This crosshair is not shared any more.");
-  const change = sent.on ? "INSERT INTO likes (crosshair, by) VALUES (?, ?) ON CONFLICT DO NOTHING" : "DELETE FROM likes WHERE crosshair = ? AND by = ?";
-  await db.batch([
-    db.prepare(change).bind(crosshair, by),
-    db.prepare("UPDATE crosshairs SET likes = (SELECT COUNT(*) FROM likes WHERE crosshair = ?1) WHERE id = ?1").bind(crosshair),
-  ]);
-  const { likes } = await db.prepare("SELECT likes FROM crosshairs WHERE id = ?").bind(crosshair).first();
-  return { likes };
+  if (!db.first("SELECT id FROM crosshairs WHERE id = ?", crosshair)) throw new Refusal(404, "This crosshair is not shared any more.");
+  return db.together(() => {
+    db.all(sent.on ? "INSERT INTO likes (crosshair, by) VALUES (?, ?) ON CONFLICT DO NOTHING" : "DELETE FROM likes WHERE crosshair = ? AND by = ?", crosshair, by);
+    return db.first("UPDATE crosshairs SET likes = (SELECT COUNT(*) FROM likes WHERE crosshair = ?1) WHERE id = ?1 RETURNING likes", crosshair);
+  });
 }
 
-/** Once a day: a flood of crosshairs nobody wanted goes. */
-export async function tidy(db) {
-  const { meta } = await db
-    .prepare("DELETE FROM crosshairs WHERE likes = 0 AND id NOT IN (SELECT id FROM crosshairs WHERE likes = 0 ORDER BY id DESC LIMIT ?)")
-    .bind(UNLIKED_KEPT)
-    .run();
-  return meta.changes;
-}
+/** Once a day: a flood of crosshairs nobody wanted goes. How many there were. */
+export const tidy = (db) => db.all("DELETE FROM crosshairs WHERE likes = 0 AND id NOT IN (SELECT id FROM crosshairs WHERE likes = 0 ORDER BY id DESC LIMIT ?) RETURNING id", UNLIKED_KEPT).length;

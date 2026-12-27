@@ -14,37 +14,38 @@ export const KEPT_DAYS = 120;
  *  version of the game somebody has; what is broken mostly stays broken. */
 export const count = (db, query) => votes(db, numbers(query.get("files"), 100, "files"), whole(Number(query.get("build")), "the build"));
 
-async function votes(db, files, build) {
-  const { results } = await db
-    .prepare(
-      `SELECT file, kind, COUNT(*) AS votes FROM broken
-       WHERE file IN (SELECT value FROM json_each(?)) AND day > ? AND (kind <> ? OR build = ?)
-       GROUP BY file, kind`,
-    )
-    .bind(JSON.stringify(files), today() - KEPT_DAYS, KINDS.works, build)
-    .all();
+function votes(db, files, build) {
+  const rows = db.all(
+    `SELECT file, kind, COUNT(*) AS votes FROM broken
+     WHERE file IN (SELECT value FROM json_each(?)) AND day > ? AND (kind <> ? OR build = ?)
+     GROUP BY file, kind`,
+    JSON.stringify(files),
+    today() - KEPT_DAYS,
+    KINDS.works,
+    build,
+  );
   const answer = {};
-  for (const { file, kind, votes } of results) (answer[file] ??= {})[names[kind]] = votes;
+  for (const { file, kind, votes } of rows) (answer[file] ??= {})[names[kind]] = votes;
   return { files: answer };
 }
 
 /** A vote, a changed one, or (`kind` null) one that is taken back. The answer
  *  is how many said what about the file now. */
-export async function vote(db, sent) {
-  const [file, by] = [whole(sent.file, "the file"), mark(sent.by)];
+export function vote(db, sent) {
+  const [file, by, build] = [whole(sent.file, "the file"), mark(sent.by), whole(sent.build, "the build")];
   if (sent.kind === null) {
-    await db.prepare("DELETE FROM broken WHERE file = ? AND by = ?").bind(file, by).run();
-    return votes(db, [file], whole(sent.build, "the build"));
+    db.all("DELETE FROM broken WHERE file = ? AND by = ?", file, by);
+    return votes(db, [file], build);
   }
   const kind = Object.hasOwn(KINDS, sent.kind) ? KINDS[sent.kind] : 0;
   if (kind === 0) throw new Refusal(400, "there is no such kind of problem");
-  const build = whole(sent.build, "the build");
-  await db
-    .prepare(
-      `INSERT INTO broken (file, by, model, mod, kind, build, day) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (file, by) DO UPDATE SET kind = excluded.kind, build = excluded.build, day = excluded.day`,
-    )
-    .bind(file, by, model(sent.model), whole(sent.mod, "the mod"), kind, build, today())
-    .run();
+  db.all(
+    `INSERT INTO broken (file, by, model, mod, kind, build, day) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (file, by) DO UPDATE SET kind = excluded.kind, build = excluded.build, day = excluded.day`,
+    ...[file, by, model(sent.model), whole(sent.mod, "the mod"), kind, build, today()],
+  );
   return votes(db, [file], build);
 }
+
+/** Votes that do not count any more go. How many there were. */
+export const tidy = (db) => db.all("DELETE FROM broken WHERE day <= ? RETURNING 1 AS gone", today() - KEPT_DAYS).length;
