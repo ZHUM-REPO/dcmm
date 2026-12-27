@@ -1,7 +1,7 @@
 import { Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Community } from "../components/servers/Community";
-import { useJoin, useMaps } from "../components/servers/joining";
+import { useJoin, useMaps, useVersions } from "../components/servers/joining";
 import { ServerRow } from "../components/servers/ServerRow";
 import { Button, Empty, Modal, Notice, PageHead } from "../components/ui";
 import { api } from "../lib/api";
@@ -45,6 +45,7 @@ export function Servers() {
   const [open, setOpen] = useState<string | null>(null);
   const mapState = useMaps();
   const { join, dialog } = useJoin(mapState);
+  const { other, askVersions } = useVersions();
 
   const refresh = useCallback(async (list: SavedServer[]) => {
     if (list.length === 0) return;
@@ -52,12 +53,13 @@ export function Servers() {
     try {
       const results = await api.queryServers(list.map(askedAt));
       setStatus(Object.fromEntries(results.map((r) => [r.address, r])));
+      askVersions(results);
     } catch (e) {
       logger.warn("server query failed", e);
     } finally {
       setQuerying(false);
     }
-  }, []);
+  }, [askVersions]);
 
   // Once, when the list is there and looked at; afterwards on request.
   const asked = useRef(false);
@@ -185,6 +187,7 @@ export function Servers() {
                     askedAt={askedAt(server)}
                     status={s}
                     map={mapState(s?.info?.map)}
+                    otherVersion={other.has(askedAt(server))}
                     open={open === server.id}
                     onOpen={() => setOpen(open === server.id ? null : server.id)}
                     onJoin={() => void join(server, s?.info?.map, s?.info?.password ?? false)}

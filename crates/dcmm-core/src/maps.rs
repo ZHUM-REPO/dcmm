@@ -83,10 +83,20 @@ impl ConsoleLog {
     /// `[A:1:3695290372:49365]`, once the game has written it. The newest
     /// one counts: loading another map starts another server.
     pub fn server(&mut self) -> Result<Option<String>> {
+        let mut found = None;
+        self.news(|lines| found = last_server(lines).or(found.take()))?;
+        if found.is_some() {
+            self.server = found;
+        }
+        Ok(self.server.clone())
+    }
+
+    /// Goes through the whole lines that were written since the last time.
+    pub fn news(&mut self, mut read: impl FnMut(&[u8])) -> Result<()> {
         let mut file = match File::open(&self.path) {
             Ok(file) => file,
             // The game has not written anything yet.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(self.server.clone()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             other => other.ctx("open", &self.path)?,
         };
         let length = file.metadata().ctx("read", &self.path)?.len();
@@ -106,12 +116,10 @@ impl ConsoleLog {
                 None if chunk.len() as u64 == CHUNK => chunk.len(),
                 None => break,
             };
-            if let Some(address) = last_server(&chunk[..whole]) {
-                self.server = Some(address);
-            }
+            read(&chunk[..whole]);
             self.from += whole as u64;
         }
-        Ok(self.server.clone())
+        Ok(())
     }
 }
 

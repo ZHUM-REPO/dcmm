@@ -782,6 +782,15 @@ the game is closed.
   them** goes in as you are. You choose whether your mods are loaded there as well.
   The game looks into those folders only while you play on such a server. **Settings >
   Storage** shows how much space they take and deletes them.
+- **Servers with another version of Deadlock**: after an update of the game, community
+  servers run the old version until whoever hosts them updates them. The game connects to
+  such a server, is turned away, and opens the hideout. DCMM compares the game's own map
+  with the one the server names: a server that differs has the mark **Other version** in
+  the list, and **Join** says so first.
+- **When joining does not work**: DCMM reads in the game's console log what became of it
+  and says why: another version, a wrong password, a full server, no answer. It can do
+  that when DCMM starts the game for the server, which happens with your launch options,
+  or when "Write a console log" is on in them.
 - **Servers and their maps**: the Server Browser says when you do not have the
   map a server plays, looks for it in the store, or switches on the mod it comes
   from before you join. A server's player count opens the list of who is

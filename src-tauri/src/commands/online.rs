@@ -1,17 +1,21 @@
 //! Server browser (A2S queries) and Deadlock API statistics.
 
+use crate::commands::game::start_through_steam;
 use crate::error::{CmdError, CmdResult};
-use crate::services::hold;
+use crate::services::{hold, links};
 use crate::state::AppState;
 use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
 use dcmm_core::community::{self, CommunityServer};
+use dcmm_core::joining::{self, Joining, Outcome};
+use dcmm_core::maps::ConsoleLog;
 use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
 use dcmm_core::lineups::{self, Book, Party};
 use dcmm_core::{steam, util};
 use serde::Serialize;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::net::UdpSocket;
 
@@ -135,16 +139,18 @@ pub async fn playable_maps(state: State<'_, AppState>) -> CmdResult<PlayableMaps
     state.run(|m| m.playable_maps()).await
 }
 
-/// Joins a server through Steam (`steam://connect/...`). `with_mods` puts
-/// the mods in place first, for a server whose map comes from one of them:
-/// Steam starts the game by itself if it is closed. `files`: the server has
+/// Joins a server through Steam. A closed game is started for it, with the
+/// player's launch options; a running one, and one that needs a password, is
+/// told by `steam://connect/...`. `with_mods` puts the mods in place first,
+/// for a server whose map comes from one of them. `files`: the server has
 /// files of its own, so the game looks into the folders for those until it
-/// is closed, and has the mods only `with_mods`.
+/// is closed, and has the mods only `with_mods`. `name` is for messages.
 #[tauri::command]
-pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, password: Option<String>, with_mods: bool, files: bool) -> CmdResult<()> {
+pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, name: String, password: Option<String>, with_mods: bool, files: bool) -> CmdResult<()> {
     let (host, port) = a2s::parse_address(&address)?;
+    let open = hold::game_process_async(&state.manager).await.is_some();
     if with_mods || files {
-        if hold::game_process_async(&state.manager).await.is_some() {
+        if open {
             log::info!("server {host}:{port}: Deadlock is open, so what it loads stays as it is");
         } else {
             state.launching.begin();
@@ -160,14 +166,85 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
             log::info!("server {host}:{port}: {placed} mod file(s) in place before joining");
         }
     }
-    let url = steam::connect_url(&host, port, password.as_deref());
-    log::info!("connecting to server {host}:{port}");
-    app.opener().open_url(url, None::<&str>).map_err(|e| {
-        CmdError::new(
-            "launch",
-            format!("Steam could not be started ({e}). Is Steam installed?"),
-        )
-    })
+    let password = password.filter(|p| !p.trim().is_empty());
+    let (citadel, steam_path, options) = state.run(move |m| Ok((m.game().ok().map(|g| g.citadel()), m.game_status().steam_path, m.settings().launch.args(with_mods)))).await?;
+    let at = format!("{host}:{port}");
+    // The log is looked at from here on: what it holds now is older.
+    let log = citadel.as_deref().map(ConsoleLog::now);
+    log::info!("connecting to server {at} with the game {}", if open { "open" } else { "closed" });
+    if open || password.is_some() {
+        let url = steam::connect_url(&host, port, password.as_deref());
+        app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))?;
+    } else {
+        let options = joining::arguments(options, &at);
+        start_through_steam(&app, steam_path.as_deref(), &options)?;
+        state.sessions.launched(options);
+    }
+    if let Some(log) = log {
+        // The game writes numbers where the address has a name.
+        let looked_up = tokio::net::lookup_host((host.trim_matches(['[', ']']), port)).await.map(|found| found.map(|a| a.to_string()).collect::<Vec<_>>());
+        let looked_up = looked_up.unwrap_or_else(|e| {
+            log::debug!("server {at}: its address could not be looked up: {e}");
+            Vec::new()
+        });
+        watch_joining(&app, log, Joining::new(looked_up.into_iter().chain([at])), name);
+    }
+    Ok(())
+}
+
+/// So long it may take: the game may have to start first.
+const JOINING: Duration = Duration::from_secs(4 * 60);
+
+/// Looks into the game's console log for what became of joining a server, and
+/// tells the player why it did not work.
+fn watch_joining(app: &AppHandle, mut log: ConsoleLog, mut joining: Joining, name: String) {
+    let app = app.clone();
+    let mine = app.state::<AppState>().visits.joined.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        let begun = Instant::now();
+        let mut seen = false;
+        while begun.elapsed() < JOINING {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let state = app.state::<AppState>();
+            if state.visits.joined.load(Ordering::SeqCst) != mine {
+                log::debug!("joining \"{name}\": another server is being joined");
+                return;
+            }
+            let looked = tauri::async_runtime::spawn_blocking(move || {
+                let mut outcome = None;
+                let read = log.news(|lines| {
+                    if outcome.is_none() {
+                        outcome = joining.read(&String::from_utf8_lossy(lines));
+                    }
+                });
+                (log, joining, outcome, read)
+            })
+            .await;
+            let (outcome, read);
+            (log, joining, outcome, read) = match looked {
+                Ok(all) => all,
+                Err(e) => return log::error!("joining \"{name}\": reading the console log crashed: {e}"),
+            };
+            if let Err(e) = read {
+                return log::warn!("joining \"{name}\": the console log cannot be read, so nobody knows how it went: {e}");
+            }
+            match outcome {
+                Some(Outcome::There) => return log::info!("joining \"{name}\": the game is on the server, after {} s", begun.elapsed().as_secs()),
+                Some(Outcome::Left) => return log::info!("joining \"{name}\": the game went somewhere else"),
+                Some(Outcome::Away(why)) => {
+                    log::warn!("joining \"{name}\": the game could not stay there: {why:?}");
+                    return links::toast(&app, "warning", why.say(&name));
+                }
+                None => {}
+            }
+            let open = hold::game_process_async(&state.manager).await.is_some();
+            if seen && !open {
+                return log::info!("joining \"{name}\": Deadlock was closed before it was clear how it went");
+            }
+            seen |= open;
+        }
+        log::info!("joining \"{name}\": the game's console log says nothing about it. It is only written with the launch option \"Write a console log\", or when DCMM starts the game for a server");
+    });
 }
 
 /// Hero list (names, icons) from the Deadlock API, cached for the session.

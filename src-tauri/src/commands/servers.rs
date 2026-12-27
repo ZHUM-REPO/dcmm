@@ -19,7 +19,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter as _, State as TauriState};
@@ -29,6 +29,8 @@ pub const EVENT_PROGRESS: &str = "servers://progress";
 const INTERFACE_URL: &str = "https://api.deadworks.net/api/bootstrap";
 /// Its file is far smaller.
 const MOST_INTERFACE: u64 = 256 << 20;
+/// So many servers are asked for their version at a time.
+const MOST_ASKED: usize = 60;
 
 /// What a server said when it was asked last; only this is fetched.
 #[derive(Clone)]
@@ -46,6 +48,8 @@ pub struct Visits {
     /// One at a time looks at the files or changes them.
     files: tokio::sync::Mutex<()>,
     cancel: AtomicBool,
+    /// How many servers were joined: a newer one ends watching the one before.
+    pub(crate) joined: AtomicU64,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,22 +108,57 @@ async fn with_record<T: Send + 'static>(state: &AppState, work: impl FnOnce(&Gam
     .map_err(|e| CmdError::new("internal", format!("the work on the files stopped: {e}")))?
 }
 
+/// What a server says it needs; `None`: it does not say.
+async fn needs_of(address: &str) -> Option<Needs> {
+    for _ in 0..2 {
+        match ask(address, a2s::rules_request, true).await {
+            Ok((_, Response::Rules(list))) => return server_files::read(&list),
+            Ok(_) => return None,
+            Err(reason) => log::debug!("server {address}: no rules: {reason}"),
+        }
+    }
+    None
+}
+
+/// Which of these servers run another version of the game: they have one of
+/// its own maps, and it is not the one that is here. Joining them ends in the
+/// hideout again.
+#[tauri::command]
+pub async fn servers_of_other_versions(state: TauriState<'_, AppState>, addresses: Vec<String>) -> CmdResult<Vec<String>> {
+    let addresses: Vec<String> = addresses.into_iter().take(MOST_ASKED).collect();
+    let answers = futures_util::future::join_all(addresses.iter().map(|a| needs_of(a))).await;
+    let asked = addresses.len();
+    let maps: Vec<(String, Vec<Piece>)> = addresses
+        .into_iter()
+        .zip(answers)
+        .filter_map(|(address, needs)| Some((address, needs?.pieces.into_iter().filter(server_files::is_the_games).collect::<Vec<_>>())))
+        .filter(|(_, maps)| !maps.is_empty())
+        .collect();
+    if maps.is_empty() {
+        log::debug!("{asked} server(s) asked for their version: none names a map of the game");
+        return Ok(Vec::new());
+    }
+    let _one = state.visits.files.lock().await;
+    let other = with_record(&state, move |game, record| {
+        let mut other = Vec::new();
+        for (address, maps) in maps {
+            // Reading a map takes a moment, once after each update of the game.
+            if maps.iter().map(|m| record.state(game, m)).collect::<dcmm_core::Result<Vec<_>>>()?.contains(&State::OtherGame) {
+                other.push(address);
+            }
+        }
+        Ok(other)
+    })
+    .await?;
+    log::info!("{asked} server(s) asked for their version: {} run another one than this game", other.len());
+    Ok(other)
+}
+
 /// Which files a server needs its players to have, and which of them are here.
 /// `None`: it does not say, so it is of another kind.
 #[tauri::command]
 pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> CmdResult<Option<ServerNeeds>> {
-    let mut rules = None;
-    for _ in 0..2 {
-        match ask(&address, a2s::rules_request, true).await {
-            Ok((_, Response::Rules(list))) => {
-                rules = Some(list);
-                break;
-            }
-            Ok(_) => break,
-            Err(reason) => log::debug!("server {address}: no rules: {reason}"),
-        }
-    }
-    let Some(needs) = rules.as_deref().and_then(server_files::read) else {
+    let Some(needs) = needs_of(&address).await else {
         log::info!("server {address} does not say which files it needs");
         return Ok(None);
     };
@@ -149,11 +188,12 @@ pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> C
         .map(|(p, s)| FileView { kind: p.kind, name: p.name.clone(), size: p.size, state: *s, offered: if p.kind == Kind::Interface { asked.interface.is_some() } else { from.is_some() } })
         .collect();
     log::info!(
-        "server {address} needs {} file(s), {} of them are here; they come from {}{}",
+        "server {address} needs {} file(s), {} of them are here; they come from {}{}{}",
         files.len(),
         files.iter().filter(|f| f.state == State::Here).count(),
         from.as_ref().map_or("nowhere", |u| u.as_str()),
-        if asked.needs.incomplete { ", and it uses more than it says" } else { "" }
+        if asked.needs.incomplete { ", and it uses more than it says" } else { "" },
+        if files.iter().any(|f| f.state == State::OtherGame) { "; it runs another version of the game" } else { "" }
     );
     let incomplete = asked.needs.incomplete;
     state.visits.asked.lock().unwrap_or_else(PoisonError::into_inner).insert(address, asked);

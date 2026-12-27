@@ -341,7 +341,7 @@ pub fn write(library: std::result::Result<&mut Manager, String>, folder: &Path, 
         let error = problem.error.clone().map(|f| report::Fault { message: private.clean(&f.message), ..f });
         let clean = Problem { wrote: private.clean(&problem.wrote), error, ..Problem::default() };
         let pc = request.about.first().map(|line| format!(", {line}")).unwrap_or_default();
-        report::short(&clean, &format!("{about}{}", private.clean(&pc)), &path.file_name().unwrap_or_default().to_string_lossy())
+        report::short(&clean, &format!("{about}{}", private.clean(&pc)), Some(&path.file_name().unwrap_or_default().to_string_lossy()))
     });
     Ok(Bundle { path: path.display().to_string(), bytes, entries, dump_note, short })
 }

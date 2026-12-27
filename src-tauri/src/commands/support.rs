@@ -6,7 +6,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::ending::{self, Ending};
 use crate::services::{pc, steam_account};
 use crate::state::{lock, AppState, SharedManager};
-use dcmm_core::report::{Private, Problem};
+use dcmm_core::report::{self, Fault, Private, Problem};
 use dcmm_core::support::{self, Bundle, Dump, Request};
 use dcmm_core::util;
 use serde::Serialize;
@@ -177,9 +177,8 @@ pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
     } else {
         ""
     };
-    let text = format!(
-        "DCMM could not start.\n\n{why}{hint}\n\nDo you want to report this? DCMM then saves a file with its log and opens the page for reports. Your mods and settings are not changed."
-    );
+    let then = if app.is_some() { "saves a file with its log and opens the page for reports" } else { "opens the page for reports, filled in" };
+    let text = format!("DCMM could not start.\n\n{why}{hint}\n\nDo you want to report this? DCMM then {then}. Your mods and settings are not changed.");
     #[cfg(windows)]
     let wanted = crate::services::windows::ask("Deadlock Custom Mod Manager", &text);
     // There is no message without a window elsewhere: who starts it reads this.
@@ -188,13 +187,28 @@ pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
         eprintln!("{text}");
         false
     };
-    let Some(app) = app.filter(|_| wanted) else { return };
+    if !wanted {
+        return;
+    }
+    let error = Fault { message: why.to_string(), code: "start".into(), at: util::now_unix(), ..Fault::default() };
+    let mut problem = Problem { wrote: "DCMM did not start.".into(), error: Some(error), ..Problem::default() };
+    let Some(app) = app else {
+        // So early that nobody knows a folder to write to: the page alone.
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+        let private = Private::new(home.as_deref().map(Path::new));
+        if let Some(error) = &mut problem.error {
+            error.message = private.clean(&error.message);
+        }
+        let about = format!("DCMM {} on {} {}, {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, pc::system());
+        if let Err(e) = tauri_plugin_opener::open_url(report::short(&problem, &private.clean(&about), None).link, None::<&str>) {
+            log::error!("the page for reports could not be opened: {e}");
+        }
+        return;
+    };
     let (data_dir, log_dir) = match crate::folders(app) {
         Ok(folders) => folders,
         Err(e) => return log::error!("the report cannot be written: {e}"),
     };
-    let error = dcmm_core::report::Fault { message: why.to_string(), code: "start".into(), at: util::now_unix(), ..Default::default() };
-    let problem = Problem { wrote: "DCMM did not start.".into(), error: Some(error), ..Problem::default() };
     let facts = Facts::gather(app, &data_dir, &log_dir);
     match facts.write(Err("DCMM did not start".into()), &easy_folder(app, &data_dir), false, Some(&problem)) {
         Ok(made) => {

@@ -649,14 +649,17 @@ export const api = {
   /** `withMods`: puts the mods in place first, when the server's map is a mod. */
   /** Which files a server needs its players to have; null when it does not say. */
   serverNeeds: (address: string) => call<ServerNeeds | null>("server_needs", { address }),
+  /** Those that run another version of the game than the one here. */
+  serversOfOtherVersions: (addresses: string[]) => call<string[]>("servers_of_other_versions", { addresses }),
   /** `anyway`: names of files that may be another build than the server's. */
   fetchServerFiles: (address: string, anyway: string[]) => call<void>("fetch_server_files", { address, anyway }),
   cancelServerFiles: () => call<void>("cancel_server_files"),
   serverFilesKept: () => call<{ files: number; bytes: number }>("server_files_kept"),
   clearServerFiles: () => call<number>("clear_server_files"),
   /** `files`: the server has files of its own, so the game looks into their folders. */
-  connectServer: (address: string, password: string | null, withMods: boolean, files: boolean) =>
-    call<void>("connect_server", { address, password, withMods, files }),
+  /** `name`: for the message when the server turns the game away. */
+  connectServer: (address: string, name: string, password: string | null, withMods: boolean, files: boolean) =>
+    call<void>("connect_server", { address, name, password, withMods, files }),
   serverPlayers: (address: string) => call<ServerPlayer[]>("server_players", { address }),
   playableMaps: () => call<PlayableMaps>("playable_maps"),
   /** The fonts a mod brings, and whether the game has them. */

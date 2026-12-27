@@ -10,7 +10,7 @@ import type { CommunityServer, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { Button, Empty, Notice, Spinner } from "../ui";
 import { countryName } from "./countries";
-import { type JoinTarget, type MapState, mapName } from "./joining";
+import { type JoinTarget, type MapState, mapName, useVersions } from "./joining";
 import { ServerRow } from "./ServerRow";
 
 const HOSTING = "https://docs.deadworks.net/guides/server-hosting/";
@@ -65,6 +65,7 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
   };
   const list = useAsync(() => api.communityServers(), [], "community servers");
   const [status, setStatus] = useState<Record<string, ServerStatus>>({});
+  const { other, askVersions } = useVersions();
   const [asking, setAsking] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -78,13 +79,14 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
         const some = await api.queryServers(servers.slice(i, i + AT_ONCE).map((s) => s.askedAt));
         if (round.current !== mine) return;
         setStatus((known) => ({ ...known, ...Object.fromEntries(some.map((s) => [s.address, s])) }));
+        askVersions(some);
       }
     } catch (e) {
       logger.warn("community servers: they could not be asked", e);
     } finally {
       if (round.current === mine) setAsking(false);
     }
-  }, []);
+  }, [askVersions]);
   useEffect(() => {
     // Nobody has to answer who is not shown.
     if (view.ping && list.data) void ask(list.data.filter((s) => view.homes || !s.atHome));
@@ -145,6 +147,7 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
         status={answer}
         listed={s}
         map={mapState(map)}
+        otherVersion={other.has(s.askedAt)}
         open={open === s.address}
         onOpen={() => setOpen(open === s.address ? null : s.address)}
         onJoin={() => void join(target, map, answer?.info?.password ?? false)}

@@ -41,7 +41,7 @@ export interface CommunityServer {
 
 /** `older`: another version of it is here. `yours`: a map of that name that
  *  DCMM did not put there, so it is left alone. */
-export type ServerFileState = "here" | "missing" | "older" | "yours";
+export type ServerFileState = "here" | "missing" | "older" | "yours" | "otherGame";
 
 /** A file that a community server needs its players to have. */
 export interface ServerFile {

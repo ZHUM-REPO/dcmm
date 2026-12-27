@@ -770,6 +770,7 @@ fn main() {
             commands::perf::perf_text,
             commands::online::connect_server,
             commands::servers::server_needs,
+            commands::servers::servers_of_other_versions,
             commands::servers::fetch_server_files,
             commands::servers::cancel_server_files,
             commands::servers::server_files_kept,

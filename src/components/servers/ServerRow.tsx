@@ -1,6 +1,6 @@
 // One server of a list: what it said about itself, and the way in.
 
-import { ChevronDown, ChevronUp, Copy, Lock, LogIn, Map as MapIcon, Package, Wifi, WifiOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, History, Lock, LogIn, Map as MapIcon, Package, Wifi, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, copyText } from "../../lib/api";
 import { matchLength, plural } from "../../lib/format";
@@ -58,6 +58,8 @@ interface Props {
   /** What the public list says, until the server answers. */
   listed?: CommunityServer;
   map: MapState;
+  /** It runs another version of the game than the one here. */
+  otherVersion?: boolean;
   open: boolean;
   onOpen: () => void;
   onJoin: () => void;
@@ -65,7 +67,7 @@ interface Props {
   children?: ReactNode;
 }
 
-export function ServerRow({ server, askedAt = server.address, status: s, listed, map, open, onOpen, onJoin, children }: Props) {
+export function ServerRow({ server, askedAt = server.address, status: s, listed, map, otherVersion = false, open, onOpen, onJoin, children }: Props) {
   const busy = useApp((state) => state.busy[`join:${server.id}`]);
   const toast = useApp((state) => state.toast);
   const showInstalled = useApp((state) => state.showInstalled);
@@ -85,6 +87,11 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
             {s?.info?.password && (
               <Badge tone="warning">
                 <Lock size={11} aria-hidden /> Password
+              </Badge>
+            )}
+            {otherVersion && (
+              <Badge tone="warning" title="One of Deadlock's own maps is another one there than here, so the server runs another version of the game. Joining most likely ends in the hideout until both have the same.">
+                <History size={11} aria-hidden /> Other version
               </Badge>
             )}
             {listed?.addons && (

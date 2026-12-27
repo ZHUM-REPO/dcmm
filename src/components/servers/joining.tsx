@@ -1,10 +1,10 @@
 // Joining a server: does it need files, is its map here, does it ask for a
 // password, and do the mods have to be in place?
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { logger } from "../../lib/log";
-import type { InstalledMod, PlayableMaps, ServerNeeds } from "../../lib/types";
+import type { InstalledMod, PlayableMaps, ServerNeeds, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { activeProfile } from "../../store/selectors";
 import { Button, Modal } from "../ui";
@@ -48,6 +48,21 @@ export function useMaps(): (map: string | undefined) => MapState {
   };
 }
 
+/** Which servers run another version of the game: they are asked after they
+ *  answered, because it can take a moment. */
+export function useVersions(): { other: ReadonlySet<string>; askVersions: (answered: ServerStatus[]) => void } {
+  const [other, setOther] = useState<ReadonlySet<string>>(new Set());
+  const askVersions = useCallback((answered: ServerStatus[]) => {
+    const addresses = answered.filter((s) => s.online).map((s) => s.address);
+    if (addresses.length === 0) return;
+    api
+      .serversOfOtherVersions(addresses)
+      .then((found) => setOther((known) => new Set([...[...known].filter((a) => !addresses.includes(a)), ...found])))
+      .catch((e: unknown) => logger.warn("which servers run another version of the game is not known", e));
+  }, []);
+  return { other, askVersions };
+}
+
 /** Servers of which the player knows that something is missing that cannot be
  *  fetched: said once is enough, for as long as the window is there. */
 const told = new Set<string>();
@@ -69,7 +84,7 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
   /** `withMods`: a map that comes from a mod is only there when the mods are.
    *  `files`: the game looks into the folders with the files of servers. */
   const connect = async (server: JoinTarget, pass: string | null, withMods: boolean, files: boolean) => {
-    await run(`join:${server.id}`, () => api.connectServer(server.address, pass, withMods, files), `Joining ${server.name} through Steam`);
+    await run(`join:${server.id}`, () => api.connectServer(server.address, server.name, pass, withMods, files), `Joining ${server.name} through Steam`);
     setAsking(null);
     setPassword("");
   };

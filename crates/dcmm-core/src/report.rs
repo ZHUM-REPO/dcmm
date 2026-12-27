@@ -234,8 +234,9 @@ fn begun(text: &str, most: usize) -> String {
 }
 
 /// The report in short: for the page it goes to, and to be copied into a chat.
-/// `file` is the name of the bundle, `about` one line on DCMM and the PC.
-pub fn short(problem: &Problem, about: &str, file: &str) -> Short {
+/// `file` is the name of the bundle, if there is one; `about` one line on DCMM
+/// and the PC.
+pub fn short(problem: &Problem, about: &str, file: Option<&str>) -> Short {
     let wrote = problem.wrote.trim();
     // Between these marks a name with an "@" calls nobody.
     let error = problem.error.as_ref().map(|f| {
@@ -254,7 +255,8 @@ pub fn short(problem: &Problem, about: &str, file: &str) -> Short {
         Some(line) => begun(line, 60),
         None => "A problem with DCMM".to_string(),
     };
-    let last = format!("Please drag `{file}` into this box: it says why. DCMM just showed you where it is.");
+    let none = || "There is none: DCMM could not open.".to_string();
+    let last = file.map_or_else(none, |file| format!("Please drag `{file}` into this box: it says why. DCMM just showed you where it is."));
     // As much of the words and of the message as a link has room for.
     let begins = format!("{REPOSITORY}/issues/new?title={}&body=", util::percent_encode(&title, ""));
     let (mut words, mut said) = (wrote.to_string(), begun(message, 400));
@@ -271,7 +273,7 @@ pub fn short(problem: &Problem, about: &str, file: &str) -> Short {
             longer.clear();
         }
     };
-    Short { text: body(wrote, &begun(message, 1000), &format!("`{file}` goes with this.")), link }
+    Short { text: body(wrote, &begun(message, 1000), &file.map_or_else(none, |file| format!("`{file}` goes with this."))), link }
 }
 
 #[cfg(test)]
@@ -352,11 +354,14 @@ mod tests {
     #[test]
     fn the_link_stays_short_whatever_is_written() {
         let fault = Fault { message: "\"Haze in blue\" failed: the disk is full.\nAnd more.".into(), code: "io".into(), at: 0, page: "Downloads".into(), detail: String::new() };
-        let of = |wrote: &str, error: Option<Fault>| short(&Problem { wrote: wrote.into(), error, ..Problem::default() }, "DCMM 1.27.0, windows x86_64", "dcmm-report-x.zip");
+        let of = |wrote: &str, error: Option<Fault>| short(&Problem { wrote: wrote.into(), error, ..Problem::default() }, "DCMM 1.27.0, windows x86_64", Some("dcmm-report-x.zip"));
         let plain = of("I clicked & waited.", Some(fault.clone()));
         assert!(plain.link.starts_with("https://github.com/ZHUM-REPO/dcmm/issues/new?title=%22Haze%20in%20blue%22%20failed%3A%20the%20disk%20is%20full.&body=%2A%2AWhat%20I%20was%20doing%2A%2A%0AI%20clicked%20%26%20waited."), "{}", plain.link);
         assert!(plain.link.contains("dcmm-report-x.zip") && !plain.link.contains(['\n', '"', ' ']));
         assert!(plain.text.contains("I clicked & waited.\n") && plain.text.contains("```\n\"Haze in blue\" failed: the disk is full.\nAnd more.\n```\n`io`, on the page \"Downloads\", ") && plain.text.contains("`dcmm-report-x.zip` goes with this."));
+        // DCMM could not open, so there is no file to ask for.
+        let bare = short(&Problem { error: Some(fault.clone()), ..Problem::default() }, "DCMM 1.28.0", None);
+        assert!(!bare.link.contains("Please%20drag") && bare.text.contains("There is none: DCMM could not open."), "{}", bare.text);
         let crabs = Fault { message: "🦀".repeat(4000), page: "Launch options".into(), ..fault.clone() };
         for (wrote, error) in [("x".repeat(9000), None), ("كان يعمل ثم توقف ".repeat(300), Some(fault)), ("🦀".repeat(3000), Some(crabs.clone())), (String::new(), Some(crabs))] {
             let made = of(&wrote, error);

@@ -340,7 +340,7 @@ pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
 /// Asks Steam to start Deadlock. With launch options Steam's own program is
 /// called where it is known; without any, or if that fails, a `steam://` link
 /// does it.
-fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String]) -> CmdResult<()> {
+pub(crate) fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String]) -> CmdResult<()> {
     let shown = dcmm_core::launch::join(options);
     if !options.is_empty() {
         if let Some(program) = steam.and_then(|root| steam::program(Path::new(root))) {

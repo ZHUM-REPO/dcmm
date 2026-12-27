@@ -53,6 +53,7 @@ pub mod heropics;
 pub mod herosounds;
 pub mod hide;
 pub mod interchange;
+pub mod joining;
 pub mod launch;
 pub mod linking;
 pub mod lineups;

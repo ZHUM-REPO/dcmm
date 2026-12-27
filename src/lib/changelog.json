@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.28.0",
+    "date": "2026-12-27",
+    "added": [
+      "The Server Browser marks servers that run another version of Deadlock than you do, and says so before you join: the game would connect, be turned away and open the hideout.",
+      "When a server turns your game away, DCMM says why: another version, a wrong password, a full server, or no answer."
+    ],
+    "changed": [
+      "A closed game that DCMM starts for a server starts with your launch options."
+    ],
+    "fixed": [
+      "When DCMM could not open its window at all, the question whether to report that did nothing in some cases. Now it opens the page for reports, filled in."
+    ]
+  },
+  {
     "version": "1.27.0",
     "date": "2026-12-27",
     "added": [

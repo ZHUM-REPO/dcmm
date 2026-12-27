@@ -4112,6 +4112,31 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.28.0: why a community server turns the game away.** On 27 December the test PC joined a
+real community server for the first time, with 1.26.0. DCMM did its part: the list of files,
+the game started by Steam with `+connect`, the connection made. Then the server and the game
+disagreed about their "class tables" and the game opened the hideout, without a word that a
+player would understand. The server ran another version of Deadlock.
+
+- Nothing in the public list tells the version: it says "48", the number of the network
+  protocol, for every server. But a Deadworks server names its maps with checksums, the
+  game's own among them. When Valve's `dl_midtown` there is not the one here, the versions
+  differ. (The same map does not prove the same version: an update can leave it alone.)
+  Both servers that answered that day had another one.
+- The list asks each server for that after it answered, and marks it. Reading the own map
+  (1.2 GB) for its checksum takes some seconds, once after each update; the result is kept
+  with the file's size and date, as before.
+- DCMM joins a server with the game closed the way it starts the game otherwise, so the
+  launch options count, and `-condebug` makes the game write its console log. There the
+  reason stands: `NETWORK_DISCONNECT_DIFFERENTCLASSTABLES`. DCMM looks for it for four
+  minutes and says it in a sentence. A server with a password, and a game that is open, are
+  still told by `steam://connect`; then it only works when the log is written anyway.
+- The message at a failed start was tried in Wine that day: when DCMM fails so early that no
+  folder is known, "Yes, report it" did nothing. It opens the filled-in page now.
+- One of the two servers with files of their own had them on a "quick tunnel" address
+  that anybody can open without an account. DCMM's warning says whose address it is; these
+  files were not fetched.
+
 **1.27.0: reports of a problem.** Asked for on 27 December, before anything newer than
 1.0.0 goes to the Stable channel: how does somebody send a file that shows how an error
 happened, and is there a line in the log for every error?

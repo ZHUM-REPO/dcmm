@@ -3395,6 +3395,8 @@ try {
     const ready = reportReady();
     await ready.locator('.notice-success:has-text("dcmm-report-2026-12-23_14-00-00.zip")').waitFor();
     await ready.locator('li:has-text("Everybody can read the page")').waitFor();
+    // The window says that the file is there, then the folder and the page open.
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.length > 0 && window.__dcmmPreview.revealed.length > 0);
     const [{ problem, folder, withDump }] = await madeReports();
     expect(problem.wrote === "I clicked Update all." && folder === null && withDump === false, JSON.stringify({ wrote: problem.wrote, folder, withDump }));
     expect(problem.error.code === "io" && problem.error.page === "Mods Library" && Math.abs(problem.error.at - Date.now() / 1000) < 60, JSON.stringify(problem.error));
@@ -6586,6 +6588,21 @@ try {
     await row.locator('button:has-text("Delete them")').click();
     await page.click('.modal-foot button:has-text("Delete")');
     await row.waitFor({ state: "detached" });
+  });
+  await check("servers: one with another version of the game is marked in the list, and joining it says what will happen", async () => {
+    await nav(page, "Server Browser");
+    await serverRow("Tournament practice").locator('.badge:has-text("Other version")').waitFor();
+    expect((await page.locator('.server-entry .badge:has-text("Other version")').count()) === 1, "only that one");
+    await serverRow("Tournament practice").locator('button:has-text("Join")').click();
+    const dialog = page.locator(`.modal:has(h2:text-is('Join "Tournament practice"?'))`);
+    await dialog.locator('.notice:has-text("runs another version of Deadlock than you do")').waitFor();
+    expect((await dialog.locator(".server-files, .server-fetch").count()) === 0 && (await dialog.locator('button:has-text("Download")').count()) === 0, "there is nothing to fetch");
+    await dialog.locator('button:has-text("Cancel")').click();
+    await dialog.waitFor({ state: "detached" });
+    const joined = await page.evaluate(() => window.__dcmmPreview.joined.length);
+    await serverRow("Tournament practice").locator('button:has-text("Join")').click();
+    await dialog.locator('button:has-text("Join anyway")').click();
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 1 && window.__dcmmPreview.joined.at(-1).startsWith("203.0.113.27:27015"), joined);
   });
   await page.context().close();
   page = await openApp(browser, "?nocommunity", problems);

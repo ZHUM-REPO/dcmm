@@ -184,7 +184,18 @@ pub enum State {
     Older,
     /// A map of that name that DCMM did not put there. It is left alone.
     Yours,
+    /// One of the game's own maps, and not the one the server has: it runs
+    /// another version of the game.
+    OtherGame,
 }
+
+/// Whether this is one of the maps that come with the game.
+pub fn is_the_games(piece: &Piece) -> bool {
+    piece.kind == Kind::Map && GAMES_OWN.contains(&piece.name.as_str())
+}
+
+/// The maps that come with Deadlock. The game's folder can hold others.
+const GAMES_OWN: [&str; 5] = ["dl_midtown", "dl_hideout", "hero_testing", "new_player_basics", "start"];
 
 fn sha256_of(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path).ctx("open", path)?;
@@ -230,7 +241,7 @@ impl Record {
         Ok(if known.hash.starts_with(&piece.hash) && piece.size.is_none_or(|s| s == size) {
             State::Here
         } else if piece.kind == Kind::Map && known.from.is_none() {
-            State::Yours
+            if is_the_games(piece) { State::OtherGame } else { State::Yours }
         } else {
             State::Older
         })
@@ -345,7 +356,7 @@ impl Unpacker {
 /// the game finds it. An old one of that name is replaced at the end, in one
 /// step; until then nothing is changed.
 pub fn install(game: &GamePaths, record: &mut Record, piece: &Piece, packed: &Path, from: &str, trust: Trust) -> Result<()> {
-    if record.state(game, piece)? == State::Yours {
+    if matches!(record.state(game, piece)?, State::Yours | State::OtherGame) {
         return Err(Error::invalid(format!("the map {} is already there and does not come from DCMM, so it is left alone", piece.name)));
     }
     let place = piece.place(game);
@@ -512,13 +523,21 @@ mod tests {
         assert_eq!(fs::read_dir(game.citadel().join("maps")).unwrap().count(), 1, "no leftovers");
 
         // A map somebody put there by hand is left alone, and so is one of DCMM's that was changed since.
-        let by_hand = piece_of(Kind::Map, "dl_midtown", &newer);
-        fs::write(by_hand.place(&game), b"the game's own").unwrap();
+        let by_hand = piece_of(Kind::Map, "climb_b", &newer);
+        fs::write(by_hand.place(&game), b"a player's own").unwrap();
         assert_eq!(record.state(&game, &by_hand).unwrap(), State::Yours);
         fs::write(&packed, zst(&[&newer])).unwrap();
         assert!(install(&game, &mut record, &by_hand, &packed, "x", Trust::Checked).is_err());
+        // The game's own map in another version says that the server runs another game.
+        let midtown = piece_of(Kind::Map, "dl_midtown", &newer);
+        fs::write(midtown.place(&game), b"the game's own").unwrap();
+        assert_eq!(record.state(&game, &midtown).unwrap(), State::OtherGame);
+        assert!(install(&game, &mut record, &midtown, &packed, "x", Trust::Whatever).is_err());
+        fs::write(midtown.place(&game), &newer).unwrap();
+        assert_eq!(record.state(&game, &midtown).unwrap(), State::Here);
+        fs::remove_file(midtown.place(&game)).unwrap();
         assert_eq!(record.clear(&game).unwrap(), 2);
-        assert_eq!(fs::read(by_hand.place(&game)).unwrap(), b"the game's own");
+        assert_eq!(fs::read(by_hand.place(&game)).unwrap(), b"a player's own");
         assert!(!map.place(&game).exists() && !game.citadel().join("deadworks_addons").exists());
         assert_eq!((record.ours(&game), record.state(&game, &hats).unwrap()), ((0, 0), State::Missing));
     }

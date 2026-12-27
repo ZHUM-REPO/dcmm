@@ -56,11 +56,13 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
     };
   }, [askedAt]);
 
-  const lacking = needs.files.filter((f) => f.state !== "here");
+  // The game's own maps are nothing to fetch: another one means another game.
+  const otherVersion = needs.files.some((f) => f.state === "otherGame");
+  const lacking = needs.files.filter((f) => f.state !== "here" && f.state !== "otherGame");
   const wanted = lacking.filter(canFetch);
   const size = wanted.reduce((sum, f) => sum + (f.size ?? 0), 0);
   const fromHost = wanted.some((f) => f.kind !== "interface");
-  const here = needs.files.length - lacking.length;
+  const here = needs.files.filter((f) => f.state === "here").length;
 
   const fetchAll = async () => {
     setBusy(true);
@@ -105,7 +107,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
     <Modal
       size="md"
       sticky
-      title={`Files for "${server.name}"`}
+      title={lacking.length > 0 ? `Files for "${server.name}"` : `Join "${server.name}"?`}
       onClose={close}
       footer={
         <>
@@ -123,30 +125,40 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
         </>
       }
     >
-      <p>
-        {fromHost ? "This server uses files of its own." : wanted.length > 0 ? "This server shows more in the game's interface than Deadlock itself does." : "Some files of this server are not here."} They lie in folders beside your
-        mods, and the game looks there only while you play on such servers.
-      </p>
-      <ul className="server-files">
-        {lacking.map((f) => {
-          const { label, icon: Icon } = KINDS[f.kind];
-          return (
-            <li key={`${f.kind}-${f.name}`} className={canFetch(f) ? "" : "faint"}>
-              <Icon size={15} aria-hidden />
-              <span className="grow">
-                <strong>{f.kind === "interface" ? label : f.name}</strong>
-                <span className="muted small">
-                  {f.kind === "interface" ? "From Deadworks" : label}
-                  {" · "}
-                  {about(f)}
-                </span>
-              </span>
-              {f.size !== null && <span className="muted small">{formatBytes(f.size)}</span>}
-            </li>
-          );
-        })}
-      </ul>
-      {here > 0 && <p className="muted small">{plural(here, "file")} more of this server {here === 1 ? "is" : "are"} here already.</p>}
+      {otherVersion && (
+        <Notice tone="warning">
+          <strong>This server runs another version of Deadlock than you do.</strong> One of the game's own maps is another one there. Most likely the game connects, is turned away, and opens the
+          hideout, until both have the same version. Look for an update of Deadlock in Steam; if there is none, the server has not been updated yet.
+        </Notice>
+      )}
+      {lacking.length > 0 && (
+        <>
+          <p>
+            {fromHost ? "This server uses files of its own." : wanted.length > 0 ? "This server shows more in the game's interface than Deadlock itself does." : "Some files of this server are not here."} They lie in folders beside your
+            mods, and the game looks there only while you play on such servers.
+          </p>
+          <ul className="server-files">
+            {lacking.map((f) => {
+              const { label, icon: Icon } = KINDS[f.kind];
+              return (
+                <li key={`${f.kind}-${f.name}`} className={canFetch(f) ? "" : "faint"}>
+                  <Icon size={15} aria-hidden />
+                  <span className="grow">
+                    <strong>{f.kind === "interface" ? label : f.name}</strong>
+                    <span className="muted small">
+                      {f.kind === "interface" ? "From Deadworks" : label}
+                      {" · "}
+                      {about(f)}
+                    </span>
+                  </span>
+                  {f.size !== null && <span className="muted small">{formatBytes(f.size)}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {here > 0 && <p className="muted small">{plural(here, "file")} more of this server {here === 1 ? "is" : "are"} here already.</p>}
+        </>
+      )}
       {needs.incomplete && <p className="muted small">The server uses more than it can name, so something can still be missing.</p>}
       {fromHost && (
         <Notice tone="warning">
@@ -154,7 +166,7 @@ export function FilesDialog({ server, askedAt, needs, modsOn, onJoin, onClose }:
           this server uses. Take them only from people you trust.
         </Notice>
       )}
-      {running && <Notice tone="warning">Deadlock is running. It looks for such files when it starts, so close it before you download them and join.</Notice>}
+      {running && wanted.length > 0 && <Notice tone="warning">Deadlock is running. It looks for such files when it starts, so close it before you download them and join.</Notice>}
       {busy && progress ? (
         <div className="server-fetch" role="status">
           <span className="small">

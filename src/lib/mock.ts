@@ -2301,7 +2301,7 @@ const serverNeeds: Record<string, ServerNeeds> = {
   "203.0.113.22:27015": {
     files: [
       { kind: "map", name: "dl_jump_school", size: 48_300_000, state: "missing", offered: true },
-      { kind: "map", name: "dl_midtown", size: 310_000_000, state: "yours", offered: true },
+      { kind: "map", name: "dl_rooftops", size: 310_000_000, state: "yours", offered: true },
       { kind: "addon", name: "jump_signs", size: 3_100_000, state: "older", offered: true },
       { ...deadworksOwn },
     ],
@@ -2309,6 +2309,7 @@ const serverNeeds: Record<string, ServerNeeds> = {
     incomplete: false,
   },
   "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false },
+  "203.0.113.27:27015": { files: [{ kind: "map", name: "dl_midtown", size: 1_231_000_000, state: "otherGame", offered: true }], host: "dl.example.com", incomplete: false },
   "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false },
 };
 let serverFetchStopped = false;
@@ -4266,6 +4267,10 @@ const commands: Record<string, (args: Args) => unknown> = {
   connect_server: (a: { address: string; withMods: boolean; files: boolean }) => {
     joined.push(`${a.address}${a.withMods ? " with mods" : ""}${a.files ? " with files" : ""}`);
     return null;
+  },
+  servers_of_other_versions: async (a: { addresses: string[] }) => {
+    await delay(150);
+    return a.addresses.filter((s) => serverNeeds[s]?.files.some((f) => f.state === "otherGame"));
   },
   server_needs: async (a: { address: string }): Promise<ServerNeeds | null> => {
     await delay(200);
