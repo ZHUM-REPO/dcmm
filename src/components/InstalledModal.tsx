@@ -11,6 +11,7 @@ import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { localOrigin } from "./LinkModal";
 import { ModFileList } from "./ModFileList";
+import { ModReports } from "./ModReports";
 import { NeedsList } from "./NeedsList";
 import { PreviewButton } from "./ModelPreview";
 import { OtherFiles } from "./OtherFiles";
@@ -693,6 +694,8 @@ export function InstalledModal() {
           />
         </label>
       </div>
+
+      <ModReports mod={mod} />
 
       {(mod.units.length > 1 || source.type === "gameBanana") && (
         <section className="manage-files">

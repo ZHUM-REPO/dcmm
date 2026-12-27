@@ -40,7 +40,11 @@ Once, in a browser, by the owner of the Cloudflare account:
    the first request.
 4. The address is `https://dcmm.<name>.workers.dev`. Opening it shows the page about what
    the server keeps. The `<name>` is chosen once for the account, and everybody can read
-   it in DCMM's source.
+   it in this repository.
+5. The address goes into `packaging/release/server-address.txt`, and
+   `packaging/release/server-address.mjs` writes it, signed, into the files in which
+   DCMM looks for new versions. Every installed copy knows it from the next time it
+   looks. So the server can move, or end, without a new version of DCMM.
 
 Every push to `main` deploys again. To do that only when something here changed, set
 **Build watch paths** to `server/*` in the project's build settings.

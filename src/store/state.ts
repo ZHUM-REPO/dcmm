@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AboutFile, AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, HowItWorks, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Said, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage, Votes } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -28,7 +28,7 @@ export type PageId =
   /** The page of a plugin; `openPlugin` says of which. */
   | "plugin";
 
-export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "plugins" | "content" | "application" | "extras" | "discord" | "matches" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
+export type SettingsSection = "game" | "launch" | "mods" | "store" | "sources" | "plugins" | "content" | "application" | "extras" | "discord" | "matches" | "shared" | "network" | "shortcuts" | "storage" | "backups" | "logging" | "information";
 
 type LibraryView = "grid" | "list";
 
@@ -304,6 +304,7 @@ export const DEFAULT_SETTINGS: Settings = {
   discord: { enabled: false, manager: true, hero: true, mods: true, party: true, texts: {}, buttons: [], inList: "name", presets: [] },
   liveView: false,
   shareMatches: false,
+  commons: { asked: false, reports: false },
   pluginsOn: false,
   onlyMods: false,
   extrasOff: [],
@@ -432,6 +433,16 @@ export interface AppStore {
   lastFault: Fault | null;
   /** The window that makes a report. `asked`: it was opened for this error. */
   reporting: { id: number; about: Fault | null; asked: boolean } | null;
+  /** Where DCMM's own server is; null: there is none, and nothing of the
+   *  shared lists shows. */
+  commonsServer: string | null;
+  /** How many people said what about files of mods, by file; filled as files
+   *  come into view. */
+  votes: Record<number, Votes>;
+  /** What was said on this PC, by file. */
+  said: Record<number, Said>;
+  /** The window to say how a file works. */
+  telling: { about: AboutFile; kind: HowItWorks | null } | null;
   /** Pictures DCMM made of mods without one; null until they are read. */
   covers: Covers | null;
   /** Mods that are being made; null until asked for. */
@@ -529,6 +540,15 @@ export interface AppStore {
   fail: (error: unknown, message?: string) => void;
   /** Opens "Report a problem": about this error, or offering the last one. */
   openReport: (about?: Fault) => void;
+  loadCommons: () => Promise<void>;
+  /** Asks what others say about files that were not asked about yet. */
+  loadVotes: (files: number[]) => Promise<void>;
+  useReports: (on: boolean) => Promise<void>;
+  openTelling: (about: AboutFile, kind?: HowItWorks) => void;
+  closeTelling: () => void;
+  /** False: it did not work, and the reason was shown. */
+  tellHowItWorks: (about: AboutFile, kind: HowItWorks | null) => Promise<boolean>;
+  takeAllBack: () => Promise<void>;
   closeReport: () => void;
   loadEnding: () => Promise<void>;
   /** The bar about DCMM's own crash goes away for good. */

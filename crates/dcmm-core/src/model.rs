@@ -690,6 +690,8 @@ pub struct Settings {
     pub live_view: bool,
     /// The keys to the data of matches go to deadlock-api.com.
     pub share_matches: bool,
+    /// The lists on DCMM's own server.
+    pub commons: crate::commons::Settings,
     /// Messages of DCMM while another window is in front are shown by the
     /// system as well.
     pub notifications: bool,
@@ -807,6 +809,7 @@ impl Default for Settings {
             discord: Default::default(),
             live_view: false,
             share_matches: false,
+            commons: Default::default(),
             notifications: false,
             server_presets: Vec::new(),
             launch_options: String::new(),

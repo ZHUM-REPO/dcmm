@@ -118,11 +118,13 @@ put there yourself are left alone.
 (statistics), GitHub (its own updates), Steam, Deadworks (the list of community
 servers, while that page is open), the servers on it and in your list, the places
 where they keep the files you agreed to download, the mod sites you add, and the
-addresses your plugins named. DCMM itself has no accounts and collects nothing.
+addresses your plugins named. DCMM itself has no accounts and collects nothing
+about you.
 
 Only when you switch it on: your status goes to the Discord app on your PC, keys of
-matches go to deadlock-api.com, and DCMM signs in to your Steam account for the keys
-of your own matches.
+matches go to deadlock-api.com, DCMM signs in to your Steam account for the keys of your
+own matches, and what you say about a mod's file goes to DCMM's own small server
+([server/](server/README.md)), which keeps no names, accounts or addresses.
 
 **Its own data** is in `%APPDATA%\com.dcmm.modmanager` (Linux:
 `~/.local/share/com.dcmm.modmanager`), the log in

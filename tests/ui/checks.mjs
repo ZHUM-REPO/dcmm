@@ -3406,6 +3406,121 @@ try {
   });
   await page.context().close();
 
+  // ---- what others say about mods -----------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("shared lists: without a server there is nothing of them", async () => {
+    expect((await page.locator('.notice:has-text("see how mods work for others")').count()) === 0, "no question");
+    await page.click('nav button:has-text("Settings")');
+    await page.locator('.settings-nav-item:has-text("Match data")').waitFor();
+    expect((await page.locator('.settings-nav-item:has-text("Shared lists")').count()) === 0, "no settings");
+    expect((await page.evaluate(() => window.__dcmmPreview.shared().questions.length)) === 0, "nothing asked");
+    // DCMM's version file says where the server is while DCMM is open, and later that it is gone.
+    const entry = page.locator('.settings-nav-item:has-text("Shared lists")');
+    await page.evaluate(() => window.__dcmmPreview.moveServer("https://dcmm.example.workers.dev"));
+    await entry.waitFor();
+    await page.evaluate(() => window.__dcmmPreview.moveServer(null));
+    await entry.waitFor({ state: "detached" });
+  });
+  page = await openApp(browser, "?shared", problems);
+  const shared = () => page.evaluate(() => window.__dcmmPreview.shared());
+  const libraryCard = (name) => page.locator(`.mod-card:has-text("${name}")`);
+  await check("shared lists: DCMM asks once, says what is sent, and asks its server only after a yes", async () => {
+    const question = page.locator('.notice:has-text("see how mods work for others")');
+    await question.waitFor();
+    await question.locator('button:has-text("What is sent?")').click();
+    await page.locator('.settings-body h2:has-text("Shared lists")').waitFor();
+    await page.locator('.shared-kept:has-text("There are no names, accounts, Steam IDs")').waitFor();
+    expect((await shared()).questions.length === 0, "not before a yes");
+    await page.click('nav button:has-text("Dashboard")');
+    await question.locator('button:has-text("Switch on")').click();
+    await question.waitFor({ state: "detached" });
+    await page.waitForFunction(() => window.__dcmmPreview.shared().questions.length === 1);
+    const [asked] = (await shared()).questions;
+    // The files of the library and the updates that wait; none of a mod without a page.
+    expect(asked.includes(9001) && asked.includes(9902) && !asked.includes(9008), asked.join());
+  });
+  await check("shared lists: a mod others call broken is marked in the library, and its window says what they say", async () => {
+    await page.click('nav button:has-text("Mods Library")');
+    const mark = libraryCard("Brass Automaton Abrams").locator('.flag:has-text("Reported")');
+    await mark.waitFor();
+    expect((await mark.getAttribute("title")) === "5 people say it crashes the game, 2 say it works, 1 says it looks wrong. Open the mod to see more.", await mark.getAttribute("title"));
+    // One voice is no mark, and neither are four that say it works.
+    for (const name of ["Midnight Haze", "Neon Infernus"]) expect((await libraryCard(name).locator('.flag:has-text("Reported")').count()) === 0, name);
+    await libraryCard("Brass Automaton Abrams").locator(".mod-card-title, .mod-name, h3, strong").first().click();
+    const part = page.locator('[role=dialog] .mod-reports-part.warns');
+    await part.locator('.mod-reports:has-text("5 people say it crashes the game")').waitFor();
+  });
+  await check("shared lists: somebody says how a file works, changes it and takes it back", async () => {
+    const part = page.locator("[role=dialog] .mod-reports-part");
+    await part.locator('button:has-text("How does it work?")').click();
+    const tell = page.locator(`[role=dialog]:has(h2:text-is('How does "Brass Automaton Abrams" work?'))`);
+    const send = tell.locator('button:has-text("Tell others")');
+    expect(await send.isDisabled(), "nothing chosen yet");
+    await tell.locator('p:has-text("No name, no account")').waitFor();
+    await tell.locator('label:has-text("It works")').click();
+    await send.click();
+    await tell.waitFor({ state: "detached" });
+    await part.locator('.mod-reports:has-text("3 say it works")').waitFor();
+    await part.locator('button:has-text("You said it works")').click();
+    expect(await send.isDisabled(), "that was said already");
+    await tell.locator('label:has-text("Deadlock crashes with it")').click();
+    await send.click();
+    await part.locator('.mod-reports:has-text("6 people say it crashes the game")').waitFor();
+    await part.locator('button:has-text("You said it crashes the game")').click();
+    await tell.locator('button:has-text("Take back")').click();
+    await part.locator('button:has-text("How does it work?")').waitFor();
+    expect(JSON.stringify((await shared()).answers) === JSON.stringify([{ file: 9003, kind: "works" }, { file: 9003, kind: "crash" }, { file: 9003, kind: null }]), JSON.stringify((await shared()).answers));
+    await page.keyboard.press("Escape");
+  });
+  await check("shared lists: the page of a mod and the window with updates say it, before a file is taken", async () => {
+    await page.click('.library-toolbar button:has-text("Update all"), button:has-text("Update all")');
+    const updates = page.locator('[role=dialog]:has(h2:text-is("Update mods"))');
+    await updates.locator('.update-row:has-text("Noir Detective Haze") .mod-reports.warns:has-text("3 people say it crashes the game")').waitFor();
+    expect((await updates.locator('button:has-text("How does it work?")').count()) === 0, "nobody knows yet how an update works");
+    await page.keyboard.press("Escape");
+    await updates.waitFor({ state: "detached" });
+    await page.click('nav button:has-text("Mods Store")');
+    await page.locator(".store-grid .mod-card, .mod-grid .mod-card").first().click();
+    const row = page.locator("[role=dialog] .file-row").first();
+    await row.locator('button:has-text("How does it work?")').click();
+    const tell = page.locator('[role=dialog]:has(h2:has-text("How does"))');
+    await tell.locator('label:has-text("It looks wrong")').click();
+    await tell.locator('button:has-text("Tell others")').click();
+    await tell.waitFor({ state: "detached" });
+    await row.locator('.mod-reports:has-text("looks wrong")').waitFor();
+    await row.locator('button:has-text("You said it looks wrong")').waitFor();
+    await page.keyboard.press("Escape");
+  });
+  await check("shared lists: the settings list what was said, take everything back, and switch it off", async () => {
+    await page.click('nav button:has-text("Settings")');
+    await page.click('.settings-nav-item:has-text("Shared lists")');
+    const said = page.locator(".said-list li");
+    await said.first().waitFor();
+    expect((await said.count()) === 1 && (await said.first().innerText()).includes("it looks wrong"), await said.allInnerTexts().then((t) => t.join("|")));
+    await page.click('button:has-text("Take back everything")');
+    await page.click('.modal-foot button:has-text("Take back")');
+    await said.first().waitFor({ state: "detached" });
+    await page.click('[role=switch][aria-label="How mods work for others"]');
+    await page.click('nav button:has-text("Mods Library")');
+    await libraryCard("Brass Automaton Abrams").waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.mod-card .flag').length > 0 && ![...document.querySelectorAll(".flag")].some((f) => f.textContent.includes("Reported")));
+  });
+  page = await openApp(browser, "?shared=on&shareddown", problems);
+  await check("shared lists: a server that does not answer is no trouble, except for what somebody wants to say", async () => {
+    await page.click('nav button:has-text("Mods Library")');
+    await libraryCard("Brass Automaton Abrams").waitFor();
+    await page.waitForFunction(() => window.__dcmmPreview.shared().questions.length > 0);
+    await page.waitForTimeout(200);
+    expect((await page.locator(".toast").count()) === 0, "nobody is bothered");
+    await libraryCard("Brass Automaton Abrams").locator(".mod-card-title, .mod-name, h3, strong").first().click();
+    await page.locator('[role=dialog] .mod-reports-part button:has-text("How does it work?")').click();
+    const tell = page.locator('[role=dialog]:has(h2:has-text("How does"))');
+    await tell.locator('label:has-text("It works")').click();
+    await tell.locator('button:has-text("Tell others")').click();
+    await page.locator('.toast:has-text("could not be reached. Everything else works without it")').waitFor();
+    expect(await tell.isVisible(), "the answer is still there to be sent");
+  });
+
   // ---- reports of a problem ---------------------------------------------------------------
   page = await openApp(browser, "", problems);
   const reportWindow = () => page.locator('[role=dialog]:has(h2:text-is("Report a problem"))');

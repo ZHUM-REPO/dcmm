@@ -95,8 +95,10 @@ DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
   packaging/release/make-update.sh target/installer/DCMM-x.y.z-setup.exe out "What changed"
 # 3. let the program's own rules check the result
 DCMM_VERIFY_UPDATE=out cargo test -p dcmm-core published_update -- --nocapture
-# 4. copy out/channels and out/DCMM-x.y.z-setup.exe to the `updates` branch,
-#    write its README, and push
+# 4. copy out/channels and out/DCMM-x.y.z-setup.exe to the `updates` branch, write into
+#    the version files where DCMM's own server is, write the README, and push
+DCMM_UPDATE_KEY=/path/to/dcmm-update-private.pem \
+  node packaging/release/server-address.mjs /path/to/updates-branch
 packaging/release/downloads.sh /path/to/updates-branch
 ```
 
@@ -118,6 +120,9 @@ read a fourth number. They read `latest.json` and `stable.json` in the first
 folder of the branch, where the installer stands under a number of the old kind.
 `latest.json` stays at 1.0.0.30 for ever (as `1.30.0`), which is enough: from there a
 copy goes on by itself. For Stable the script writes `stable.json` each time.
+
+When only the address of DCMM's own server changes (`server-address.txt`), step 4 is
+enough: installed copies take it over the next time they look for a new version.
 
 `cargo test -p dcmm live_update -- --ignored` then fetches the published files
 the way the program does (version file, signature, download, checksum).
@@ -185,9 +190,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 692 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 100 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 392 interface checks in a real browser
+cargo test -p dcmm-core     # 697 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 101 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 400 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -218,7 +223,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.1.0.1. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.1.0.2. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

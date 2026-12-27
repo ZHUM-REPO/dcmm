@@ -34,6 +34,7 @@ import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, notesSeen, parseFacts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { pluggingActions } from "./plugging";
+import { commonsActions } from "./commons";
 import { reportingActions } from "./reporting";
 import { searchingActions } from "./searching";
 import { sitingActions } from "./siting";
@@ -122,6 +123,10 @@ export const useApp = create<AppStore>((set, get) => ({
   ending: null,
   lastFault: null,
   reporting: null,
+  commonsServer: null,
+  votes: {},
+  said: {},
+  telling: null,
   covers: null,
   follows: null,
   restartFor: null,
@@ -229,6 +234,7 @@ export const useApp = create<AppStore>((set, get) => ({
           });
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
+        on<null>(EVENTS.commonsServer, () => void get().loadCommons()),
         on<null>(EVENTS.crash, () => void get().loadCrash()),
         on<null>(EVENTS.broke, () => void get().loadEnding()),
         on<boolean>(EVENTS.gameRunning, (running) => get().setGameRunning(running)),
@@ -312,6 +318,7 @@ export const useApp = create<AppStore>((set, get) => ({
       // A crash while DCMM was closed, or one that was not answered.
       void get().loadCrash();
       void get().loadEnding();
+      void get().loadCommons();
       void get().loadSites();
       void get().loadPlugins();
       // Downloads that finished before this window opened are old news.
@@ -675,6 +682,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
   ...launchingActions(set, get),
   ...reportingActions(set, get),
+  ...commonsActions(set, get),
   ...storefrontActions(set, get),
   ...downloadingActions(set, get),
   ...libraryActions(set, get),

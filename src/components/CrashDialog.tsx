@@ -9,6 +9,7 @@ import { plural } from "../lib/format";
 import type { CrashChange, ModMark } from "../lib/types";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
+import { ReportedMark, TellOthers } from "./ModReports";
 import { Button, Modal, Notice } from "./ui";
 
 const SHOWN = 5;
@@ -17,7 +18,8 @@ const SHOWN = 5;
 const lasted = (seconds: number) => (seconds < 90 ? plural(Math.max(1, seconds), "second") : plural(Math.round(seconds / 60), "minute"));
 
 /** Mods with a button each to switch them off, and one for all of them. */
-function ModRows({ mods, children }: { mods: ModMark[]; children: ReactNode }) {
+/** `named`: the crash report names a file of them. */
+function ModRows({ mods, named = false, children }: { mods: ModMark[]; named?: boolean; children: ReactNode }) {
   const library = useApp((s) => s.library);
   const busy = useApp((s) => s.busy);
   const toggleMod = useApp((s) => s.toggleMod);
@@ -46,7 +48,7 @@ function ModRows({ mods, children }: { mods: ModMark[]; children: ReactNode }) {
       </div>
       <ul className="crash-mods">
         {mods.slice(0, SHOWN).map((m) => {
-          const there = library.mods.some((x) => x.id === m.id);
+          const there = library.mods.find((x) => x.id === m.id);
           return (
             <li key={m.id} className="crash-row">
               {there ? (
@@ -56,6 +58,8 @@ function ModRows({ mods, children }: { mods: ModMark[]; children: ReactNode }) {
               ) : (
                 <span className="grow truncate">{m.name}</span>
               )}
+              {there && <ReportedMark mod={there} badge />}
+              {named && <TellOthers modId={m.id} kind="crash" />}
               {on.includes(m) ? (
                 <Button size="sm" variant="ghost" onClick={() => void toggleMod(m.id, false)}>
                   Switch off
@@ -169,7 +173,7 @@ export function CrashDialog() {
             <FileWarning size={14} aria-hidden /> The crash report names a file of {crash.suspects.length === 1 ? "this mod" : "these mods"}, so {crash.suspects.length === 1 ? "it" : "one of them"} may be the cause.
           </strong>
           <ul className="crash-changes">
-            <ModRows mods={crash.suspects}>Try without {crash.suspects.length === 1 ? "it" : "them"} first.</ModRows>
+            <ModRows named mods={crash.suspects}>Try without {crash.suspects.length === 1 ? "it" : "them"} first.</ModRows>
           </ul>
         </Notice>
       )}

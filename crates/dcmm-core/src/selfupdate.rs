@@ -19,6 +19,10 @@
 //! make a copy of DCMM install a file, even if they control the download
 //! location or the connection.
 //!
+//! The version files also say where DCMM's own small server is
+//! ([`Manifest::server`]), with a signature of its own. So it can move without
+//! a new version of DCMM.
+//!
 //! Until 1.0.0.30 versions were counted in another way ([`Version`]), with
 //! three numbers, and a copy from then cannot read a fourth. Those copies look
 //! at `latest.json` and `stable.json`. There the same installers stand under a
@@ -57,6 +61,7 @@ const PENDING_FILE: &str = "pending.json";
 /// How versions are counted since 1.0.0.30, for records that name some.
 const COUNTING: u32 = 2;
 const SIGNED_PREFIX: &str = "dcmm-update-v1";
+const SIGNED_SERVER_PREFIX: &str = "dcmm-server-v1";
 
 /// Which versions of DCMM a copy fetches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -162,6 +167,22 @@ pub struct Manifest {
     pub installer: Installer,
     /// Ed25519 signature (base64) over [`signed_message`].
     pub signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerAddress>,
+}
+
+/// Where DCMM's own small server is (`server/` in the repository).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerAddress {
+    /// `https://` and a host. Empty: there is none any more.
+    pub url: String,
+    /// Ed25519 signature (base64) over [`signed_server`].
+    pub signature: String,
+}
+
+/// The exact bytes the signature of the server's address covers.
+fn signed_server(url: &str) -> String {
+    format!("{SIGNED_SERVER_PREFIX}\n{url}\n")
 }
 
 /// The exact bytes a release signature covers.
@@ -181,12 +202,16 @@ fn decode_key(public_key: &str) -> Result<VerifyingKey> {
 
 /// Checks a signature over [`signed_message`].
 pub(crate) fn verify_signature(version: &str, sha256: &str, size: u64, signature: &str, public_key: &str) -> Result<()> {
+    verify_text(&signed_message(version, sha256, size), signature, public_key)
+}
+
+fn verify_text(text: &str, signature: &str, public_key: &str) -> Result<()> {
     let key = decode_key(public_key)?;
     let raw = base64::engine::general_purpose::STANDARD
         .decode(signature.trim())
         .map_err(|_| Error::invalid("the update's signature is not readable"))?;
     let signature = Signature::from_slice(&raw).map_err(|_| Error::invalid("the update's signature has the wrong length"))?;
-    key.verify(signed_message(version, sha256, size).as_bytes(), &signature)
+    key.verify(text.as_bytes(), &signature)
         .map_err(|_| Error::invalid("the update's signature does not match; the update was refused"))
 }
 
@@ -250,6 +275,19 @@ impl Manifest {
             return Err(Error::invalid("the version in the version file is not in canonical form"));
         }
         Ok(version)
+    }
+
+    /// Where DCMM's own small server is: an empty text if there is none any
+    /// more, `None` if the version file says nothing about it.
+    pub fn server(&self, public_key: &str) -> Result<Option<String>> {
+        let Some(ServerAddress { url, signature }) = &self.server else { return Ok(None) };
+        verify_text(&signed_server(url), signature, public_key)?;
+        let host = url.strip_prefix("https://").unwrap_or_default();
+        let is_host = host.contains('.') && host.len() <= 200 && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-');
+        if !url.is_empty() && !is_host {
+            return Err(Error::invalid(format!("{url:?} is no address of a server")));
+        }
+        Ok(Some(url.clone()))
     }
 }
 
@@ -526,6 +564,30 @@ mod tests {
                 sha256: sha256.clone(),
             },
             signature: sign(signing, version, &sha256, bytes.len() as u64),
+            server: None,
+        }
+    }
+
+    #[test]
+    fn the_address_of_dcmms_server_is_signed_as_well() {
+        let (signing, public) = test_key();
+        let at = |url: &str| ServerAddress { url: url.into(), signature: base64::engine::general_purpose::STANDARD.encode(signing.sign(signed_server(url).as_bytes()).to_bytes()) };
+        let mut manifest = manifest_for(&signing, "1.1.0.1", b"abc");
+        assert_eq!(manifest.server(&public).unwrap(), None, "nothing is said about it");
+        for good in ["https://dcmm.example.workers.dev", ""] {
+            manifest.server = Some(at(good));
+            assert_eq!(manifest.server(&public).unwrap().as_deref(), Some(good));
+        }
+        // It has nothing to do with the version, and copies that do not know it pass it over.
+        assert_eq!(manifest.verify(&public).unwrap(), Version(1, 1, 0, 1));
+        let read = Manifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert_eq!(read, manifest);
+        // Somebody else's address with this signature, or a signed one that is none.
+        manifest.server = Some(ServerAddress { url: "https://other.example".into(), ..at("https://dcmm.example.workers.dev") });
+        assert!(manifest.server(&public).is_err());
+        for bad in ["http://dcmm.example", "https://dcmm.example/path", "https://me@dcmm.example", "https://dcmm.example:8443", "https://localhost", "dcmm.example"] {
+            manifest.server = Some(at(bad));
+            assert!(manifest.server(&public).is_err(), "{bad}");
         }
     }
 
@@ -699,6 +761,10 @@ mod tests {
             check_file(&dir.join(&manifest.installer.name), &manifest.installer.sha256, manifest.installer.size)
                 .unwrap_or_else(|e| panic!("the installer matches {name}: {e}"));
             println!("{name}: release {version} in {} is acceptable", dir.display());
+            match manifest.server(PUBLIC_KEY).unwrap_or_else(|e| panic!("{name} names a server that would be refused: {e}")) {
+                Some(url) => println!("{name}: DCMM's server is at {url:?}"),
+                None => println!("{name}: nothing about DCMM's server"),
+            }
             checked += 1;
         }
         assert!(checked > 0, "{} has no version file", dir.display());

@@ -97,6 +97,8 @@ pub struct AppState {
     pub plugins: Mutex<dcmm_core::plugins::Shelf>,
     /// The other sites somebody added, and what they list.
     pub sites: Mutex<dcmm_core::sites::Book>,
+    /// The lists on DCMM's own server.
+    pub commons: crate::services::commons::Commons,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
 }

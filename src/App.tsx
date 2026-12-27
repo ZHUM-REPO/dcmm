@@ -24,6 +24,7 @@ import { useShortcuts } from "./components/Shortcuts";
 import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SeasonFind, SeasonLook } from "./components/season/Season";
+import { ReportedFiles, TellHowItWorks } from "./components/ModReports";
 import { ReportProblem } from "./components/ReportProblem";
 import { SkinsTogether } from "./components/SkinsTogether";
 import { SearchBar } from "./components/SearchBar";
@@ -179,6 +180,8 @@ export default function App() {
       <WhatsNew />
       <DamagedFiles />
       <CrashDialog />
+      <ReportedFiles />
+      <TellHowItWorks />
       <ReportProblem />
       <CoverMaker />
       <SkinsTogether />

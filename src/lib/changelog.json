@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.1.0.2",
+    "date": "2026-12-27",
+    "added": [
+      "How mods work for others: say that a file of a mod crashes the game, looks or sounds wrong, does nothing or works, and see how many people said what, on the mod's page, beside its updates and in your library. Nobody signs in, and nothing about you is stored. DCMM asks once whether you want this; later it is in Settings > Shared lists.",
+      "\"Find a broken mod\" and the crash check can tell others which file it was."
+    ],
+    "changed": [],
+    "fixed": [
+      "When the page in DCMM's window crashed, the window stayed empty until DCMM was closed and opened again. Now DCMM opens the page again by itself, says so, and offers a report. Downloads go on meanwhile.",
+      "The Server Picker says why it cannot block places when Deadlock is in a folder with a % in its name: Windows' firewall takes no rule for it."
+    ]
+  },
+  {
     "version": "1.1.0.1",
     "date": "2026-12-27",
     "added": [

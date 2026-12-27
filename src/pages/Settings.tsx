@@ -9,6 +9,7 @@ import { LaunchOptions } from "../components/LaunchOptions";
 import { About } from "../components/About";
 import { DiscordPart } from "../components/Discord";
 import { MatchDataPart } from "../components/MatchDataPart";
+import { SharedListsPart } from "../components/ModReports";
 import { ModSourcesPart } from "../components/ModSources";
 import { PluginsPart } from "../components/PluginsPart";
 import { NetworkPart } from "../components/Network";
@@ -873,6 +874,10 @@ export function SettingsPage() {
       <Section id="matches" title="Match data" sub="Helps the service behind the Stats pages to know more matches, yours among them.">
         <PausedByOnlyMods />
         <MatchDataPart />
+      </Section>
+
+      <Section id="shared" title="Shared lists" sub="What people who use DCMM tell each other. Nobody signs in.">
+        <SharedListsPart />
       </Section>
 
       <Section id="extras" title="Extras" sub="DCMM can do more than look after your mods. Put away what you do not need.">

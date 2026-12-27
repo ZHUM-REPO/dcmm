@@ -12,6 +12,7 @@ import { LAUNCH_SWITCHES } from "./launchOptions";
 import { RELEASES } from "./changelog";
 import { commandWatch, gameWatch, launchTiming } from "./launchTiming";
 import { buildDownloadRequest } from "./install";
+import { commonsMock } from "./mockCommons";
 import { pluginMock } from "./mockPlugins";
 import { type SiteRequest, siteMock } from "./mockSites";
 import { isUnchanged, type Recolor } from "./recolor";
@@ -157,6 +158,7 @@ import type {
   Verdict,
   VpkReport,
   Which,
+  Votes,
   WrappedStory,
   RelayBlock,
   RelayPlace,
@@ -292,6 +294,7 @@ let settings: Settings = {
   // ?discord: switched on, with texts of the player's own for matches.
   liveView: params.has("live"),
   shareMatches: false,
+  commons: params.get("shared") === "on" ? { asked: true, reports: true } : { asked: false, reports: false },
   pluginsOn: params.has("plugins"),
   onlyMods: params.has("onlymods"),
   extrasOff: [],
@@ -537,6 +540,13 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
 (window as unknown as { __dcmmPreview?: unknown }).__dcmmPreview = {
   hintsNow: () => void (hintTiming.quiet = 0),
   siteNews: () => sitesMade.news(),
+  /** What went to DCMM's own server, and what others say there. */
+  shared: () => ({ questions: commonsMade.questions, answers: commonsMade.answers }),
+  moveServer: (url: string | null) => {
+    commonsMade.move(url);
+    emit("commons://server", null);
+  },
+  othersSay: (file: number, votes: Partial<Votes>) => commonsMade.others(file, votes),
   /** The groups of a profile, by its name; the active one without: "Name:mods" of each. */
   groups: (profile?: string) => ((profile ? profiles.profiles.find((p) => p.name === profile) : activeProfile())?.groups ?? []).map((g) => `${g.name}:${g.mods.length}`).join(" "),
   /** Which matches the numbers per hero were asked for last. */
@@ -2522,6 +2532,7 @@ function useVpks(mod: InstalledMod, vpks: [string, string][]) {
   mod.units = mod.units.map((u) => ({ ...u, enabled: vpks.some(([file, path]) => file === fileOf.get(u.part ?? "") && path === u.label) }));
 }
 
+const commonsMade = commonsMock({ params, now, delay });
 const sitesMade = siteMock({
   params,
   now,
@@ -3753,6 +3764,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   ...sitesMade.commands,
+  ...commonsMade.commands,
   ...pluginMock({ params, now, add: (name) => commands.import_files({ paths: [`${name}.vpk`] }) as Promise<ImportOutcome> }),
 
   list_downloads: () => downloads,

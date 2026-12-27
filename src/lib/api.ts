@@ -6,11 +6,13 @@ import { readPictures } from "./heroPictures";
 import { commandWatch } from "./launchTiming";
 import type { Moves } from "./moves";
 import type {
+  AboutFile,
   AppUpdateStatus,
   Autoexec,
   Backups,
   Bootstrap,
   CmdError,
+  CommonsState,
   CompareReport,
   ConsoleKnown,
   CrashDumps,
@@ -51,6 +53,7 @@ import type {
   GbTopSub,
   GbUpdateNotes,
   Hero,
+  HowItWorks,
   HeroNumbers,
   HeroSoundList,
   HeroStat,
@@ -107,6 +110,7 @@ import type {
   ReinstallRow,
   RelayPlaces,
   ReplaceRequest,
+  Said,
   SearchChanged,
   ServerCard,
   ServerNeeds,
@@ -137,6 +141,7 @@ import type {
   VpkReport,
   Which,
   WrappedStory,
+  Votes,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -243,6 +248,8 @@ export const EVENTS = {
   link: "link://open",
   toast: "app://toast",
   appUpdate: "app-update",
+  /** DCMM learned where its own server is, or that there is none any more. */
+  commonsServer: "commons://server",
   linkProgress: "link://progress",
   launch: "launch://progress",
   crash: "game://crashed",
@@ -563,6 +570,13 @@ export const api = {
   /** DCMM itself crashed, or something in it broke; null: all is well, or it was answered. */
   ownEnding: () => call<Ending | null>("own_ending"),
   ownEndingAnswered: () => call<void>("own_ending_answered"),
+
+  // the lists on DCMM's own server
+  commonsState: () => call<CommonsState>("commons_state"),
+  commonsVotes: (files: number[]) => call<Record<number, Votes>>("commons_votes", { files }),
+  /** `kind` null: takes back what was said. */
+  commonsSay: (about: AboutFile, kind: HowItWorks | null) => call<{ votes: Votes; said: Record<number, Said> }>("commons_say", { about, kind }),
+  commonsTakeBack: () => call<Record<number, Said>>("commons_take_back"),
 
   // network
   networkState: () => call<NetworkState>("network_state"),

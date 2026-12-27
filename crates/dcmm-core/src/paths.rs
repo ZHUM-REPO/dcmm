@@ -102,6 +102,12 @@ impl AppPaths {
         self.root.join("store")
     }
 
+    /// What was said in the lists on DCMM's server, and the secret of its
+    /// marks ([`crate::commons`]).
+    pub fn commons_file(&self) -> PathBuf {
+        self.root.join("commons.json")
+    }
+
     /// The mod sites somebody added, and what they list ([`crate::sites`]).
     pub fn sites_dir(&self) -> PathBuf {
         self.root.join("sites")

@@ -1,5 +1,6 @@
 // Settings, and DCMM itself: its window, its updates, Discord.
 
+import type { CommonsSettings } from "./commons";
 import type { DeployMethod, GameStatus, LaunchOptions } from "./game";
 import type { GbSort } from "./gamebanana";
 import type { Fault } from "./health";
@@ -115,6 +116,8 @@ export interface Settings {
   liveView: boolean;
   /** The keys to the data of matches go to deadlock-api.com. */
   shareMatches: boolean;
+  /** The lists on DCMM's own server. */
+  commons: CommonsSettings;
   /** Plugins, small programs by other people, may run in the window. */
   pluginsOn: boolean;
   /** Every extra is away, and what runs beside the mods pauses. */

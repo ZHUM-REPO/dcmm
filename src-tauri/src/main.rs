@@ -263,6 +263,7 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let sites = dcmm_core::sites::Book::open(manager.paths().sites_dir());
     let plugins = dcmm_core::plugins::Shelf::open(manager.paths().plugins_dir());
+    let commons = services::commons::Commons::open(manager.paths().commons_file());
     let (discord, discord_woken) = services::discord::Discord::new();
     let state = AppState {
         manager: Arc::new(Mutex::new(manager)),
@@ -290,6 +291,7 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         match_data: Default::default(),
         seen_configs: Default::default(),
         sites: Mutex::new(sites),
+        commons,
         plugins: Mutex::new(plugins),
         data_dir: data_dir.clone(),
         log_dir,
@@ -595,6 +597,10 @@ fn main() {
             commands::plugins::plugin_game_files,
             commands::plugins::plugin_game_file,
             commands::plugins::plugin_add_mod,
+            commands::commons::commons_state,
+            commands::commons::commons_votes,
+            commands::commons::commons_say,
+            commands::commons::commons_take_back,
             commands::sites::sites_list,
             commands::sites::site_look,
             commands::sites::site_add,

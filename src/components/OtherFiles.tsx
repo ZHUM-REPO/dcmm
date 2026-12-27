@@ -8,6 +8,7 @@ import { fileTitle, holderOf } from "../lib/modFiles";
 import { scanWords } from "../lib/scans";
 import type { GbDetails, InstalledMod, RemoteFile } from "../lib/types";
 import { useApp } from "../store/app";
+import { ReportsLine } from "./ModReports";
 import { ScanLine } from "./ScanLine";
 import { Badge, Button, Notice, Spinner } from "./ui";
 
@@ -157,6 +158,7 @@ export function OtherFiles({ mod }: { mod: InstalledMod }) {
                     {file.archived && " · archived"} · <ScanLine scan={file.scan} />
                     {file.description && ` · ${file.description}`}
                   </div>
+                  <ReportsLine about={{ file: file.id, model: details.model, itemId: details.id, modName: mod.name, fileName: file.name }} action={false} />
                 </div>
                 {entry ? (
                   <>

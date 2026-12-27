@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.1.0.1. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.1.0.2. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -30,7 +30,8 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
   the network, the download queue, UDP server queries, opening Steam links, the
   Discord status, notifications, logging, single instance, and `dcmm:` links.
   Each kind of service has a client of its own with the hosts it may ask:
-  GameBanana, the Deadlock API and Deadworks' list of servers; DCMM's updates;
+  GameBanana, the Deadlock API, Deadworks' list of servers and DCMM's own server
+  for the shared lists; DCMM's updates;
   Steam for the login; a mod site or a plugin's hosts as they were shown when it
   was added; and the files of a community server somebody agreed to.
 - **The interface** never reads files or the network. It calls typed commands
@@ -70,6 +71,9 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | Heroes are not filtered by the API's `in_development` flag | The request already asks for active heroes; new heroes keep that flag for months while being playable. |
 | A plain NSIS installer script next to Tauri's bundler (`packaging/windows/`) | Tauri's NSIS bundle needs a helper plugin that is downloaded at build time; where that download is not possible (the cross-build on Linux) the plain script still produces a per-user setup program. It installs without administrator rights and its uninstaller leaves the user's data alone unless told otherwise. |
 | A report is a file somebody sends themselves, and a filled-in page on GitHub | DCMM has no server for it, and what leaves the PC should be seen first. The page is public, so names and account numbers are replaced in everything that goes in. |
+| DCMM's own server knows no people | Three lists that everybody fills together need a place, and a place with accounts would make its owner responsible for personal data. So nobody signs in, nothing that somebody typed is stored, and a vote carries a mark (`crates/dcmm-core/src/commons.rs`): SHA-256 of a secret that stays on the PC and of the file it is about. The same PC cannot vote twice on a file, and its votes on two files cannot be connected. The price: whoever wants to can make up votes, so they are shown as what people say, and DCMM never acts on them. |
+| Where that server is stands in the version files DCMM looks at for updates, signed with the same key | It can move, or end, without a new version, and nobody else can put another server in its place. |
+| The server is asked only after a yes | Its questions name the files somebody has. DCMM asks once, in the setup or on the Dashboard, and does not ask the server for anything before. |
 | A crash of DCMM is noticed by a file that is there while it runs, together with the Windows session | After a shutdown the file is still there, too; the session tells the two apart, and nobody is asked about a crash that was none. |
 | The window's page is loaded again when it crashes (`services/page.rs`) | The web view draws it in a process of its own, so DCMM goes on without it. An empty window helps nobody; a page that crashes four times in a minute is left alone, so that it does not go round for ever. |
 | MIT licence, no code from the original | Deadlock Mod Manager is GPL-3.0. DCMM is an independent implementation. |
@@ -99,11 +103,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 692 tests pass (691 without RAR support) |
-| `cargo test -p dcmm` | 99 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 697 tests pass (696 without RAR support) |
+| `cargo test -p dcmm` | 100 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 392 interface checks pass |
+| `npm run test:ui` | 400 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.
@@ -197,7 +201,7 @@ Temporary files are now unique per write (test added).
 | The format is Deadlock Mod Manager's ("dmm-source" 1.0) | A site is made once and works in both programs. The format is documented for everybody; DCMM's reader is written from that description. |
 | A site is shown with all its addresses before it is added, and only these are asked | A file somebody else wrote decides where DCMM connects to. So the person sees it, a redirect is checked like the first address, and a change of the addresses stops the reading until somebody has looked again. |
 | Only https, only hosts with a name | A description cannot make DCMM ask the router or another machine at home. |
-| A server card is read over https only, up to 64 KB, at a click and never by a clock | It is a file on somebody else's web space that names an address the game goes to. The address has to pass the check a typed one does, and files the card names are handled like those of any community server. GitHub answers sixty times an hour without a login. |
+| A server card is read over https only, up to 7 MB (small mods can be in it), at a click and never by a clock | It is a file on somebody else's web space that names an address the game goes to. The address has to pass the check a typed one does, and files the card names are handled like those of any community server. GitHub answers sixty times an hour without a login. |
 | Files of a community server only after somebody agreed to the list | Its host writes the names, the sizes and the address, so nobody but the player can say whether to trust them. Exactly the list that was shown is fetched. |
 | Such files also over http and from bare addresses, but never from the home network | Deadworks' format allows it, and the checksum comes from the server either way. Names are looked at again after they were looked up. |
 | A map of the game or one put there by hand is never replaced | The server's version may be right for that server only. |

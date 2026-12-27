@@ -619,6 +619,8 @@ the game is closed.
   DCMM copies the same as text, and "Only save the file" is enough. Your Steam account,
   passwords, notes and pictures are not in it, and the names of your Windows folder, your
   PC and your Steam profile are replaced. It is plain text, so you can look into it first.
+- **When only DCMM's window crashes**, DCMM opens its page again by itself. Downloads and
+  changes to your mods go on meanwhile. A bar says so and offers a report.
 - **When DCMM itself crashes**, or hangs and you end it, a bar says so at the next start
   and offers the same report. If DCMM cannot open its window at all, a message says why
   and can save the file with the log.
@@ -635,6 +637,19 @@ the game is closed.
   only break together, says when the mods are not the cause, takes answers back,
   counts a crash as an answer, survives a restart, and puts every mod back at
   the end. Mods Library > Find a broken mod, or from the crash check.
+- **How mods work for others**: people who use DCMM can tell each other when a file of a
+  mod crashes the game, looks or sounds wrong, does nothing, or works. DCMM asks once
+  whether you want that (later: **Settings > Shared lists**). Then the number of people
+  who said what stands beside the files on a mod's page, in the window with updates and
+  in your library, where a mod that several people call broken has the mark "Reported".
+  **How does it work?** beside a file says it yourself; the result of "Find a broken mod"
+  and the crash check have **Tell others**. Nobody signs in. What is sent is your answer,
+  the numbers of the mod and its file on GameBanana, the version of Deadlock and a
+  scrambled number that only shows a second answer about the same file from the same PC.
+  The settings list what you said and take it back, one by one or all at once. A newer
+  file of a mod starts without answers, "it works" counts for one version of Deadlock,
+  and every answer goes after 120 days. The numbers are what people pressed, nobody
+  checks them, so they are a hint and never stop an installation.
 - **Safer when something goes wrong**: when DCMM is ended or the PC goes off in
   the middle of applying or updating mods, the next start puts it right, and the
   game never sees half a VPK. The lists of your mods and profiles and your
@@ -1024,7 +1039,8 @@ announce a newer version; they never run an installer over themselves.
 size and SHA-256 of the installer, and a signature), `channels/stable.json` with
 the same for the newest Stable version, and the installers. (`latest.json` and
 `stable.json` beside them are for copies from before 1.0.0.30, which count
-versions in the old way.) The updater talks to
+versions in the old way.) The two version files also say where DCMM's own small server for the
+shared lists is, signed with the same key. The updater talks to
 `raw.githubusercontent.com` only and follows no redirects.
 
 **Why this is safe.** Every release is signed with an Ed25519 key whose public

@@ -1,3 +1,4 @@
+pub mod commons;
 pub mod discord;
 pub mod downloads;
 pub mod ending;

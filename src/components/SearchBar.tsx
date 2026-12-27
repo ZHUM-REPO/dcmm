@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { plural } from "../lib/format";
 import { useApp } from "../store/app";
 import { orderedMods } from "../store/selectors";
+import { TellOthers } from "./ModReports";
 import { Button, Modal, Notice } from "./ui";
 
 /** Launches it takes when one mod of `count` is to blame: at least, at most. */
@@ -131,6 +132,8 @@ function Result({ onClose }: { onClose: () => void }) {
           {found.map((m) => (
             <li key={m.id} className="crash-row">
               <span className="grow truncate">{m.name}</span>
+              {/* Mods that only break together are no fault of one file. */}
+              {one && <TellOthers modId={m.id} />}
               <Button size="sm" variant="ghost" onClick={() => showInstalled(m.id)}>
                 Open <ArrowRight size={13} aria-hidden />
               </Button>

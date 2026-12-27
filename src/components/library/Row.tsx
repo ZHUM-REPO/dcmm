@@ -12,6 +12,7 @@ import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { LibraryClip } from "../ListenButton";
 import { ModThumb } from "../ModThumb";
+import { ReportedMark } from "../ModReports";
 import { HealthMark, SelectBox, type Selecting } from "./marks";
 import { downloadedText, filesInUse, HELD_TITLE, MISSING_TITLE } from "./words";
 
@@ -110,6 +111,7 @@ export function Row({ mod, enabled, priority, conflict, drag, first, last, onMov
           </Badge>
         )}
         <HealthMark health={health} />
+        <ReportedMark mod={mod} badge />
         {mod.files.length > 1 ? (
           <Badge title={`${mod.files.length} files of its page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>{mod.files.length} files</Badge>
         ) : (

@@ -3,6 +3,7 @@
 pub mod app;
 pub mod appearance;
 pub mod backups;
+pub mod commons;
 pub mod downloads;
 pub mod effects;
 pub mod game;

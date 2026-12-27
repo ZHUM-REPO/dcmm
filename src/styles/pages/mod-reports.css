@@ -1,0 +1,84 @@
+/* What people say about the files of mods */
+
+.mod-reports {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-muted);
+}
+
+.mod-reports svg {
+  vertical-align: -2px;
+}
+
+.mod-reports.warns > span {
+  color: var(--warning);
+}
+
+.mod-reports-part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.mod-reports-part.warns {
+  border-color: var(--warning);
+}
+
+.how-it-works {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.how-it-works label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.how-it-works label:hover {
+  background: var(--surface-2);
+}
+
+.how-it-works label.chosen {
+  border-color: var(--accent);
+}
+
+.how-it-works input {
+  margin-top: 3px;
+}
+
+.how-it-works label > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.shared-kept {
+  color: var(--text-muted);
+}
+
+.said-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.said-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}

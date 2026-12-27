@@ -4114,6 +4114,37 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.0.2: how mods work for others.** DMM has reports of broken mods on its own server,
+with an account. On 27 December the choice fell on a server without any: nobody signs in,
+and nothing is stored that is about a person.
+
+- `server/` is a Cloudflare Worker with a small database, on the free plan. For each file of
+  a mod it counts who said what: it crashes the game, looks wrong, sounds wrong, does
+  nothing, works. DCMM goes on without it when it does not answer.
+- With an answer goes a mark, made of a secret on this PC and the number of the file. By it
+  the server knows a second answer about the same file and replaces the first. The marks of
+  two files cannot be connected, so nobody can see what else somebody said.
+- The questions name files somebody has, so nothing is asked before a yes: in the setup for
+  the first start, or once on the Dashboard.
+- The numbers are what people pressed, and nobody checks them. So they are a hint: the mark
+  "Reported" needs two people and more who say broken than works, and it never stops an
+  installation. A newer file of a mod starts without answers, because that is how an author
+  repairs one. "It works" counts for one version of the game only.
+- DCMM learns the server's address from the version files it looks at for updates, signed
+  with the key of the releases. So the server can move, or end, without a new version, and
+  this version could be built and tried before there was an address.
+- **A window that stays empty.** In one of the runs with random clicks on GitHub's Windows
+  the process that draws the window crashed. DCMM itself went on, with an empty window. It
+  listens for that now (`services/page.rs`), loads the page again, or starts itself again
+  when the whole web view is gone, and offers a report. A page that crashes four times in
+  a minute is left alone.
+- **The Server Picker with a real firewall.** On the test PC its question of Windows' could
+  not be answered, so the rules had never been written for real. On GitHub's Windows they
+  were: a copy of another program in Deadlock's place no longer reached the blocked
+  address and still reached the others, all other programs reached both, rules of the
+  Deadlock Server Blocker were taken over, and the uninstaller took DCMM's rules with it.
+  One thing did not work: `netsh` refuses a rule for a folder with a percent sign.
+
 **1.1.0.1: a full disk, odd archives and SOCKS5 proxies.** While the next features waited for
 a server, the things that nobody had ever tried for real were tried with the real program.
 

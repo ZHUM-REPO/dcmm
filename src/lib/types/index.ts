@@ -1,5 +1,6 @@
 // Types mirroring the JSON the Rust side sends (camelCase).
 
+export type * from "./commons";
 export type * from "./downloads";
 export type * from "./game";
 export type * from "./gamebanana";

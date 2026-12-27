@@ -309,6 +309,9 @@ function Extras() {
   const discord = useApp((s) => s.settings.discord.enabled);
   const notifications = useApp((s) => s.settings.notifications);
   const shareMatches = useApp((s) => s.settings.shareMatches);
+  const server = useApp((s) => s.commonsServer);
+  const reports = useApp((s) => s.settings.commons.reports);
+  const useReports = useApp((s) => s.useReports);
   const saveSettings = useApp((s) => s.saveSettings);
   return (
     <>
@@ -339,6 +342,15 @@ function Extras() {
       >
         <Toggle checked={shareMatches && !onlyMods} disabled={onlyMods} label="Share match data" onChange={(on) => void saveSettings({ shareMatches: on })} />
       </Field>
+      {server && (
+        <Field
+          inline
+          label="How mods work for others"
+          hint="People who use DCMM can tell each other when a file of a mod crashes the game or looks wrong. Nobody signs in, and no name is sent; Settings > Shared lists says what is."
+        >
+          <Toggle checked={reports} label="How mods work for others" onChange={(on) => void useReports(on)} />
+        </Field>
+      )}
       {onlyMods && <p className="faint small">Discord and match data pause while the menu has only mods.</p>}
     </>
   );

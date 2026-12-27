@@ -27,6 +27,8 @@ use tokio::io::AsyncWriteExt;
 use crate::state::{lock, AppState};
 
 pub const EVENT_APP_UPDATE: &str = "app-update";
+/// DCMM learned where its own small server is, or that there is none any more.
+const EVENT_SERVER: &str = "commons://server";
 
 // When DCMM looks for a new version of itself, as its player wants it: when
 // DCMM is opened, when Deadlock is opened, when Deadlock is closed and when
@@ -467,6 +469,24 @@ impl Updater {
         }
     }
 
+    /// The version file also says where DCMM's own small server is.
+    fn learn_server(app: &AppHandle, manifest: &Manifest) {
+        let learned = match manifest.server(selfupdate::PUBLIC_KEY) {
+            Ok(None) => return,
+            Ok(Some(url)) => app.state::<AppState>().commons.learn_address(&url).map_err(|e| e.message),
+            Err(e) => Err(e.to_string()),
+        };
+        match learned {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Err(e) = app.emit(EVENT_SERVER, ()) {
+                    log::warn!("the window was not told where DCMM's server is: {e}");
+                }
+            }
+            Err(e) => log::warn!("selfupdate: where DCMM's server is was not taken over: {e}"),
+        }
+    }
+
     async fn round(&self, app: &AppHandle, download: bool, channel: Channel) {
         let current = env!("DCMM_VERSION");
         log::info!("selfupdate: checking {channel} for a version newer than {current}");
@@ -502,6 +522,7 @@ impl Updater {
             }
             Err(message) => return self.fail(app, format!("check failed: {message}")),
         };
+        Self::learn_server(app, &manifest);
         let Some(running) = Version::parse(current) else {
             return self.fail(app, format!("the running version {current:?} is unreadable"));
         };

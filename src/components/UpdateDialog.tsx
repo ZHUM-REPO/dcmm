@@ -12,6 +12,7 @@ import { pendingFiles } from "../lib/modFiles";
 import { siteHtml } from "../lib/sites";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
 import { useApp } from "../store/app";
+import { ReportsLine } from "./ModReports";
 import { Rich } from "./Rich";
 import { Badge, Button, Modal, Spinner } from "./ui";
 import { ModThumb } from "./ModThumb";
@@ -166,6 +167,9 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                             {file.update && file.update.fileAdded > 0 && ` · ${formatDate(file.update.fileAdded)}`}
                             {file.update && file.update.fileSize > 0 && ` · ${formatBytes(file.update.fileSize)}`}
                           </span>
+                          {file.update && source && (
+                            <ReportsLine about={{ file: file.update.fileId, model: source.model, itemId: source.itemId, modName: mod.name, fileName: file.update.fileName }} action={false} />
+                          )}
                         </div>
                       ))}
                     </div>

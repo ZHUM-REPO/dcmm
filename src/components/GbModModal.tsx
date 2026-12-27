@@ -15,6 +15,7 @@ import type { GbDetails, GbRequirement, GbVideo, RemoteFile } from "../lib/types
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { ModPageTabs } from "./ModPageTabs";
+import { ReportsLine } from "./ModReports";
 import { ScanLine } from "./ScanLine";
 import { VideoPlayer, providerName, videoStill } from "./VideoPlayer";
 import { Badge, Button, Empty, Modal, Notice, Spinner, Thumb } from "./ui";
@@ -52,6 +53,7 @@ export function GbModModal() {
   const [showArchived, setShowArchived] = useState(false);
   // Files ticked for "Download selected" (ids).
   const [picked, setPicked] = useState<number[]>([]);
+  const loadVotes = useApp((s) => s.loadVotes);
 
   useEffect(() => {
     if (!target) return;
@@ -63,7 +65,11 @@ export function GbModModal() {
     setPicked([]);
     api
       .gbDetails(target.model, target.id)
-      .then((d) => !cancelled && setDetails(d))
+      .then((d) => {
+        if (cancelled) return;
+        setDetails(d);
+        void loadVotes(d.files.map((f) => f.id));
+      })
       .catch((e: Error) => {
         logger.warn(`could not load ${target.model} #${target.id}`, e);
         if (!cancelled) setError(e.message);
@@ -71,7 +77,7 @@ export function GbModModal() {
     return () => {
       cancelled = true;
     };
-  }, [target, attempt]);
+  }, [target, attempt, loadVotes]);
 
   if (!target) return null;
 
@@ -159,6 +165,7 @@ export function GbModModal() {
             {formatBytes(file.size)} · {formatDate(file.dateAdded)} · {countOf(file.downloads, "download")}
             {file.archived && " · archived"} · <ScanLine scan={file.scan} />
           </div>
+          {details && <ReportsLine about={{ file: file.id, model: details.model, itemId: details.id, modName: details.name, fileName: file.name }} />}
           {file.description && <div className="muted small">{file.description}</div>}
           {isRar && !rarSupported && (
             <div className="small" style={{ color: "var(--warning)" }}>

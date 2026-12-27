@@ -10,6 +10,7 @@ import type { InstalledMod, ModHealth } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { LibraryClip } from "../ListenButton";
 import { ModThumb } from "../ModThumb";
+import { ReportedMark } from "../ModReports";
 import { HealthMark, SelectBox, type Selecting } from "./marks";
 import { downloadedText, filesInUse, HELD_TITLE, MISSING_TITLE } from "./words";
 
@@ -69,6 +70,7 @@ export function Card({ mod, enabled, priority, conflict, recent, health, selecti
             </span>
           )}
           <HealthMark health={health} flag />
+          <ReportedMark mod={mod} />
           {mod.files.length > 1 ? (
             <span className="flag" title={`${mod.files.length} files of its page are in this mod. In use: ${filesInUse(mod)}. Open the mod to switch.`}>
               {mod.files.length} files
