@@ -370,14 +370,18 @@ try {
     const box = await sky.boundingBox();
     await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.4);
     await page.waitForFunction((n) => Number(document.querySelector(".night")?.getAttribute("data-dark")) < n, before);
-    // Each goes to a place that is still dark; a busy machine takes its time with them.
-    for (const end = Date.now() + (process.env.CI ? 150_000 : 45_000); (await left()) > 0 && Date.now() < end; ) {
-      await page.click('.game button:has-text("Launch one")', { timeout: 1500 }).catch(() => undefined);
-      await page.waitForTimeout(250);
+    // Each goes to a place that is still dark. For somebody who wants less movement they burst at once; a busy
+    // machine that draws one picture a second would not get through all of them otherwise.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (let i = 0; i < before && (await left()) > 0; i++) {
+      const dark = await left();
+      await page.click('.game button:has-text("Launch one")');
+      await page.waitForFunction((n) => Number(document.querySelector(".night")?.getAttribute("data-dark")) < n, dark);
     }
     await page.locator('.game [role="status"]').filter({ hasText: /^2027 shines, with \d+ rockets\. That is your best!$/ }).waitFor();
     await page.click('.game button:has-text("Once more")');
     expect((await left()) === before && /Best: \d+/.test(await page.locator(".game-line").innerText()), "it begins anew, with the best result beside it");
+    await page.emulateMedia({ reducedMotion: null });
   });
   await page.context().close();
   page = await openApp(browser, "?date=2027-02-06", problems);
