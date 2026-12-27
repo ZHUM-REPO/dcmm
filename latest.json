@@ -1,12 +1,12 @@
 {
-  "version": "1.26.0",
-  "notes": "What a day on the test PC showed: other launchers' lines stay, real servers first, pages of other games",
+  "version": "1.27.0",
+  "notes": "Report a problem: one file that shows what happened, a filled-in page on GitHub, and a line in the log for every error",
   "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.26.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.26.0-setup.exe",
-    "size": 6777452,
-    "sha256": "8b310c1ab03b3aea5a4cf61f8e7b3d84f2df9654284b5c0cfdb640a885d99c18"
+    "name": "DCMM-1.27.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.27.0-setup.exe",
+    "size": 6810118,
+    "sha256": "7b532af0fcdea8cdc8973b369fc7087e9303350ce747105e493df9e92da0d57c"
   },
-  "signature": "kWhlitmmSansXnwzCOklUKvjq8d/r2ooHBfmK7atr25AiL0QgWSlDjy5Po1XPwTUc8BHST/ESM42Tkld/KsMBA=="
+  "signature": "K8ZUNSHWe+x37UB2sGLnVdT2OVJyz33EkxSvJPTIE00ikClzMGj9XsPANar+6fubA4Bt1S3Wo9k0uEtehIx+Dw=="
 }
