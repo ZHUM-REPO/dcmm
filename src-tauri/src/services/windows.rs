@@ -1,7 +1,8 @@
-//! The three things DCMM has to ask Windows itself for, because Rust's library
+//! The four things DCMM has to ask Windows itself for, because Rust's library
 //! has no way to: starting a copy of DCMM with an administrator's rights, a
-//! ping, and locking a secret away so that only this Windows account can read
-//! it. This is the only file with `unsafe` in it.
+//! ping, locking a secret away so that only this Windows account can read it,
+//! and a plain message when DCMM has no window of its own. This is the only
+//! file with `unsafe` in it.
 
 use std::ffi::OsStr;
 use std::io;
@@ -17,7 +18,7 @@ use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotec
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO, SW_HIDE};
 
 /// What Windows answers when the player says No to its question.
 pub const SAID_NO: i32 = 1223;
@@ -25,6 +26,15 @@ pub const SAID_NO: i32 = 1223;
 /// Zero-ended text, as Windows wants it.
 fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
+}
+
+/// A message with "Yes" and "No", for when DCMM's window cannot be had. Waits
+/// for the answer.
+pub fn ask(title: &str, text: &str) -> bool {
+    let (title, text) = (wide(title.as_ref()), wide(text.as_ref()));
+    // SAFETY: both texts end with a zero and live until the call returns. No
+    // window owns the message, which the call allows.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) == IDYES }
 }
 
 /// Starts `program` with an administrator's rights, which makes Windows ask

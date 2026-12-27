@@ -268,7 +268,7 @@ pub(crate) fn exit_code(log: &str, pid: u32, since: &str) -> Option<Exit> {
 
 /// Reads the end of Steam's log and looks the exit code up.
 pub fn exit_code_in(steam_root: &Path, pid: u32, since: &str) -> Option<Exit> {
-    let bytes = fs::read(steam_root.join("logs").join("gameprocess_log.txt")).ok()?;
+    let bytes = crate::util::bytes_of(&steam_root.join("logs").join("gameprocess_log.txt"))?;
     let tail = &bytes[bytes.len().saturating_sub(LOG_TAIL)..];
     exit_code(&String::from_utf8_lossy(tail), pid, since)
 }
@@ -284,7 +284,7 @@ pub fn is_crash(code: u32) -> bool {
 pub fn find_dump(game_root: &Path, started: i64) -> Option<PathBuf> {
     let folder = game_root.join("game").join("bin").join("win64");
     let mut newest: Option<(i64, PathBuf)> = None;
-    for entry in fs::read_dir(folder).ok()?.flatten() {
+    for entry in crate::util::entries(&folder) {
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
         if !name.starts_with("deadlock_") || !name.ends_with(".mdmp") {
             continue;
@@ -371,8 +371,15 @@ pub(crate) fn paths_in_dump(bytes: &[u8]) -> HashSet<String> {
 /// Reads a crash report's paths; none if it is missing or absurdly large.
 pub fn read_dump(file: &Path) -> HashSet<String> {
     match fs::metadata(file) {
-        Ok(meta) if meta.len() <= MAX_DUMP => fs::read(file).map(|b| paths_in_dump(&b)).unwrap_or_default(),
-        _ => HashSet::new(),
+        Ok(meta) if meta.len() <= MAX_DUMP => crate::util::bytes_of(file).map(|b| paths_in_dump(&b)).unwrap_or_default(),
+        Ok(meta) => {
+            log::info!("the game's crash report is too large to be looked through ({})", crate::util::human_size(meta.len()));
+            HashSet::new()
+        }
+        Err(e) => {
+            log::warn!("the game's crash report {} could not be looked at: {e}", file.display());
+            HashSet::new()
+        }
     }
 }
 

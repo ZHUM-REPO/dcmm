@@ -34,6 +34,7 @@ import { libraryActions } from "./library";
 import { WHATS_NEW_SEEN, parseFacts, parseFavorites, parseNsfwChoices, rememberedStoreFilters, saveNsfwChoices, sortRemembered } from "./remembered";
 import { keepForLater, notify, whenLookedAt } from "./notifying";
 import { pluggingActions } from "./plugging";
+import { reportingActions } from "./reporting";
 import { searchingActions } from "./searching";
 import { sitingActions } from "./siting";
 import { ALL_MODS, type AppStore, type Choice, DEFAULT_SETTINGS, DEFAULT_SITE_VIEW, EMPTY_GAME, EMPTY_LIBRARY, configOf } from "./state";
@@ -87,7 +88,7 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ shortcutChanges });
     api.storeSet("shortcuts", shortcutChanges).catch((error) => {
       logger.error("the keyboard shortcuts could not be saved", error);
-      get().toast("error", "The shortcuts could not be saved; they last until DCMM closes.");
+      get().fail(error, "The shortcuts could not be saved; they last until DCMM closes.");
     });
   },
   backdrop: null,
@@ -118,6 +119,9 @@ export const useApp = create<AppStore>((set, get) => ({
   damaged: [],
   whatsNew: null,
   crash: null,
+  ending: null,
+  lastFault: null,
+  reporting: null,
   covers: null,
   follows: null,
   restartFor: null,
@@ -162,7 +166,8 @@ export const useApp = create<AppStore>((set, get) => ({
                 batch.off += item.note ? 1 : 0;
                 batch.modId = item.modId ?? batch.modId;
               } else if (item.status === "failed") {
-                get().toast("error", `${item.fileName} of "${batch.modName}" failed: ${item.error ?? "unknown error"}`);
+                const message = `${item.fileName} of "${batch.modName}" failed: ${item.error ?? "unknown error"}`;
+                get().fail({ code: item.fault ? "io" : "download" }, message);
               }
               if (batch.left.size === 0) get().toast(...batchDone(batch, (id) => get().showInstalled(id)));
               continue;
@@ -190,7 +195,7 @@ export const useApp = create<AppStore>((set, get) => ({
               if (modId) get().tellNeeds(modId);
             } else if (item.status === "failed") {
               announced.add(item.id);
-              get().toast("error", `"${item.name}" failed: ${item.error ?? "unknown error"}`);
+              get().fail({ code: item.fault ? "io" : "download" }, `"${item.name}" failed: ${item.error ?? "unknown error"}`);
             }
           }
           // What was said about files that are there now has done its part.
@@ -202,7 +207,10 @@ export const useApp = create<AppStore>((set, get) => ({
         on<Damage>(EVENTS.damaged, (damage) => {
           if (canTell(damage)) set((s) => ({ damaged: [...s.damaged, damage] }));
         }),
-        on<ToastMessage & { whilePlaying?: boolean }>(EVENTS.toast, (t) => get().toast(t.level, t.message, undefined, t.whilePlaying)),
+        on<ToastMessage & { whilePlaying?: boolean; code?: string }>(EVENTS.toast, (t) => {
+          if (t.code) get().fail({ code: t.code }, t.message);
+          else get().toast(t.level, t.message, undefined, t.whilePlaying);
+        }),
         // The shell reports each step of a launch as it happens.
         on<LaunchProgress>(EVENTS.launch, ({ step, state, detail }) => {
           const launching = get().launching;
@@ -222,6 +230,7 @@ export const useApp = create<AppStore>((set, get) => ({
         }),
         on<AppUpdateStatus>(EVENTS.appUpdate, (status) => get().setAppUpdate(status)),
         on<null>(EVENTS.crash, () => void get().loadCrash()),
+        on<null>(EVENTS.broke, () => void get().loadEnding()),
         on<boolean>(EVENTS.gameRunning, (running) => get().setGameRunning(running)),
         on<GameStatus>(EVENTS.gameStatus, (game) => set({ game })),
         on<Follow[]>(EVENTS.follows, (follows) => get().setFollows(follows)),
@@ -297,11 +306,12 @@ export const useApp = create<AppStore>((set, get) => ({
         // The window's own lists were read before this.
         damaged: [...boot.damaged, ...get().damaged],
       });
-      for (const title of unread) get().toast("error", `${title} could not be read. Nothing is saved over it: close DCMM and open it again.`);
+      for (const title of unread) get().fail({ code: "bad_data" }, `${title} could not be read. Nothing is saved over it: close DCMM and open it again.`);
       // A search for a broken mod goes on where it was.
       set({ search: await api.searchState().catch(() => null) });
       // A crash while DCMM was closed, or one that was not answered.
       void get().loadCrash();
+      void get().loadEnding();
       void get().loadSites();
       void get().loadPlugins();
       // Downloads that finished before this window opened are old news.
@@ -351,7 +361,7 @@ export const useApp = create<AppStore>((set, get) => ({
         // An event may already have delivered something newer.
         if (!get().appUpdate) set({ appUpdate });
         if (updatedFrom) logger.info(`DCMM was updated from ${updatedFrom} to ${appUpdate.current}`);
-        if (appUpdate.startProblem) get().toast("error", appUpdate.startProblem);
+        if (appUpdate.startProblem) get().fail({ code: "io" }, appUpdate.startProblem);
       }
 
       // What changed since the version this person had, once per version.
@@ -461,13 +471,13 @@ export const useApp = create<AppStore>((set, get) => ({
   downloadToast: (message, files) => {
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id: ++toastId, level: "info", message, files }] }));
   },
-  toast: (level, message, action, whilePlaying) => {
+  toast: (level, message, action, whilePlaying, fault) => {
     const id = ++toastId;
     logger.debug(`message shown (${level}): ${message}`);
     // At most three at a time, so a burst of messages cannot cover the page,
     // and the same one is not there twice.
-    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message).slice(-2), { id, level, message, action }] }));
-    const lifetime = action ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
+    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message).slice(-2), { id, level, message, action, fault }], ...(fault ? { lastFault: fault } : {}) }));
+    const lifetime = action || fault ? 15_000 : level === "error" ? 9000 : level === "warning" ? 7000 : 4000;
     // Behind another window nobody has seen it yet.
     whenLookedAt(() => window.setTimeout(() => get().dismissToast(id), lifetime));
     if (!(whilePlaying && get().gameRunning)) get().tell(level, message);
@@ -504,7 +514,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (error instanceof AppError && error.code === "cancelled") logger.info("steam sign-in: cancelled");
       else {
         logger.failed("steam sign-in failed", error);
-        get().toast("error", describeError(error));
+        get().fail(error);
       }
     } finally {
       set({ steamSigningIn: false });
@@ -557,7 +567,7 @@ export const useApp = create<AppStore>((set, get) => ({
       return result;
     } catch (error) {
       logger.failed(`action "${key}" failed`, error);
-      get().toast("error", describeError(error));
+      get().fail(error);
       return undefined;
     } finally {
       set((s) => {
@@ -592,7 +602,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (patch.nsfwRemember !== undefined) saveNsfwChoices(saved.settings.nsfwRemember ? get().nsfwChoices : {});
       return true;
     });
-    settingsQueue = job.catch(() => false);
+    settingsQueue = job.catch(() => false); // quiet: who asked for the change hears of it
     return job;
   },
 
@@ -604,7 +614,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (done.library) get().setLibrary(done.library);
       return true;
     });
-    settingsQueue = job.catch(() => false);
+    settingsQueue = job.catch(() => false); // quiet: who asked for the change hears of it
     return job;
   },
 
@@ -619,7 +629,7 @@ export const useApp = create<AppStore>((set, get) => ({
       get().setFollows(await api.follows());
     } catch (error) {
       logger.warn("the mods that are being made could not be read", error);
-      get().toast("error", `What you follow could not be read: ${describeError(error)}`);
+      get().fail(error, `What you follow could not be read: ${describeError(error)}`);
       set({ follows: [] });
     }
   },
@@ -657,6 +667,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   ...launchingActions(set, get),
+  ...reportingActions(set, get),
   ...storefrontActions(set, get),
   ...downloadingActions(set, get),
   ...libraryActions(set, get),

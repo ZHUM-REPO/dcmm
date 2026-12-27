@@ -72,7 +72,9 @@ pub struct GameInfoReport {
 
 fn gameinfo_report_of(m: &mut dcmm_core::Manager) -> dcmm_core::Result<GameInfoReport> {
     let path = m.game()?.gameinfo().display().to_string();
-    Ok(GameInfoReport { path, findings: m.gameinfo_check()?, backups: m.gameinfo_backups() })
+    let findings = m.gameinfo_check()?;
+    findings.iter().filter(|f| f.level == "problem").for_each(|f| log::warn!("gameinfo.gi: {}", f.message));
+    Ok(GameInfoReport { path, findings, backups: m.gameinfo_backups() })
 }
 
 /// Checks gameinfo.gi and lists its backups.

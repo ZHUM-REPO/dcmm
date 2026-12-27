@@ -16,7 +16,10 @@ import "./styles/components.css";
 import "./styles/pages.css";
 import "./styles/wrapped.css";
 
-installGlobalErrorLogging((refused) => useApp.getState().toast("error", refused.message));
+installGlobalErrorLogging(
+  (refused) => useApp.getState().fail(refused),
+  (error) => useApp.getState().fail(error, "Something in DCMM's window went wrong. If a button did nothing, try it once more."),
+);
 logCommands();
 behaveLikeAnApp();
 // Paint with the default theme right away; the saved one is applied after start-up.
@@ -27,7 +30,7 @@ applyPlace(readPlace());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ErrorBoundary>
+    <ErrorBoundary whole>
       <App />
     </ErrorBoundary>
   </StrictMode>,

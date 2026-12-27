@@ -18,6 +18,9 @@ import { isUnchanged, type Recolor } from "./recolor";
 import { scanWords } from "./scans";
 import type {
   EffectChoices,
+  Ending,
+  Problem,
+  SupportBundle,
   DiscordPhase,
   DiscordOwn,
   DiscordPicture,
@@ -491,6 +494,9 @@ const factQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
 const crashAnswers: boolean[] = [];
 const revealed: string[] = [];
+/** The reports somebody made. */
+const reports: { problem: Problem; folder: string | null; withDump: boolean }[] = [];
+let endingAnswered = false;
 /** What the interface asked to export. */
 const exports: { destination: string; profiles: boolean; crosshairs: boolean }[] = [];
 /** What the interface asked to import from a bundle. */
@@ -610,6 +616,14 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   },
   /** The pictures that were made of mods without one, by mod. */
   covers: () => Object.fromEntries([...covers].map(([id, made]) => [mods.find((m) => m.id === id)?.name ?? id, made.size])),
+  /** The backend says something by itself; `code`: the kind of error. */
+  tell: (level: string, message: string, code: string | null = null) => emit("app://toast", { level, message, code }),
+  /** Something inside DCMM breaks now, and DCMM goes on. */
+  breakNow: () => {
+    params.set("ended", "on");
+    endingAnswered = false;
+    emit("app://broke", null);
+  },
   /** The game crashes now. */
   crashNow: () => {
     crash = { seconds: 30, dump: null, modded: true, compared: false, changes: [], suspects: [] };
@@ -621,6 +635,7 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   settings: () => settings,
   /** Unmanaged VPKs shown in the file manager. */
   revealed,
+  reports,
   exports,
   imports,
   /** Pictures the interface asked to save. */
@@ -3813,7 +3828,32 @@ const commands: Record<string, (args: Args) => unknown> = {
     ];
     const dump = a.withDump && params.has("dumps");
     if (dump) entries.push({ name: "crash/deadlock_2026_1221_140512_0_accessviolation.mdmp", bytes: 48_000_000 });
-    return { path: `${a.folder}\\dcmm-troubleshooting-2026-12-23_14-00-00.zip`, bytes: dump ? 9_800_000 : 61_000, entries, dumpNote: a.withDump && !dump ? "Deadlock has written no crash report" : null };
+    return { path: `${a.folder}\\dcmm-troubleshooting-2026-12-23_14-00-00.zip`, bytes: dump ? 9_800_000 : 61_000, entries, dumpNote: a.withDump && !dump ? "Deadlock has written no crash report" : null, short: null };
+  },
+  // ?noreport: the file cannot be written. What was asked for can be looked at.
+  report_problem: async (a: { problem: Problem; folder: string | null; withDump: boolean }): Promise<SupportBundle> => {
+    await delay(60);
+    if (params.has("noreport")) throw { code: "io", message: "could not write C:\\Users\\you\\Downloads\\dcmm-report.zip: the disk is full" };
+    reports.push(a);
+    const name = "dcmm-report-2026-12-23_14-00-00.zip";
+    const said = `**What I was doing**\n${a.problem.wrote || "(nothing written)"}\n${a.problem.error ? `\n**What went wrong**\n\`\`\`\n${a.problem.error.message}\n\`\`\`\n` : ""}`;
+    return {
+      path: `${a.folder ?? "C:\\Users\\you\\Downloads"}\\${name}`,
+      bytes: a.withDump ? 31_000_000 : 64_000,
+      entries: [{ name: "problem.txt", bytes: 3_100 }, { name: "logs/dcmm.log", bytes: 410_000 }],
+      dumpNote: null,
+      short: { text: `${said}\n\`${name}\` goes with this.`, link: `https://github.com/ZHUM-REPO/dcmm/issues/new?title=${encodeURIComponent(a.problem.error?.message ?? "A problem with DCMM")}&body=${encodeURIComponent(said)}` },
+    };
+  },
+  // ?ended: DCMM did not close as it should. ?ended=crash: and it is known why. ?ended=on: it goes on.
+  own_ending: (): Ending | null => {
+    if (endingAnswered || !params.has("ended")) return null;
+    const how = params.get("ended");
+    return { at: now() - 3600, version: "1.0.0", message: how ? "panicked at crates/dcmm-core/src/vpk.rs:77:5: the tree has no end" : null, detail: how ? "0: dcmm::main" : "", wentOn: how === "on" };
+  },
+  own_ending_answered: () => {
+    endingAnswered = true;
+    return null;
   },
   show_bundle: (a: { path: string }) => {
     revealed.push(`bundle:${a.path}`);
@@ -3832,6 +3872,8 @@ const commands: Record<string, (args: Args) => unknown> = {
   relay_places: async (a: { refresh: boolean }): Promise<RelayPlaces> => {
     await delay(60);
     if (params.has("norelays")) throw { code: "network", message: "api.steampowered.com could not be reached." };
+    // ?brokenpage: an answer the page cannot draw.
+    if (params.has("brokenpage")) return { places: [{}] } as unknown as RelayPlaces;
     if (a.refresh) relayFetched = Math.floor(Date.now() / 1000);
     return relayPlaces(params.has("oldrelays") ? "api.steampowered.com could not be reached." : null);
   },

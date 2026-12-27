@@ -389,7 +389,9 @@ pub fn on_start(dir: &Path, current: &str, public_key: &str, channel: Channel) -
         }
         Err(e) => {
             log::warn!("selfupdate: could not read the stored update: {e}");
-            let _ = clear(dir);
+            if let Err(e) = clear(dir) {
+                log::warn!("selfupdate: could not clear {}: {e}", dir.display());
+            }
             return StartAction::Nothing;
         }
     };

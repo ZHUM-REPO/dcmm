@@ -78,6 +78,7 @@ impl Discord {
 
     pub fn wake(&self) {
         // Without the thread nobody has to be woken.
+        // quiet: nobody listens any more when DCMM closes.
         let _ = self.wake.lock().unwrap_or_else(|e| e.into_inner()).send(());
     }
 }
@@ -354,7 +355,7 @@ pub fn spawn(app: AppHandle, woken: Receiver<()>) {
             } else {
                 // Switched off: what was shown goes at once.
                 if let Some(mut discord) = connection.take() {
-                    let _ = discord.show(None);
+                    let _ = discord.show(None); // quiet: Discord takes it away itself when DCMM hangs up
                 }
                 (last, refused) = (None, None);
                 watch = Watch::default();

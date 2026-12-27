@@ -1,5 +1,6 @@
 pub mod discord;
 pub mod downloads;
+pub mod ending;
 pub mod firewall;
 pub mod follow;
 pub mod game_process;
@@ -9,6 +10,7 @@ pub mod http;
 pub mod links;
 pub mod match_data;
 pub mod net;
+pub mod pc;
 pub mod sessions;
 pub mod plugins;
 pub mod scans;

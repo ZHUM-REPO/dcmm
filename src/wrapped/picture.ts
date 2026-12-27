@@ -14,13 +14,19 @@ const TEXT = '"Geist Variable", system-ui, sans-serif';
 const PAPER = "#f7f1e3";
 const GOLD = "#f3cf86";
 
+/** Another font takes its place then. */
+const noFont = (error: unknown) => logger.warn("wrapped: a font could not be loaded", error);
+
 /** Loads a picture so that the canvas may still be saved; `null` if it cannot be. */
 function load(url: string | null | undefined): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
-    const done = window.setTimeout(() => resolve(null), 8000);
+    const done = window.setTimeout(() => {
+      logger.warn(`wrapped: a picture took too long: ${url.slice(0, 120)}`);
+      resolve(null);
+    }, 8000);
     image.onload = () => {
       window.clearTimeout(done);
       resolve(image);
@@ -106,8 +112,8 @@ export async function drawPicture(canvas: HTMLCanvasElement, shape: PictureShape
   const [portrait, avatar] = await Promise.all([
     load(hero?.pose ?? hero?.card),
     load(story.player.avatar),
-    document.fonts?.load(`700 80px ${DISPLAY}`).catch(() => null),
-    document.fonts?.load(`600 30px ${TEXT}`).catch(() => null),
+    document.fonts?.load(`700 80px ${DISPLAY}`).catch(noFont),
+    document.fonts?.load(`600 30px ${TEXT}`).catch(noFont),
   ]);
   const tall = shape === "tall";
   const tint = hero?.color ?? "#8f86c9";

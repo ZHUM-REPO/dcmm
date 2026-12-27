@@ -1,7 +1,7 @@
-// Settings > Logging: a bundle to send to someone who helps, and the crash
-// reports Deadlock has written.
+// Settings > Logging: reporting a problem, a bundle to look into or to send to
+// someone who helps, and the crash reports Deadlock has written.
 
-import { FolderOpen, PackageOpen } from "lucide-react";
+import { Bug, FolderOpen, PackageOpen } from "lucide-react";
 import { useState } from "react";
 import { api, pickFolder } from "../lib/api";
 import { formatBytes, formatDateTime, plural } from "../lib/format";
@@ -14,6 +14,7 @@ export function Troubleshooting() {
   const game = useApp((s) => s.game);
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
+  const openReport = useApp((s) => s.openReport);
   const dumps = useAsync(() => api.crashDumps(), [game.path], "crash dumps");
   const [withDump, setWithDump] = useState(false);
   const [bundle, setBundle] = useState<SupportBundle | null>(null);
@@ -30,9 +31,17 @@ export function Troubleshooting() {
 
   return (
     <>
+      <h3>Report a problem</h3>
+      <p className="muted small">Something went wrong? DCMM asks what you did, saves a file that shows what happened, and opens the page where its problems are collected. The same is behind "Report" on an error message.</p>
+      <div className="row wrap">
+        <Button icon={<Bug size={15} aria-hidden />} onClick={() => openReport()}>
+          Report a problem...
+        </Button>
+      </div>
+
       <h3>Troubleshooting bundle</h3>
       <p className="muted small">
-        One zip for someone who helps you with a problem: DCMM's logs, the list of your mods and profiles, and the state of the game folder. Your Steam account, the proxy, your notes and pictures are not in it, and the name of your
+        One zip without a report, to look into or for someone who helps you: DCMM's logs, the list of your mods and profiles, and the state of the game folder. Your Steam account, the proxy, your notes and pictures are not in it, and the name of your
         user folder is replaced by "~". It is plain text, so you can look into it before you send it.
       </p>
       {newest && (

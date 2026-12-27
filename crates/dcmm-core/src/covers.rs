@@ -28,9 +28,8 @@ fn is_plain(text: &str) -> bool {
 /// All pictures of these mods. Those of mods that are gone are deleted, and so
 /// are the oldest of a mod that has many.
 pub fn read(folder: &Path, mods: &HashSet<String>) -> Vec<Cover> {
-    let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     let mut found: HashMap<String, Vec<(i64, String, std::path::PathBuf)>> = HashMap::new();
-    for entry in entries.flatten() {
+    for entry in util::entries(folder) {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some((id, mark)) = name.strip_suffix(".jpg").and_then(|n| n.split_once('@')) else { continue };
         let time = entry.metadata().map_or(0, |m| util::mtime_millis(&m));
@@ -43,7 +42,7 @@ pub fn read(folder: &Path, mods: &HashSet<String>) -> Vec<Cover> {
         for (i, (_, mark, path)) in states.into_iter().enumerate() {
             if i >= keep {
                 util::discard_file(&path);
-            } else if let Ok(jpeg) = fs::read(&path) {
+            } else if let Some(jpeg) = util::bytes_of(&path) {
                 out.push(Cover { mod_id: mod_id.clone(), mark, jpeg });
             }
         }

@@ -2,6 +2,7 @@
 //! to another folder or drive, and placing every mod into the game again.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::pc::drive_of;
 use crate::state::{apply_if_auto, running_game_of, snapshot, AppState, LibraryState};
 use dcmm_core::storage::{self, Moved, Place, Progress, Usage};
 use dcmm_core::util;
@@ -9,7 +10,6 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use sysinfo::{DiskRefreshKind, Disks};
 use tauri::{AppHandle, Emitter, Manager as _, State};
 
 /// How far a move is, for the window that shows it.
@@ -47,29 +47,6 @@ pub struct MoveCheck {
     pub same_drive: bool,
     pub with_game: Option<bool>,
     pub free: Option<u64>,
-}
-
-/// The drive a path is on: its mount point and free bytes.
-fn drive_of(path: &Path) -> Option<(PathBuf, u64)> {
-    let path = util::real_path(path);
-    let disks = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage())
-        .inspect_err(|e| log::debug!("could not list the drives: {e}"))
-        .ok()?;
-    disks
-        .iter()
-        .filter(|d| on_drive(&path, d.mount_point()))
-        .max_by_key(|d| d.mount_point().components().count())
-        .map(|d| (d.mount_point().to_path_buf(), d.available_space()))
-}
-
-/// Whether a path is below a mount point. Windows writes drive letters in
-/// both cases.
-fn on_drive(path: &Path, mount: &Path) -> bool {
-    if cfg!(windows) {
-        let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
-        return lower(path).starts_with(lower(mount));
-    }
-    path.starts_with(mount)
 }
 
 /// Two paths on one drive. `None` when a drive is not known.
@@ -282,9 +259,8 @@ pub async fn storage_clear(app: AppHandle, state: State<'_, AppState>, kind: Str
 
 /// Every log file but the one being written.
 fn delete_old_logs(dir: &Path) -> usize {
-    let Ok(read) = std::fs::read_dir(dir) else { return 0 };
     let mut gone = 0;
-    for entry in read.flatten() {
+    for entry in util::entries(dir) {
         let name = entry.file_name().to_string_lossy().to_lowercase();
         if !name.ends_with(".log") || name == "dcmm.log" {
             continue;
@@ -316,15 +292,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_path_belongs_to_the_drive_it_is_mounted_on() {
-        assert!(on_drive(Path::new("/mnt/games/Deadlock"), Path::new("/mnt/games")));
-        assert!(on_drive(Path::new("/mnt/games"), Path::new("/")));
-        assert!(!on_drive(Path::new("/mnt/games2/x"), Path::new("/mnt/games")));
+    fn a_folder_is_on_one_drive_with_itself() {
         let dir = tempfile::tempdir().unwrap();
         // Containers can hide their mounts, so only a known answer is checked.
-        if let Some(same) = one_drive(dir.path(), dir.path()) {
-            assert!(same);
-        }
+        assert_ne!(one_drive(dir.path(), dir.path()), Some(false));
     }
 
     #[test]

@@ -27,9 +27,8 @@ pub fn names<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 
 /// The maps Deadlock itself has: the VPKs in its `maps` folder.
 pub fn stock(citadel: &Path) -> Vec<String> {
-    let Ok(files) = std::fs::read_dir(citadel.join("maps")) else { return Vec::new() };
-    let mut found: Vec<String> = files
-        .flatten()
+    let mut found: Vec<String> = crate::util::entries(&citadel.join("maps"))
+        .into_iter()
         .filter_map(|f| f.file_name().to_str().and_then(|n| n.strip_suffix(".vpk")).map(str::to_string))
         .filter(|name| is_name(name))
         .collect();
@@ -70,6 +69,7 @@ impl ConsoleLog {
     pub fn now(citadel: &Path) -> Self {
         let path = citadel.join("console.log");
         let from = path.metadata().map(|m| m.len()).unwrap_or(0);
+        // quiet: the game has not written one yet, or it is read as a new one.
         let head = File::open(&path).map(|f| head_of(&f)).unwrap_or_default();
         ConsoleLog { path, from, head, server: None }
     }
@@ -117,8 +117,10 @@ impl ConsoleLog {
 
 fn head_of(mut file: &File) -> Vec<u8> {
     let mut head = Vec::with_capacity(HEAD);
-    let _ = file.seek(SeekFrom::Start(0));
-    let _ = file.take(HEAD as u64).read_to_end(&mut head);
+    let read = file.seek(SeekFrom::Start(0)).and_then(|_| file.take(HEAD as u64).read_to_end(&mut head));
+    if let Err(e) = read {
+        log::warn!("the beginning of the game's console log could not be read: {e}");
+    }
     head
 }
 

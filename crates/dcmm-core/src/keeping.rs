@@ -76,7 +76,7 @@ fn read_by<T>(path: &Path, what: &'static str, damages: &mut Vec<Damage>, parse:
     let problem = match parse(&bytes) {
         Ok((value, 0)) => {
             // The copy only has to be there; a full disk is no reason not to start.
-            if fs::read(&copy).ok().as_deref() != Some(&bytes) {
+            if util::bytes_of(&copy).as_deref() != Some(&bytes) {
                 if let Err(e) = util::atomic_write(&copy, &bytes) {
                     log::warn!("{what}: no copy of {} could be made: {e}", path.display());
                 }
@@ -94,7 +94,10 @@ fn read_by<T>(path: &Path, what: &'static str, damages: &mut Vec<Damage>, parse:
     let kept = set_aside(path, &bytes);
     log::error!("{what}: {} cannot be read ({problem}); the file is kept as {kept}", path.display());
     let made = fs::metadata(&copy).map(|m| util::mtime_millis(&m) / 1000).ok();
-    let from_copy = fs::read(&copy).ok().and_then(|bytes| parse(&bytes).ok().map(|(value, lost)| (value, lost, bytes)));
+    let from_copy = util::bytes_of(&copy).and_then(|bytes| {
+        let read = parse(&bytes).inspect_err(|e| log::error!("{what}: the copy {} cannot be read either: {e}", copy.display()));
+        read.ok().map(|(value, lost)| (value, lost, bytes))
+    });
     let Some((value, lost, bytes)) = from_copy else {
         // Nothing to go by: out of the way with it, so that a new one can be made.
         util::remove_file_if_exists(path)?;

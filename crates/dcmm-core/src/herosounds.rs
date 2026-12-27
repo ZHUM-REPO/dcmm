@@ -377,8 +377,9 @@ pub(crate) fn catalog(game: &Sources, words: &Words, heroes: &HeroTable, code: &
     let folders: HashSet<String> = lines.iter().chain(&mine).flat_map(|e| &e.files).filter_map(|f| Some(f.rsplit_once('/')?.0.to_string())).collect();
     let mut there: HashSet<String> = HashSet::new();
     for archive in &game.archives {
-        if let Ok(found) = vpk::list_in(&archive.dir, |folder, kind| kind == "vsnd_c" && folders.contains(folder)) {
-            there.extend(found.into_iter().map(|f| f.path));
+        match vpk::list_in(&archive.dir, |folder, kind| kind == "vsnd_c" && folders.contains(folder)) {
+            Ok(found) => there.extend(found.into_iter().map(|f| f.path)),
+            Err(e) => log::warn!("sounds: {e}"),
         }
     }
 

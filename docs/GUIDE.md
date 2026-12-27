@@ -609,6 +609,18 @@ the game is closed.
 
 ## When something goes wrong
 
+- **Report a problem**: at the bottom of the window, and as **Report** on an error
+  message or a page that broke. DCMM asks what you did, saves one file in your Downloads
+  folder that shows what happened (the error, the last steps before it, the log, the list
+  of your mods, the state of the game folder), and opens the page on GitHub where its
+  problems are collected, with your words and the error filled in. You drag the file in
+  and send it; until then nothing leaves your PC. Everybody can read that page. For a chat,
+  DCMM copies the same as text, and "Only save the file" is enough. Your Steam account,
+  passwords, notes and pictures are not in it, and the names of your Windows folder, your
+  PC and your Steam profile are replaced. It is plain text, so you can look into it first.
+- **When DCMM itself crashes**, or hangs and you end it, a bar says so at the next start
+  and offers the same report. If DCMM cannot open its window at all, a message says why
+  and can save the file with the log.
 - **Crash check**: when Deadlock crashes within ten minutes of its start, DCMM
   says what is different from when it last ran well (mods that were switched on
   or have other files, their order, `autoexec.cfg`, launch options, other files
@@ -634,12 +646,10 @@ the game is closed.
   the program. An **error** is something that went wrong in DCMM itself; what was
   refused for a reason, such as no connection or a wrong entry, is a **warning**.
   "Debug" adds the small steps in between.
-- **Troubleshooting bundle**: Settings > Logging saves one zip with DCMM's logs,
-  your list of mods and the state of the game folder, to send to someone who
-  helps you. Your Steam account, proxy, notes and pictures are left out and your
-  user folder's name is replaced. The game's newest crash report goes in if you
-  tick it; the crash reports Deadlock has written are counted and shown there,
-  too.
+- **Troubleshooting bundle**: Settings > Logging saves the same file without a report, to
+  look into it yourself or to send it to someone who helps you. The game's newest crash
+  report goes in if you tick it; the crash reports Deadlock has written are counted and
+  shown there, too.
 
 ## Deadlock's settings
 

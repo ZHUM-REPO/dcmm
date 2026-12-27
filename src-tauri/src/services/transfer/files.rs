@@ -54,8 +54,16 @@ pub(super) async fn verify(job: &Transfer<'_>, part_path: &Path, total: Option<u
 }
 
 pub(super) async fn read_record(path: &Path) -> Option<PartRecord> {
-    let bytes = tokio::fs::read(path).await.ok()?;
-    serde_json::from_slice(&bytes).ok()
+    let bytes = match tokio::fs::read(path).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("a download's record could not be read, so it begins anew: {e}");
+            }
+            return None;
+        }
+    };
+    serde_json::from_slice(&bytes).inspect_err(|e| log::warn!("a download's record is damaged, so it begins anew: {e}")).ok()
 }
 
 pub(super) async fn write_record(path: &Path, record: &PartRecord) {

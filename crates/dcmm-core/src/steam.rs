@@ -5,7 +5,6 @@ use crate::util;
 use crate::vdf;
 use crate::DEADLOCK_APP_ID;
 use serde::Serialize;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Result of a successful auto-detection.
@@ -176,7 +175,7 @@ pub(crate) fn library_folders(steam_root: &Path) -> Vec<PathBuf> {
     let mut libs = vec![steam_root.to_path_buf()];
     for apps in ["steamapps", "SteamApps"] {
         let file = steam_root.join(apps).join("libraryfolders.vdf");
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = util::text_of(&file) else {
             continue;
         };
         match vdf::parse_root(&text) {
@@ -224,7 +223,7 @@ pub(crate) fn deadlock_in_library(library: &Path) -> Option<GamePaths> {
         }
         let mut install_dirs: Vec<String> = Vec::new();
         let manifest = steamapps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf"));
-        if let Ok(text) = fs::read_to_string(&manifest) {
+        if let Some(text) = util::text_of(&manifest) {
             match vdf::parse_root(&text) {
                 Ok(root) => {
                     if let Some(dir) = root
@@ -324,27 +323,18 @@ pub fn read_manifest(game: &GamePaths) -> Option<GameManifest> {
     // <library>/steamapps/common/Deadlock
     let steamapps = game.root().parent()?.parent()?;
     let file = steamapps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf"));
-    parse_manifest(&fs::read_to_string(file).ok()?)
+    parse_manifest(&util::text_of(&file)?)
 }
 
 /// Per-user Steam data folders (`<steam>/userdata/<id>`), newest first.
 pub fn userdata_dirs(steam_root: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-    if let Ok(read) = fs::read_dir(steam_root.join("userdata")) {
-        for entry in read.flatten() {
-            let path = entry.path();
-            let numeric = entry
-                .file_name()
-                .to_string_lossy()
-                .chars()
-                .all(|c| c.is_ascii_digit());
-            if numeric && path.is_dir() {
-                let modified = entry
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .unwrap_or(std::time::UNIX_EPOCH);
-                dirs.push((modified, path));
-            }
+    for entry in util::entries(&steam_root.join("userdata")) {
+        let path = entry.path();
+        let numeric = entry.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit());
+        if numeric && path.is_dir() {
+            let modified = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            dirs.push((modified, path));
         }
     }
     dirs.sort_by_key(|d| std::cmp::Reverse(d.0));
@@ -392,6 +382,7 @@ pub fn connect_url(host: &str, port: u16, password: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::testutil::{fake_game_at, STOCK_GAMEINFO};
 
     fn write(path: &Path, text: &str) {

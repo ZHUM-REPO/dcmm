@@ -292,7 +292,7 @@ pub async fn read_log(state: State<'_, AppState>, lines: Option<usize>) -> CmdRe
             .map_err(|e| CmdError::new("io", format!("could not open the log file: {e}")))?;
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         if len > MAX_BYTES {
-            let _ = file.seek(SeekFrom::Start(len - MAX_BYTES));
+            file.seek(SeekFrom::Start(len - MAX_BYTES)).map_err(|e| CmdError::new("io", format!("could not read the log file: {e}")))?;
         }
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)

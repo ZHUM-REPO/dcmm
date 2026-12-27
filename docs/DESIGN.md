@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.26.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.27.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -67,6 +67,8 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | Backup and snapshot names use local time | They are meant to be recognised by the user ("the one from before I updated"), so they match the clock, like the log does. |
 | Heroes are not filtered by the API's `in_development` flag | The request already asks for active heroes; new heroes keep that flag for months while being playable. |
 | A plain NSIS installer script next to Tauri's bundler (`packaging/windows/`) | Tauri's NSIS bundle needs a helper plugin that is downloaded at build time; where that download is not possible (the cross-build on Linux) the plain script still produces a per-user setup program. It installs without administrator rights and its uninstaller leaves the user's data alone unless told otherwise. |
+| A report is a file somebody sends themselves, and a filled-in page on GitHub | DCMM has no server for it, and what leaves the PC should be seen first. The page is public, so names and account numbers are replaced in everything that goes in. |
+| A crash of DCMM is noticed by a file that is there while it runs, together with the Windows session | After a shutdown the file is still there, too; the session tells the two apart, and nobody is asked about a crash that was none. |
 | MIT licence, no code from the original | Deadlock Mod Manager is GPL-3.0. DCMM is an independent implementation. |
 
 ## Logging
@@ -83,17 +85,22 @@ or fails, and the same command many times in a row (a slider that is dragged) is
 counted after the fifth; detail level "Debug" writes them all, and adds the
 finer lines of the Rust side. Small helper functions have no lines of their own: they hand their
 errors on, and the operation that called them writes the line. Times are local.
-A Rust panic is logged with a backtrace.
+A Rust panic is logged with a backtrace, and offered as a report.
+
+Where an error is passed over on purpose, the place has a comment that begins with
+`quiet:` and says why. `scripts/quiet.mjs`, a part of `npm run lint`, looks for places
+that have neither: a file or folder that cannot be read and only looks empty, a result
+that is thrown away, an error that is caught and forgotten.
 
 ## How it is checked
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 657 tests pass (656 without RAR support) |
-| `cargo test -p dcmm` | 89 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 661 tests pass (660 without RAR support) |
+| `cargo test -p dcmm` | 95 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 368 interface checks pass |
+| `npm run test:ui` | 376 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

@@ -2,6 +2,7 @@
 
 import type { DeployMethod, GameStatus, LaunchOptions } from "./game";
 import type { GbSort } from "./gamebanana";
+import type { Fault } from "./health";
 import type { LibraryState } from "./library";
 import type { ServerPreset } from "./servers";
 
@@ -242,6 +243,8 @@ export interface ToastMessage {
   message: string;
   /** A button in the notice. */
   action?: { label: string; run: () => void };
+  /** The error it tells of, when it can be reported. */
+  fault?: Fault;
   /** Downloads it is about, by their GameBanana numbers: it shows how far they
    *  are and stays until they are done. */
   files?: number[];

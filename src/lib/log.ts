@@ -2,6 +2,7 @@
 // as the Rust side (Settings > Logs), so a bug report shows both halves.
 
 import { AppError, isTauri, watchCommands } from "./api";
+import { isFault, noteStep } from "./trouble";
 import type { LogLevel } from "./types";
 
 const LEVELS = ["error", "warn", "info", "debug"] as const;
@@ -36,13 +37,15 @@ function describe(detail: unknown): string {
   try {
     return ` | ${JSON.stringify(detail)}`;
   } catch {
+    // quiet: it is written the plain way.
     return ` | ${String(detail)}`;
   }
 }
 
 async function write(level: Level, message: string, detail?: unknown) {
-  if (LEVELS.indexOf(level) > LEVELS.indexOf(least)) return;
   const line = `${message}${describe(detail)}`;
+  noteStep(level, line);
+  if (LEVELS.indexOf(level) > LEVELS.indexOf(least)) return;
   if (!isTauri) {
     console[level](`[ui] ${line}`);
     return;
@@ -56,9 +59,6 @@ async function write(level: Level, message: string, detail?: unknown) {
   }
 }
 
-/** What the backend says when something of DCMM's own went wrong. */
-const FAULTS = new Set(["io", "internal", "bad_data", "gameinfo"]);
-
 export const logger = {
   error: (message: string, detail?: unknown) => void write("error", message, detail),
   warn: (message: string, detail?: unknown) => void write("warn", message, detail),
@@ -67,10 +67,7 @@ export const logger = {
   /** Something did not work: an error if it is a fault, a warning if it was
    *  refused with a reason (no connection, a wrong entry, the game runs). Who looks
    *  for errors in the log finds only what has to be repaired. */
-  failed: (message: string, error: unknown) => {
-    const code = (error as { code?: unknown } | null)?.code;
-    void write(typeof code === "string" && !FAULTS.has(code) ? "warn" : "error", message, error);
-  },
+  failed: (message: string, error: unknown) => void write(isFault(error) ? "error" : "warn", message, error),
 };
 
 /** Asked every few seconds while the window is open: a line only if one is slow or fails. */
@@ -108,17 +105,31 @@ export function logCommands() {
   });
 }
 
+/** Browsers call this an error; nothing is wrong. */
+const HARMLESS = /ResizeObserver loop/;
+/** A fault that repeats is not told again and again. */
+const TELL_AGAIN_MS = 60_000;
+
 /**
  * Catches everything that would otherwise only show up in a devtools console.
  * `tell` gets what the backend refused and nobody waited for, such as a page
  * or a folder that could not be opened: a click that does nothing says why.
+ * `broke` gets a fault of the window's own.
  */
-export function installGlobalErrorLogging(tell: (refused: Error) => void) {
+export function installGlobalErrorLogging(tell: (refused: Error) => void, broke: (error: unknown) => void) {
+  let told = Number.NEGATIVE_INFINITY;
+  const fault = (error: unknown) => {
+    if (performance.now() - told < TELL_AGAIN_MS) return;
+    told = performance.now();
+    broke(error);
+  };
   window.addEventListener("error", (event) => {
+    if (HARMLESS.test(event.message)) return;
     logger.error(
       `uncaught error: ${event.message} (${event.filename}:${event.lineno}:${event.colno})`,
       event.error,
     );
+    fault(event.error ?? new Error(event.message));
   });
   window.addEventListener("unhandledrejection", (event) => {
     const reason: unknown = event.reason;
@@ -129,5 +140,6 @@ export function installGlobalErrorLogging(tell: (refused: Error) => void) {
       return;
     }
     logger.error("unhandled promise rejection", reason);
+    fault(reason);
   });
 }

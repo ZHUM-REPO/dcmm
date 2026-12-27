@@ -167,9 +167,8 @@ pub fn usage(paths: &AppPaths, more: &[(&str, PathBuf)]) -> Vec<Usage> {
 /// Deletes everything in a folder and keeps the folder. Returns how many
 /// entries went; what is in use stays and is logged.
 pub fn empty_folder(dir: &Path) -> usize {
-    let Ok(read) = fs::read_dir(dir) else { return 0 };
     let mut gone = 0;
-    for entry in read.flatten() {
+    for entry in util::entries(dir) {
         let path = entry.path();
         let result = if path.is_dir() { util::remove_dir_if_exists(&path) } else { util::remove_file_if_exists(&path) };
         match result {
@@ -181,6 +180,7 @@ pub fn empty_folder(dir: &Path) -> usize {
 }
 
 fn is_empty_dir(dir: &Path) -> bool {
+    // quiet: one that cannot be read is not called empty.
     fs::read_dir(dir).is_ok_and(|mut r| r.next().is_none())
 }
 
@@ -189,6 +189,7 @@ fn is_empty_dir(dir: &Path) -> bool {
 fn same_drive(from: &Path, to: &Path) -> bool {
     let name = format!(".dcmm-probe-{}", util::new_id("p"));
     let (a, b) = (from.join(&name), to.join(&name));
+    // quiet: whether it works is the question here.
     let ok = fs::write(&a, b"").is_ok() && fs::rename(&a, &b).is_ok();
     util::discard_file(&a);
     util::discard_file(&b);
@@ -287,7 +288,7 @@ fn rename_parts(from: &Path, to: &Path) -> Result<()> {
             continue;
         }
         if is_empty_dir(&b) {
-            let _ = fs::remove_dir(&b);
+            util::remove_if_empty(&b);
         }
         if let Err(e) = util::patiently(|| fs::rename(&a, &b)) {
             for back in moved {
@@ -316,7 +317,7 @@ fn delete_parts(folder: &Path, keep_folder: bool) -> bool {
         util::discard_dir(folder.join("tmp"));
         util::discard_file(folder.join(FILES_MARKER));
         util::discard_file(folder.join(MOVING));
-        let _ = fs::remove_dir(folder);
+        util::remove_if_empty(folder);
     }
     clean
 }
@@ -351,6 +352,7 @@ pub fn target_for(paths: &AppPaths, game: Option<&Path>, picked: &Path) -> Resul
 /// holds what an interrupted move copied there.
 fn reusable(folder: &Path) -> bool {
     let interrupted = folder.join(MOVING).is_file();
+    // quiet: one that cannot be read is not used.
     fs::read_dir(folder).is_ok_and(|read| {
         read.flatten().all(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -362,7 +364,8 @@ fn reusable(folder: &Path) -> bool {
 /// At start: deletes old files an earlier move could not delete.
 pub(crate) fn finish_cleanup(paths: &AppPaths) {
     let record = paths.cleanup_file();
-    let Ok(Some(cleanup)) = util::read_json::<Cleanup>(&record) else { return };
+    let left = util::read_json::<Cleanup>(&record).inspect_err(|e| log::warn!("what a move of the mod files left behind is not known: {e}"));
+    let Ok(Some(cleanup)) = left else { return };
     if cleanup.folder == paths.files() {
         // Moved back in the meantime: these files are in use again.
         util::discard_file(&record);
@@ -444,7 +447,7 @@ impl Manager {
             util::discard_file(to.join(MOVING));
             if made {
                 util::discard_file(to.join(FILES_MARKER));
-                let _ = fs::remove_dir(&to);
+                util::remove_if_empty(&to);
             }
         };
 

@@ -1,6 +1,6 @@
 // Downloads, and what is said when they are done.
 
-import { api, describeError } from "../lib/api";
+import { api } from "../lib/api";
 import { listed } from "../lib/format";
 import { buildDownloadRequest } from "../lib/install";
 import { logger } from "../lib/log";
@@ -191,7 +191,7 @@ export const downloadingActions = (set: SetApp, get: GetApp) =>
         }
       } catch (error) {
         logger.warn("update check failed", error);
-        if (!quiet) get().toast("error", describeError(error));
+        if (!quiet) get().fail(error);
       } finally {
         set((s) => {
           const { updates: _done, ...busy } = s.busy;

@@ -2,7 +2,7 @@
 //! knows about it.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::steam_login;
+use crate::services::{links, steam_login};
 use crate::state::AppState;
 use dcmm_core::habits::Which;
 use dcmm_core::player::{self, ConnectedBy, FoundPlayer, LocalAccount, Match, MatchKind, Player, PlayerQuery, RankBadge, Record};
@@ -11,7 +11,7 @@ use dcmm_core::wrapped;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{AppHandle, Manager as _, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 const PROFILE_TTL: Duration = Duration::from_secs(10 * 60);
@@ -33,15 +33,20 @@ fn read_player(file: &Path) -> Option<Player> {
     }
 }
 
+/// The connected account.
+pub(crate) fn connected(state: &AppState) -> Option<Player> {
+    read_player(&player_file(state))
+}
+
 /// The connected account's id, for what the player page asks about it.
 pub(crate) fn connected_account(state: &AppState) -> CmdResult<u32> {
-    read_player(&player_file(state)).map(|p| p.account_id).ok_or_else(|| CmdError::invalid("no Steam account is connected"))
+    connected(state).map(|p| p.account_id).ok_or_else(|| CmdError::invalid("no Steam account is connected"))
 }
 
 /// The connected account, if there is one.
 #[tauri::command]
 pub fn player_get(state: State<'_, AppState>) -> Option<Player> {
-    read_player(&player_file(&state))
+    connected(&state)
 }
 
 /// The accounts Steam remembers on this PC.
@@ -98,10 +103,7 @@ pub async fn player_sign_in(app: AppHandle, state: State<'_, AppState>) -> CmdRe
     .await?;
     let player = connect(&state, account_id, ConnectedBy::SignIn, None).await?;
     // The browser is in front now; the profile is in DCMM.
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    links::focus_main_window(&app);
     Ok(player)
 }
 

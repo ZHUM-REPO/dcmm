@@ -57,8 +57,6 @@ pub fn local_offset_seconds(unix: i64) -> i64 {
     Timestamp::from_second(unix).map_or(0, |t| i64::from(TimeZone::system().to_offset(t).seconds()))
 }
 
-/// `2026-12-14_21-30-05` in the user's local time. Used for the names of
-/// backups and snapshots, so they match the clock the user was looking at.
 /// `YYYY-MM-DD HH:MM:SS` on this computer's clock, the way Steam writes its
 /// logs.
 pub fn local_stamp(unix: i64) -> String {
@@ -81,7 +79,7 @@ pub fn keep_copy(dir: &Path, name: &str, ext: &str, text: &str, most: usize) -> 
     let is_one = |p: &PathBuf| p.extension().is_some_and(|e| e == ext) && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(name));
     let mut copies: Vec<PathBuf> = fs::read_dir(dir).ctx("list", dir)?.flatten().map(|e| e.path()).filter(is_one).collect();
     copies.sort();
-    let same = copies.last().filter(|p| fs::read(p).is_ok_and(|b| b == text.as_bytes())).cloned();
+    let same = copies.last().filter(|p| bytes_of(p).is_some_and(|b| b == text.as_bytes())).cloned();
     let copy = match same {
         Some(latest) => latest,
         None => {
@@ -103,6 +101,8 @@ pub fn keep_copy(dir: &Path, name: &str, ext: &str, text: &str, most: usize) -> 
     Ok(copy)
 }
 
+/// `2026-12-14_21-30-05` in the user's local time. Used for the names of
+/// backups and snapshots, so they match the clock the user was looking at.
 pub fn timestamp_for_filename(unix: i64) -> String {
     filename_stamp(unix + local_offset_seconds(unix))
 }
@@ -248,6 +248,52 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     }
 }
 
+/// What is in a folder. One that is not there is empty; why another cannot be
+/// read goes to the log, or "nothing there" would be all anybody ever hears.
+pub fn entries(folder: &Path) -> Vec<fs::DirEntry> {
+    let read = match fs::read_dir(folder) {
+        Ok(read) => read,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("{} could not be listed: {e}", folder.display());
+            }
+            return Vec::new();
+        }
+    };
+    let part = |e: std::io::Error| log::warn!("a part of {} could not be listed: {e}", folder.display());
+    read.filter_map(|entry| entry.map_err(part).ok()).collect()
+}
+
+/// A file's bytes if they can be had; the log says why not, unless there is no
+/// such file.
+pub fn bytes_of(path: &Path) -> Option<Vec<u8>> {
+    match fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("{} could not be read: {e}", path.display());
+            }
+            None
+        }
+    }
+}
+
+/// [`bytes_of`] as text. What is no text in it is replaced.
+pub fn text_of(path: &Path) -> Option<String> {
+    bytes_of(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A file DCMM can write anew at any time: one that cannot be read counts as
+/// not there, and the log says so.
+pub fn read_json_or_new<T: DeserializeOwned + Default>(path: &Path) -> T {
+    read_json(path)
+        .unwrap_or_else(|e| {
+            log::warn!("{e}; it is made anew");
+            None
+        })
+        .unwrap_or_default()
+}
+
 /// Like [`read_json`] but a parse failure is an error (used for user-supplied files).
 pub fn read_json_strict<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let bytes = fs::read(path).ctx("read", path)?;
@@ -329,6 +375,20 @@ pub fn discard_dir(path: impl AsRef<Path>) {
     }
 }
 
+/// Takes a folder away if nothing is in it. One with something in it stays,
+/// and that is no fault.
+pub fn remove_if_empty(folder: &Path) -> bool {
+    match fs::remove_dir(folder) {
+        Ok(()) => true,
+        Err(e) => {
+            if folder.exists() && entries(folder).is_empty() {
+                log::warn!("the empty folder {} could not be deleted: {e}", folder.display());
+            }
+            false
+        }
+    }
+}
+
 /// Gives a file or folder its name back after the next step went wrong.
 pub fn put_back(moved: &Path, original: &Path) {
     match patiently(|| fs::rename(moved, original)) {
@@ -340,10 +400,7 @@ pub fn put_back(moved: &Path, original: &Path) {
 /// Total size in bytes of all files below `path` (0 if it does not exist).
 pub fn dir_size(path: &Path) -> u64 {
     let mut total = 0;
-    let Ok(read) = fs::read_dir(path) else {
-        return 0;
-    };
-    for entry in read.flatten() {
+    for entry in entries(path) {
         match entry.metadata() {
             Ok(m) if m.is_dir() => total += dir_size(&entry.path()),
             Ok(m) => total += m.len(),
@@ -384,6 +441,7 @@ pub fn move_file(src: &Path, dst: &Path) -> Result<()> {
         fs::create_dir_all(parent).ctx("create folder", parent)?;
     }
     remove_file_if_exists(dst)?;
+    // quiet: on another drive it is copied, and that says what is wrong.
     if fs::rename(src, dst).is_ok() {
         return Ok(());
     }
@@ -445,6 +503,23 @@ pub fn percent_encode(value: &str, keep: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_not_there_is_empty_and_no_fault() {
+        let dir = tempfile::tempdir().unwrap();
+        let there = dir.path().join("a.txt");
+        fs::write(&there, b"one").unwrap();
+        assert_eq!(entries(dir.path()).len(), 1);
+        assert!(entries(&dir.path().join("none")).is_empty() && entries(&there).is_empty(), "a file has no entries");
+        assert_eq!((bytes_of(&there).as_deref(), text_of(&there).as_deref()), (Some(&b"one"[..]), Some("one")));
+        assert!(bytes_of(&dir.path().join("none")).is_none() && bytes_of(dir.path()).is_none(), "a folder has no bytes");
+        assert_eq!(read_json_or_new::<Vec<u32>>(&there), Vec::<u32>::new());
+        assert!(!remove_if_empty(&dir.path().join("none")));
+        let folder = dir.path().join("folder");
+        fs::create_dir_all(folder.join("inner")).unwrap();
+        assert!(!remove_if_empty(&folder) && folder.is_dir());
+        assert!(remove_if_empty(&folder.join("inner")) && remove_if_empty(&folder) && !folder.exists());
+    }
 
     #[test]
     fn a_file_another_program_holds_for_a_moment_is_tried_again() {

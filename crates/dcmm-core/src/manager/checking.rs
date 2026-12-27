@@ -234,7 +234,7 @@ impl Manager {
                 format!("{name} ({})", util::human_size(size))
             })
             .collect();
-        let autoexec = fs::read(game.autoexec()).map_or_else(|_| String::new(), |b| format!("{:08x}-{}", crc32fast::hash(&b), b.len()));
+        let autoexec = util::bytes_of(&game.autoexec()).map_or_else(String::new, |b| format!("{:08x}-{}", crc32fast::hash(&b), b.len()));
         Ok(sessions::Setup {
             build: steam::read_manifest(&game).and_then(|m| m.build),
             modded,
@@ -253,7 +253,7 @@ impl Manager {
             return Vec::new();
         }
         for mark in &setup.mods {
-            // A mod removed since then cannot be looked into.
+            // quiet: a mod removed since then cannot be looked into.
             let _ = self.index(&mark.id);
         }
         let placed = self.placed_files();

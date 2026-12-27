@@ -399,7 +399,10 @@ impl Keeper {
         };
         let have = match read_file(path) {
             Ok(text) => settings(&text),
-            Err(e) => return VideoView { problem: Some(e.to_string()), waiting: !wanted.is_empty(), ..view },
+            Err(e) => {
+                log::warn!("video.txt could not be read: {e}");
+                return VideoView { problem: Some(e.to_string()), waiting: !wanted.is_empty(), ..view };
+            }
         };
         let elsewhere = record.path.as_deref().is_some_and(|p| p != path);
         let ours = if elsewhere { &[][..] } else { &record.written[..] };

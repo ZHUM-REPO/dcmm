@@ -20,6 +20,7 @@ export const siteHost = (site: Site): string => {
   try {
     return new URL(site.url).host;
   } catch {
+    // quiet: the address is shown as it is.
     return site.url;
   }
 };

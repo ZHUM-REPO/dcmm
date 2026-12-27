@@ -44,7 +44,11 @@ impl Manager {
     pub(super) fn clear_replaced(&self, aside: &Path) {
         let cleared = match util::read_json::<InstalledMod>(&aside.join(MOD_RECORD)) {
             Ok(Some(old)) => self.archive_mod_dir(&old, aside),
-            _ => util::remove_dir_if_exists(aside),
+            Ok(None) => util::remove_dir_if_exists(aside),
+            Err(e) => {
+                log::warn!("the files that were replaced are not kept: {e}");
+                util::remove_dir_if_exists(aside)
+            }
         };
         if let Err(e) = cleared {
             log::warn!("the files that were replaced are still in {}: {e}; DCMM tries again at its next start", aside.display());
@@ -54,8 +58,7 @@ impl Manager {
     /// What an install, an update or a restore that was cut off left behind.
     /// A mod gets back the files the library knows; half a version goes.
     pub(super) fn tidy_mods_dir(&self) {
-        let Ok(folders) = fs::read_dir(self.paths.mods_dir()) else { return };
-        for path in folders.flatten().map(|f| f.path()) {
+        for path in util::entries(&self.paths.mods_dir()).into_iter().map(|f| f.path()) {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if let Some(folder) = name.strip_prefix(REPLACED) {
                 let live = path.with_file_name(folder);

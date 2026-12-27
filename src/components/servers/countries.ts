@@ -6,7 +6,7 @@ export function countryName(code: string): string {
   try {
     return names.of(code) ?? code;
   } catch {
-    // Two letters that are no country.
+    // quiet: two letters that are no country.
     return code;
   }
 }

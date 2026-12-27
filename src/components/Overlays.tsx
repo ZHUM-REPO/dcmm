@@ -1,10 +1,12 @@
 // Toasts, the confirm dialog and the crash screen.
 
-import { CircleAlert, CircleCheck, Download, Info, TriangleAlert, X } from "lucide-react";
+import { Bug, CircleAlert, CircleCheck, Download, Info, TriangleAlert, X } from "lucide-react";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { logger } from "../lib/log";
+import { faultOf } from "../lib/trouble";
 import { progressOf } from "../store/downloading";
 import { useApp } from "../store/app";
+import { ReportProblem } from "./ReportProblem";
 import { Button, CloseWindowButton, Modal, Progress } from "./ui";
 
 const TOAST_ICONS = {
@@ -32,6 +34,7 @@ export function Toasts() {
   const onDownloads = useApp((s) => s.page === "downloads");
   const toasts = onDownloads ? all.filter((t) => !t.files) : all;
   const dismiss = useApp((s) => s.dismissToast);
+  const report = useApp((s) => s.openReport);
   return (
     <div className="toasts" aria-live="polite" data-over-windows>
       {toasts.map((toast) => (
@@ -41,6 +44,19 @@ export function Toasts() {
             {toast.message}
             {toast.files && <ToastProgress files={toast.files} />}
           </span>
+          {toast.fault && (
+            <button
+              type="button"
+              className="toast-action"
+              title="Save a file that shows what happened, and report it"
+              onClick={() => {
+                dismiss(toast.id);
+                report(toast.fault);
+              }}
+            >
+              Report
+            </button>
+          )}
           {toast.action && (
             <button
               type="button"
@@ -106,8 +122,9 @@ interface BoundaryState {
   error: Error | null;
 }
 
-/** Keeps a rendering bug from leaving a blank window, and logs it. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, BoundaryState> {
+/** Keeps a rendering bug from leaving a blank window, and logs it. `whole`: it
+ *  is around everything, so the window for a report has to be here, too. */
+export class ErrorBoundary extends Component<{ children: ReactNode; whole?: boolean }, BoundaryState> {
   state: BoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): BoundaryState {
@@ -124,17 +141,19 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
       <div className="crash" data-tauri-drag-region>
         <CircleAlert size={34} aria-hidden />
         <h2>Something went wrong in the interface</h2>
-        <p className="muted">
-          The details were written to the log file (Settings &gt; Logs). Your mods and settings are not affected.
-        </p>
+        <p className="muted">Your mods and settings are not affected. With a report, this can be repaired.</p>
         <pre className="crash-detail">{this.state.error.message}</pre>
         <div className="row center">
           <Button variant="primary" onClick={() => this.setState({ error: null })}>
             Try again
           </Button>
           <Button onClick={() => window.location.reload()}>Reload the app</Button>
+          <Button icon={<Bug size={15} aria-hidden />} onClick={() => useApp.getState().openReport(faultOf(this.state.error, `The interface broke: ${this.state.error?.message}`))}>
+            Report it
+          </Button>
           <CloseWindowButton />
         </div>
+        {this.props.whole && <ReportProblem />}
       </div>
     );
   }

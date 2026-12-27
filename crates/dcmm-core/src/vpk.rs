@@ -69,6 +69,7 @@ impl VpkDirectory {
 /// Cheap check: does the file start with the VPK signature?
 pub fn is_vpk(path: &Path) -> bool {
     let mut magic = [0u8; 4];
+    // quiet: this only asks what kind of file it is. Who reads it hears more.
     File::open(path)
         .and_then(|mut f| f.read_exact(&mut magic))
         .map(|_| u32::from_le_bytes(magic) == SIGNATURE)

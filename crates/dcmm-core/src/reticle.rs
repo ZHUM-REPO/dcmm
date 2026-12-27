@@ -143,6 +143,7 @@ impl Manager {
             let (text, have) = match read(path) {
                 Ok(read) => read,
                 Err(e) => {
+                    log::warn!("the crosshair in {} is not known: {e}", path.display());
                     view.problem = Some(e.to_string());
                     continue;
                 }

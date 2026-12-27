@@ -272,8 +272,7 @@ impl Record {
         self.files.retain(|_, k| k.from.is_none());
         let citadel = game.citadel();
         for folder in ["deadworks_addons/vpks", "deadworks_addons", "deadworks_mods"] {
-            // Only an empty one goes.
-            let _ = fs::remove_dir(citadel.join(folder));
+            util::remove_if_empty(&citadel.join(folder));
         }
         Ok(places.len())
     }

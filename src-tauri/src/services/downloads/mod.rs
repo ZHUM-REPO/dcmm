@@ -215,6 +215,8 @@ pub struct DownloadItem {
     /// The download is slow right now.
     pub slow: bool,
     pub error: Option<String>,
+    /// The error may be a fault of DCMM's: it can be reported.
+    pub fault: bool,
     /// What GameBanana's scan says about the file, when that is why it was
     /// not fetched.
     pub scan: Option<Scan>,
@@ -380,6 +382,7 @@ impl Downloads {
                     quiet: 0,
                     slow: false,
                     error: None,
+                    fault: false,
                     scan: None,
                     requires: None,
                     note: None,

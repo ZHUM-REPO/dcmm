@@ -100,8 +100,8 @@ impl Manager {
     pub(super) fn live_unit(&mut self, game: &GamePaths, build: bool) -> Result<Option<(DesiredUnit, bool)>> {
         let folder = self.paths.live_dir();
         let others = |but: Option<&str>| {
-            let files = fs::read_dir(&folder).into_iter().flatten().flatten();
-            files.filter(|f| but != f.file_name().to_str()).filter_map(|f| util::remove_file_if_exists(&f.path()).err()).for_each(|e| log::warn!("live view: {e}"));
+            let files = util::entries(&folder);
+            files.into_iter().filter(|f| but != f.file_name().to_str()).filter_map(|f| util::remove_file_if_exists(&f.path()).err()).for_each(|e| log::warn!("live view: {e}"));
         };
         if !self.settings.live_view {
             if build {
@@ -145,7 +145,7 @@ impl Manager {
         let about = fs::metadata(&dir).ok()?;
         let stamp = (util::mtime_millis(&about), about.len());
         if self.game_bar.is_none_or(|(known, _)| known != stamp) {
-            let entries = vpk::list_in(&dir, |folder, kind| folder == "panorama/layout" && kind == "vxml_c").unwrap_or_default();
+            let entries = vpk::list_in(&dir, |folder, kind| folder == "panorama/layout" && kind == "vxml_c").inspect_err(|e| log::warn!("the game's own top bar is not known: {e}")).unwrap_or_default();
             self.game_bar = Some((stamp, entries.iter().find(|e| e.path == live::LAYOUT).map(|e| e.crc)));
         }
         let crc = self.game_bar?.1?;

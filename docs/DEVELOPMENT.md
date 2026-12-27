@@ -176,9 +176,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 657 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 90 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 368 interface checks in a real browser
+cargo test -p dcmm-core     # 661 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 96 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 376 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -195,6 +195,13 @@ The UI checks drive the built interface with
 the stand-in backend in `src/lib/mock.ts`. They need Chrome or Edge; set
 `DCMM_BROWSER_PATH` to the browser's executable if it is not found.
 
+`npm run lint` also runs `scripts/quiet.mjs`: it finds places where an error would pass
+without a line in the log. Such a place gets a line, or a comment that says why none is
+needed (`// quiet: ...`).
+
+A debug build started with `DCMM_BREAK=1` breaks something six seconds later: to see what
+a person sees then, and what is in their report ([REPORTS.md](REPORTS.md)).
+
 Two more look at the interface as a whole, before a release:
 
 ```bash
@@ -202,7 +209,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.26.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.27.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

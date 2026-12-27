@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.27.0",
+    "date": "2026-12-27",
+    "added": [
+      "\"Report a problem\" at the bottom of the window, and \"Report\" on error messages and on a page that broke: DCMM asks what you did, saves one file that shows what happened, and opens the page where its problems are collected, filled in. Nothing is sent until you send it there yourself.",
+      "If DCMM itself crashed, or hung and was ended, it says so at the next start and offers a report.",
+      "If DCMM cannot open its window, a message says why and can save the file with the log."
+    ],
+    "changed": [
+      "The log has a line wherever a file or folder could not be read, and when a downloaded mod could not be installed. It also names your version of Windows."
+    ],
+    "fixed": [
+      "The troubleshooting bundle no longer holds the number of your Steam account, which is part of the names of some of Steam's folders."
+    ]
+  },
+  {
     "version": "1.26.0",
     "date": "2026-12-27",
     "added": [],

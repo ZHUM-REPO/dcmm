@@ -1,4 +1,4 @@
-import { ArrowUpCircle, CircleAlert, CircleCheck, Download, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
+import { ArrowUpCircle, Bug, CircleAlert, CircleCheck, Download, Gamepad2, Layers, RefreshCw, ShieldOff, Swords } from "lucide-react";
 import type { ReactNode } from "react";
 import { plural } from "../lib/format";
 import { isResolved } from "../lib/tables";
@@ -51,6 +51,7 @@ export function StatusBar() {
   const navigate = useApp((s) => s.navigate);
   const openLibrary = useApp((s) => s.openLibrary);
   const openSettings = useApp((s) => s.openSettings);
+  const openReport = useApp((s) => s.openReport);
   const appUpdate = useApp((s) => s.appUpdate);
   const setModsEnabled = useApp((s) => s.setModsEnabled);
   const checkUpdates = useApp((s) => s.checkUpdates);
@@ -147,6 +148,14 @@ export function StatusBar() {
         />
       )}
       <SeasonStatus />
+      <Item
+        tone="plain"
+        icon={<Bug size={13} />}
+        wordy
+        label="Report a problem"
+        title="Something went wrong? DCMM saves a file that shows what happened, and opens the page to report it"
+        onClick={() => openReport()}
+      />
       <Item
         tone="plain"
         icon={<RefreshCw size={13} className={busy.updates ? "spin" : undefined} />}

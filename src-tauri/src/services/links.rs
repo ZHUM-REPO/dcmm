@@ -18,13 +18,17 @@ pub const EVENT_TOAST: &str = "app://toast";
 pub struct Toast {
     pub level: &'static str,
     pub message: String,
+    /// The kind of error it tells of: the window decides by it whether there
+    /// is something to report.
+    pub code: Option<&'static str>,
 }
 
 pub fn toast(app: &AppHandle, level: &'static str, message: impl Into<String>) {
-    let toast = Toast {
-        level,
-        message: message.into(),
-    };
+    tell(app, Toast { level, message: message.into(), code: None });
+}
+
+fn tell(app: &AppHandle, toast: Toast) {
+    log::log!(if toast.level == "error" { log::Level::Warn } else { log::Level::Debug }, "told: {}", toast.message);
     if let Err(e) = app.emit(EVENT_TOAST, &toast) {
         log::warn!("could not show a notification in the UI: {e}");
     }
@@ -92,9 +96,9 @@ pub fn take_pending(app: &AppHandle) -> Vec<Link> {
 
 pub fn focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        if let Err(e) = window.unminimize().and_then(|()| window.show()).and_then(|()| window.set_focus()) {
+            log::warn!("the window could not be brought to the front: {e}");
+        }
     }
 }
 
@@ -162,12 +166,22 @@ pub fn install_startup_files(app: &AppHandle) {
 pub struct ImportOutcome {
     pub installed: Vec<String>,
     pub errors: Vec<String>,
+    /// The kind of each error.
+    #[serde(skip)]
+    codes: Vec<&'static str>,
     /// The mods were added switched off because Deadlock is running.
     pub held: bool,
     /// The held mods are switched on by DCMM when the game closes.
     pub release: bool,
     /// "Switch new mods on" is off: the new mods stay off until switched on.
     pub kept_off: bool,
+}
+
+impl ImportOutcome {
+    fn failed(&mut self, code: &'static str, message: String) {
+        self.errors.push(message);
+        self.codes.push(code);
+    }
 }
 
 /// Installs local mod files one after another and tells the UI about it.
@@ -212,11 +226,8 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                         .unwrap_or_default();
                     let message = e.to_string();
                     // Many errors already name the file; do not say it twice.
-                    outcome.errors.push(if name.is_empty() || message.contains(&name) {
-                        format!("Not installed: {message}")
-                    } else {
-                        format!("{name} was not installed: {message}")
-                    });
+                    let said = if name.is_empty() || message.contains(&name) { format!("Not installed: {message}") } else { format!("{name} was not installed: {message}") };
+                    outcome.failed(e.code(), said);
                 }
             }
         }
@@ -265,10 +276,10 @@ pub async fn add_local(app: &AppHandle, request: LocalModRequest) -> ImportOutco
                     outcome.installed.push(installed.name);
                 }
                 for (label, why) in added.failed {
-                    outcome.errors.push(format!("{label} was not added: {why}"));
+                    outcome.failed("archive", format!("{label} was not added: {why}"));
                 }
             }
-            Err(e) => outcome.errors.push(format!("Not added: {e}")),
+            Err(e) => outcome.failed(e.code(), format!("Not added: {e}")),
         }
         let apply_error = if outcome.installed.is_empty() || held.is_some() {
             None
@@ -300,8 +311,8 @@ fn report_import(
                     toast(app, "success", format!("Installed \"{name}\""));
                 }
             }
-            for error in &outcome.errors {
-                toast(app, "error", error.clone());
+            for (error, code) in outcome.errors.iter().zip(&outcome.codes) {
+                tell(app, Toast { level: "error", message: error.clone(), code: Some(code) });
             }
             if outcome.held {
                 hold::watch_for_release(app);
@@ -310,7 +321,7 @@ fn report_import(
         }
         Err(e) => {
             log::error!("import task crashed: {e}");
-            toast(app, "error", "Importing crashed unexpectedly; see the log file.");
+            tell(app, Toast { level: "error", message: "Importing broke off; the log says where.".into(), code: Some("internal") });
             ImportOutcome {
                 installed: Vec::new(),
                 errors: vec!["importing crashed unexpectedly".into()],

@@ -25,7 +25,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter as _, Manager as _};
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy, WEBVIEW_TARGET};
 
 /// Set this environment variable to keep all DCMM data (library, settings,
@@ -75,14 +74,24 @@ fn remember_heroes(state: &AppState, heroes: &[Hero]) {
 }
 
 /// Panics are written to the log file (with a backtrace) before the default
-/// handler runs, so a crash report always says what happened.
+/// handler runs, so a crash report always says what happened. The window, or
+/// the next start, offers to report them.
 fn install_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         log::error!("PANIC: {info}\n{backtrace}");
+        services::ending::broke(&in_one_line(info), &backtrace.to_string(), env!("CARGO_PKG_VERSION"));
         default_hook(info);
     }));
+}
+
+/// `the tree has no end (crates/dcmm-core/src/vpk.rs:77)`
+fn in_one_line(info: &std::panic::PanicHookInfo<'_>) -> String {
+    let payload = info.payload();
+    let said = payload.downcast_ref::<&str>().map(|s| (*s).to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".into());
+    let place = info.location().map(|at| format!(" ({}:{})", at.file().replace('\\', "/"), at.line())).unwrap_or_default();
+    format!("{}{place}", said.lines().next().unwrap_or_default().trim())
 }
 
 /// The `dcmm-data` folder next to the program, if there is one.
@@ -97,6 +106,14 @@ fn data_dir_override() -> Option<PathBuf> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(portable_dir)
+}
+
+/// Where DCMM keeps its data, and its log.
+fn folders(app: &tauri::AppHandle) -> tauri::Result<(PathBuf, PathBuf)> {
+    Ok(match data_dir_override() {
+        Some(dir) => (dir.clone(), dir.join("logs")),
+        None => (app.path().app_data_dir()?, app.path().app_log_dir()?),
+    })
 }
 
 /// Whether a window with the given inner size (logical pixels) fits into a
@@ -185,38 +202,33 @@ fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy, zoom: u
     Ok(())
 }
 
+/// Opens DCMM. Without a window nobody would hear why that did not work.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    install_panic_hook();
-    let _ = state::APP.set(app.handle().clone());
+    if let Err(e) = open(app) {
+        commands::support::cannot_start(Some(app.handle()), &e.to_string());
+        services::ending::end();
+        std::process::exit(1);
+    }
+    Ok(())
+}
 
-    let (data_dir, log_dir) = match data_dir_override() {
-        Some(dir) => (dir.clone(), dir.join("logs")),
-        None => (app.path().app_data_dir()?, app.path().app_log_dir()?),
-    };
+fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    install_panic_hook();
+    let _ = state::APP.set(app.handle().clone()); // quiet: it is set once, here
+
+    let (data_dir, log_dir) = folders(app.handle())?;
+    services::ending::known_folder(&data_dir);
     log::info!(
-        "DCMM {} starting on {} ({})",
+        "DCMM {} starting on {} ({}): {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
-        std::env::consts::ARCH
+        std::env::consts::ARCH,
+        services::pc::system()
     );
     log::info!("data folder: {}", data_dir.display());
     log::info!("log folder: {}", log_dir.display());
 
-    let manager = match Manager::open(&data_dir) {
-        Ok(manager) => manager,
-        Err(e) => {
-            log::error!("could not open the data folder: {e}");
-            app.dialog()
-                .message(format!(
-                    "DCMM could not open its data folder:\n\n{e}\n\nFolder: {}",
-                    data_dir.display()
-                ))
-                .title("Deadlock Custom Mod Manager")
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
-            return Err(Box::new(e));
-        }
-    };
+    let manager = Manager::open(&data_dir).map_err(|e| format!("Its data folder could not be opened: {e}\nFolder: {}", data_dir.display()))?;
     commands::app::apply_log_level(&manager.settings().log_level);
 
     // DCMM's own updates. A downloaded update is installed here, before any
@@ -230,6 +242,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("leaving so the update can be installed");
         std::process::exit(0);
     }
+    services::ending::begin(env!("CARGO_PKG_VERSION"));
 
     // Downloads that were not finished in the last run come back paused, with
     // the bytes they had; everything else in the downloads folder is removed.
@@ -403,6 +416,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     updater::opened(&handle);
     services::game_watch::spawn(handle.clone());
     services::discord::spawn(handle.clone(), discord_woken);
+
+    // Debug builds only: `DCMM_BREAK=1` makes something break after a while, to
+    // try what happens then.
+    if cfg!(debug_assertions) && std::env::var_os("DCMM_BREAK").is_some() {
+        tauri::async_runtime::spawn(async {
+            tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+            panic!("broken on purpose");
+        });
+    }
 
     log::info!("startup complete");
     Ok(())
@@ -591,6 +613,9 @@ fn main() {
             commands::support::crash_dumps,
             commands::support::show_crash_dump,
             commands::support::support_bundle,
+            commands::support::report_problem,
+            commands::support::own_ending,
+            commands::support::own_ending_answered,
             commands::support::show_bundle,
             commands::storage::storage_state,
             commands::storage::storage_check,
@@ -756,13 +781,20 @@ fn main() {
             commands::online::party_rate,
             commands::online::get_patches,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(e) = result {
-        // The logger may not be running if start-up failed early.
-        eprintln!("DCMM failed to start: {e}");
-        log::error!("DCMM failed to start: {e}");
-        std::process::exit(1);
+    match result {
+        Ok(app) => app.run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                services::ending::end();
+            }
+        }),
+        Err(e) => {
+            // The logger may not be running when it fails this early.
+            eprintln!("DCMM failed to start: {e}");
+            commands::support::cannot_start(None, &e.to_string());
+            std::process::exit(1);
+        }
     }
 }
 

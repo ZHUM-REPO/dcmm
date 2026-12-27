@@ -1,13 +1,24 @@
-//! Settings > Logging: the troubleshooting bundle and the crash reports
-//! Deadlock has written.
+//! Settings > Logging: reports of a problem, the troubleshooting bundle and
+//! the crash reports Deadlock has written.
 
+use crate::commands::player;
 use crate::error::{CmdError, CmdResult};
-use crate::state::AppState;
+use crate::services::ending::{self, Ending};
+use crate::services::{pc, steam_account};
+use crate::state::{lock, AppState, SharedManager};
+use dcmm_core::report::{Private, Problem};
 use dcmm_core::support::{self, Bundle, Dump, Request};
+use dcmm_core::util;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::{MutexGuard, TryLockError};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager as _, State};
 use tauri_plugin_opener::OpenerExt;
+
+/// So long a report waits for the library. Something that hangs may be what
+/// it is about.
+const PATIENCE: Duration = Duration::from_secs(4);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,29 +58,153 @@ pub async fn show_crash_dump(app: AppHandle, state: State<'_, AppState>) -> CmdR
         .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
 }
 
+/// What a bundle says besides the library: read before it is written.
+struct Facts {
+    platform: String,
+    about: Vec<String>,
+    data_dir: PathBuf,
+    log_dir: PathBuf,
+    private: Private,
+}
+
+impl Facts {
+    fn gather(app: &AppHandle, data_dir: &Path, log_dir: &Path) -> Facts {
+        let kind = if crate::portable_dir().is_some() { ", portable" } else { "" };
+        let mut about = vec![pc::system()];
+        about.extend(pc::room(&[data_dir.to_path_buf()]));
+        let home = app.path().home_dir().inspect_err(|e| log::warn!("the home folder is not known, so its name stays in the texts: {e}")).ok();
+        let computer = std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" }).unwrap_or_default();
+        Facts {
+            platform: format!("{} {}{kind}", std::env::consts::OS, std::env::consts::ARCH),
+            about,
+            data_dir: data_dir.to_path_buf(),
+            log_dir: log_dir.to_path_buf(),
+            private: Private::new(home.as_deref()).hide(&computer, "(this PC)"),
+        }
+    }
+
+    /// With the names of the Steam account that is connected.
+    fn of(app: &AppHandle, state: &AppState) -> Facts {
+        let mut facts = Facts::gather(app, &state.data_dir, &state.log_dir);
+        if let Some(player) = player::connected(state) {
+            facts.private = facts.private.hide(&player.name, "(player)").hide(&player.account_id.to_string(), "(account)");
+        }
+        if let Some(account) = steam_account::name(state) {
+            facts.private = facts.private.hide(&account, "(steam account)");
+        }
+        facts
+    }
+
+    fn write(&self, library: Result<&mut dcmm_core::Manager, String>, folder: &Path, with_dump: bool, problem: Option<&Problem>) -> dcmm_core::Result<Bundle> {
+        let request = Request {
+            version: env!("CARGO_PKG_VERSION"),
+            platform: &self.platform,
+            about: &self.about,
+            data_dir: &self.data_dir,
+            log_dir: &self.log_dir,
+            private: self.private.clone(),
+            with_dump,
+            problem,
+        };
+        support::write(library, folder, &request)
+    }
+}
+
+/// The library, unless a job holds it for longer than somebody waits.
+fn soon(manager: &SharedManager) -> Option<MutexGuard<'_, dcmm_core::Manager>> {
+    let started = Instant::now();
+    loop {
+        match manager.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(_)) => return Some(lock(manager)),
+            Err(TryLockError::WouldBlock) if started.elapsed() < PATIENCE => std::thread::sleep(Duration::from_millis(50)),
+            Err(TryLockError::WouldBlock) => return None,
+        }
+    }
+}
+
+/// Where a report goes: a folder everybody finds.
+fn easy_folder(app: &AppHandle, data_dir: &Path) -> PathBuf {
+    let path = app.path();
+    [path.download_dir(), path.desktop_dir(), path.document_dir()].into_iter().flatten().find(|folder| folder.is_dir()).unwrap_or_else(|| data_dir.to_path_buf())
+}
+
+async fn bundle(app: AppHandle, state: &AppState, folder: Option<String>, with_dump: bool, problem: Option<Problem>) -> CmdResult<Bundle> {
+    let folder = folder.map_or_else(|| easy_folder(&app, &state.data_dir), PathBuf::from);
+    let manager = state.manager.clone();
+    let facts = Facts::of(&app, state);
+    let work = move || match soon(&manager) {
+        Some(mut library) => facts.write(Ok(&mut library), &folder, with_dump, problem.as_ref()),
+        None => {
+            log::warn!("the report is written without the library: something has been at work on it for longer than {} s", PATIENCE.as_secs());
+            facts.write(Err("DCMM was still busy with it".into()), &folder, with_dump, problem.as_ref())
+        }
+    };
+    Ok(tauri::async_runtime::spawn_blocking(work).await.map_err(CmdError::internal)??)
+}
+
 /// Writes a troubleshooting bundle into `folder`.
 #[tauri::command]
 pub async fn support_bundle(app: AppHandle, state: State<'_, AppState>, folder: String, with_dump: bool) -> CmdResult<Bundle> {
-    let log_dir = state.log_dir.clone();
-    let home = app.path().home_dir().ok();
-    let platform = format!(
-        "{} {}{}",
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        if crate::portable_dir().is_some() { ", portable" } else { "" }
+    bundle(app, &state, Some(folder), with_dump, None).await
+}
+
+/// Writes a report of a problem: into `folder`, or into the Downloads folder.
+#[tauri::command]
+pub async fn report_problem(app: AppHandle, state: State<'_, AppState>, problem: Problem, folder: Option<String>, with_dump: bool) -> CmdResult<Bundle> {
+    log::info!("a report is made{}", problem.error.as_ref().map(|e| format!(" about: {}", e.message)).unwrap_or_default());
+    bundle(app, &state, folder, with_dump, Some(problem)).await
+}
+
+/// What went wrong with DCMM itself that the player has not answered yet.
+#[tauri::command]
+pub fn own_ending() -> Option<Ending> {
+    ending::untold()
+}
+
+/// The player reported it, or does not want to.
+#[tauri::command]
+pub fn own_ending_answered() {
+    ending::answered();
+}
+
+/// DCMM cannot open its window. Says why in a plain message, and offers the
+/// file with the log: there is no page to do that on.
+pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
+    log::error!("DCMM cannot start: {why}");
+    let hint = if tauri::webview_version().is_err() {
+        "\n\nWindows' part that draws the window (Microsoft Edge WebView2 Runtime) was not found. Microsoft offers it for free: https://developer.microsoft.com/microsoft-edge/webview2"
+    } else {
+        ""
+    };
+    let text = format!(
+        "DCMM could not start.\n\n{why}{hint}\n\nDo you want to report this? DCMM then saves a file with its log and opens the page for reports. Your mods and settings are not changed."
     );
-    state
-        .run(move |m| {
-            let request = Request {
-                version: env!("CARGO_PKG_VERSION"),
-                platform: &platform,
-                log_dir: &log_dir,
-                home: home.as_deref(),
-                with_dump,
-            };
-            m.write_support_bundle(Path::new(&folder), &request)
-        })
-        .await
+    #[cfg(windows)]
+    let wanted = crate::services::windows::ask("Deadlock Custom Mod Manager", &text);
+    // There is no message without a window elsewhere: who starts it reads this.
+    #[cfg(not(windows))]
+    let wanted = {
+        eprintln!("{text}");
+        false
+    };
+    let Some(app) = app.filter(|_| wanted) else { return };
+    let (data_dir, log_dir) = match crate::folders(app) {
+        Ok(folders) => folders,
+        Err(e) => return log::error!("the report cannot be written: {e}"),
+    };
+    let error = dcmm_core::report::Fault { message: why.to_string(), code: "start".into(), at: util::now_unix(), ..Default::default() };
+    let problem = Problem { wrote: "DCMM did not start.".into(), error: Some(error), ..Problem::default() };
+    let facts = Facts::gather(app, &data_dir, &log_dir);
+    match facts.write(Err("DCMM did not start".into()), &easy_folder(app, &data_dir), false, Some(&problem)) {
+        Ok(made) => {
+            let shown = app.opener().reveal_item_in_dir(&made.path).and_then(|()| app.opener().open_url(made.short.unwrap_or_default().link, None::<&str>));
+            if let Err(e) = shown {
+                log::error!("the report could not be shown: {e}");
+            }
+        }
+        Err(e) => log::error!("the report could not be written: {e}"),
+    }
 }
 
 /// Whether a path names a bundle DCMM wrote: nothing else is shown.
@@ -78,7 +213,7 @@ fn is_bundle(path: &Path) -> bool {
         && path
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(|name| name.starts_with("dcmm-troubleshooting-") && name.ends_with(".zip"))
+            .is_some_and(Bundle::is_one)
         && path.is_file()
 }
 
@@ -87,7 +222,7 @@ fn is_bundle(path: &Path) -> bool {
 pub async fn show_bundle(app: AppHandle, path: String) -> CmdResult<()> {
     let path = PathBuf::from(path);
     if !is_bundle(&path) {
-        return Err(CmdError::invalid("that is not a troubleshooting bundle"));
+        return Err(CmdError::invalid("that is not a file DCMM made for troubleshooting"));
     }
     app.opener()
         .reveal_item_in_dir(&path)
@@ -136,6 +271,9 @@ mod tests {
         assert!(!is_bundle(&bundle), "it does not exist");
         std::fs::write(&bundle, b"zip").unwrap();
         assert!(is_bundle(&bundle));
+        let report = dir.path().join("dcmm-report-2026-12-27_14-00-00.zip");
+        std::fs::write(&report, b"zip").unwrap();
+        assert!(is_bundle(&report));
         let other = dir.path().join("notes.zip");
         std::fs::write(&other, b"zip").unwrap();
         assert!(!is_bundle(&other));

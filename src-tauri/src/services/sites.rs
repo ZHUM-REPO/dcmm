@@ -177,6 +177,7 @@ async fn read(app: &AppHandle, state: &AppState, site: &Site, heroes: &HeroTable
         }
         read += 1;
         if read % 10 == 0 || read == of {
+            // quiet: how far it is, for the eye only.
             let _ = app.emit(EVENT_SITES, Progress { key: &site.key, read, of });
         }
     }

@@ -178,8 +178,8 @@ impl Line {
     /// matter: it ends without a sign of life, too.
     pub async fn close(mut self) {
         if self.session != Session::default() {
-            let _ = self.say(messages::log_off()).await;
+            let _ = self.say(messages::log_off()).await; // quiet: a goodbye
         }
-        let _ = timeout(Duration::from_secs(3), self.socket.close(None)).await;
+        let _ = timeout(Duration::from_secs(3), self.socket.close(None)).await; // quiet: a goodbye
     }
 }

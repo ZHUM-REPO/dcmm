@@ -49,9 +49,6 @@ fn part_progress(parts: &Path, file_id: u64, size_hint: u64) -> (u64, u64) {
 /// Removes everything in the downloads folder except the saved queue and the
 /// parts of the files in `keep`.
 pub(super) fn clean_downloads_dir(dir: &Path, keep: &HashSet<u64>) {
-    let Ok(items) = std::fs::read_dir(dir) else {
-        return;
-    };
     let mut removed = 0usize;
     let mut remove = |path: &Path| {
         let result = if path.is_dir() {
@@ -64,14 +61,14 @@ pub(super) fn clean_downloads_dir(dir: &Path, keep: &HashSet<u64>) {
             Err(e) => log::warn!("could not remove {}: {e}", path.display()),
         }
     };
-    for item in items.flatten() {
+    for item in util::entries(dir) {
         let path = item.path();
         let name = item.file_name().to_string_lossy().to_string();
         if name == "queue.json" {
             continue;
         }
         if name == "parts" && path.is_dir() {
-            for part in std::fs::read_dir(&path).into_iter().flatten().flatten() {
+            for part in util::entries(&path) {
                 let id = resume::part_file_id(&part.file_name().to_string_lossy());
                 if !id.is_some_and(|id| keep.contains(&id)) {
                     remove(&part.path());
@@ -134,6 +131,7 @@ impl Downloads {
                     quiet: 0,
                     slow: false,
                     error: None,
+                    fault: false,
                     scan: None,
                     requires: None,
                     note: (!s.paused).then(|| INTERRUPTED_NOTE.to_string()),

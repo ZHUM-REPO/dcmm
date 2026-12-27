@@ -286,7 +286,10 @@ impl Manager {
         let (in_game, written, skipped, problem) = match looked {
             Ok((true, written, skipped)) => (if chosen.is_some() { InGame::Yes } else { InGame::None }, written, skipped, None),
             Ok((false, written, skipped)) => (InGame::No, written, skipped, None),
-            Err(e) => (if chosen.is_some() { InGame::No } else { InGame::None }, 0, Vec::new(), Some(e.to_string())),
+            Err(e) => {
+                log::warn!("performance: whether the config is in the game is not known: {e}");
+                (if chosen.is_some() { InGame::No } else { InGame::None }, 0, Vec::new(), Some(e.to_string()))
+            }
         };
         let file = self.video_file();
         let video = self.video_keeper().view(file.as_deref(), &chosen.map(Config::video_wanted).unwrap_or_default());

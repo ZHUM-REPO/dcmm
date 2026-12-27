@@ -408,7 +408,7 @@ impl Block {
             let (_, end) = lanes(&buffer1, 0, [count1, count2, count4, count8], 4)?;
             let string_count = u32_at(&buffer1, align(align(count1, 2) + count2 * 2, 4))? as usize;
             let (strings, _) = string_ranges(&buffer1, end, string_count)?;
-            let _ = count_types;
+            let _ = count_types; // quiet: a number nobody needs
             Block { version, header: bytes[..header_len].to_vec(), buffer1, buffer2: Vec::new(), strings, blobs }
         };
         let root = block.values()?;

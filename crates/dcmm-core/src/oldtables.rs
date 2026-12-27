@@ -93,7 +93,7 @@ fn write(value: &Node, out: &mut String) {
             out.push('}');
         }
         Node::Int(_) | Node::UInt(_) | Node::Float(_) => {
-            let _ = write!(out, "{:.6}", value.number().unwrap_or_default());
+            let _ = write!(out, "{:.6}", value.number().unwrap_or_default()); // quiet: a text always takes more
         }
     }
 }
@@ -454,7 +454,7 @@ impl Seen {
         let mut changed = 0;
         for (path, bytes) in now {
             let file = self.copy_of(path);
-            let last = self.tables.contains_key(path).then(|| std::fs::read(&file).ok()).flatten();
+            let last = self.tables.contains_key(path).then(|| crate::util::bytes_of(&file)).flatten();
             if last.as_ref() == Some(bytes) {
                 continue;
             }

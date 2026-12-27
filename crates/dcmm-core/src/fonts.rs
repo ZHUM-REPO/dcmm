@@ -231,15 +231,15 @@ impl Folder {
     }
 
     fn record(&self) -> Record {
-        util::read_json(&self.kept.join(RECORD)).ok().flatten().unwrap_or_default()
+        util::read_json_or_new(&self.kept.join(RECORD))
     }
 
     fn save(&self, record: &Record) -> Result<()> {
         if record.fonts.is_empty() {
             util::remove_file_if_exists(&self.kept.join(RECORD))?;
             // Stays when a font of the game is still in there.
-            let _ = fs::remove_dir(self.kept.join("originals"));
-            let _ = fs::remove_dir(&self.kept);
+            util::remove_if_empty(&self.kept.join("originals"));
+            util::remove_if_empty(&self.kept);
             return Ok(());
         }
         fs::create_dir_all(&self.kept).ctx("create folder", &self.kept)?;
@@ -418,7 +418,7 @@ pub(crate) fn beside(archive: &Path) -> Vec<(String, Vec<u8>)> {
 /// file is left out: a font is no mod.
 pub(crate) fn in_folders(paths: &[PathBuf]) -> Vec<PathBuf> {
     fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-        let mut entries: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        let mut entries: Vec<PathBuf> = util::entries(dir).into_iter().map(|e| e.path()).collect();
         entries.sort();
         for path in entries {
             if path.is_dir() && depth < 4 {
@@ -597,7 +597,7 @@ impl Manager {
             let Some(names) = names(&bytes) else { continue };
             let placed = record.fonts.iter().find(|p| same_name(&p.file, &font.file));
             let there = folder.as_ref().map(|f| f.fonts.join(&font.file)).filter(|p| p.is_file());
-            let same = placed.map_or_else(|| there.as_ref().and_then(|p| fs::read(p).ok()).is_some_and(|b| b == bytes), |p| p.how == How::Same && p.mark == font.mark);
+            let same = placed.map_or_else(|| there.as_ref().and_then(|p| util::bytes_of(p)).is_some_and(|b| b == bytes), |p| p.how == How::Same && p.mark == font.mark);
             let winner = used.iter().find(|w| same_name(&w.file, &font.file)).filter(|w| w.mod_id != id);
             out.push(ModFont {
                 size: font.size,

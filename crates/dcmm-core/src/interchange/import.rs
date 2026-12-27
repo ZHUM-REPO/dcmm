@@ -139,6 +139,7 @@ pub fn read_bundle(path: &Path) -> Result<Bundle> {
         document.crosshairs.len(),
         notes.len()
     );
+    notes.iter().for_each(|note| log::info!("interchange: {note}"));
     Ok(Bundle { folder, document, notes })
 }
 
@@ -173,7 +174,7 @@ pub(crate) fn ledger_path(manager: &Manager) -> PathBuf {
 }
 
 fn load_ledger(path: &Path) -> Ledger {
-    util::read_json::<Ledger>(path).ok().flatten().unwrap_or_default()
+    util::read_json_or_new(path)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

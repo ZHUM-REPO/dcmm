@@ -36,6 +36,8 @@ export interface DownloadItem {
   /** The download is slow right now. */
   slow: boolean;
   error: string | null;
+  /** The error may be a fault of DCMM's: it can be reported. */
+  fault?: boolean;
   /** What GameBanana's scan says, when that is why the file was not fetched. */
   scan: Scan | null;
   /** Worth knowing but not an error, e.g. why the mod was added switched off. */

@@ -4111,3 +4111,37 @@ reports no warnings. It was first run on Windows for the self-update test
 "Start DCMM now", and later the silent update mode all worked. The
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
+
+**1.27.0: reports of a problem.** Asked for on 27 December, before anything newer than
+1.0.0 goes to the Stable channel: how does somebody send a file that shows how an error
+happened, and is there a line in the log for every error?
+
+- The file existed since 0.62.0, as a troubleshooting bundle in the settings. Nobody was
+  told about it when something went wrong. Now an error message has "Report" if it tells
+  of a fault (a refusal with a reason, such as no connection, has none), and so has a page
+  that broke; the status bar has it at any time and offers the last error.
+- The file begins with `problem.txt`: what the person wrote, the error, the last steps in
+  the window, and what the rest of DCMM wrote in that minute. The window keeps its last 120
+  lines for that itself, so they are there when the log is set to errors only.
+- DCMM has no server for reports and sends nothing. It opens the page for a new issue on
+  GitHub, filled in; the person drags the file in. That page is public. So the names of the
+  home folder, the PC, the Steam profile and account, and the numbers of Steam accounts are
+  replaced in every text. The last of these were in the bundle until now, in the names of
+  Steam's folders (`userdata\736...`).
+- A crash of DCMM itself is noticed: a file is there while it runs. After Windows was shut
+  down the file is there, too, so it names the Windows session, which is kept in a part of
+  the registry that Windows forgets at sign-out. What Rust calls a panic is kept with its
+  place in the program, and the window hears of it at once.
+- When DCMM cannot open its window (no WebView2, no data folder) there was a message in one
+  of these cases and silence in the others. Now all of them say why, and offer the file.
+- The library can be busy with the very thing that hangs. A report waits four seconds for
+  it, and is written without it then.
+- The search for silent errors went through every place that reads or writes a file or a
+  folder, throws a result away, or catches an error: 94 had neither a line nor a reason.
+  Most were harmless and have the reason now. The rest have a line: a folder that could not
+  be read looked empty, and a kept file that could not be read looked as if it were not
+  there. One of them mattered: a mod that was downloaded but could not be installed said so
+  on the screen and nowhere else. `scripts/quiet.mjs` looks for new ones at every build.
+- Tried with the whole program: killed and started again, closed and started again, broken
+  on purpose, and a report written each time.
+

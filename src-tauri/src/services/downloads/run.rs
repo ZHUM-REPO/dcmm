@@ -13,6 +13,9 @@ const JOINED_OFF_NOTE: &str = "Added to the mod you already have from this page,
 const JOINED_USED_NOTE: &str = "Added to the mod you already have from this page and put in use. A file that changes the same things stays in the mod, switched off.";
 
 const REMOVED_NOTE: &str = "The mod was removed while its update was on the way, so the update was not installed.";
+/// What can be DCMM's own fault when a mod is installed, or the file's: worth a
+/// report. The rest (a full library, a locked file) says what to do.
+const FAULTS: [&str; 6] = ["io", "internal", "bad_data", "gameinfo", "archive", "invalid_vpk"];
 const ONLY_CONFIG_NOTE: &str = "This is a performance config, not a mod: nothing was added to your library.";
 
 fn finish(app: &AppHandle, id: &str, status: Status, error: Option<String>, mod_id: Option<String>) {
@@ -245,6 +248,7 @@ pub(super) async fn run(
         let config = ConfigIn { author: request.author.clone(), page: request.page(), only };
         state.downloads.update(&id, |item| item.config = Some(config));
     };
+    let fault = |is: bool| state.downloads.update(&id, |item| item.fault = is);
     match outcome {
         Ok(Ok(Installed::Unwanted)) => {
             log::info!("download \"{}\": its mod was removed meanwhile, so it was not installed", request.name);
@@ -274,14 +278,19 @@ pub(super) async fn run(
             }
             finish(&app, &id, Status::Done, None, Some(mod_id));
         }
-        Ok(Err(e)) => finish(&app, &id, Status::Failed, Some(e.to_string()), None),
+        Ok(Err(e)) => {
+            log::error!("\"{}\" is downloaded but could not be installed [{}]: {e}", request.name, e.code());
+            fault(FAULTS.contains(&e.code()));
+            finish(&app, &id, Status::Failed, Some(e.to_string()), None);
+        }
         Err(e) => {
             log::error!("install task for \"{}\" crashed: {e}", request.name);
+            fault(true);
             finish(
                 &app,
                 &id,
                 Status::Failed,
-                Some("installing crashed unexpectedly; see the log file".into()),
+                Some("installing it broke off; the log says where".into()),
                 None,
             );
         }

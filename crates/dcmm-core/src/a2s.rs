@@ -207,7 +207,7 @@ pub fn parse_response(packet: &[u8]) -> Result<Response> {
                     }
                     Ok(())
                 };
-                let _ = tail();
+                let _ = tail(); // quiet: some servers leave the rest out
             }
             Ok(Response::Info(ServerInfo {
                 name,

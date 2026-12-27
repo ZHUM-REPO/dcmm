@@ -175,6 +175,7 @@ function SoundsWindow({ target, mod }: { target: SoundsTarget; mod: InstalledMod
     return { channels: s.clip.channels, looped: s.looped };
   });
   const playOwn = (path: string, choice: Own) => void play(`own ${path}`, async () => {
+    // quiet: `play` says why a sound cannot be heard; this one only asks whether it repeats.
     const looped = await hear(path, false).then((s) => s.looped, () => false);
     return { channels: louder(withChannels(choice.clip.channels, choice.places), gainOf(choice)), looped };
   });

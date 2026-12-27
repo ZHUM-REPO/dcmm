@@ -103,6 +103,7 @@ impl Manager {
                 util::timestamp_for_filename(util::now_unix())
             ));
         }
+        // quiet: on another drive it is copied, and that says what is wrong.
         if util::patiently(|| fs::rename(source, &target)).is_err() {
             // Different drive: copy, then delete.
             util::copy_dir(source, &target)?;
@@ -122,17 +123,19 @@ impl Manager {
 
     pub fn list_mod_backups(&self) -> Vec<ModBackup> {
         let mut out = Vec::new();
-        let Ok(mods) = fs::read_dir(self.mod_backups_dir()) else {
-            return out;
-        };
-        for mod_dir in mods.flatten().filter(|e| e.path().is_dir()) {
-            let Ok(versions) = fs::read_dir(mod_dir.path()) else {
-                continue;
-            };
-            for version in versions.flatten().filter(|e| e.path().is_dir()) {
+        for mod_dir in util::entries(&self.mod_backups_dir()).into_iter().filter(|e| e.path().is_dir()) {
+            for version in util::entries(&mod_dir.path()).into_iter().filter(|e| e.path().is_dir()) {
                 let record = version.path().join(MOD_RECORD);
-                let Ok(Some(m)) = util::read_json::<InstalledMod>(&record) else {
-                    continue;
+                let m = match util::read_json::<InstalledMod>(&record) {
+                    Ok(Some(m)) => m,
+                    Ok(None) => {
+                        log::debug!("{} is not among the kept versions: it has no record that can be read", version.path().display());
+                        continue;
+                    }
+                    Err(e) => {
+                        log::warn!("a kept version is not listed: {e}");
+                        continue;
+                    }
                 };
                 let created_at = fs::metadata(&record)
                     .map(|meta| util::mtime_millis(&meta) / 1000)
@@ -194,6 +197,7 @@ impl Manager {
             .paths
             .mods_dir()
             .join(format!("{RESTORING}{}", util::new_id("r")));
+        // quiet: on another drive it is copied, and that says what is wrong.
         if util::patiently(|| fs::rename(&backup_dir, &parked)).is_err() {
             util::copy_dir(&backup_dir, &parked)?;
             util::remove_dir_if_exists(&backup_dir)?;
@@ -240,7 +244,7 @@ impl Manager {
         let path = self.mod_backup_path(backup_id)?;
         util::remove_dir_if_exists(&path)?;
         if let Some(parent) = path.parent() {
-            let _ = fs::remove_dir(parent); // only succeeds when empty
+            util::remove_if_empty(parent);
         }
         Ok(())
     }
@@ -399,17 +403,11 @@ impl Manager {
     }
 
     pub fn list_snapshots(&self) -> Vec<Snapshot> {
-        let mut out: Vec<Snapshot> = fs::read_dir(self.snapshots_dir())
-            .map(|read| {
-                read.flatten()
-                    .filter_map(|e| {
-                        util::read_json::<Snapshot>(&e.path().join(SNAPSHOT_RECORD))
-                            .ok()
-                            .flatten()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let record = |e: &fs::DirEntry| util::read_json::<Snapshot>(&e.path().join(SNAPSHOT_RECORD));
+        let mut out: Vec<Snapshot> = util::entries(&self.snapshots_dir())
+            .iter()
+            .filter_map(|e| record(e).inspect_err(|e| log::warn!("a snapshot is not listed: {e}")).ok().flatten())
+            .collect();
         out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
         out
     }
@@ -452,7 +450,7 @@ impl Manager {
             util::link_or_copy(&source, &folder.join(name), true)?;
         }
         for folder in folders.iter().skip(1) {
-            let _ = fs::remove_dir(folder); // only succeeds when empty
+            util::remove_if_empty(folder);
         }
         gameinfo::follow_folders(&game, &self.gameinfo_backup_dir())?;
         log::info!(
@@ -469,20 +467,12 @@ impl Manager {
 
 /// Files in the addons folder that belong in a snapshot.
 fn snapshot_candidates(addons: &Path) -> Vec<String> {
-    let mut out: Vec<String> = fs::read_dir(addons)
-        .map(|read| {
-            read.flatten()
-                .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    let lower = name.to_ascii_lowercase();
-                    name == MANIFEST_NAME
-                        || deploy::slot_of(name).is_some()
-                        || is_chunk_name(&lower)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<String> = util::entries(addons)
+        .into_iter()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name == MANIFEST_NAME || deploy::slot_of(name).is_some() || is_chunk_name(&name.to_ascii_lowercase()))
+        .collect();
     out.sort();
     out
 }
@@ -503,11 +493,8 @@ fn is_chunk_name(lower: &str) -> bool {
 /// Keeps the `keep` newest sub-folders (by modification time, then name) and
 /// deletes the rest.
 fn prune_dirs(parent: &Path, keep: usize) {
-    let Ok(read) = fs::read_dir(parent) else {
-        return;
-    };
-    let mut dirs: Vec<(i64, PathBuf)> = read
-        .flatten()
+    let mut dirs: Vec<(i64, PathBuf)> = util::entries(parent)
+        .into_iter()
         .map(|e| e.path())
         .filter(|p| p.is_dir())
         .map(|p| {

@@ -78,7 +78,8 @@ mod imp {
 
     pub fn off() -> Vec<&'static str> {
         let machine = RegKey::predef(HKEY_LOCAL_MACHINE);
-        let service: Option<u32> = machine.open_subkey(r"SYSTEM\CurrentControlSet\Services\MpsSvc").and_then(|k| k.get_value("Start")).ok();
+        let service = machine.open_subkey(r"SYSTEM\CurrentControlSet\Services\MpsSvc").and_then(|k| k.get_value::<u32, _>("Start"));
+        let service = service.inspect_err(|e| log::warn!("firewall: whether its service is on is not known: {e}")).ok();
         if service == Some(4) {
             return vec!["all"];
         }
@@ -143,6 +144,7 @@ mod imp {
 
     pub fn carry_out(file: &Path, print: &str) -> i32 {
         let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= MAX_PLAN);
+        // quiet: this runs as a program of its own without a log; its exit code tells.
         let plan = small.then(|| std::fs::read_to_string(file).ok()).flatten().and_then(|text| Plan::read(&text, print).ok());
         let Some(plan) = plan else {
             return BAD_PLAN;

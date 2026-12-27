@@ -69,7 +69,7 @@ export const storefrontActions = (set: SetApp, get: GetApp) =>
       set({ favorites });
       api.storeSet("favorites", favorites).catch((error: unknown) => {
         logger.error("the favorites could not be saved", error);
-        get().toast("error", `The favorites could not be saved: ${describeError(error)}`);
+        get().fail(error, `The favorites could not be saved: ${describeError(error)}`);
       });
     },
     refreshFavorites: (seen) => {

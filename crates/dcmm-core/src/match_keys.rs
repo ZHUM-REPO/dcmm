@@ -100,7 +100,7 @@ pub fn scan(cache: &Path, since: Option<SystemTime>) -> Found {
     let mut files = 0;
     let mut folders = vec![(cache.to_path_buf(), 0)];
     while let Some((folder, depth)) = folders.pop() {
-        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        for entry in crate::util::entries(&folder) {
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() && depth < MAX_DEPTH {
                 folders.push((entry.path(), depth + 1));
@@ -112,6 +112,7 @@ pub fn scan(cache: &Path, since: Option<SystemTime>) -> Found {
             files += 1;
             let mut head = Vec::new();
             let read = fs::File::open(entry.path()).and_then(|file| file.take(HEAD).read_to_end(&mut head));
+            let read = read.inspect_err(|e| log::debug!("match data: {} was not read: {e}", entry.path().display()));
             if let Some(key) = read.ok().and_then(|_| read_head(&head)) {
                 keys.entry(key.match_id).and_modify(|known| known.add(&key)).or_insert(key);
             }
@@ -123,6 +124,7 @@ pub fn scan(cache: &Path, since: Option<SystemTime>) -> Found {
 /// The matches that ended while the game wrote its present log.
 pub fn ended(citadel: &Path) -> Vec<u64> {
     let mut matches = BTreeSet::new();
+    // quiet: without a log there are no matches in it.
     let _ = Tail::new(citadel.join("console.log")).read(0, |step| {
         if let Step::Line(line) = step {
             matches.extend(ended_in(line));

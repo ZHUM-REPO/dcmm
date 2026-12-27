@@ -594,7 +594,7 @@ pub fn read_status(game: &GamePaths) -> Result<GameInfoStatus> {
 
 /// DCMM's further folders with VPKs in them, as gameinfo.gi names them.
 fn more_folders(game: &GamePaths) -> Vec<String> {
-    let has_vpk = |folder: &Path| fs::read_dir(folder).is_ok_and(|read| read.flatten().any(|e| crate::deploy::slot_of(&e.file_name().to_string_lossy()).is_some()));
+    let has_vpk = |folder: &Path| util::entries(folder).iter().any(|e| crate::deploy::slot_of(&e.file_name().to_string_lossy()).is_some());
     let folders = game.addon_folders().into_iter().skip(1).filter(|f| has_vpk(f));
     folders.filter_map(|f| Some(format!("citadel/{}", f.file_name()?.to_str()?))).collect()
 }
@@ -685,6 +685,7 @@ pub fn ensure_unpatched(game: &GamePaths, backup_dir: &Path) -> Result<bool> {
 /// whether DCMM's or the user's, keeps it in place.
 fn remove_addons_if_empty(game: &GamePaths) {
     let addons = game.addons();
+    // quiet: a folder that cannot be read stays where it is.
     let is_empty = fs::read_dir(&addons)
         .map(|mut entries| entries.next().is_none())
         .unwrap_or(false);
@@ -732,7 +733,9 @@ fn write_file(path: &Path, text: &str) -> Result<()> {
         if let Ok(meta) = fs::metadata(path) {
             let mut perms = meta.permissions();
             perms.set_readonly(true);
-            let _ = fs::set_permissions(path, perms);
+            if let Err(e) = fs::set_permissions(path, perms) {
+                log::warn!("{} is not write-protected any more: {e}", path.display());
+            }
         }
     }
     result
@@ -750,7 +753,7 @@ fn backup(path: &Path, original: &str, backup_dir: &Path) {
             .collect();
         existing.sort();
         if let Some(latest) = existing.last() {
-            if fs::read_to_string(latest).is_ok_and(|t| t == original) {
+            if util::text_of(latest).is_some_and(|t| t == original) {
                 return Ok(()); // identical to the newest backup
             }
         }
@@ -940,9 +943,8 @@ pub struct Backup {
 
 /// The kept copies, newest first.
 pub fn backups(backup_dir: &Path) -> Vec<Backup> {
-    let Ok(entries) = fs::read_dir(backup_dir) else { return Vec::new() };
-    let mut list: Vec<Backup> = entries
-        .flatten()
+    let mut list: Vec<Backup> = util::entries(backup_dir)
+        .into_iter()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "gi"))
         .filter_map(|path| {
@@ -966,7 +968,7 @@ pub fn back_up_now(game: &GamePaths, backup_dir: &Path) -> Result<Backup> {
     let path = game.gameinfo();
     let text = read_text(&path)?;
     backup(&path, &text, backup_dir);
-    let newest = backups(backup_dir).into_iter().find(|b| fs::read_to_string(backup_dir.join(&b.name)).is_ok_and(|t| t == text));
+    let newest = backups(backup_dir).into_iter().find(|b| util::text_of(&backup_dir.join(&b.name)).is_some_and(|t| t == text));
     let kept = newest.ok_or_else(|| Error::GameInfo("the copy could not be written to the backup folder".into()))?;
     log::info!("gameinfo.gi is backed up as {}", kept.name);
     Ok(kept)

@@ -51,7 +51,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
     entries: [
       { label: "Storage", keywords: "space disk drive folder move another location clear cache delete old logs size reinstall place again repair remove all mods addons", settings: ["Where your mods are", "What takes up space", "Place every mod into the game again", "Reinstall your mods", "Remove all mods", "Files of community servers"], icon: <HardDrive size={15} />, section: "storage" },
       { label: "Backups", keywords: "snapshot restore roll back addons previous version", settings: ["Take one before updating", "Snapshots kept", "Versions kept of each mod"], icon: <DatabaseBackup size={15} />, section: "backups" },
-      { label: "Logging", keywords: "log file debug detail troubleshooting bundle support help report crash dump zip", settings: ["Detail level", "Troubleshooting bundle", "Deadlock crash reports"], icon: <ScrollText size={15} />, section: "logging" },
+      { label: "Logging", keywords: "log file debug detail troubleshooting bundle support help report problem bug error crash dump zip", settings: ["Detail level", "Report a problem", "Troubleshooting bundle", "Deadlock crash reports"], icon: <ScrollText size={15} />, section: "logging" },
       { label: "About", keywords: "information about license licenses credits thanks third-party notices open source version help", icon: <Info size={15} />, section: "information" },
     ],
   },

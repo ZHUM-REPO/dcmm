@@ -229,20 +229,17 @@ fn bare_vpk_members(source: &Path) -> Vec<(String, PathBuf)> {
     // `foo_dir.vpk` may come with `foo_000.vpk`, `foo_001.vpk`, ...
     let lower = name.to_ascii_lowercase();
     if let (Some(stem), Some(parent)) = (lower.strip_suffix("_dir.vpk"), source.parent()) {
-        if let Ok(read) = fs::read_dir(parent) {
-            let mut chunks: Vec<(String, PathBuf)> = read
-                .flatten()
-                .filter_map(|e| {
-                    let file_name = e.file_name().to_string_lossy().into_owned();
-                    let l = file_name.to_ascii_lowercase();
-                    let number = l.strip_prefix(stem)?.strip_prefix('_')?.strip_suffix(".vpk")?;
-                    (number.len() == 3 && number.chars().all(|c| c.is_ascii_digit()))
-                        .then(|| (file_name, e.path()))
-                })
-                .collect();
-            chunks.sort();
-            members.extend(chunks);
-        }
+        let mut chunks: Vec<(String, PathBuf)> = crate::util::entries(parent)
+            .into_iter()
+            .filter_map(|e| {
+                let file_name = e.file_name().to_string_lossy().into_owned();
+                let l = file_name.to_ascii_lowercase();
+                let number = l.strip_prefix(stem)?.strip_prefix('_')?.strip_suffix(".vpk")?;
+                (number.len() == 3 && number.chars().all(|c| c.is_ascii_digit())).then(|| (file_name, e.path()))
+            })
+            .collect();
+        chunks.sort();
+        members.extend(chunks);
     }
     members
 }

@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -426,6 +426,12 @@ export interface AppStore {
   whatsNew: WhatsNewView | null;
   /** Deadlock crashed and the player has not answered yet. */
   crash: CrashReport | null;
+  /** DCMM itself crashed or something in it broke, and nobody has answered yet. */
+  ending: Ending | null;
+  /** The last error that can be reported. */
+  lastFault: Fault | null;
+  /** The window that makes a report. `asked`: it was opened for this error. */
+  reporting: { id: number; about: Fault | null; asked: boolean } | null;
   /** Pictures DCMM made of mods without one; null until they are read. */
   covers: Covers | null;
   /** Mods that are being made; null until asked for. */
@@ -517,7 +523,16 @@ export interface AppStore {
   installAppUpdate: () => Promise<void>;
   /** `whilePlaying`: it is only true until Deadlock is closed, so it is not
    *  told again afterwards. */
-  toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"], whilePlaying?: boolean) => void;
+  toast: (level: ToastMessage["level"], message: string, action?: ToastMessage["action"], whilePlaying?: boolean, fault?: Fault) => void;
+  /** Says that something did not work, with a button to report it if it is a
+   *  fault. `message`: when the error's own words are not enough. */
+  fail: (error: unknown, message?: string) => void;
+  /** Opens "Report a problem": about this error, or offering the last one. */
+  openReport: (about?: Fault) => void;
+  closeReport: () => void;
+  loadEnding: () => Promise<void>;
+  /** The bar about DCMM's own crash goes away for good. */
+  answerEnding: () => Promise<void>;
   /** Says that these files are on their way, and how far, in one message. What
    *  is said when the last of them is done takes its place. */
   downloadToast: (message: string, files: number[]) => void;

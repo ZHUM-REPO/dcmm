@@ -187,18 +187,16 @@ fn owned(addons: &Path, manifest: &Manifest) -> BTreeSet<String> {
     manifest.units.iter().flat_map(|u| &u.files).chain(&left).map(|f| f.to_ascii_lowercase()).collect()
 }
 
+/// The names of the files in a folder.
+fn files_in(folder: &Path) -> impl Iterator<Item = String> {
+    let files = util::entries(folder).into_iter().filter(|e| e.file_type().is_ok_and(|t| t.is_file()));
+    files.map(|e| e.file_name().to_string_lossy().into_owned())
+}
+
 /// `pakNN_dir.vpk` files in the addons folder that are not in the manifest.
 pub fn unmanaged_files(addons: &Path, manifest: &Manifest) -> Vec<String> {
     let owned = owned(addons, manifest);
-    let mut out: Vec<String> = match fs::read_dir(addons) {
-        Ok(read) => read
-            .flatten()
-            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|name| slot_of(name).is_some() && !owned.contains(&name.to_ascii_lowercase()))
-            .collect(),
-        Err(_) => Vec::new(),
-    };
+    let mut out: Vec<String> = files_in(addons).filter(|name| slot_of(name).is_some() && !owned.contains(&name.to_ascii_lowercase())).collect();
     out.sort();
     out
 }
@@ -208,22 +206,16 @@ pub fn unmanaged_files(addons: &Path, manifest: &Manifest) -> Vec<String> {
 pub fn unmanaged_chunks(addons: &Path, manifest: &Manifest, slot: u8) -> Vec<String> {
     let owned = owned(addons, manifest);
     let prefix = format!("pak{slot:02}_");
-    let mut out: Vec<String> = match fs::read_dir(addons) {
-        Ok(read) => read
-            .flatten()
-            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|name| {
-                let lower = name.to_ascii_lowercase();
-                let is_chunk = lower
-                    .strip_prefix(&prefix)
-                    .and_then(|rest| rest.strip_suffix(".vpk"))
-                    .is_some_and(|n| n.len() == 3 && n.chars().all(|c| c.is_ascii_digit()));
-                is_chunk && !owned.contains(&lower)
-            })
-            .collect(),
-        Err(_) => Vec::new(),
-    };
+    let mut out: Vec<String> = files_in(addons)
+        .filter(|name| {
+            let lower = name.to_ascii_lowercase();
+            let is_chunk = lower
+                .strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(".vpk"))
+                .is_some_and(|n| n.len() == 3 && n.chars().all(|c| c.is_ascii_digit()));
+            is_chunk && !owned.contains(&lower)
+        })
+        .collect();
     out.sort();
     out
 }
@@ -700,11 +692,9 @@ fn rename_all(addons: &Path, from: &[String], to: &[String]) -> Result<()> {
 }
 
 fn clean_temp_files(addons: &Path) {
-    if let Ok(read) = fs::read_dir(addons) {
-        for entry in read.flatten() {
-            if entry.file_name().to_string_lossy().starts_with(TMP_PREFIX) {
-                util::discard_file(entry.path());
-            }
+    for entry in util::entries(addons) {
+        if entry.file_name().to_string_lossy().starts_with(TMP_PREFIX) {
+            util::discard_file(entry.path());
         }
     }
 }

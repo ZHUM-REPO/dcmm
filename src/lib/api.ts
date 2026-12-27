@@ -127,6 +127,8 @@ import type {
   SteamSignedOut,
   SteamStep,
   StorageState,
+  Ending,
+  Problem,
   SupportBundle,
   UnitFiles,
   UnmanagedFile,
@@ -253,6 +255,7 @@ export const EVENTS = {
   follows: "follow://changed",
   relayPing: "relays://ping",
   damaged: "store://damaged",
+  broke: "app://broke",
   sites: "sites://progress",
   serverFiles: "servers://progress",
 } as const;
@@ -554,6 +557,11 @@ export const api = {
   showCrashDump: () => call<void>("show_crash_dump"),
   supportBundle: (folder: string, withDump: boolean) => call<SupportBundle>("support_bundle", { folder, withDump }),
   showBundle: (path: string) => call<void>("show_bundle", { path }),
+  /** `folder` null: the Downloads folder. */
+  reportProblem: (problem: Problem, folder: string | null, withDump: boolean) => call<SupportBundle>("report_problem", { problem, folder, withDump }),
+  /** DCMM itself crashed, or something in it broke; null: all is well, or it was answered. */
+  ownEnding: () => call<Ending | null>("own_ending"),
+  ownEndingAnswered: () => call<void>("own_ending_answered"),
 
   // network
   networkState: () => call<NetworkState>("network_state"),
@@ -852,7 +860,7 @@ export async function copyText(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Fallback for webviews without clipboard permission.
+    // quiet: the old way is tried, for a window without permission for the clipboard.
     const area = document.createElement("textarea");
     area.value = text;
     area.style.position = "fixed";

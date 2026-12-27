@@ -194,7 +194,7 @@ impl<'a> Wanted<'a> {
 
 /// `ClientVersion` and `VersionDate` of the game's `steam.inf`.
 pub(crate) fn version(citadel: &std::path::Path) -> (Option<String>, Option<String>) {
-    let Ok(text) = std::fs::read_to_string(citadel.join("steam.inf")) else {
+    let Some(text) = util::text_of(&citadel.join("steam.inf")) else {
         return (None, None);
     };
     let field = |key: &str| {
@@ -249,7 +249,7 @@ pub fn known(game: &GamePaths, cache: &Path, names: &[String]) -> Known {
         saved: saved.clone(),
     };
 
-    let old: Cache = util::read_json(cache).ok().flatten().unwrap_or_default();
+    let old: Cache = util::read_json_or_new(cache);
     let same_game = old.files == files;
     if same_game && asked.iter().all(|n| !is_name(n) || old.asked.contains(&n.to_ascii_lowercase())) {
         return answer(&old.found);

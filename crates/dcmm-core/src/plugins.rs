@@ -411,7 +411,7 @@ impl Shelf {
     pub fn file(&self, id: &str, path: &str) -> Option<(Vec<u8>, &'static str)> {
         self.plugins.iter().find(|p| p.manifest.id == id && p.enabled)?;
         let kind = mime(path).filter(|_| inside(path))?;
-        std::fs::read(self.folder(id).join(path)).ok().map(|bytes| (bytes, kind))
+        util::bytes_of(&self.folder(id).join(path)).map(|bytes| (bytes, kind))
     }
 
     /// What a plugin kept: one JSON object.

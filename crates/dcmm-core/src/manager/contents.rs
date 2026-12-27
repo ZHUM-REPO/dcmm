@@ -10,31 +10,42 @@ impl Manager {
 
     pub(crate) fn index(&mut self, id: &str) -> Result<&ModIndex> {
         if !self.index_cache.contains_key(id) {
-            let m = self.get_mod(id)?;
-            let dir = self.paths.mod_dir(id);
-            let index = match util::read_json::<ModIndex>(&dir.join(INDEX_FILE))? {
-                Some(index) if index.units.len() == m.units.len() => index,
-                _ => {
-                    // Missing or stale: rebuild from the VPKs themselves.
-                    log::info!("rebuilding file index for mod {id}");
-                    let mut index = ModIndex::default();
-                    for unit in &m.units {
-                        let directory = vpk::read_directory(&dir.join(&unit.file))?;
-                        index
-                            .units
-                            .push(directory.entries.iter().map(IndexEntry::from).collect());
+            let index = match self.read_index(id) {
+                Ok(index) => index,
+                Err(e) => {
+                    // Asked at every look at the library, so it is said once.
+                    if self.index_failed.insert(id.to_string()) {
+                        log::warn!("what is in the mod {id} is not known: {e}");
                     }
-                    util::write_json(&dir.join(INDEX_FILE), &index)?;
-                    index
+                    return Err(e);
                 }
             };
+            self.index_failed.remove(id);
             self.index_cache.insert(id.to_string(), index);
         }
         Ok(&self.index_cache[id])
     }
 
+    fn read_index(&self, id: &str) -> Result<ModIndex> {
+        let m = self.get_mod(id)?;
+        let dir = self.paths.mod_dir(id);
+        if let Some(index) = util::read_json::<ModIndex>(&dir.join(INDEX_FILE))?.filter(|index| index.units.len() == m.units.len()) {
+            return Ok(index);
+        }
+        // Missing or stale: made anew from the VPKs themselves.
+        log::info!("rebuilding file index for mod {id}");
+        let mut index = ModIndex::default();
+        for unit in &m.units {
+            let directory = vpk::read_directory(&dir.join(&unit.file))?;
+            index.units.push(directory.entries.iter().map(IndexEntry::from).collect());
+        }
+        util::write_json(&dir.join(INDEX_FILE), &index)?;
+        Ok(index)
+    }
+
     pub(crate) fn forget_index(&mut self, id: &str) {
         self.index_cache.remove(id);
+        self.index_failed.remove(id);
     }
 
     /// Lists the files packed inside a mod (at most `limit` per VPK).

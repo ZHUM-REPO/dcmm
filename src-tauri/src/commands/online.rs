@@ -74,7 +74,10 @@ async fn query_one(address: String) -> ServerStatus {
     let (ping_ms, info, error) = match ask(&address, a2s::info_request, false).await {
         Ok((ping, Response::Info(info))) => (Some(ping), Some(info), None),
         Ok(_) => (None, None, Some("the server answered another question".to_string())),
-        Err(reason) => (None, None, Some(reason)),
+        Err(reason) => {
+            log::debug!("server {address}: {reason}");
+            (None, None, Some(reason))
+        }
     };
     ServerStatus { address, online: info.is_some(), ping_ms, info, error }
 }

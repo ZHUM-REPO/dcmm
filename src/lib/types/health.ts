@@ -147,6 +147,43 @@ export interface SupportBundle {
   entries: { name: string; bytes: number }[];
   /** A crash report was asked for but is not in it, and why. */
   dumpNote: string | null;
+  /** For a report: the text for a chat, and the page to report it on, filled in. */
+  short: { text: string; link: string } | null;
+}
+
+/** An error, as a report tells it. */
+export interface Fault {
+  message: string;
+  /** `io`, `internal`, `window`, ... */
+  code: string;
+  /** Seconds since 1970. */
+  at: number;
+  /** The page and the window somebody had open. */
+  page: string;
+  /** For a developer. */
+  detail: string;
+}
+
+/** What a report is made of. */
+export interface Problem {
+  /** What somebody did and what happened, in their words. */
+  wrote: string;
+  error: Fault | null;
+  /** What the window is like, a line each. */
+  window: string[];
+  /** What happened in it lately, the newest last. */
+  steps: string[];
+}
+
+/** DCMM itself crashed, or something in it broke, and nobody has answered yet. */
+export interface Ending {
+  at: number;
+  version: string;
+  /** Null when nothing could be written down any more. */
+  message: string | null;
+  detail: string;
+  /** DCMM goes on. */
+  wentOn: boolean;
 }
 
 /** One result of the connection check. */

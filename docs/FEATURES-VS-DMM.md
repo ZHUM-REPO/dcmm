@@ -120,7 +120,7 @@ Marks used below:
 | Tools: clear catalogue or download cache, clear mod data, "Nuke & Reinstall" everything in order | since 0.58.0 **Settings > Storage**: what takes how much space, clearing each kind, mods on another drive, "Place again"; since 0.59.0 **Reinstall your mods** downloads all or ticked ones again in order |
 | Network: proxy, download-server choice, connection test and diagnostics | since 0.60.0: connection check for every service, file servers compared and one chosen, a proxy of your own |
 | Privacy & Content: likely-NSFW handling, blur strength, per-item choices | since 0.4.0 its own part of Settings (hidden, blurred or shown, plus a switch in the store); since 0.61.0 also mods whose name says NSFW, blur strength, and Show / Hide remembered per mod |
-| Logging: bundle for troubleshooting, game crash dumps | log viewer and folder; since 0.62.0 a troubleshooting bundle without personal data, and the game's crash reports |
+| Logging: bundle for troubleshooting, game crash dumps; a menu entry that opens the page for reports; errors sent to the makers by themselves (Sentry) | log viewer and folder; since 0.62.0 a troubleshooting bundle without personal data, and the game's crash reports. Since 1.27.0 **Report a problem**: on error messages, on a page that broke, after a crash of DCMM and at any time from the status bar, with one file that shows what happened and the page for reports filled in. Nothing is sent by itself, on purpose |
 | Update channels (stable, nightly), "What's new" after an update, About page | automatic updates; since 0.21.0 a What's new window; since 0.63.0 an About page with third-party notices; since 0.99.0 two channels, Stable (from 1.0 on) and Experimental |
 
 ## 8. Separate features

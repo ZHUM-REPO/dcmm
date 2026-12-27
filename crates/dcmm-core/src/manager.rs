@@ -170,6 +170,8 @@ pub struct Manager {
     detected: Option<DetectedGame>,
     detect_attempted: bool,
     index_cache: HashMap<String, ModIndex>,
+    /// Mods whose files could not be read, so that this is said once.
+    index_failed: HashSet<String>,
     health: health::Checker,
     fixes: FixesState,
     /// Entries merged into another one when the library was opened.
@@ -232,6 +234,7 @@ impl Manager {
             detected: None,
             detect_attempted: false,
             index_cache: HashMap::new(),
+            index_failed: HashSet::new(),
             health,
             fixes,
             merged_on_open: 0,

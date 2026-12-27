@@ -157,15 +157,17 @@ and **Find a broken mod** in the library finds out which.
 Game > **Reset with Steam** puts the original file back; then switch **Load
 mods** on again.
 
-**Something else.** Settings > Logging > **Troubleshooting bundle** saves one
-file with the logs and the state of the game's folder for whoever helps you. Your
-Steam account, proxy, notes and pictures are left out.
+**Something else.** **Report a problem** at the bottom of the window (or **Report** on an
+error message) saves one file that shows what happened, and opens the page for
+[reports](https://github.com/ZHUM-REPO/dcmm/issues), filled in. Your Steam account, passwords,
+notes and pictures are not in the file, and nothing is sent until you send it there.
 
 ## For developers
 
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing, publishing, and
   how it is put together
 - [docs/DESIGN.md](docs/DESIGN.md): the decisions behind it
+- [docs/REPORTS.md](docs/REPORTS.md): how to read a report somebody sent
 - [docs/HISTORY.md](docs/HISTORY.md): what each version brought and how it was
   checked
 

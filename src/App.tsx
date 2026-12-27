@@ -1,4 +1,4 @@
-import { CircleAlert, Upload } from "lucide-react";
+import { Bug, CircleAlert, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GbModModal } from "./components/GbModModal";
 import { PluginStage } from "./components/PluginStage";
@@ -17,12 +17,14 @@ import { ConfirmDialog, ErrorBoundary, Toasts } from "./components/Overlays";
 import { WhatsNew } from "./components/WhatsNew";
 import { CrashDialog } from "./components/CrashDialog";
 import { DamagedFiles } from "./components/DamagedFiles";
+import { EndingBar } from "./components/EndingBar";
 import { FilePick } from "./components/FilePick";
 import { Backdrop } from "./components/Backdrop";
 import { useShortcuts } from "./components/Shortcuts";
 import { AppUpdateBar } from "./components/AppUpdateBar";
 import { GameUpdateBar } from "./components/GameUpdateBar";
 import { SeasonFind, SeasonLook } from "./components/season/Season";
+import { ReportProblem } from "./components/ReportProblem";
 import { SkinsTogether } from "./components/SkinsTogether";
 import { SearchBar } from "./components/SearchBar";
 import { Setup } from "./components/Setup";
@@ -32,6 +34,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Button, CloseWindowButton, Spinner } from "./components/ui";
 import { onFileDrop } from "./lib/api";
 import { logger } from "./lib/log";
+import { faultOf } from "./lib/trouble";
 import { Browse } from "./pages/Browse";
 import { CrosshairPage } from "./pages/Crosshair";
 import { Dashboard } from "./pages/Dashboard";
@@ -119,13 +122,17 @@ export default function App() {
         <CircleAlert size={34} aria-hidden />
         <h2>DCMM could not start</h2>
         <pre className="crash-detail">{fatal}</pre>
-        <p className="muted">The log file in the app's data folder has the details.</p>
+        <p className="muted">If trying again does not help, a report does: DCMM saves a file that shows what happened.</p>
         <div className="row center">
           <Button variant="primary" onClick={() => window.location.reload()}>
             Try again
           </Button>
+          <Button icon={<Bug size={15} aria-hidden />} onClick={() => useApp.getState().openReport(faultOf({ code: "start" }, `DCMM could not start: ${fatal}`))}>
+            Report it
+          </Button>
           <CloseWindowButton />
         </div>
+        <ReportProblem />
       </div>
     );
   }
@@ -138,6 +145,7 @@ export default function App() {
       <div>
         <TitleBar />
         <AppUpdateBar />
+        <EndingBar />
         <GameUpdateBar />
         <SearchBar />
       </div>
@@ -171,6 +179,7 @@ export default function App() {
       <WhatsNew />
       <DamagedFiles />
       <CrashDialog />
+      <ReportProblem />
       <CoverMaker />
       <SkinsTogether />
       <Hints />

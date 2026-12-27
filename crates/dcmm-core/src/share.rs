@@ -220,7 +220,7 @@ impl Manager {
     /// or whose profile was deleted is given up here.
     fn share_plan(&self) -> Option<Plan> {
         let file = self.plan_file();
-        let plan = util::read_json::<Plan>(&file).ok().flatten()?;
+        let plan = util::read_json::<Plan>(&file).inspect_err(|e| log::warn!("the plan of an imported profile could not be read: {e}")).ok().flatten()?;
         let expired = util::now_unix() - plan.made_at > PLAN_DAYS * 86_400;
         if expired || !self.profiles.profiles.iter().any(|p| p.id == plan.profile_id) {
             log::info!("the plan of an imported profile is given up ({})", if expired { "too old" } else { "its profile is gone" });

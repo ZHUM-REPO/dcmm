@@ -23,6 +23,7 @@ function readFailed(): Record<string, string> {
   try {
     return JSON.parse(readPref(FAILED) ?? "{}") as Record<string, string>;
   } catch {
+    // quiet: then the pictures are tried once more.
     return {};
   }
 }

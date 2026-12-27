@@ -106,7 +106,7 @@ fn keep(state: &AppState, login: &Login) -> CmdResult<()> {
 }
 
 fn kept(state: &AppState) -> Option<Login> {
-    let bytes = std::fs::read(file(state)).ok()?;
+    let bytes = util::bytes_of(&file(state))?;
     #[cfg(windows)]
     let bytes = match crate::services::windows::lock_away(&bytes, false) {
         Ok(bytes) => bytes,
@@ -116,6 +116,11 @@ fn kept(state: &AppState) -> Option<Login> {
         }
     };
     serde_json::from_slice(&bytes).inspect_err(|e| log::warn!("steam account: the login could not be read: {e}")).ok()
+}
+
+/// What the account is called with which somebody signed in here.
+pub fn name(state: &AppState) -> Option<String> {
+    kept(state).map(|login| login.account)
 }
 
 /// How it stands, for Settings.
@@ -289,6 +294,7 @@ pub async fn round(app: &AppHandle, shared: &mut Shared) -> CmdResult<Vec<MatchK
         Err(e) => Err(e.clone()),
     };
     if let Ok(mut line) = line {
+        // quiet: a goodbye. Steam notices by itself when the line is gone.
         let _ = line.say(messages::playing(false)).await;
         line.close().await;
     }

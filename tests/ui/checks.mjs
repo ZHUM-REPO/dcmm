@@ -3371,6 +3371,156 @@ try {
   });
   await page.context().close();
 
+  // ---- reports of a problem ---------------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  const reportWindow = () => page.locator('[role=dialog]:has(h2:text-is("Report a problem"))');
+  const reportReady = () => page.locator('[role=dialog]:has(h2:text-is("The report is ready"))');
+  const madeReports = () => page.evaluate(() => window.__dcmmPreview.reports);
+  await check("report: an error that is a fault has a button; the file says what was done, the error and the last steps, and GitHub opens filled in", async () => {
+    await page.click('nav button:has-text("Mods Library")');
+    // No connection is no fault: nothing to repair in DCMM.
+    await page.evaluate(() => window.__dcmmPreview.tell("error", "gamebanana.com could not be reached.", "network"));
+    const refused = page.locator('.toast:has-text("could not be reached")');
+    await refused.waitFor();
+    expect((await refused.locator('button:has-text("Report")').count()) === 0, "a refusal is not reported");
+    await page.evaluate(() => window.__dcmmPreview.tell("error", "\"Haze in blue\" could not be written: the disk is full.", "io"));
+    await page.click('.toast:has-text("the disk is full") button:has-text("Report")');
+    const dialog = reportWindow();
+    await dialog.locator('.report-error:has-text("the disk is full")').waitFor();
+    expect((await page.locator('.toast:has-text("the disk is full")').count()) === 0, "the message has done its part");
+    await dialog.locator("textarea").fill("I clicked Update all.");
+    await dialog.locator("summary").click();
+    await dialog.locator('li:has-text("problem.txt")').waitFor();
+    await dialog.locator('button:has-text("Save the file and open GitHub")').click();
+    const ready = reportReady();
+    await ready.locator('.notice-success:has-text("dcmm-report-2026-12-23_14-00-00.zip")').waitFor();
+    await ready.locator('li:has-text("Everybody can read the page")').waitFor();
+    const [{ problem, folder, withDump }] = await madeReports();
+    expect(problem.wrote === "I clicked Update all." && folder === null && withDump === false, JSON.stringify({ wrote: problem.wrote, folder, withDump }));
+    expect(problem.error.code === "io" && problem.error.page === "Mods Library" && Math.abs(problem.error.at - Date.now() / 1000) < 60, JSON.stringify(problem.error));
+    expect(problem.steps.some((s) => /^\d\d:\d\d:\d\d page: library$/.test(s)) && problem.steps.some((s) => s.includes("the disk is full")), problem.steps.join("\n"));
+    expect(/^Window: \d+x\d+ at \d+ %, zoom 100 %, theme /.test(problem.window[0]) && problem.window[1].startsWith("Graphics: "), problem.window.join("\n"));
+    const { links, shown } = await page.evaluate(() => ({ links: window.__dcmmPreview.openedLinks, shown: window.__dcmmPreview.revealed }));
+    expect(links.length === 1 && links[0].startsWith("https://github.com/ZHUM-REPO/dcmm/issues/new?title=") && links[0].includes("disk%20is%20full"), links.join());
+    expect(shown.some((r) => r.startsWith("bundle:") && r.includes("dcmm-report-")), shown.join());
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => {
+        window.__copied = text;
+      };
+    });
+    await ready.locator('button:has-text("Copy the text for a chat")').click();
+    await ready.locator('button:has-text("Copied")').waitFor();
+    expect((await page.evaluate(() => window.__copied)).includes("I clicked Update all."), "the text for a chat");
+    await ready.locator('button:has-text("Done")').click();
+    await ready.waitFor({ state: "detached" });
+  });
+  await check("report: from the status bar the last error is offered and can be left out; the file alone is enough, and GitHub can follow", async () => {
+    await page.click('.statusbar button:has-text("Report a problem")');
+    const dialog = reportWindow();
+    const about = dialog.locator('.check-line:has-text("It is about the last error") input');
+    expect(await about.isChecked(), "offered");
+    await about.uncheck();
+    await dialog.locator('button:has-text("Only save the file")').click();
+    const ready = reportReady();
+    await ready.locator('p:has-text("Send the file to whoever helps you")').waitFor();
+    const all = await madeReports();
+    expect(all.length === 2 && all[1].problem.error === null && all[1].problem.wrote === "", JSON.stringify(all[1]?.problem.error));
+    expect((await page.evaluate(() => window.__dcmmPreview.openedLinks.length)) === 1, "no page was opened");
+    await ready.locator('button:has-text("Report it on GitHub instead")').click();
+    await ready.locator('li:has-text("GitHub is open in your browser")').waitFor();
+    await page.waitForFunction(() => window.__dcmmPreview.openedLinks.length === 2);
+    await page.keyboard.press("Escape");
+    await ready.waitFor({ state: "detached" });
+    // It is in the settings, too, and found by what somebody would call it.
+    await settingsSection(page, "Logging");
+    await page.locator('.settings-section button:has-text("Report a problem...")').click();
+    await reportWindow().waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator('input[aria-label="Search settings"]').fill("bug");
+    expect((await page.locator(".settings-nav-item").allInnerTexts()).some((t) => t.trim() === "Logging"), "found by searching for bug");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?dumps", problems);
+  await check("report: with the game's crash report the file can be too large for GitHub, and it says so", async () => {
+    await page.click('.statusbar button:has-text("Report a problem")');
+    const dialog = reportWindow();
+    await dialog.locator('.check-line:has-text("Deadlock crashed") input').check();
+    await dialog.locator('button:has-text("Only save the file")').click();
+    await reportReady().locator('.notice-warning:has-text("GitHub takes files of up to 25 MB")').waitFor();
+    expect((await madeReports())[0].withDump === true, "asked for");
+  });
+  await page.context().close();
+  page = await openApp(browser, "?noreport", []);
+  await check("report: when the file cannot be made, what is known can be copied as text", async () => {
+    await page.click('.statusbar button:has-text("Report a problem")');
+    const dialog = reportWindow();
+    await dialog.locator("textarea").fill("Nothing works.");
+    await dialog.locator('button:has-text("Save the file and open GitHub")').click();
+    const failed = dialog.locator('.notice-danger:has-text("the disk is full")');
+    await failed.waitFor();
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => {
+        window.__copied = text;
+      };
+    });
+    await failed.locator('button:has-text("Copy it as text")').click();
+    await failed.locator('button:has-text("Copied")').waitFor();
+    const text = await page.evaluate(() => window.__copied);
+    expect(text.startsWith("Nothing works.") && text.includes("Window: ") && text.includes("command bootstrap ok"), text.slice(0, 400));
+    expect((await page.evaluate(() => window.__dcmmPreview.openedLinks.length)) === 0, "no page without a file");
+  });
+  await page.context().close();
+  const broken = [];
+  page = await openApp(browser, "?brokenpage", broken);
+  await check("report: a page that breaks says so and can be reported; the rest of DCMM goes on", async () => {
+    await page.click('nav button:has-text("Server Picker")');
+    const crash = page.locator('.crash:has-text("Something went wrong in the interface")');
+    await crash.waitFor();
+    await crash.locator('button:has-text("Report it")').click();
+    await reportWindow().locator('.report-error:has-text("The interface broke")').waitFor();
+    await reportWindow().locator('button:has-text("Only save the file")').click();
+    await reportReady().waitFor();
+    const [{ problem }] = await madeReports();
+    expect(problem.error.code === "window" && problem.error.detail.includes("Error"), JSON.stringify(problem.error).slice(0, 300));
+    await page.keyboard.press("Escape");
+    await page.click('nav button:has-text("Mods Library")');
+    await page.waitForSelector(".mod-card, .mod-row");
+  });
+  await check("report: an error in the window that nobody caught is told once, not again and again", async () => {
+    for (let i = 0; i < 3; i++) await page.evaluate((n) => setTimeout(() => { throw new Error(`made up ${n}`); }), i);
+    const told = page.locator('.toast:has-text("Something in DCMM\'s window went wrong")');
+    await told.locator('button:has-text("Report")').waitFor();
+    await page.waitForTimeout(300);
+    expect((await told.count()) === 1, "one message");
+    expect(broken.filter((b) => b.startsWith("[page error] made up")).length === 3, broken.join("\n"));
+  });
+  await page.context().close();
+  page = await openApp(browser, "?ended=crash", problems);
+  await check("report: after DCMM crashed, a bar offers a report about it, and is gone when it is made", async () => {
+    const bar = page.locator('.game-update-bar:has-text("DCMM crashed")');
+    await bar.locator('button:has-text("Report it")').click();
+    await reportWindow().locator('.report-error:has-text("the tree has no end")').waitFor();
+    await reportWindow().locator('button:has-text("Only save the file")').click();
+    await reportReady().waitFor();
+    expect((await madeReports())[0].problem.error.detail.includes("dcmm::main"), "with the place in the program");
+    await bar.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    // Something breaks while DCMM goes on: the bar comes by itself.
+    await page.evaluate(() => window.__dcmmPreview.breakNow());
+    const again = page.locator('.game-update-bar:has-text("DCMM goes on")');
+    await again.locator('button:has-text("Not now")').click();
+    await again.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+  page = await openApp(browser, "?ended", problems);
+  await check("report: when it is not known why DCMM ended, the bar asks", async () => {
+    const bar = page.locator('.game-update-bar:has-text("did not close as it should the last time")');
+    await bar.locator('button:has-text("Not now")').click();
+    await bar.waitFor({ state: "detached" });
+    expect((await madeReports()).length === 0, "nothing was made");
+  });
+  await page.context().close();
+
   // ---- Discord ------------------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   // A button of this part by exactly its words: there is "Save" and "Save as a preset".

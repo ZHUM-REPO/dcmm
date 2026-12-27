@@ -493,7 +493,10 @@ impl Checker {
     /// tables. `file`: where it keeps what it found out about the mods.
     pub fn new(tables: &Path, file: &Path) -> Checker {
         // Other rules may find other things, and write them down differently.
-        let read = fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
+        let read = util::bytes_of(file).and_then(|bytes| {
+            let known = serde_json::from_slice::<Kept>(&bytes);
+            known.inspect_err(|e| log::warn!("health: what was known about the mods' files cannot be read: {e}")).ok()
+        });
         let kept = read.filter(|kept| kept.rules == RULES_VERSION).unwrap_or_else(|| {
             log::info!("health: nothing is known about the mods' files yet, so all are looked at");
             Kept { rules: RULES_VERSION, ..Kept::default() }

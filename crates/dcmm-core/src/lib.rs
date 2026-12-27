@@ -85,6 +85,7 @@ pub mod recolor;
 pub mod recolored;
 pub mod relays;
 pub mod repaint;
+pub mod report;
 pub mod resource;
 pub mod resume;
 pub mod reticle;
