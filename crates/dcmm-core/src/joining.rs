@@ -90,6 +90,15 @@ impl Joining {
     pub fn read(&mut self, log: &str) -> Option<Outcome> {
         for line in log.lines() {
             let said = |what: &str| line.find(what).map(|at| line[at + what.len()..].trim());
+            // The game sets out. It may never get to sending anything: a
+            // server behind relays that is gone cannot even be connected to.
+            if let Some(to) = said("QueueNewRequest( Remote Connect (").and_then(|to| to.split(')').next()) {
+                if self.addresses.iter().any(|a| a.eq_ignore_ascii_case(to)) {
+                    self.begun = true;
+                } else if self.begun {
+                    return Some(Outcome::Left);
+                }
+            }
             if let Some(to) = said("Sending connect to ").or_else(|| said("CL:  Connected to ").map(|to| to.trim_matches('\''))) {
                 if self.addresses.iter().any(|a| a.eq_ignore_ascii_case(to)) {
                     self.begun = true;
@@ -99,6 +108,8 @@ impl Joining {
             } else if self.begun && line.contains("Signon traffic \"server\"") {
                 return Some(Outcome::There);
             } else if let Some(word) = said("Disconnected from server: ").filter(|_| self.begun) {
+                // Some have the address and a sentence behind them.
+                let word = word.split_whitespace().next().unwrap_or(word);
                 let word = word.strip_prefix("NETWORK_DISCONNECT_").unwrap_or(word);
                 return Some(Why::read(word).map_or(Outcome::Left, Outcome::Away));
             }
@@ -243,5 +254,17 @@ mod tests {
         assert_eq!(to("[A:1:2122990594:53237]").read(log), Some(Outcome::There));
         // One that was there before, with the same numbers in another place.
         assert_eq!(to("[A:1:53237:2122990594]").read(log), None);
+        // Its address after it was started again: the game never gets to sending anything.
+        let gone = "\
+12/27 18:24:41 [HostStateManager] CHostStateMgr::QueueNewRequest( Remote Connect ([A:1:2122990594:53237]), 2 )
+12/27 18:24:41 [HostStateManager] HostStateRequest::Start(HSR_GAME):  loop(remoteconnect) id(2) addons() desc(Remote Connect ([A:1:2122990594:53237]))
+12/27 18:24:41 [NetSteamConn] Opened Steam Net Connection on socket 'client' to [A:1:2122990594:53237]:1, connection #3622032273 P2P steamid:90300645844337666 vport 0
+12/27 18:24:51 [Client] Disconnected from server: NETWORK_DISCONNECT_CONNECT_REQUEST_TIMEDOUT (Failed to connect to [A:1:2122990594:53237]:1. (5003) Timed out attempting to connect)
+12/27 18:24:51 [HostStateManager] Discarding pending request 'Remote Connect ([A:1:2122990594:53237]), 2'
+12/27 18:24:51 [Client] CL:  Connected to 'loopback:1'
+12/27 18:24:52 [Client] CL:  Signon traffic \"server\":  incoming 7.819 KB [6 netframes], outgoing 1.318 KB [6 netframes]
+";
+        assert_eq!(to("[A:1:2122990594:53237]").read(gone), Some(Outcome::Away(Why::Silence)));
+        assert_eq!(to("[A:1:293819394:53238]").read(gone), None);
     }
 }

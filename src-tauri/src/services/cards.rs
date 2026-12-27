@@ -100,7 +100,14 @@ async fn get(client: &reqwest::Client, url: &Url, api: bool) -> Result<Vec<u8>, 
     let host = url.host_str().unwrap_or_default();
     let fail = |message: String| Trouble::Other(CmdError::new("network", message));
     let lost = |e: reqwest::Error| Trouble::Other(http::describe(&e, url.as_str()));
-    let mut request = client.get(for_trials(url)).timeout(PATIENCE).header("Cache-Control", "no-cache");
+    let mut address = url.clone();
+    if api {
+        // For a minute GitHub gives everybody without a login the answer it
+        // gave last, unless the address is another one: after a start of the
+        // server that would be the old card.
+        address.query_pairs_mut().append_pair("now", &std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis().to_string());
+    }
+    let mut request = client.get(for_trials(&address)).timeout(PATIENCE).header("Cache-Control", "no-cache");
     if api {
         // The file as it is, instead of a description of it.
         request = request.header("Accept", "application/vnd.github.raw+json").header("X-GitHub-Api-Version", "2022-11-28");
@@ -134,6 +141,9 @@ mod tests {
 
     /// The internet on this PC: each host is a folder.
     fn answer(path: &str, asked: &str) -> String {
+        // Each question to GitHub is one of its own.
+        assert_eq!(path.starts_with("/api.github.com/"), path.contains("&now=1"), "{path}");
+        let path = path.split("&now=").next().unwrap_or(path);
         let file = |body: &str| format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         match path {
             "/api.github.com/repos/a/b/contents/now.json?ref=main" if asked.contains("application/vnd.github.raw+json") => file("now"),

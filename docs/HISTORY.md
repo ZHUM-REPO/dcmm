@@ -4130,9 +4130,14 @@ find it in [SERVER-CARD.md](SERVER-CARD.md).
 - Most cards will be on GitHub, and people copy the address of the page they see: of the file,
   or of the repository, where the card is the `server.json`. DCMM turns
   it into the one of GitHub's API: there a change shows within a second, while the plain file
-  can be five minutes old. The API answers 60 times an hour without a login. So a card is
+  can be five minutes old. The API answers 60 times an hour without a login, and for a
+  minute it repeats its last answer to the same question: on the test PC the card was read two
+  seconds after a change and came as it had been before. So DCMM makes each question a new one. So a card is
   read when the list is opened, at Refresh and at Join, never by itself; after the limit the
   plain file is read, and DCMM says that it can be old.
+- That also showed what the game does with an old address: it tries for ten seconds and opens
+  the hideout, and DCMM said nothing, because it waited for a line the game never writes then.
+  Now it says that the server is off or has another address.
 - The game looks for a server's files only when it starts. For a server that needs some,
   Join now offers to close an open game first, as it does since 1.29.0 for servers behind
   relays. Not when the game was started for such a server already: then it has them.
