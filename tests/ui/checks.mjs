@@ -578,7 +578,7 @@ try {
     const before = await page.locator(".server-row").count();
     // The address field takes the focus by itself and must keep it while typing.
     await page.keyboard.type("10.20.30.40:27016", { delay: 15 });
-    const value = await page.inputValue('.modal input[placeholder="host or ip[:port]"]');
+    const value = await page.inputValue("#server-add-form input.mono");
     expect(value === "10.20.30.40:27016", `the address field holds "${value}"`);
     await page.keyboard.press("Tab");
     await page.keyboard.type("Typed server", { delay: 10 });
@@ -6537,6 +6537,91 @@ try {
     expect((await page.locator(".server-more").count()) === 1, "one list at a time");
     await row.locator('button[aria-label="Copy the command to join Midtown nights"]').click();
     await page.locator('.toast:has-text("connect mid.example.com:27020")').waitFor();
+  });
+  await check("servers: one behind Steam's relays is asked nothing, and nobody calls it offline", async () => {
+    const row = serverRow("Blue lane with friends");
+    expect((await row.locator(".server-ping").innerText()) === "Steam relay" && (await row.locator('button[title="Who is playing"]').count()) === 0, await row.innerText());
+    expect((await row.locator(".server-state").getAttribute("title")).includes("answers no questions") && !/reply|offline/i.test(await row.innerText()), await row.innerText());
+    await page.click('.page-head button:has-text("Refresh")');
+    await soon(() => page.locator('.page-head button:has-text("Refresh")').isEnabled(), "the servers were asked again");
+    await row.locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "[A:1:3481551874:53236]");
+    const asked = await page.evaluate(() => window.__dcmmPreview.askedServers);
+    expect(asked.length > 0 && !asked.some((a) => a.startsWith("[")), `asked: ${asked}`);
+    await row.locator('button[aria-label^="Copy the command"]').click();
+    await page.locator('.toast:has-text("connect [A:1:3481551874:53236]")').waitFor();
+  });
+  await check("servers: an open game is closed for one behind relays, or gets the command from the player; nothing happens before that is said", async () => {
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
+    await page.locator('button:has-text("Stop game")').waitFor();
+    const question = page.locator('.modal:has(h2:text-is("Close Deadlock first?"))');
+    const join = serverRow("Blue lane with friends").locator('button:has-text("Join")');
+    const before = (await joinedServers()).length;
+    await join.click();
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    await join.click();
+    await question.locator('button:has-text("Copy the command")').click();
+    await page.locator('.toast:has-text("for Deadlock\'s console (F7)")').first().waitFor();
+    expect((await joinedServers()).length === before && (await page.locator('button:has-text("Stop game")').count()) === 1, "nothing is joined, and the game stays open");
+    await join.click();
+    await question.locator('button:has-text("Close Deadlock and join")').click();
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 1 && window.__dcmmPreview.joined.at(-1) === "[A:1:3481551874:53236]", before);
+    await page.locator('button:has-text("Stop game")').waitFor({ state: "detached" });
+  });
+  await check("servers: a Steam address is added as friends send it, with the password the server cannot tell of; anything else is refused with a reason", async () => {
+    const add = page.locator('.modal:has(h2:text-is("Add a server"))');
+    await page.click('button:has-text("Add server")');
+    for (const [wrong, why] of [
+      ["[A:1:1]", "is not a server's Steam address"],
+      ["[A:1:1:1] +exec x", "with nothing before or after it"],
+      ["[U:1:1]", "is the Steam ID of a player"],
+    ]) {
+      await page.fill("#server-add-form input.mono", wrong);
+      expect((await add.locator('input[type="checkbox"]').count()) === 0, `${wrong} is taken for a Steam address`);
+      await add.locator('button:has-text("Add")').click();
+      await page.locator(`.toast:has-text("${why}")`).first().waitFor();
+      expect(await add.isVisible(), "it can be typed again");
+    }
+    await page.fill("#server-add-form input.mono", "connect [A:1:77:88]");
+    await add.locator('.field-hint:has-text("a new one at every start")').waitFor();
+    await add.locator('.confirm-tick:has-text("has a password") input').check();
+    await page.fill("#server-add-form input:not(.mono):not([type=checkbox])", "Closed night");
+    await add.locator('button:has-text("Add")').click();
+    const row = serverRow("Closed night");
+    await row.locator('.badge:has-text("Password")').waitFor();
+    expect((await row.locator(".mono").innerText()) === "[A:1:77:88]", await row.innerText());
+    // A password that would be more than a password on a command line.
+    await row.locator('button:has-text("Join")').click();
+    await page.fill('#server-join-form input[type="password"]', 'x" +exec y');
+    await page.click('.modal-foot button:has-text("Join")');
+    await page.locator('.toast:has-text("no spaces, quotes or semicolons")').waitFor();
+    await page.fill('#server-join-form input[type="password"]', "pumpkin");
+    await page.click('.modal-foot button:has-text("Join")');
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "[A:1:77:88]" && window.__dcmmPreview.joinPasswords.at(-1) === "pumpkin");
+    await page.waitForSelector("#server-join-form", { state: "detached" });
+  });
+  await check("servers: the address of a server in one's own list can be changed, because one behind relays gets a new one at every start", async () => {
+    const rows = page.locator('.server-list[aria-label="Your servers"] .server-row');
+    const before = await rows.allInnerTexts();
+    await serverRow("Closed night").locator('button[title^="Change"]').click();
+    const change = page.locator('.modal:has(h2:text-is(\'Change "Closed night"\'))');
+    expect((await change.locator("input.mono").inputValue()) === "[A:1:77:88]" && (await change.locator('input[type="checkbox"]').isChecked()), "what is known about it");
+    await change.locator("input.mono").fill("[G:1:12345678]");
+    await change.locator('.field-hint:has-text("stays the same")').waitFor();
+    await change.locator('input[type="checkbox"]').uncheck();
+    await change.locator('button:has-text("Save")').click();
+    await serverRow("Closed night").locator('.mono:text-is("[G:1:12345678]")').waitFor();
+    expect((await serverRow("Closed night").locator(".badge").count()) === 0, "no password any more");
+    const after = await rows.allInnerTexts();
+    expect(after.length === before.length && after.findIndex((t) => t.includes("Closed night")) === before.findIndex((t) => t.includes("Closed night")), "it stays where it was");
+    await serverRow("Closed night").locator('button:has-text("Join")').click();
+    await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "[G:1:12345678]");
+    // The name of a server that says its own can be left out.
+    await serverRow("Jumpers").locator('button[title^="Change"]').click();
+    await page.locator("#server-add-form input:not(.mono)").fill("");
+    await page.click('.modal-foot button:has-text("Save")');
+    await serverRow("Practice Range EU").nth(1).waitFor();
   });
   await page.context().close();
   page = await openApp(browser, "?slowfiles", problems);

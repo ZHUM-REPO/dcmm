@@ -231,12 +231,20 @@ pub fn parse_response(packet: &[u8]) -> Result<Response> {
     }
 }
 
+/// What somebody typed, short enough for a message.
+pub(crate) fn shown(address: &str) -> String {
+    if address.chars().count() <= 80 {
+        return address.to_string();
+    }
+    address.chars().take(79).chain(['\u{2026}']).collect()
+}
+
 /// Splits `host[:port]` (IPv4, hostname or `[IPv6]:port`), defaulting the port
 /// to 27015. Only characters valid in host names are accepted so the result
 /// is safe to embed in a `steam://connect/` link.
 pub fn parse_address(address: &str) -> Result<(String, u16)> {
     let address = address.trim();
-    let bad = || Error::invalid(format!("invalid server address: {address}"));
+    let bad = || Error::invalid(format!("\"{}\" is not the address of a server. One looks like 203.0.113.10:27015 or play.example.com.", shown(address)));
     let (host, port) = if let Some(rest) = address.strip_prefix('[') {
         let (host, tail) = rest.split_once(']').ok_or_else(bad)?;
         let port = match tail.strip_prefix(':') {
@@ -244,7 +252,8 @@ pub fn parse_address(address: &str) -> Result<(String, u16)> {
             None if tail.is_empty() => DEFAULT_PORT,
             None => return Err(bad()),
         };
-        if host.is_empty() || !host.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.') {
+        // quiet: the reason is the message above.
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
             return Err(bad());
         }
         (format!("[{host}]"), port)
@@ -383,7 +392,7 @@ mod tests {
         assert_eq!(parse_address(" Play.Example.com ").unwrap(), ("play.example.com".into(), 27015));
         assert_eq!(parse_address("[2001:db8::1]:27020").unwrap(), ("[2001:db8::1]".into(), 27020));
         assert_eq!(parse_address("[2001:db8::1]").unwrap().1, 27015);
-        for bad in ["", "host:port", "host:0", "a b:1", "host/path:1", "host:1 +exec x", "-x.com", "[::1", "[zz]:1"] {
+        for bad in ["", "host:port", "host:0", "a b:1", "host/path:1", "host:1 +exec x", "-x.com", "[::1", "[zz]:1", "[A:1:3481551874:53236]", "[a:b]:1"] {
             assert!(parse_address(bad).is_err(), "{bad}");
         }
     }

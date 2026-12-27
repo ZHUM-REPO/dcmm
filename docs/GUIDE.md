@@ -787,6 +787,16 @@ the game is closed.
   such a server, is turned away, and opens the hideout. DCMM compares the game's own map
   with the one the server names: a server that differs has the mark **Other version** in
   the list, and **Join** says so first.
+- **Servers behind Steam's relays**: a server on somebody's own PC often has no open port.
+  Players reach it through Valve's relays then, which also keeps the host's IP address
+  private, and its address looks like `[A:1:3481551874:53236]`. **Your list > Add server**
+  takes that, or the whole command for the game's console that a friend sent you
+  (`connect [A:1:...]`). Such a server answers no questions from outside the game: the list
+  says *Steam relay* where the ping would be, and cannot tell whether it is on. If it has a
+  password, say so when you add it. An address that begins with `[A:` is a new one after
+  every start of the server; the pencil beside a server of your list changes it.
+  **Join** starts Deadlock for the server. If the game is open already, DCMM offers to close
+  it first, or copies the command for the game's console.
 - **When joining does not work**: DCMM reads in the game's console log what became of it
   and says why: another version, a wrong password, a full server, no answer. It can do
   that when DCMM starts the game for the server, which happens with your launch options,

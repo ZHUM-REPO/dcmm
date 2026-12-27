@@ -14,6 +14,7 @@ use crate::state::AppState;
 use dcmm_core::a2s::{self, Response};
 use dcmm_core::game::GamePaths;
 use dcmm_core::server_files::{self, Kind, Needs, Piece, Record, State, Trust};
+use dcmm_core::steamlog::LaunchLog;
 use dcmm_core::util;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -198,6 +199,32 @@ pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> C
     let incomplete = asked.needs.incomplete;
     state.visits.asked.lock().unwrap_or_else(PoisonError::into_inner).insert(address, asked);
     Ok(Some(ServerNeeds { files, host: from.and_then(|u| u.host_str().map(str::to_string)), incomplete }))
+}
+
+/// So long Steam may take to notice that the game was closed.
+const NOTICE: Duration = Duration::from_secs(12);
+
+/// Closes the running game, so that it can be started for a server. Steam has
+/// to know that it is closed: until then it starts nothing.
+#[tauri::command]
+pub async fn close_for_server(state: TauriState<'_, AppState>) -> CmdResult<()> {
+    let steam_path = state.run(|m| Ok(m.game_status().steam_path)).await?;
+    let log = steam_path.as_deref().map(|root| LaunchLog::now(std::path::Path::new(root)));
+    let begun = std::time::Instant::now();
+    match crate::commands::game::stop_game(state.clone()).await {
+        Err(e) if e.code != "not_running" => return Err(e),
+        _ => {}
+    }
+    let mut noticed = false;
+    while begun.elapsed() < NOTICE && !noticed {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        noticed = hold::game_process_async(&state.manager).await.is_none() && log.as_ref().is_none_or(|l| l.closed(dcmm_core::DEADLOCK_APP_ID));
+    }
+    if hold::game_process_async(&state.manager).await.is_some() {
+        return Err(CmdError::new("stop_game", "Deadlock could not be closed. Close it yourself, then join again."));
+    }
+    log::info!("Deadlock was closed for a server after {} ms{}", begun.elapsed().as_millis(), if noticed { "" } else { "; Steam has not written that it knows" });
+    Ok(())
 }
 
 /// Fetches what is missing of the list [`server_needs`] gave for this server.

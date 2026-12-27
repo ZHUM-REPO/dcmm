@@ -33,8 +33,9 @@ pub struct SessionWatch {
 }
 
 impl SessionWatch {
-    pub fn launched(&self, options: Vec<String>) {
-        *self.launched.lock().unwrap_or_else(|e| e.into_inner()) = Some((util::now_unix(), options));
+    /// A password for a server is not written down.
+    pub fn launched(&self, options: &[String]) {
+        *self.launched.lock().unwrap_or_else(|e| e.into_inner()) = Some((util::now_unix(), dcmm_core::launch::without_password(options)));
     }
 
     pub fn stopped_by_dcmm(&self) {

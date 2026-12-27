@@ -1,15 +1,18 @@
 // One server of a list: what it said about itself, and the way in.
 
-import { ChevronDown, ChevronUp, Copy, History, Lock, LogIn, Map as MapIcon, Package, Wifi, WifiOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, History, Lock, LogIn, Map as MapIcon, Package, Waypoints, Wifi, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, copyText } from "../../lib/api";
 import { matchLength, plural } from "../../lib/format";
 import { useAsync } from "../../lib/hooks";
+import { isRelay } from "../../lib/serverAddress";
 import type { CommunityServer, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { Badge, Button, Spinner } from "../ui";
 import { countryName } from "./countries";
 import type { JoinTarget, MapState } from "./joining";
+
+const BEHIND_RELAYS = "Valve's relays bring you to this server. It answers no questions from outside the game, so whether it is on shows when you join.";
 
 /** Who is on a server, asked for when the row is opened. */
 function Players({ address }: { address: string }) {
@@ -50,7 +53,7 @@ function Players({ address }: { address: string }) {
 }
 
 interface Props {
-  server: JoinTarget;
+  server: JoinTarget & { password?: boolean };
   /** Where it is asked, if not where it is joined. */
   askedAt?: string;
   /** Its own answer; missing while it was not asked. */
@@ -74,17 +77,18 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
   // The list only has servers that are up, whether or not they answer here.
   const up = s?.online ?? listed !== undefined;
   const now = s?.info ?? listed;
+  const relay = isRelay(server.address);
   return (
     <li className="server-entry">
       <div className={`server-row${up ? " online" : ""}`}>
-        <span className="server-state" title={s?.online ? "Online" : (s?.error ?? (listed ? "On the public list" : "Not queried yet"))}>
-          {up ? <Wifi size={18} aria-hidden /> : <WifiOff size={18} aria-hidden />}
+        <span className="server-state" title={relay ? BEHIND_RELAYS : s?.online ? "Online" : (s?.error ?? (listed ? "On the public list" : "Not queried yet"))}>
+          {relay ? <Waypoints size={18} aria-hidden /> : up ? <Wifi size={18} aria-hidden /> : <WifiOff size={18} aria-hidden />}
         </span>
         <div className="grow">
           <div className="row">
             <strong className="truncate">{server.name}</strong>
             {listed?.country && <Badge title={countryName(listed.country)}>{listed.country}</Badge>}
-            {s?.info?.password && (
+            {(s?.info?.password ?? server.password) && (
               <Badge tone="warning">
                 <Lock size={11} aria-hidden /> Password
               </Badge>
@@ -137,6 +141,11 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
               {now.bots > 0 && <span className="faint"> (+{plural(now.bots, "bot")})</span>}
             </span>
           </Button>
+        )}
+        {relay && (
+          <span className="server-ping faint" title={BEHIND_RELAYS}>
+            Steam relay
+          </span>
         )}
         {s?.pingMs != null && <span className="server-ping">{s.pingMs < 1 ? "<1" : s.pingMs} ms</span>}
         {s?.pingMs == null && listed && <span className="server-ping faint">{s ? "no reply" : "…"}</span>}

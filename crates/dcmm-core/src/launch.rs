@@ -139,6 +139,13 @@ pub fn join(args: &[String]) -> String {
         .join(" ")
 }
 
+/// The same options as a log or a note may have them: without the password
+/// for a server.
+pub fn without_password(args: &[String]) -> Vec<String> {
+    let mut hide = false;
+    args.iter().map(|a| if std::mem::replace(&mut hide, is_same(a, "+password")) { "***".to_string() } else { a.clone() }).collect()
+}
+
 fn is_same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
@@ -303,6 +310,14 @@ mod tests {
         let mut options = LaunchOptions::default();
         options.take_over(text);
         options.sanitized()
+    }
+
+    #[test]
+    fn a_password_for_a_server_stays_out_of_logs() {
+        let args = |text: &str| text.split(' ').map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(without_password(&args("-condebug +password secret +connect [A:1:1:1]")), args("-condebug +password *** +connect [A:1:1:1]"));
+        assert_eq!(without_password(&args("+Password a +password b -high")), args("+Password *** +password *** -high"));
+        assert_eq!(without_password(&args("-high +password")), args("-high +password"));
     }
 
     #[test]

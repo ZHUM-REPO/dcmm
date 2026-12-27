@@ -2,6 +2,8 @@
 //! console log; without that a server that turns somebody away looks as if
 //! nothing had happened, because the game opens the hideout.
 
+use crate::error::{Error, Result};
+
 /// How it went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -105,15 +107,15 @@ impl Joining {
 
 /// The arguments for a game that opens on a server. A map that would be
 /// opened as well goes, and the game has to write its console log: that is
-/// where [`Joining`] looks.
-pub fn arguments(options: Vec<String>, address: &str) -> Vec<String> {
-    let mut args: Vec<String> = Vec::with_capacity(options.len() + 3);
+/// where [`Joining`] looks. `password` has to be one that [`password_fits`].
+pub fn arguments(options: Vec<String>, address: &str, password: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = Vec::with_capacity(options.len() + 5);
     let mut skip = false;
     for option in options {
         if std::mem::take(&mut skip) {
             continue;
         }
-        if ["+map", "+connect", "+changelevel"].iter().any(|o| option.eq_ignore_ascii_case(o)) {
+        if ["+map", "+connect", "+changelevel"].iter().any(|o| option.eq_ignore_ascii_case(o)) || (password.is_some() && option.eq_ignore_ascii_case("+password")) {
             skip = true;
             continue;
         }
@@ -122,8 +124,23 @@ pub fn arguments(options: Vec<String>, address: &str) -> Vec<String> {
     if !args.iter().any(|a| a.eq_ignore_ascii_case("-condebug")) {
         args.insert(0, "-condebug".into());
     }
+    // The password first, or the game goes there without it.
+    if let Some(password) = password {
+        args.extend(["+password".into(), password.into()]);
+    }
     args.extend(["+connect".into(), address.into()]);
     args
+}
+
+/// Whether the game can be started with a password: it stands on a command
+/// line then, where some characters mean something else.
+pub fn password_fits(password: &str) -> Result<()> {
+    if password.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | ';')) || password.starts_with(['+', '-']) {
+        return Err(Error::invalid(
+            "DCMM cannot hand this password to Deadlock: no spaces, quotes or semicolons may be in it, and no + or - at its beginning. Type it into the game's console instead (F7), or ask the host for another one.",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -192,8 +209,36 @@ mod tests {
     #[test]
     fn a_game_that_opens_on_a_server_opens_no_map() {
         let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
-        assert_eq!(arguments(args(&["-novid", "+map", "hero_testing", "-high"]), SERVER), ["-condebug", "-novid", "-high", "+connect", SERVER]);
-        assert_eq!(arguments(args(&["-Condebug", "+connect", "198.51.100.7:27015"]), SERVER), ["-Condebug", "+connect", SERVER]);
-        assert_eq!(arguments(args(&["+map"]), SERVER), ["-condebug", "+connect", SERVER]);
+        assert_eq!(arguments(args(&["-novid", "+map", "hero_testing", "-high"]), SERVER, None), ["-condebug", "-novid", "-high", "+connect", SERVER]);
+        assert_eq!(arguments(args(&["-Condebug", "+connect", "198.51.100.7:27015"]), SERVER, None), ["-Condebug", "+connect", SERVER]);
+        assert_eq!(arguments(args(&["+map"]), SERVER, None), ["-condebug", "+connect", SERVER]);
+        // The password goes before the server, and an own one makes room.
+        assert_eq!(arguments(args(&["-condebug", "+password", "old", "-high"]), "[A:1:1:1]", Some("new")), ["-condebug", "-high", "+password", "new", "+connect", "[A:1:1:1]"]);
+        assert_eq!(arguments(args(&["-condebug", "+password", "own"]), SERVER, None), ["-condebug", "+password", "own", "+connect", SERVER]);
+    }
+
+    #[test]
+    fn a_password_cannot_be_more_than_a_password() {
+        for fine in ["secret", "Blue-lane_9!", "p%40ss", "\u{e9}t\u{e9}", "a+b"] {
+            assert!(password_fits(fine).is_ok(), "{fine}");
+        }
+        for not in ["two words", "a\"b", "it's", "x;quit", "tab\there", "line\nbreak", "+exec", "-insecure", "\u{a0}"] {
+            assert!(password_fits(not).is_err(), "{not:?}");
+        }
+    }
+
+    #[test]
+    fn a_server_behind_relays_is_followed_in_the_log() {
+        // As the game wrote it on 27 December 2026.
+        let log = "\
+12/27 16:12:26 [HostStateManager] CHostStateMgr::QueueNewRequest( Remote Connect ([A:1:2122990594:53237]), 2 )
+12/27 16:12:28 [Client] Sending connect to [A:1:2122990594:53237]:1
+12/27 16:12:28 [Client] CL:  Connected to '[A:1:2122990594:53237]:1'
+12/27 16:12:37 [Client] CL:  Signon traffic \"server\":  incoming 139.956 KB [19 netframes], outgoing 6.975 KB [576 netframes]
+";
+        let to = |address: &str| Joining::new(crate::place::Place::parse(address).unwrap().in_the_log());
+        assert_eq!(to("[A:1:2122990594:53237]").read(log), Some(Outcome::There));
+        // One that was there before, with the same numbers in another place.
+        assert_eq!(to("[A:1:53237:2122990594]").read(log), None);
     }
 }

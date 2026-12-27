@@ -16,6 +16,7 @@ import { pluginMock } from "./mockPlugins";
 import { type SiteRequest, siteMock } from "./mockSites";
 import { isUnchanged, type Recolor } from "./recolor";
 import { scanWords } from "./scans";
+import { bareAddress, isRelay } from "./serverAddress";
 import type {
   EffectChoices,
   Ending,
@@ -482,6 +483,9 @@ const perfNeed = (id: string): PerfConfig => {
 
 /** The servers that were joined. */
 const joined: string[] = [];
+/** The passwords that went along, and the servers that were asked something. */
+const joinPasswords: (string | null)[] = [];
+const askedServers: string[] = [];
 /** The maps Deadlock was asked to open. */
 const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
@@ -562,6 +566,8 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   matchQueries,
   launchedMaps,
   joined,
+  joinPasswords,
+  askedServers,
   /** A video setting is changed in the game's own menu; null reads one. */
   videoInGame: (name: string, value: string | null) => {
     if (value !== null) gameVideo.set(name, value);
@@ -2352,6 +2358,7 @@ const stores = new Map<string, unknown>([
     { id: "srv-1", name: "Friday Night Customs", address: "203.0.113.10:27015" },
     { id: "srv-2", name: "Practice Range EU", address: "play.example.org:27016" },
     { id: "srv-3", name: "Old test server", address: "198.51.100.7:27015" },
+    { id: "srv-4", name: "Blue lane with friends", address: "[A:1:3481551874:53236]" },
   ]],
 ]);
 
@@ -4136,8 +4143,22 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (params.has("nocommunity")) throw { code: "network", message: "api.deadworks.net answered with HTTP 503." };
     return communityServers;
   },
+  server_address: (a: { text: string }) => {
+    const address = bareAddress(a.text);
+    if (isRelay(address)) return address;
+    if (/^\[[AG]:\d/.test(address)) throw { code: "invalid", message: `"${address}" is not a server's Steam address. One looks like [A:1:3481551874:53236], with nothing before or after it.` };
+    if (address.startsWith("[U:")) throw { code: "invalid", message: `"${address}" is the Steam ID of a player, not the address of a server. A server's looks like [A:1:3481551874:53236].` };
+    if (/^(\[[0-9a-f.]*:[0-9a-f:.]*\]|[\w.-]+)(:\d+)?$/i.test(address)) return address;
+    throw { code: "invalid", message: `"${address}" is not the address of a server. One looks like 203.0.113.10:27015 or play.example.com.` };
+  },
+  close_for_server: async () => {
+    await delay(300);
+    gameRunning = false;
+    return null;
+  },
   query_servers: async (a: { addresses: string[] }): Promise<ServerStatus[]> => {
     await delay(500);
+    askedServers.push(...a.addresses);
     return a.addresses.map((address, i) => {
       const listed = communityServers.findIndex((s) => s.askedAt === address);
       if (listed >= 0) {
@@ -4146,7 +4167,6 @@ const commands: Record<string, (args: Args) => unknown> = {
         if (listed === 5 || s.atHome) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
         return { address, online: true, pingMs: [48, 131, 22, 210, 96, 0, 65, 174][listed] ?? 80, info: { name: s.name, map: s.map, folder: "citadel", game: "Deadlock", players: s.players, maxPlayers: s.maxPlayers, bots: s.bots, password: listed === 3, vac: false, version: "6.7.1", keywords: null }, error: null };
       }
-      if (!/^[\w.-]+(:\d+)?$/.test(address)) return { address, online: false, pingMs: null, info: null, error: `invalid server address: ${address}` };
       if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
       // The address says the map: "jump.example.com" plays one nobody has, "arena..." the one of ?mapmod.
       const map = address.startsWith("jump.") ? "maps/dl_jump_school" : address.startsWith("arena.") ? "rooftop_arena" : i === 0 ? "dl_midtown" : "dl_practice";
@@ -4264,7 +4284,9 @@ const commands: Record<string, (args: Args) => unknown> = {
   perf_again: () => perfSync(),
   perf_rows: (a: { id: string }) => perfRowsOf(perfNeed(a.id)),
   perf_text: (a: { id: string }) => `// ${perfNeed(a.id).name}\nConVars\n{\n${perfOn(perfNeed(a.id)).map((s) => `\t"${s.name}"\t"${s.value}"\n`).join("")}}\n`,
-  connect_server: (a: { address: string; withMods: boolean; files: boolean }) => {
+  connect_server: (a: { address: string; password: string | null; withMods: boolean; files: boolean }) => {
+    if (isRelay(a.address) && a.password && /[\s"';]|^[+-]/.test(a.password)) throw { code: "invalid", message: "DCMM cannot hand this password to Deadlock: no spaces, quotes or semicolons may be in it, and no + or - at its beginning. Type it into the game's console instead (F7), or ask the host for another one." };
+    joinPasswords.push(a.password);
     joined.push(`${a.address}${a.withMods ? " with mods" : ""}${a.files ? " with files" : ""}`);
     return null;
   },
@@ -4273,6 +4295,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     return a.addresses.filter((s) => serverNeeds[s]?.files.some((f) => f.state === "otherGame"));
   },
   server_needs: async (a: { address: string }): Promise<ServerNeeds | null> => {
+    askedServers.push(a.address);
     await delay(200);
     return structuredClone(serverNeeds[a.address] ?? null);
   },

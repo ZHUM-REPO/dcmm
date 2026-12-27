@@ -341,7 +341,8 @@ pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
 /// called where it is known; without any, or if that fails, a `steam://` link
 /// does it.
 pub(crate) fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String]) -> CmdResult<()> {
-    let shown = dcmm_core::launch::join(options);
+    // What the log gets: a password for a server stays out of it.
+    let shown = dcmm_core::launch::join(&dcmm_core::launch::without_password(options));
     if !options.is_empty() {
         if let Some(program) = steam.and_then(|root| steam::program(Path::new(root))) {
             log::info!("starting Deadlock through {} with: {shown}", program.display());
@@ -361,8 +362,8 @@ pub(crate) fn start_through_steam(app: &AppHandle, steam: Option<&str>, options:
             }
         }
     }
-    let url = steam::launch_url(&shown);
-    log::info!("starting Deadlock through {url}");
+    let url = steam::launch_url(&dcmm_core::launch::join(options));
+    log::info!("starting Deadlock through {}", steam::launch_url(&shown));
     app.opener().open_url(url, None::<&str>).map_err(|e| {
         CmdError::new(
             "launch",
@@ -521,7 +522,7 @@ async fn start_game(app: &AppHandle, state: &AppState, modded: bool, map: Option
     report(app, "steam", "active", None);
     start_through_steam(app, launched.game.steam_path.as_deref(), &options)
         .map_err(|e| fail("steam", e))?;
-    state.sessions.launched(options);
+    state.sessions.launched(&options);
     report(app, "steam", "done", None);
     Ok(launched)
 }

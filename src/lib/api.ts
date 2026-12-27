@@ -646,6 +646,10 @@ export const api = {
   // servers and stats
   communityServers: () => call<CommunityServer[]>("community_servers"),
   queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
+  /** Closes Deadlock, so that it can be started for a server. */
+  closeForServer: () => call<void>("close_for_server"),
+  /** The address in what somebody typed; it says why when it is none. */
+  serverAddress: (text: string) => call<string>("server_address", { text }),
   /** `withMods`: puts the mods in place first, when the server's map is a mod. */
   /** Which files a server needs its players to have; null when it does not say. */
   serverNeeds: (address: string) => call<ServerNeeds | null>("server_needs", { address }),

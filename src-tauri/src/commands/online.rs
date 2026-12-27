@@ -11,6 +11,7 @@ use dcmm_core::maps::ConsoleLog;
 use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
 use dcmm_core::lineups::{self, Book, Party};
+use dcmm_core::place::Place;
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -36,7 +37,10 @@ pub struct ServerStatus {
 /// `strict`: a reply without a challenge before it is not believed (somebody
 /// else could have sent it), except from this PC.
 pub(super) async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>, strict: bool) -> Result<(u64, Response), String> {
-    let (host, port) = a2s::parse_address(address).map_err(|e| e.to_string())?;
+    let (host, port) = match Place::parse(address).map_err(|e| e.to_string())? {
+        Place::Host { host, port } => (host, port),
+        Place::Steam(_) => return Err("a server behind Steam's relays answers no questions".into()),
+    };
     let lookup = host.trim_matches(['[', ']']);
     let target = tokio::net::lookup_host((lookup, port))
         .await
@@ -84,6 +88,14 @@ async fn query_one(address: String) -> ServerStatus {
         }
     };
     ServerStatus { address, online: info.is_some(), ping_ms, info, error }
+}
+
+/// The address of a server in what somebody typed or pasted.
+#[tauri::command]
+pub fn server_address(text: String) -> CmdResult<String> {
+    let (address, place) = Place::read(&text).inspect_err(|e| log::info!("not the address of a server: {e}"))?;
+    log::info!("the address of a server: {address}{}", if matches!(place, Place::Steam(_)) { ", behind Valve's relays" } else { "" });
+    Ok(address.to_string())
 }
 
 /// Queries name, map and player count of each server.
@@ -140,18 +152,29 @@ pub async fn playable_maps(state: State<'_, AppState>) -> CmdResult<PlayableMaps
 }
 
 /// Joins a server through Steam. A closed game is started for it, with the
-/// player's launch options; a running one, and one that needs a password, is
-/// told by `steam://connect/...`. `with_mods` puts the mods in place first,
-/// for a server whose map comes from one of them. `files`: the server has
-/// files of its own, so the game looks into the folders for those until it
-/// is closed, and has the mods only `with_mods`. `name` is for messages.
+/// player's launch options. A running one is told by `steam://connect/...`,
+/// and so is one for a server with an open port and a password. A server
+/// behind Valve's relays cannot be reached that way, and what else Steam has
+/// for telling a running game asks the player first or does nothing: for one
+/// of those the game has to be closed. `with_mods` puts the mods in place
+/// first, for a server whose map comes from one of them. `files`: the server
+/// has files of its own, so the game looks into the folders for those until
+/// it is closed, and has the mods only `with_mods`. `name` is for messages.
 #[tauri::command]
 pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address: String, name: String, password: Option<String>, with_mods: bool, files: bool) -> CmdResult<()> {
-    let (host, port) = a2s::parse_address(&address)?;
+    let place = Place::parse(&address)?;
+    let password = password.filter(|p| !p.trim().is_empty());
+    let relayed = matches!(place, Place::Steam(_));
+    if let Some(password) = password.as_deref().filter(|_| relayed) {
+        joining::password_fits(password)?;
+    }
     let open = hold::game_process_async(&state.manager).await.is_some();
+    if open && relayed {
+        return Err(CmdError::new("game_running", "Deadlock is open. Only when DCMM starts it, it goes to a server behind Steam's relays: close it first, or type the command into its console (F7)."));
+    }
     if with_mods || files {
         if open {
-            log::info!("server {host}:{port}: Deadlock is open, so what it loads stays as it is");
+            log::info!("server {place}: Deadlock is open, so what it loads stays as it is");
         } else {
             state.launching.begin();
             let placed = state
@@ -163,31 +186,37 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
                     Ok(m.deploy()?.deployed)
                 })
                 .await?;
-            log::info!("server {host}:{port}: {placed} mod file(s) in place before joining");
+            log::info!("server {place}: {placed} mod file(s) in place before joining");
         }
     }
-    let password = password.filter(|p| !p.trim().is_empty());
     let (citadel, steam_path, options) = state.run(move |m| Ok((m.game().ok().map(|g| g.citadel()), m.game_status().steam_path, m.settings().launch.args(with_mods)))).await?;
-    let at = format!("{host}:{port}");
+    let at = place.to_string();
     // The log is looked at from here on: what it holds now is older.
     let log = citadel.as_deref().map(ConsoleLog::now);
-    log::info!("connecting to server {at} with the game {}", if open { "open" } else { "closed" });
-    if open || password.is_some() {
-        let url = steam::connect_url(&host, port, password.as_deref());
-        app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))?;
-    } else {
-        let options = joining::arguments(options, &at);
-        start_through_steam(&app, steam_path.as_deref(), &options)?;
-        state.sessions.launched(options);
+    let with = if password.is_some() { ", with a password" } else { "" };
+    match &place {
+        Place::Host { host, port } if open || password.is_some() => {
+            log::info!("server {at}: Steam is asked to join it{with}, with the game {}", if open { "open" } else { "closed" });
+            let url = steam::connect_url(host, *port, password.as_deref());
+            app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))?;
+        }
+        _ => {
+            log::info!("server {at}: Deadlock is closed and is started for it{with}");
+            let options = joining::arguments(options, &at, password.as_deref());
+            start_through_steam(&app, steam_path.as_deref(), &options)?;
+            state.sessions.launched(&options);
+        }
     }
     if let Some(log) = log {
+        let mut written = place.in_the_log();
         // The game writes numbers where the address has a name.
-        let looked_up = tokio::net::lookup_host((host.trim_matches(['[', ']']), port)).await.map(|found| found.map(|a| a.to_string()).collect::<Vec<_>>());
-        let looked_up = looked_up.unwrap_or_else(|e| {
-            log::debug!("server {at}: its address could not be looked up: {e}");
-            Vec::new()
-        });
-        watch_joining(&app, log, Joining::new(looked_up.into_iter().chain([at])), name);
+        if let Place::Host { host, port } = &place {
+            match tokio::net::lookup_host((host.trim_matches(['[', ']']), *port)).await {
+                Ok(found) => written.extend(found.map(|a| a.to_string())),
+                Err(e) => log::debug!("server {at}: its address could not be looked up: {e}"),
+            }
+        }
+        watch_joining(&app, log, Joining::new(written), name);
     }
     Ok(())
 }
@@ -359,6 +388,6 @@ mod tests {
     #[test]
     fn a_wrong_address_is_said_in_words() {
         let status = tauri::async_runtime::block_on(query_one("not an address".into()));
-        assert!(!status.online && status.error.unwrap().contains("invalid server address"));
+        assert!(!status.online && status.error.unwrap().contains("is not the address of a server"));
     }
 }

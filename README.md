@@ -85,8 +85,8 @@ On Linux DCMM can be [built from source](docs/DEVELOPMENT.md).
 - Launch options as switches, crosshairs, `autoexec.cfg` with a library of
   commands, performance configs.
 - The public list of community servers, and the maps and files they need, which
-  it fetches when you say so; custom maps; a choice of the places Deadlock may use
-  servers in.
+  it fetches when you say so; a list of your own, also for a friend's server behind
+  Steam's relays; custom maps; a choice of the places Deadlock may use servers in.
 
 **Statistics**
 

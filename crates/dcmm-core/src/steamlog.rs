@@ -53,8 +53,19 @@ impl LaunchLog {
         LaunchLog { path, from }
     }
 
+    /// Steam has noticed that the game was closed.
+    pub fn closed(&self, app_id: u32) -> bool {
+        let gone = format!("Game process removed: AppID {app_id} ");
+        self.text().is_some_and(|text| text.contains(&gone))
+    }
+
     /// The step Steam is at; `None` while it has not written any.
     pub fn step(&self, app_id: u32) -> Option<Step> {
+        step_in(&self.text()?, app_id)
+    }
+
+    /// What Steam has written since then.
+    fn text(&self) -> Option<String> {
         let mut file = File::open(&self.path).ok()?;
         let len = file.metadata().ok()?.len();
         // Steam begins a new file when the old one gets long.
@@ -62,7 +73,7 @@ impl LaunchLog {
         file.seek(SeekFrom::Start(from.max(len.saturating_sub(MOST)))).ok()?;
         let mut bytes = Vec::new();
         file.take(MOST).read_to_end(&mut bytes).ok()?;
-        step_in(&String::from_utf8_lossy(&bytes), app_id)
+        Some(String::from_utf8_lossy(&bytes).into_owned())
     }
 }
 
@@ -161,5 +172,21 @@ mod tests {
         std::fs::write(&path, line("changed task to UpdatingAppInfo with \"\"").trim_start()).unwrap();
         let later = LaunchLog { path: path.clone(), from: 1 << 20 };
         assert_eq!(later.step(APP), Some(Step::Checking));
+    }
+
+    #[test]
+    fn the_end_of_a_game_is_noticed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(FILE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let ended = |app: u32| format!("[2026-12-27 16:29:18] Game process removed: AppID {app} \"\"C:\\deadlock.exe\" -console\", ProcID 17808\r\n");
+        std::fs::write(&path, ended(APP)).unwrap();
+        let log = LaunchLog::now(tmp.path());
+        assert!(!log.closed(APP), "that was the game before");
+        let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(ended(14224501).as_bytes()).unwrap();
+        assert!(!log.closed(APP), "another game");
+        file.write_all(ended(APP).as_bytes()).unwrap();
+        assert!(log.closed(APP));
     }
 }

@@ -4112,6 +4112,34 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.29.0: servers behind Steam's relays.** ZZ runs a mode of his own on his PC and plays it
+with friends. The server has no open port: players reach it through Valve's relays, by an
+address such as `[A:1:3481551874:53236]` that they typed into the game's console. DCMM took
+that for an IPv6 address, asked it in vain, called the server offline, and gave Steam a link
+that leads nowhere.
+
+- `place.rs` reads what somebody types: a name or an IP as before, or a Steam address. That
+  one ends up on a command line, so it has to be exactly `[A:n:n:n]` or `[G:n:n]`; anything
+  else is refused with the reason. The command people send each other (`connect ...`) is
+  taken as well. IPv6 addresses are read by the standard library now; before, any letters
+  from A to F in brackets passed for one.
+- Such a server answers no question from outside the game. So none is sent, and the list says
+  "Steam relay" where the ping would be, not "offline": nobody can know that.
+- Tried in the real game before it was built, on the test server of ZZ's mode.
+  With Deadlock closed, `steam.exe -applaunch 1422450 +connect [A:1:...]` brings the game
+  onto the server. With Deadlock open, nothing did: `steam://run/1422450//+connect%20[A:1:...]/`
+  makes Steam open a window with a question first, `-applaunch` waits five seconds for the
+  earlier game to end and gives up, and `steam://rungame/...` left no trace in the game's log.
+  (`steam://connect` wants an address with a port.) So for an open game DCMM offers to close it
+  and start it again for the server, or copies the command for the game's console. Steam starts
+  nothing until it knows that the game is gone, which took four seconds; DCMM waits for that
+  line in Steam's log.
+- A password goes in front of `+connect`. It stands on a command line then, so it cannot have
+  spaces, quotes or semicolons in it, nor begin with + or -. DCMM's log, its notes about
+  sessions, and with them a report about a problem, get three stars in its place.
+- The address of such a server changes at every start, so a server of one's own list can be
+  changed now, with a pencil. Before, it had to be forgotten and added again.
+
 **1.28.0: why a community server turns the game away.** On 27 December the test PC joined a
 real community server for the first time, with 1.26.0. DCMM did its part: the list of files,
 the game started by Steam with `+connect`, the connection made. Then the server and the game

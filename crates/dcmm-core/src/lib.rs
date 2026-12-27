@@ -76,6 +76,7 @@ pub mod paths;
 pub mod pattern;
 pub mod perf;
 pub mod perf_files;
+pub mod place;
 pub mod player;
 pub mod plugins;
 pub mod presence;

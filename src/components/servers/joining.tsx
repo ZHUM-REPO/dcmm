@@ -2,8 +2,9 @@
 // password, and do the mods have to be in place?
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { api, copyText } from "../../lib/api";
 import { logger } from "../../lib/log";
+import { isRelay } from "../../lib/serverAddress";
 import type { InstalledMod, PlayableMaps, ServerNeeds, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { activeProfile } from "../../store/selectors";
@@ -70,6 +71,7 @@ const told = new Set<string>();
 /** `join` asks what has to be asked; `dialog` belongs on the page. */
 export function useJoin(mapState: (map: string | undefined) => MapState): { join: (server: JoinTarget, map: string | undefined, password: boolean) => Promise<void>; dialog: ReactNode } {
   const run = useApp((s) => s.run);
+  const toast = useApp((s) => s.toast);
   const choose = useApp((s) => s.choose);
   const toggleMod = useApp((s) => s.toggleMod);
   const browseFor = useApp((s) => s.browseFor);
@@ -84,7 +86,8 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
   /** `withMods`: a map that comes from a mod is only there when the mods are.
    *  `files`: the game looks into the folders with the files of servers. */
   const connect = async (server: JoinTarget, pass: string | null, withMods: boolean, files: boolean) => {
-    await run(`join:${server.id}`, () => api.connectServer(server.address, server.name, pass, withMods, files), `Joining ${server.name} through Steam`);
+    // A password that cannot be used can be typed again.
+    if ((await run(`join:${server.id}`, () => api.connectServer(server.address, server.name, pass, withMods, files), `Joining ${server.name} through Steam`)) === undefined) return;
     setAsking(null);
     setPassword("");
   };
@@ -93,9 +96,10 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
     else await connect(server, null, withMods, files);
   };
 
-  /** What the server says it needs; null when it does not say. */
-  const ask = (server: JoinTarget) =>
-    run(`join:${server.id}`, async () => {
+  /** What the server says it needs; null when it does not say, as one behind
+   *  relays never does. */
+  const ask = async (server: JoinTarget) =>
+    isRelay(server.askedAt ?? server.address) ? null : run(`join:${server.id}`, async () => {
       try {
         return await api.serverNeeds(server.askedAt ?? server.address);
       } catch (e) {
@@ -104,8 +108,34 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
       }
     });
 
+  /** Steam brings an open game to no server behind relays, so the game has to
+   *  be closed for one, or the player does it in the game. Whether to go on. */
+  const makeReady = async (server: JoinTarget, needsPassword: boolean): Promise<boolean> => {
+    if (!useApp.getState().gameRunning || !isRelay(server.address)) return true;
+    const answer = await choose({
+      title: "Close Deadlock first?",
+      message: `Deadlock is open, and from outside nobody can send an open game to "${server.name}". DCMM can close it and start it again for the server; a match in progress is left then. Or copy the command and paste it into the game's console (F7).`,
+      confirmLabel: "Close Deadlock and join",
+      altLabel: "Copy the command",
+    });
+    logger.info(`server "${server.name}": Deadlock is open: ${answer}`);
+    if (answer === "alt") {
+      const command = `connect ${server.address}`;
+      const ok = await copyText(command);
+      toast(ok ? "success" : "error", ok ? `Copied "${command}" for Deadlock's console (F7).${needsPassword ? " This server has a password: type password, a space and the password there first." : ""}` : "Could not copy to the clipboard");
+    }
+    if (answer !== "confirm") return false;
+    const closed = await run(`join:${server.id}`, async () => {
+      await api.closeForServer();
+      return true;
+    });
+    await useApp.getState().refreshGameRunning();
+    return closed === true;
+  };
+
   const join = async (server: JoinTarget, mapOf: string | undefined, needsPassword: boolean) => {
     const needs = await ask(server);
+    if (!(await makeReady(server, needsPassword))) return;
     if (needs) {
       const missing = needs.files.filter((f) => f.state !== "here");
       if (missing.some(canFetch) || (missing.length > 0 && !told.has(server.address))) setLacking({ server, needs, password: needsPassword });

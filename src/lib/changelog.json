@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.29.0",
+    "date": "2026-12-27",
+    "added": [
+      "Your list in the Server Browser takes servers behind Steam's relays, such as one a friend runs at home: add its Steam address, for example [A:1:3481551874:53236], or the whole command they sent you (connect ...). Join starts Deadlock and goes there by itself. If the game is open already, DCMM offers to close it first.",
+      "The pencil beside a server of your list changes its address or its name."
+    ],
+    "changed": [
+      "What is not the address of a server is refused with the reason."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.28.0",
     "date": "2026-12-27",
     "added": [

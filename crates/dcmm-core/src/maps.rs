@@ -139,20 +139,12 @@ fn last_server(log: &[u8]) -> Option<String> {
     while let Some(at) = log[..end].windows(MARK.len()).rposition(|w| w == MARK) {
         let rest = &log[at + MARK.len()..];
         let address = rest.iter().take(48).position(|b| *b == b']').map(|close| &rest[..=close]);
-        if let Some(text) = address.and_then(|a| std::str::from_utf8(a).ok()).filter(|a| is_address(a)) {
+        if let Some(text) = address.and_then(|a| std::str::from_utf8(a).ok()).filter(|a| crate::place::is_steam_address(a)) {
             return Some(text.to_string());
         }
         end = at;
     }
     None
-}
-
-/// `[A:<number>:<number>:<number>]`, the way Steam writes a game server
-/// without an account of its own.
-fn is_address(text: &str) -> bool {
-    let Some(inner) = text.strip_prefix("[A:").and_then(|t| t.strip_suffix(']')) else { return false };
-    let parts: Vec<&str> = inner.split(':').collect();
-    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// What friends type into their console to join.
