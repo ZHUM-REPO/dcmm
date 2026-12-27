@@ -1,12 +1,12 @@
 {
-  "version": "1.25.0",
-  "notes": "Clean-up: error messages in whole sentences, a log that tells faults from refusals, and a maintained library for dates",
-  "published": "2026-12-26",
+  "version": "1.26.0",
+  "notes": "What a day on the test PC showed: other launchers' lines stay, real servers first, pages of other games",
+  "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.25.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.25.0-setup.exe",
-    "size": 6774190,
-    "sha256": "8b3d21708fab1c992f6b887f8efa6504f0dc0a19777fda9940c7df8e8c764597"
+    "name": "DCMM-1.26.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.26.0-setup.exe",
+    "size": 6777452,
+    "sha256": "8b310c1ab03b3aea5a4cf61f8e7b3d84f2df9654284b5c0cfdb640a885d99c18"
   },
-  "signature": "8jR2j1kw+RKMSathZ0sMtzCDnBx/mo9Y6qfZKMTHh91eKUoOISUVgMYfF7nRNy7gaV+nvKOGPTKZG/B8R1VsCA=="
+  "signature": "kWhlitmmSansXnwzCOklUKvjq8d/r2ooHBfmK7atr25AiL0QgWSlDjy5Po1XPwTUc8BHST/ESM42Tkld/KsMBA=="
 }
