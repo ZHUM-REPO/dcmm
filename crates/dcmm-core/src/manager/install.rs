@@ -492,22 +492,30 @@ impl Manager {
         }
         match self.mods.iter_mut().find(|m| m.id == id) {
             Some(slot) => *slot = installed.clone(),
-            None => {
-                self.mods.push(installed.clone());
-                let active = self.profiles.active.clone();
-                for profile in &mut self.profiles.profiles {
-                    if profile.id == active {
-                        profile.add_top(&id, enable_new);
-                    } else {
-                        profile.set_enabled(&id, false);
-                    }
-                }
-                self.save_profiles()?;
-            }
+            None => self.mods.push(installed.clone()),
         }
-        self.save_library()?;
+        if let Err(e) = self.save_library() {
+            // The library speaks of the version before, or of none.
+            util::discard_dir(&final_dir);
+            if let Some(aside) = &replaced {
+                self.move_back(aside, &final_dir);
+            }
+            self.forget_index(&id);
+            return Err(e);
+        }
         if let Some(aside) = &replaced {
             self.clear_replaced(aside);
+        }
+        if previous.is_none() {
+            let active = self.profiles.active.clone();
+            for profile in &mut self.profiles.profiles {
+                if profile.id == active {
+                    profile.add_top(&id, enable_new);
+                } else {
+                    profile.set_enabled(&id, false);
+                }
+            }
+            self.save_profiles()?;
         }
         Ok(installed)
     }
@@ -928,6 +936,11 @@ pub(crate) fn stage_units(extracted: Vec<ExtractedVpk>, source: &Path) -> Result
         let directory = match vpk::read_directory(&main.file) {
             Ok(d) => d,
             Err(e) => {
+                // Named as in the archive; where DCMM unpacked it says nothing to anybody.
+                let e = match e {
+                    Error::Vpk { reason, .. } => Error::Vpk { path: PathBuf::from(&main.archive_path), reason },
+                    other => other,
+                };
                 log::warn!("skipping {}: {e}", main.archive_path);
                 first_error.get_or_insert(e);
                 continue;

@@ -432,11 +432,10 @@ async fn write_body(
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent)
             .await
-            .map_err(|e| fail(format!("could not create {}: {e}", parent.display())))?;
+            .map_err(|e| dcmm_core::Error::io("create folder", parent, e))?;
     }
-    let mut file = tokio::fs::File::create(path)
-        .await
-        .map_err(|e| fail(format!("could not create {}: {e}", path.display())))?;
+    let unwritable = |e: std::io::Error| dcmm_core::Error::io("write", path, e);
+    let mut file = tokio::fs::File::create(path).await.map_err(unwritable)?;
     let mut stream = response.bytes_stream();
     let mut received: u64 = 0;
     let mut last_report = Instant::now();
@@ -450,17 +449,13 @@ async fn write_body(
         if received > max_bytes {
             return Err(too_large());
         }
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| fail(format!("could not write to disk: {e}")))?;
+        file.write_all(&chunk).await.map_err(unwritable)?;
         if last_report.elapsed() >= Duration::from_millis(250) {
             last_report = Instant::now();
             progress(received, expected);
         }
     }
-    file.flush()
-        .await
-        .map_err(|e| fail(format!("could not write to disk: {e}")))?;
+    file.flush().await.map_err(unwritable)?;
     drop(file);
     if let Some(expected) = expected.filter(|n| *n != received) {
         return Err(fail(format!(
@@ -476,6 +471,8 @@ pub fn describe(error: &reqwest::Error, url: &str) -> CmdError {
     let host = https_host(url).unwrap_or_else(|| "the server".into());
     let message = if error.is_timeout() {
         format!("{host} took too long to answer. Check your connection and try again.")
+    } else if crate::services::net::is_proxy_login(error) {
+        "The proxy wants a user name and password, or refused the ones entered. They are in Settings > Network.".into()
     } else if error.is_connect() {
         format!("Could not connect to {host}. Check your internet connection.")
     } else if error.is_redirect() {

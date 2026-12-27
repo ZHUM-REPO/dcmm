@@ -92,6 +92,12 @@ pub(crate) fn failed(message: impl Into<String>, keep_part: bool) -> Stop {
     }
 }
 
+/// What stops a download that cannot be written to `path`. The part goes: on a
+/// full disk it is in the way.
+pub(crate) fn unwritable(path: &Path, e: std::io::Error) -> Stop {
+    failed(dcmm_core::Error::io("write", path, e).to_string(), false)
+}
+
 /// Other places a file can be fetched from. Asked only once the first place
 /// failed, so an ordinary download never waits for the lookup.
 pub(crate) trait Mirrors: Sync {

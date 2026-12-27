@@ -37,8 +37,8 @@ pub struct Finding {
     /// Which check: `names`, `gamebanana`, `pictures`, `files`, `stats`,
     /// `updates`, `windows`.
     pub id: String,
-    /// `ok`, `slow`, `timeout`, `names`, `connect`, `tls`, `blocked`,
-    /// `limited`, `server`, `http`, `restricted`.
+    /// `ok`, `slow`, `timeout`, `names`, `connect`, `tls`, `login` (of the
+    /// proxy), `blocked`, `limited`, `server`, `http`, `restricted`.
     pub result: String,
     pub ms: Option<u64>,
     /// The host or value it is about.
@@ -69,10 +69,22 @@ fn reason(error: &reqwest::Error) -> String {
     text
 }
 
+/// The proxy wants a name and a password, or refused the ones it got. It says
+/// so before there is a connection to the service, so no HTTP status tells it.
+pub fn is_proxy_login(error: &reqwest::Error) -> bool {
+    let said = reason(error).to_lowercase();
+    ["proxy authorization required", "credentials not accepted", "does not support user/pass"].iter().any(|part| said.contains(part))
+}
+
 fn classify(error: &reqwest::Error) -> &'static str {
     let said = format!("{} {}", error, reason(error)).to_lowercase();
     if error.is_timeout() {
         "timeout"
+    } else if is_proxy_login(error) {
+        "login"
+    } else if said.contains("tunnel error") || said.contains("socks error") {
+        // The proxy is there, and did not get any further.
+        "connect"
     } else if said.contains("certificate") || said.contains("ssl") || said.contains("tls") || said.contains("handshake") {
         "tls"
     } else if said.contains("dns") || said.contains("resolve") || said.contains("name or service") || said.contains("no such host") || said.contains("11001") {
@@ -284,6 +296,76 @@ mod tests {
         assert!(sent.starts_with("GET http://somewhere.example/x"), "{sent}");
         // "zz:secret" in base64.
         assert!(sent.to_lowercase().contains("proxy-authorization: basic eno6c2vjcmv0"), "{sent}");
+    }
+
+    /// A SOCKS proxy that wants "me" and "secret", and answers the request
+    /// itself. What it was asked to connect to comes back.
+    async fn pretend_socks() -> (u16, tokio::task::JoinHandle<String>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            async fn take(s: &mut tokio::net::TcpStream, n: usize) -> Vec<u8> {
+                let mut bytes = vec![0; n];
+                s.read_exact(&mut bytes).await.unwrap();
+                bytes
+            }
+            let (mut s, _) = listener.accept().await.unwrap();
+            let ways = take(&mut s, 2).await;
+            assert_eq!(ways[0], 5, "it speaks SOCKS5");
+            assert!(take(&mut s, ways[1].into()).await.contains(&2), "it offers a name and a password");
+            s.write_all(&[5, 2]).await.unwrap();
+            let length = take(&mut s, 2).await[1];
+            let name = take(&mut s, length.into()).await;
+            let length = take(&mut s, 1).await[0];
+            let password = take(&mut s, length.into()).await;
+            if (name.as_slice(), password.as_slice()) != (b"me".as_slice(), b"secret".as_slice()) {
+                s.write_all(&[1, 1]).await.unwrap();
+                return "refused".into();
+            }
+            s.write_all(&[1, 0]).await.unwrap();
+            assert_eq!(take(&mut s, 4).await, [5, 1, 0, 3], "the proxy looks up the name");
+            let length = take(&mut s, 1).await[0];
+            let host = String::from_utf8(take(&mut s, length.into()).await).unwrap();
+            let to = s.read_u16().await.unwrap();
+            s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = s.read(&mut request).await.unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
+            format!("{host}:{to}")
+        });
+        (port, task)
+    }
+
+    fn through(kind: ProxyKind, port: u16, password: &str) -> reqwest::Client {
+        let proxy = Proxy { mode: ProxyMode::Own, kind, host: "127.0.0.1".into(), port, user: "me".into(), ..Proxy::default() };
+        with_proxy(reqwest::Client::builder(), &proxy, Some(password)).unwrap().build().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_socks_proxy_is_spoken_to_as_one() {
+        let (port, asked) = pretend_socks().await;
+        let answer = through(ProxyKind::Socks5, port, "secret").get("http://gamebanana.test/list").send().await.unwrap();
+        assert_eq!(answer.text().await.unwrap(), "ok");
+        assert_eq!(asked.await.unwrap(), "gamebanana.test:80");
+        let (port, asked) = pretend_socks().await;
+        let refused = through(ProxyKind::Socks5, port, "wrong").get("http://gamebanana.test/list").send().await.unwrap_err();
+        assert_eq!((asked.await.unwrap().as_str(), classify(&refused)), ("refused", "login"), "{}", reason(&refused));
+    }
+
+    #[tokio::test]
+    async fn a_proxy_that_refuses_the_password_is_told_apart_from_no_connection() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = s.read(&mut request).await.unwrap();
+            s.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic\r\ncontent-length: 0\r\n\r\n").await.unwrap();
+        });
+        let refused = through(ProxyKind::Http, port, "wrong").get("https://gamebanana.test/list").send().await.unwrap_err();
+        assert_eq!(classify(&refused), "login", "{}", reason(&refused));
+        let said = crate::services::http::describe(&refused, "https://gamebanana.test/list");
+        assert!(said.message.contains("refused the ones entered"), "{}", said.message);
     }
 
     #[tokio::test]

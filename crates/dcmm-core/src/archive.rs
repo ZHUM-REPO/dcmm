@@ -94,9 +94,9 @@ pub fn sniff(path: &Path) -> Result<ArchiveKind> {
     }
 }
 
-fn is_vpk_name(name: &str) -> bool {
+fn has_ending(name: &str, endings: &[&str]) -> bool {
     let lower = name.to_ascii_lowercase();
-    if !lower.ends_with(".vpk") {
+    if !endings.iter().any(|end| lower.ends_with(end)) {
         return false;
     }
     // macOS resource forks and metadata folders.
@@ -105,12 +105,22 @@ fn is_vpk_name(name: &str) -> bool {
     !(normalized.starts_with("__macosx/") || normalized.contains("/__macosx/") || base.starts_with("._"))
 }
 
+fn is_vpk_name(name: &str) -> bool {
+    has_ending(name, &[".vpk"])
+}
+
+fn is_archive_name(name: &str) -> bool {
+    has_ending(name, &[".zip", ".7z", ".rar"])
+}
+
 fn normalize_member(name: &str) -> String {
     name.replace('\\', "/").trim_start_matches('/').to_string()
 }
 
 /// Tracks output names and limits while extracting.
 struct Sink<'a> {
+    /// Which members are taken, by their names.
+    wanted: fn(&str) -> bool,
     dest: &'a Path,
     limits: Limits,
     archive: &'a Path,
@@ -122,6 +132,7 @@ impl<'a> Sink<'a> {
     fn new(archive: &'a Path, dest: &'a Path, limits: Limits) -> Result<Self> {
         fs::create_dir_all(dest).ctx("create folder", dest)?;
         Ok(Sink {
+            wanted: is_vpk_name,
             dest,
             limits,
             archive,
@@ -156,8 +167,17 @@ impl<'a> Sink<'a> {
         let path = self.next_path(member)?;
         let remaining = self.limits.max_total_bytes.saturating_sub(self.total);
         let mut file = File::create(&path).ctx("create", &path)?;
-        let written = io::copy(&mut reader.take(remaining.saturating_add(1)), &mut file)
-            .map_err(|e| self.err(format!("could not extract {member}: {e}")))?;
+        let written = io::copy(&mut reader.take(remaining.saturating_add(1)), &mut file).map_err(|e| {
+            if crate::error::is_full(&e) {
+                return Error::io("write", &path, e);
+            }
+            let said = e.to_string();
+            // A zip archive says so only when the member is read.
+            self.err(match said.strip_prefix("compression method not supported: ") {
+                Some(number) => packed_oddly(&format!("way {number} of zip files")),
+                None => format!("could not extract {member}: {said}"),
+            })
+        })?;
         if written > remaining {
             drop(file);
             crate::util::discard_file(&path);
@@ -188,14 +208,18 @@ pub fn extract_vpks(source: &Path, dest: &Path, limits: Limits) -> Result<Vec<Ex
         source.display(),
         kind.label()
     );
-    let mut sink = Sink::new(source, dest, limits)?;
-    match kind {
-        ArchiveKind::Vpk => take_bare_vpk(source, &mut sink)?,
-        ArchiveKind::Zip => extract_zip(source, &mut sink)?,
-        ArchiveKind::SevenZ => extract_7z(source, &mut sink)?,
-        ArchiveKind::Rar => extract_rar(source, &mut sink)?,
+    let mut out = match kind {
+        ArchiveKind::Vpk => {
+            let mut sink = Sink::new(source, dest, limits)?;
+            take_bare_vpk(source, &mut sink)?;
+            sink.out
+        }
+        _ => take_out(source, kind, dest, limits, is_vpk_name)?,
+    };
+    if out.is_empty() && kind != ArchiveKind::Vpk {
+        out = from_archives_inside(source, kind, dest, limits)?;
     }
-    if sink.out.is_empty() {
+    if out.is_empty() {
         return Err(Error::NoVpkFound(
             source
                 .file_name()
@@ -205,10 +229,59 @@ pub fn extract_vpks(source: &Path, dest: &Path, limits: Limits) -> Result<Vec<Ex
     }
     log::info!(
         "extracted {} .vpk file(s), {} bytes",
-        sink.out.len(),
-        sink.total
+        out.len(),
+        out.iter().map(|vpk| vpk.size).sum::<u64>()
     );
+    Ok(out)
+}
+
+/// The members of an archive whose names are `wanted`.
+fn take_out(source: &Path, kind: ArchiveKind, dest: &Path, limits: Limits, wanted: fn(&str) -> bool) -> Result<Vec<ExtractedVpk>> {
+    let mut sink = Sink { wanted, ..Sink::new(source, dest, limits)? };
+    match kind {
+        ArchiveKind::Vpk => {}
+        ArchiveKind::Zip => extract_zip(source, &mut sink)?,
+        ArchiveKind::SevenZ => extract_7z(source, &mut sink)?,
+        ArchiveKind::Rar => extract_rar(source, &mut sink)?,
+    }
     Ok(sink.out)
+}
+
+/// Some authors pack each version of a mod by itself, and all of them once
+/// more. Each archive inside counts as a folder. Only looked for when there is
+/// no VPK outside of them, and not in the archives inside those.
+fn from_archives_inside(source: &Path, kind: ArchiveKind, dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
+    let archives = take_out(source, kind, &dest.join("inside"), Limits { max_files: 64, ..limits }, is_archive_name)?;
+    let (mut out, mut left, mut failure) = (Vec::new(), limits, None);
+    for (n, archive) in archives.iter().enumerate() {
+        log::info!("looking into {}, an archive inside", archive.archive_path);
+        let found = sniff(&archive.file).and_then(|kind| take_out(&archive.file, kind, &dest.join(format!("inside_{n}")), left, is_vpk_name));
+        crate::util::discard_file(&archive.file);
+        match found {
+            Ok(vpks) => {
+                let folder = archive.archive_path.rsplit_once('.').map_or(archive.archive_path.as_str(), |(name, _)| name);
+                for mut vpk in vpks {
+                    left.max_total_bytes = left.max_total_bytes.saturating_sub(vpk.size);
+                    left.max_files = left.max_files.saturating_sub(1);
+                    vpk.archive_path = format!("{folder}/{}", vpk.archive_path);
+                    out.push(vpk);
+                }
+            }
+            Err(e) => {
+                let e = match e {
+                    // Its place in a folder of DCMM's says nothing to anybody.
+                    Error::Archive { reason, .. } => Error::Archive { path: archive.archive_path.clone().into(), reason },
+                    other => other,
+                };
+                log::warn!("skipping {}: {e}", archive.archive_path);
+                failure.get_or_insert(e);
+            }
+        }
+    }
+    match failure {
+        Some(e) if out.is_empty() => Err(e),
+        _ => Ok(out),
+    }
 }
 
 fn take_bare_vpk(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
@@ -430,27 +503,72 @@ pub fn link_vpk_parts(parts: &[VpkPart], dest: &Path, limits: Limits) -> Result<
     Ok(sink.out)
 }
 
+/// DCMM asks for no passwords: whoever has one can unpack the archive.
+const LOCKED: &str = "it is protected with a password. Unpack it yourself and add the .vpk files";
+
+fn packed_oddly(how: &str) -> String {
+    format!("it is packed in a way DCMM cannot read ({how}). Unpack it yourself and add the .vpk files")
+}
+
+fn damaged(detail: &str) -> String {
+    format!("it is incomplete or damaged ({detail}). Download it again")
+}
+
+fn why_zip(e: zip::result::ZipError) -> String {
+    use zip::result::ZipError;
+    match e {
+        ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => LOCKED.into(),
+        ZipError::CompressionMethodNotSupported(id) => packed_oddly(&format!("way {id} of zip files")),
+        ZipError::InvalidArchive(detail) => damaged(&detail),
+        other => other.to_string(),
+    }
+}
+
+fn why_7z(e: sevenz_rust2::Error) -> String {
+    match e {
+        sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => LOCKED.into(),
+        // Without a password it does not get far enough to ask for one.
+        sevenz_rust2::Error::UnsupportedCompressionMethod(how) if how.contains("AES") => LOCKED.into(),
+        sevenz_rust2::Error::UnsupportedCompressionMethod(how) => packed_oddly(&how),
+        sevenz_rust2::Error::Other(detail) => damaged(&detail),
+        sevenz_rust2::Error::ChecksumVerificationFailed | sevenz_rust2::Error::NextHeaderCrcMismatch => damaged("a checksum is wrong"),
+        sevenz_rust2::Error::Io(e, _) if e.kind() == io::ErrorKind::UnexpectedEof => damaged("it ends too early"),
+        sevenz_rust2::Error::Io(e, about) if about.is_empty() => e.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// The name of a file in a zip archive, and whether it can be read. Files
+/// nobody wants are not opened: one that is packed oddly must not be in the
+/// way of the others.
+fn zip_member(zip: &mut zip::ZipArchive<File>, index: usize) -> std::result::Result<Option<(String, u64)>, String> {
+    let entry = zip.by_index_raw(index).map_err(why_zip)?;
+    if !entry.is_file() {
+        return Ok(None);
+    }
+    // Macs and some other programs write UTF-8 and do not say so. Taken for the
+    // old letters of DOS, "Grün" would be "Gr├╝n".
+    if let Some(name) = std::str::from_utf8(entry.name_raw()).ok().filter(|name| !name.is_ascii()) {
+        return Ok(Some((normalize_member(name), entry.size())));
+    }
+    match entry.name() {
+        Ok(name) => Ok(Some((normalize_member(&name), entry.size()))),
+        Err(e) => {
+            log::warn!("skipping zip member with unreadable name: {e}");
+            Ok(None)
+        }
+    }
+}
+
 fn extract_zip(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     let file = File::open(source).ctx("open", source)?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| sink.err(e.to_string()))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| sink.err(why_zip(e)))?;
     for index in 0..zip.len() {
-        let mut entry = zip.by_index(index).map_err(|e| sink.err(e.to_string()))?;
-        if !entry.is_file() {
+        let Some((member, _)) = zip_member(&mut zip, index).map_err(|why| sink.err(why))? else { continue };
+        if !(sink.wanted)(&member) {
             continue;
         }
-        let member = match entry.name() {
-            Ok(name) => normalize_member(&name),
-            Err(e) => {
-                log::warn!("skipping zip member with unreadable name: {e}");
-                continue;
-            }
-        };
-        if !is_vpk_name(&member) {
-            continue;
-        }
-        if entry.encrypted() {
-            return Err(sink.err("password-protected archives are not supported"));
-        }
+        let mut entry = zip.by_index(index).map_err(|e| sink.err(why_zip(e)))?;
         sink.write(&member, &mut entry)?;
     }
     Ok(())
@@ -464,7 +582,7 @@ fn extract_7z(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
         sink.dest,
         |entry, reader, _suggested| {
             let member = normalize_member(entry.name());
-            if entry.is_directory() || !is_vpk_name(&member) {
+            if entry.is_directory() || !(sink.wanted)(&member) {
                 // Solid archives need skipped members to be read through.
                 io::copy(reader, &mut io::sink())?;
                 return Ok(true);
@@ -481,40 +599,46 @@ fn extract_7z(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     if let Some(e) = failure {
         return Err(e);
     }
-    result.map_err(|e| match e {
-        sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => {
-            sink.err("password-protected archives are not supported")
-        }
-        other => sink.err(other.to_string()),
-    })
+    result.map_err(|e| sink.err(why_7z(e)))
+}
+
+#[cfg(feature = "rar")]
+fn why_rar(e: unrar::error::UnrarError) -> String {
+    match e.code {
+        unrar::error::Code::MissingPassword | unrar::error::Code::BadPassword => LOCKED.into(),
+        unrar::error::Code::BadData | unrar::error::Code::BadArchive => damaged(&e.to_string()),
+        // The library does not say why; a full disk is the likely reason.
+        unrar::error::Code::EWrite => "its files could not be written. Is the disk full?".into(),
+        _ => e.to_string(),
+    }
 }
 
 #[cfg(feature = "rar")]
 fn extract_rar(source: &Path, sink: &mut Sink<'_>) -> Result<()> {
     let mut archive = unrar::Archive::new(source)
         .open_for_processing()
-        .map_err(|e| sink.err(e.to_string()))?;
+        .map_err(|e| sink.err(why_rar(e)))?;
     loop {
-        let header = match archive.read_header().map_err(|e| sink.err(e.to_string()))? {
+        let header = match archive.read_header().map_err(|e| sink.err(why_rar(e)))? {
             Some(h) => h,
             None => break,
         };
         let entry = header.entry();
         let member = normalize_member(&entry.filename.to_string_lossy());
         let size = entry.unpacked_size;
-        archive = if entry.is_file() && is_vpk_name(&member) {
+        archive = if entry.is_file() && (sink.wanted)(&member) {
             if sink.total.saturating_add(size) > sink.limits.max_total_bytes {
                 return Err(sink.err("the archive expands beyond the size limit"));
             }
             let target = sink.next_path(&member)?;
             let next = header
                 .extract_to(&target)
-                .map_err(|e| sink.err(format!("could not extract {member}: {e}")))?;
+                .map_err(|e| sink.err(why_rar(e)))?;
             let written = fs::metadata(&target).map(|m| m.len()).unwrap_or(size);
             sink.record(&member, target, written);
             next
         } else {
-            header.skip().map_err(|e| sink.err(e.to_string()))?
+            header.skip().map_err(|e| sink.err(why_rar(e)))?
         };
     }
     Ok(())
@@ -577,29 +701,22 @@ pub fn read_small(source: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<(S
 /// The same for files of at most `most` bytes.
 pub fn read_some(source: &Path, most: u64, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
     let err = |reason: String| Error::Archive { path: source.to_path_buf(), reason };
-    let locked = || err("password-protected archives are not supported".into());
     let mut small = Small { wanted, most, total: 0, out: Vec::new() };
     match sniff(source)? {
         ArchiveKind::Vpk => {}
         ArchiveKind::Zip => {
-            let mut zip = zip::ZipArchive::new(File::open(source).ctx("open", source)?).map_err(|e| err(e.to_string()))?;
+            let mut zip = zip::ZipArchive::new(File::open(source).ctx("open", source)?).map_err(|e| err(why_zip(e)))?;
             for index in 0..zip.len() {
-                let mut entry = zip.by_index(index).map_err(|e| err(e.to_string()))?;
-                let Some(member) = entry.name().ok().map(|n| normalize_member(&n)) else { continue };
-                if !entry.is_file() || !small.takes(&member, entry.size()) {
+                let Some((member, size)) = zip_member(&mut zip, index).map_err(err)? else { continue };
+                if !small.takes(&member, size) {
                     continue;
                 }
-                if entry.encrypted() {
-                    return Err(locked());
-                }
+                let mut entry = zip.by_index(index).map_err(|e| err(why_zip(e)))?;
                 small.read(member, &mut entry).map_err(|e| err(e.to_string()))?;
             }
         }
         ArchiveKind::SevenZ => {
-            let failed = |e: sevenz_rust2::Error| match e {
-                sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => locked(),
-                other => err(other.to_string()),
-            };
+            let failed = |e: sevenz_rust2::Error| err(why_7z(e));
             let mut seven = sevenz_rust2::ArchiveReader::open(source, sevenz_rust2::Password::empty()).map_err(failed)?;
             // Unpacking a large mod for nothing is spared by its list.
             if !seven.archive().files.iter().any(|f| !f.is_directory() && small.takes(&normalize_member(f.name()), f.size())) {
@@ -625,7 +742,7 @@ pub fn read_some(source: &Path, most: u64, wanted: &dyn Fn(&str) -> bool) -> Res
 
 #[cfg(feature = "rar")]
 fn read_small_rar(source: &Path, small: &mut Small<'_>) -> std::result::Result<(), String> {
-    let text = |e: unrar::error::UnrarError| e.to_string();
+    let text = why_rar;
     let listed = unrar::Archive::new(source).open_for_listing().map_err(text)?;
     let mut any = false;
     for entry in listed {
@@ -895,6 +1012,124 @@ mod tests {
                 .code(),
             "archive"
         );
+    }
+
+    /// Made with 7-Zip: one `skin_dir.vpk`, whose content does not matter here.
+    fn made_with_7_zip(name: &str, base64: &str) -> (tempfile::TempDir, PathBuf) {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        fs::write(&path, base64::engine::general_purpose::STANDARD.decode(base64).unwrap()).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn a_password_or_an_odd_way_of_packing_is_said_and_what_to_do() {
+        let why = |name: &str, base64: &str| {
+            let (dir, path) = made_with_7_zip(name, base64);
+            let some = read_some(&path, 4096, &|_| true).unwrap_err().to_string();
+            let all = extract_vpks(&path, &dir.path().join("out"), Limits::default()).unwrap_err().to_string();
+            assert_eq!(some, all);
+            all
+        };
+        let locked_7z = "N3q8ryccAAQAcWiQMAAAAAAAAAByAAAAAAAAAP7ShYL53jB5GcK9iEtapKrPLbbiwmONbCXtYD5lBPYrU1mqCYUYXajnEByIH47iL4FiKwwBBAYAAQkwAAcLAQACJAbxBwESUw/qaoxzvU1AQLV9REkiXhu7ISEBAAEADC6DAAAICgH2vBWEAAAFARkAERsAcwBrAGkAbgBfAGQAaQByAC4AdgBwAGsAAAAZABQKAQCimmibL5bdARUGAQAggKSBAAA=";
+        let locked_zip = "UEsDBBQAAQAIACaTm132vBWEOgAAAAADAAAMAAAAc2tpbl9kaXIudnBryvh/EacUJNkGt6NARgcPWGd684Z0T5LsoNMfzazkFCDNXia9G92A9DGvbHZ2BysTJ6dL8/mAaj+a6lBLAQI/AxQAAQAIACaTm132vBWEOgAAAAADAAAMACQAAAAAAAAAIICkgQAAAABza2luX2Rpci52cGsKACAAAAAAAAEAGACimmibL5bdAQAAAAAAAAAAAAAAAAAAAABQSwUGAAAAAAEAAQBeAAAAZAAAAAAA";
+        for (name, base64) in [("mod.7z", locked_7z), ("mod.zip", locked_zip)] {
+            let said = why(name, base64);
+            assert!(said.contains("protected with a password. Unpack it yourself"), "{name}: {said}");
+        }
+        // Deflate64 in a 7z archive.
+        let odd = "N3q8ryccAASH6wtJLwAAAAAAAABiAAAAAAAAAJN0lzDlybEJACAMBMBVfgJ3ekhQCyMYwfUtskXSHdwdCudSvH3Ewc5poEmoofyX/9z/AQEEBgABCS8ABwsBAAEDBAEJDIMAAAgKAfa8FYQAAAUBGQsAAAAAAAAAAAAAABEbAHMAawBpAG4AXwBkAGkAcgAuAHYAcABrAAAAGQAUCgEAoppomy+W3QEVBgEAIICkgQAA";
+        let said = why("mod.7z", odd);
+        assert!(said.contains("cannot read (DEFLATE64). Unpack it yourself"), "{said}");
+    }
+
+    #[test]
+    fn the_rarer_ways_of_packing_a_zip_file_are_read() {
+        let ppmd = "UEsDBD8AAABiACaTm132vBWEJwAAAAADAAAMAAAAc2tpbl9kaXIudnBrBwBz8m8s6JzziDuM0g0Yi641gYI9pFgjGNhv4/2QAAAAAMS2t/YAUEsBAj8DPwAAAGIAJpObXfa8FYQnAAAAAAMAAAwAJAAAAAAAAAAggKSBAAAAAHNraW5fZGlyLnZwawoAIAAAAAAAAQAYAKKaaJsvlt0BAAAAAAAAAAAAAAAAAAAAAFBLBQYAAAAAAQABAF4AAABRAAAAAAA=";
+        let lzma = "UEsDBD8AAgAOACaTm132vBWENQAAAAADAAAMAAAAc2tpbl9kaXIudnBrFwEFAF0AEAAAADoaCM522XbTk87gbFx15AYKDfYR6Yf2VoDzP7WHA+ysge2aW2IFf/ytiABQSwECPwM/AAIADgAmk5td9rwVhDUAAAAAAwAADAAkAAAAAAAAACCApIEAAAAAc2tpbl9kaXIudnBrCgAgAAAAAAABABgAoppomy+W3QEAAAAAAAAAAAAAAAAAAAAAUEsFBgAAAAABAAEAXgAAAF8AAAAAAA==";
+        for base64 in [ppmd, lzma] {
+            let (dir, path) = made_with_7_zip("mod.zip", base64);
+            let found = extract_vpks(&path, &dir.path().join("out"), Limits::default()).unwrap();
+            assert_eq!(fs::read(&found[0].file).unwrap(), b"the same words again and again. ".repeat(24));
+        }
+    }
+
+    #[test]
+    fn archives_in_an_archive_are_opened_when_there_is_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let (red, blue) = (build_vpk(&[("models/x.vmdl_c", b"red")]), build_vpk(&[("models/x.vmdl_c", b"blue")]));
+        let packed = |name: &str, members: &[(&str, &[u8])]| {
+            let path = dir.path().join(name);
+            write_zip(&path, members);
+            fs::read(path).unwrap()
+        };
+        let (one, two) = (packed("1", &[("skin_dir.vpk", &red)]), packed("2", &[("pak01/skin_dir.vpk", &blue), ("readme.txt", b"hi")]));
+        let labels = |name: &str, members: &[(&str, &[u8])]| {
+            packed(name, members);
+            let out = dir.path().join(format!("{name} out"));
+            extract_vpks(&dir.path().join(name), &out, Limits::default()).map(|found| found.into_iter().map(|f| (f.archive_path, fs::read(f.file).unwrap())).collect::<Vec<_>>())
+        };
+        let mac = b"no archive at all".as_slice();
+        let both = labels("both.zip", &[("Red v1.2.zip", &one), ("Blue.zip", &two), ("__MACOSX/._Blue.zip", mac)]).unwrap();
+        assert_eq!(both, [("Red v1.2/skin_dir.vpk".to_string(), red.clone()), ("Blue/pak01/skin_dir.vpk".to_string(), blue.clone())]);
+        // A VPK outside is what the author means; the rest are extras.
+        let outside = labels("outside.zip", &[("skin_dir.vpk", &blue), ("old/Red.zip", &one)]).unwrap();
+        assert_eq!(outside, [("skin_dir.vpk".to_string(), blue)]);
+        // A broken one among them is left out; alone, it is said which.
+        let some = labels("some.zip", &[("Broken.zip", mac), ("Red.zip", &one)]).unwrap();
+        assert_eq!(some, [("Red/skin_dir.vpk".to_string(), red)]);
+        let none = labels("none.zip", &[("Broken.zip", mac)]).unwrap_err().to_string();
+        assert!(none.starts_with("could not read archive Broken.zip: it is incomplete or damaged"), "{none}");
+        // Not any deeper than that.
+        let deep = packed("deep", &[("inner.zip", &one)]);
+        assert!(matches!(labels("deeper.zip", &[("Deep.zip", &deep)]).unwrap_err(), Error::NoVpkFound(name) if name == "deeper.zip"));
+    }
+
+    #[test]
+    fn half_a_download_is_called_that() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, whole) in [("mod.7z", "N3q8ryccAASH6wtJLwAAAAAAAABiAAAAAAAAAJN0lzDlybEJACAMBMBVfgJ3ekhQCyMYwfUtskXSHdwdCudSvH3Ewc5poEmoofyX/9z/AQEEBgABCS8ABwsBAAEDBAEJDIMAAAgKAfa8FYQAAAUBGQsAAAAAAAAAAAAAABEbAHMAawBpAG4AXwBkAGkAcgAuAHYAcABrAAAAGQAUCgEAoppomy+W3QEVBgEAIICkgQAA"), ("mod.zip", "UEsDBD8AAABiACaTm132vBWEJwAAAAADAAAMAAAAc2tpbl9kaXIudnBrBwBz8m8s6JzziDuM0g0Yi641gYI9pFgjGNhv4/2QAAAAAMS2t/YAUEsBAj8DPwAAAGIAJpObXfa8FYQnAAAAAAMAAAwAJAAAAAAAAAAggKSBAAAAAHNraW5fZGlyLnZwawoAIAAAAAAAAQAYAKKaaJsvlt0BAAAAAAAAAAAAAAAAAAAAAFBLBQYAAAAAAQABAF4AAABRAAAAAAA=")] {
+            let (_dir, path) = made_with_7_zip(name, whole);
+            let bytes = fs::read(&path).unwrap();
+            fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+            let said = extract_vpks(&path, &dir.path().join("out"), Limits::default()).unwrap_err().to_string();
+            assert!(said.contains("incomplete or damaged") && said.ends_with("Download it again"), "{said}");
+        }
+    }
+
+    #[test]
+    fn names_in_a_zip_are_right_even_if_it_does_not_say_how_they_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mod.zip");
+        write_zip(&path, &[("Grün/ぶき_dir.vpk", b"x")]);
+        let mut bytes = fs::read(&path).unwrap();
+        // The flag that says "UTF-8" (0x0800), before the file and in the list at the end.
+        let flags: Vec<usize> = [(&b"PK\x03\x04"[..], 7), (&b"PK\x01\x02"[..], 9)].into_iter().map(|(mark, at)| bytes.windows(4).position(|w| w == mark).unwrap() + at).collect();
+        for at in flags {
+            assert_eq!(bytes[at] & 8, 8);
+            bytes[at] &= !8;
+        }
+        fs::write(&path, bytes).unwrap();
+        let found = extract_vpks(&path, &dir.path().join("out"), Limits::default()).unwrap();
+        assert_eq!(found[0].archive_path, "Grün/ぶき_dir.vpk");
+    }
+
+    #[test]
+    fn a_file_nobody_wants_is_not_in_the_way() {
+        // The way the readme is packed says 6 ("imploded"), which nothing here reads.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mod.zip");
+        let vpk = build_vpk(&[("models/x.vmdl_c", b"data")]);
+        write_zip(&path, &[("readme.txt", b"hello".as_slice()), ("skin_dir.vpk", &vpk)]);
+        let mut bytes = fs::read(&path).unwrap();
+        for (start, field) in [(b"PK\x03\x04", 8), (b"PK\x01\x02", 10)] {
+            let at = bytes.windows(4).position(|w| w == start).unwrap();
+            bytes[at + field..at + field + 2].copy_from_slice(&[6, 0]);
+        }
+        fs::write(&path, bytes).unwrap();
+        let found = extract_vpks(&path, &dir.path().join("out"), Limits::default()).unwrap();
+        assert_eq!(found.iter().map(|f| f.archive_path.as_str()).collect::<Vec<_>>(), ["skin_dir.vpk"]);
     }
 
     #[test]

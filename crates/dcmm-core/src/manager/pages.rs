@@ -28,11 +28,7 @@ impl Manager {
         }
         let library_changed = self.mods.len() != before;
 
-        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
-        let mut profiles_changed = false;
-        for profile in &mut self.profiles.profiles {
-            profiles_changed |= profile.reconcile(&ids);
-        }
+        let profiles_changed = self.reconcile();
         if library_changed {
             self.save_library()?;
         }
@@ -40,6 +36,13 @@ impl Manager {
             self.save_profiles()?;
         }
         Ok(())
+    }
+
+    /// Every profile has an entry for each mod of the library, and no other.
+    /// Returns whether one had to be changed.
+    pub(super) fn reconcile(&mut self) -> bool {
+        let ids: Vec<String> = self.mods.iter().map(|m| m.id.clone()).collect();
+        self.profiles.profiles.iter_mut().fold(false, |changed, profile| profile.reconcile(&ids) | changed)
     }
 
     /// Skins without a hero and mods for the interface are looked at again:
@@ -119,11 +122,11 @@ impl Manager {
         if changed || merged {
             self.save_library()?;
         }
+        self.drop_merged_folders(&gone);
+        self.merged_on_open = gone.len();
         if merged {
             self.save_profiles()?;
         }
-        self.merged_on_open = gone.len();
-        self.drop_merged_folders(&gone);
         Ok(())
     }
 
@@ -157,8 +160,8 @@ impl Manager {
         }
         let merged = self.merge_entries(&ids)?;
         self.save_library()?;
-        self.save_profiles()?;
         self.drop_merged_folders(&ids.iter().filter(|x| **x != merged.id).cloned().collect::<Vec<_>>());
+        self.save_profiles()?;
         log::info!("merged {} entries into \"{}\" ({})", ids.len(), merged.name, merged.id);
         Ok(merged)
     }

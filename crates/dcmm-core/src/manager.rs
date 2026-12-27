@@ -166,6 +166,8 @@ pub struct Manager {
     pub(crate) settings: Settings,
     pub(crate) mods: Vec<InstalledMod>,
     pub(crate) profiles: ProfilesState,
+    /// The lists as they are in their files; none while the library is opened.
+    saved: Option<Saved>,
     heroes: HeroTable,
     detected: Option<DetectedGame>,
     detect_attempted: bool,
@@ -173,7 +175,7 @@ pub struct Manager {
     /// Mods whose files could not be read, so that this is said once.
     index_failed: HashSet<String>,
     health: health::Checker,
-    fixes: FixesState,
+    pub(crate) fixes: FixesState,
     /// Entries merged into another one when the library was opened.
     merged_on_open: usize,
     /// Files that could not be read when the library was opened.
@@ -187,6 +189,16 @@ pub struct Manager {
     game_bar: Option<((i64, u64), Option<u32>)>,
 }
 
+/// What a new start would find. A change that cannot be saved is taken back to
+/// this, so that DCMM never shows, and never puts into the game, what it was
+/// not able to keep.
+struct Saved {
+    settings: Settings,
+    mods: Vec<InstalledMod>,
+    profiles: ProfilesState,
+    fixes: FixesState,
+}
+
 impl Manager {
     /// Opens (or initialises) the data folder.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
@@ -194,6 +206,8 @@ impl Manager {
         for dir in [paths.root().to_path_buf(), paths.store_dir(), paths.cache_dir()] {
             fs::create_dir_all(&dir).ctx("create folder", &dir)?;
         }
+        util::tidy_temp_files(paths.root());
+        util::keep_reserve(paths.root());
         let mut damaged = Vec::new();
         let settings = keeping::read::<Settings>(&paths.settings_file(), "settings", &mut damaged)?
             .unwrap_or_default()
@@ -230,6 +244,7 @@ impl Manager {
             settings,
             mods,
             profiles,
+            saved: None,
             heroes: HeroTable::builtin(),
             detected: None,
             detect_attempted: false,
@@ -245,10 +260,20 @@ impl Manager {
         };
         if manager.paths.files_ready() {
             manager.tidy_mods_dir();
-            manager.repair()?;
-            manager.merge_pages()?;
-            manager.look_again()?;
+            // What is put right here is put right again at the next start, so
+            // that it cannot be saved now is no reason not to open.
+            for step in [Manager::repair, Manager::merge_pages, Manager::look_again] {
+                if let Err(e) = step(&mut manager) {
+                    log::error!("the library is open, but a repair of it could not be saved: {e}");
+                }
+            }
         }
+        manager.saved = Some(Saved {
+            settings: manager.settings.clone(),
+            mods: manager.mods.clone(),
+            profiles: manager.profiles.clone(),
+            fixes: manager.fixes.clone(),
+        });
         manager.load_search();
         log::info!(
             "library opened at {}: {} mod(s), {} profile(s), active profile \"{}\"",
@@ -310,16 +335,52 @@ impl Manager {
             .ok_or_else(|| Error::ModNotFound(id.to_string()))
     }
 
-    pub(crate) fn save_library(&self) -> Result<()> {
-        util::write_json(&self.paths.library_file(), &self.mods)
+    pub(crate) fn save_library(&mut self) -> Result<()> {
+        util::write_json(&self.paths.library_file(), &self.mods).inspect_err(|_| self.take_back())?;
+        if let Some(saved) = &mut self.saved {
+            saved.mods.clone_from(&self.mods);
+        }
+        Ok(())
     }
 
-    pub(crate) fn save_profiles(&self) -> Result<()> {
-        util::write_json(&self.paths.profiles_file(), &self.profiles)
+    pub(crate) fn save_profiles(&mut self) -> Result<()> {
+        util::write_json(&self.paths.profiles_file(), &self.profiles).inspect_err(|_| self.take_back())?;
+        if let Some(saved) = &mut self.saved {
+            saved.profiles.clone_from(&self.profiles);
+        }
+        Ok(())
     }
 
-    fn save_fixes(&self) -> Result<()> {
-        util::write_json(&self.paths.fixes_file(), &self.fixes)
+    fn save_fixes(&mut self) -> Result<()> {
+        util::write_json(&self.paths.fixes_file(), &self.fixes).inspect_err(|_| self.take_back())?;
+        if let Some(saved) = &mut self.saved {
+            saved.fixes.clone_from(&self.fixes);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn save_settings(&mut self) -> Result<()> {
+        util::write_json(&self.paths.settings_file(), &self.settings).inspect_err(|_| self.take_back())?;
+        if let Some(saved) = &mut self.saved {
+            saved.settings.clone_from(&self.settings);
+        }
+        Ok(())
+    }
+
+    /// Takes back what was changed and is not in the files: a change that
+    /// failed, in the middle or while it was saved, leaves nothing behind.
+    pub fn take_back(&mut self) {
+        let Some(saved) = &self.saved else { return };
+        let changed = self.mods != saved.mods || self.profiles != saved.profiles || self.settings != saved.settings || self.fixes != saved.fixes;
+        if changed {
+            log::warn!("a change that did not get to its end is taken back");
+            self.settings.clone_from(&saved.settings);
+            self.mods.clone_from(&saved.mods);
+            self.profiles.clone_from(&saved.profiles);
+            self.fixes.clone_from(&saved.fixes);
+            // As at a start: the library may have got further than the profiles.
+            self.reconcile();
+        }
     }
 
     // -- settings ------------------------------------------------------------
@@ -359,7 +420,7 @@ impl Manager {
         } else {
             self.settings = settings;
         }
-        util::write_json(&self.paths.settings_file(), &self.settings)?;
+        self.save_settings()?;
         log::info!("settings saved");
         Ok(())
     }

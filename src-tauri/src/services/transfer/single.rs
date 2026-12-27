@@ -146,13 +146,13 @@ async fn single_try(
     };
     write_record(&record_path, &new_record).await;
 
-    let disk = |e: std::io::Error| Problem::Stop(failed(format!("could not write the download to disk: {e}"), false));
+    let disk = |e: std::io::Error| Problem::Stop(unwritable(&part_path, e));
     let file = if append {
         tokio::fs::OpenOptions::new().append(true).open(&part_path).await
     } else {
         tokio::fs::File::create(&part_path).await
     };
-    let mut file = file.map_err(|e| Problem::Stop(failed(format!("could not create {}: {e}", part_path.display()), false)))?;
+    let mut file = file.map_err(disk)?;
 
     let shown_total = binding_total.unwrap_or(job.size_hint);
     state.received = received;

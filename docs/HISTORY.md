@@ -4114,6 +4114,31 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.0.1: a full disk, odd archives and SOCKS5 proxies.** While the next features waited for
+a server, the things that nobody had ever tried for real were tried with the real program.
+
+- **A full disk.** A small disk was filled to the last byte, once the one with DCMM's data
+  and once the game's. A change that could not be saved gave a message and stayed in the
+  memory all the same: the core had the mod switched off, the window and the file had it
+  switched on, and the next change saved both. Now the core goes back to what is in the
+  files (`Manager::take_back`). A test lets the disk run full at every write in turn, for
+  19 kinds of changes, and compares what DCMM shows with what a new start finds.
+- That test found more. A mod was removed, or a kept version put back, with its files gone
+  and its entry still there. Both work like an update now: the old files go aside and
+  come back when the library cannot be saved.
+- On a full disk nothing could be removed either, because that has to be written down
+  first. So DCMM keeps 4 MB in `reserve.bin` and gives them up when it needs them. In the
+  game folder, what goes makes room before anything is written.
+- **Archives.** Every way 7-Zip and others have to pack one, 40 files. All kinds of 7z but
+  Deflate64 were read, and all of zip but PPMd and XZ, which were only switched off. A
+  password ended in "UnsupportedCompressionMethod", half a download in "Could not find
+  EOCD": both say now what to do. A zip that holds one zip per version said "no .vpk files
+  were found"; the archives inside are opened now, one level deep, when there is no VPK
+  beside them. Macs write names in UTF-8 without saying so.
+- **Proxies.** A SOCKS5 proxy never worked: the HTTP library has a switch for them that was
+  off, and without it speaks HTTP to every proxy, without a word.
+- **Another drive** for the mods was fine.
+
 **1.1.0: the second version on the Stable channel.** Asked for on 27 December, after reports
 of problems (1.0.0.27) and the check of all logs that were to come first. It is 1.0.0.30
 under another number: nothing in the program differs but the number and its notes.

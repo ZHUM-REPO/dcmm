@@ -326,6 +326,8 @@ pub fn read_file(path: &Path) -> Result<Package> {
 pub struct Shelf {
     dir: PathBuf,
     plugins: Vec<Plugin>,
+    /// The plugins as they are in their file.
+    saved: Vec<Plugin>,
 }
 
 impl Shelf {
@@ -338,7 +340,8 @@ impl Shelf {
         for damage in damages {
             log::warn!("plugins: the list was damaged; the file is kept as {}", damage.kept);
         }
-        Shelf { dir, plugins: list.unwrap_or_default() }
+        let plugins = list.unwrap_or_default();
+        Shelf { dir, saved: plugins.clone(), plugins }
     }
 
     pub fn all(&self) -> &[Plugin] {
@@ -349,8 +352,11 @@ impl Shelf {
         self.plugins.iter().find(|p| p.manifest.id == id).ok_or_else(|| wrong("This plugin is not there any more."))
     }
 
-    fn save(&self) -> Result<()> {
-        util::write_json(&self.dir.join("plugins.json"), &self.plugins)
+    /// A change that cannot be saved is taken back.
+    fn save(&mut self) -> Result<()> {
+        util::write_json(&self.dir.join("plugins.json"), &self.plugins).inspect_err(|_| self.plugins.clone_from(&self.saved))?;
+        self.saved.clone_from(&self.plugins);
+        Ok(())
     }
 
     fn folder(&self, id: &str) -> PathBuf {

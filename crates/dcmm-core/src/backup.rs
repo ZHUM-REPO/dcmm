@@ -103,15 +103,19 @@ impl Manager {
                 util::timestamp_for_filename(util::now_unix())
             ));
         }
+        // The record goes along: without it nobody knows what the files are.
+        util::write_json(&source.join(MOD_RECORD), old)?;
         // quiet: on another drive it is copied, and that says what is wrong.
         if util::patiently(|| fs::rename(source, &target)).is_err() {
             // Different drive: copy, then delete.
-            util::copy_dir(source, &target)?;
+            if let Err(e) = util::copy_dir(source, &target) {
+                util::discard_dir(&target);
+                return Err(e);
+            }
             if let Err(e) = util::remove_dir_if_exists(source) {
                 log::warn!("what was copied to {} is still there as well: {e}", target.display());
             }
         }
-        util::write_json(&target.join(MOD_RECORD), old)?;
         log::info!(
             "kept previous version of \"{}\" in {}",
             old.name,
@@ -199,41 +203,59 @@ impl Manager {
             .join(format!("{RESTORING}{}", util::new_id("r")));
         // quiet: on another drive it is copied, and that says what is wrong.
         if util::patiently(|| fs::rename(&backup_dir, &parked)).is_err() {
-            util::copy_dir(&backup_dir, &parked)?;
+            util::copy_dir(&backup_dir, &parked).inspect_err(|_| util::discard_dir(&parked))?;
             util::remove_dir_if_exists(&backup_dir)?;
         }
 
-        let swap = || -> Result<()> {
-            if let Some(current) = self.mods.iter().find(|m| m.id == restored.id) {
-                if live_dir.exists() {
-                    self.archive_mod_dir(current, &live_dir)?;
+        // The version that is there goes aside, and among the backups once the
+        // library has the other. Until then everything can go back.
+        let current = self.mods.iter().find(|m| m.id == restored.id).cloned();
+        let swap = || -> Result<Option<PathBuf>> {
+            let aside = match &current {
+                Some(current) => self.move_aside(&live_dir, Some(current))?,
+                None => {
+                    util::remove_dir_if_exists(&live_dir)?;
+                    None
                 }
-            } else {
-                util::remove_dir_if_exists(&live_dir)?;
+            };
+            if let Err(e) = util::patiently(|| fs::rename(&parked, &live_dir)) {
+                if let Some(aside) = &aside {
+                    self.move_back(aside, &live_dir);
+                }
+                return Err(Error::io("move into place", &live_dir, e));
             }
-            util::patiently(|| fs::rename(&parked, &live_dir)).ctx("move into place", &live_dir)
+            Ok(aside)
         };
-        if let Err(e) = swap() {
-            // Put the backup back where it was.
-            if parked.exists() {
+        let aside = match swap() {
+            Ok(aside) => aside,
+            Err(e) => {
                 util::put_back(&parked, &backup_dir);
+                return Err(e);
+            }
+        };
+
+        self.forget_index(&restored.id);
+        match self.mods.iter_mut().find(|m| m.id == restored.id) {
+            Some(slot) => *slot = restored.clone(),
+            None => self.mods.push(restored.clone()),
+        }
+        if let Err(e) = self.save_library() {
+            util::put_back(&live_dir, &backup_dir);
+            if let Some(aside) = &aside {
+                self.move_back(aside, &live_dir);
             }
             return Err(e);
         }
         util::discard_file(live_dir.join(MOD_RECORD));
-
-        match self.mods.iter_mut().find(|m| m.id == restored.id) {
-            Some(slot) => *slot = restored.clone(),
-            None => {
-                self.mods.push(restored.clone());
-                for profile in &mut self.profiles.profiles {
-                    profile.set_enabled(&restored.id, false);
-                }
-                self.save_profiles()?;
-            }
+        if let Some(aside) = &aside {
+            self.clear_replaced(aside);
         }
-        self.forget_index(&restored.id);
-        self.save_library()?;
+        if current.is_none() {
+            for profile in &mut self.profiles.profiles {
+                profile.set_enabled(&restored.id, false);
+            }
+            self.save_profiles()?;
+        }
         log::info!("restored backup {backup_id} of \"{}\"", restored.name);
         // A page has one entry: a version that comes back beside the entry
         // of its page (it was an entry of its own before 0.49.0) joins it.

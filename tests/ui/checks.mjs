@@ -503,6 +503,19 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?welcome&proxylogin", problems);
+  await check("setup: a proxy that refuses the password is said in one line", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    for (let i = 0; i < 6; i += 1) await setup.locator('button:has-text("Next")').click();
+    const line = setup.locator('.setup-summary li:has-text("The proxy wants a user name and password")');
+    await line.waitFor();
+    const text = await line.innerText();
+    expect(!text.includes("GameBanana") && !text.includes("internet connection"), text);
+    await page.keyboard.press("Escape");
+    await setup.waitFor({ state: "detached" });
+  });
+  await page.context().close();
+
   // ---- files of its own that were damaged ----------------------------------------
   page = await openApp(browser, "?damaged", problems);
   await check("damaged files: DCMM says at the start what it could not read and what it uses instead", async () => {
@@ -4784,6 +4797,15 @@ try {
   });
   await page.context().close();
 
+  page = await openApp(browser, "?proxylogin", problems);
+  await check("network: a proxy that refuses the password is named, not the connection", async () => {
+    await settingsSection(page, "Network");
+    await page.click('button:has-text("Check the connection")');
+    await page.locator('.net-list li:has-text("DCMM updates"):has-text("The proxy wants a user name and password, or refused the ones entered")').waitFor();
+    expect((await page.locator('.net-list li:has-text("cannot be reached")').count()) === 0, "nothing else is blamed");
+  });
+  await page.context().close();
+
   // ---- lists that are not there yet, or cannot be read ----------------------------------
   page = await openApp(browser, "?slowstore", problems);
   await check("lists: before a list was read nothing can be added to it, so nothing takes its place", async () => {
@@ -5892,6 +5914,24 @@ try {
     await page.waitForSelector('.dl-row:has-text("Noir Detective Haze")');
     await toLibraryList(page);
     expect((await page.locator(".selection-bar").count()) === 0, "leaving the page ends selection mode");
+  });
+  await page.context().close();
+
+  page = await openApp(browser, "?inuse=Midnight", withRefusals());
+  await check("selection: when one of the mods cannot be removed, the window shows which ones are gone", async () => {
+    await toLibraryList(page);
+    const before = await rowNames();
+    await page.click('.toolbar button:has-text("Select")');
+    const box = (name) => page.locator(`.mod-row:has-text("${name}") .row-select`);
+    await box("Neon Infernus").click();
+    await box("Midnight Haze").click();
+    await waitCount("2 mods selected");
+    await page.click('.selection-bar button:has-text("Remove (2)")');
+    await page.locator('.modal:has-text("Remove 2 mods?") button:has-text("Remove 2")').click();
+    await page.locator('.toast:has-text("a program has a file in it open")').waitFor();
+    await page.locator('.mod-row:has-text("Neon Infernus")').waitFor({ state: "detached" });
+    const left = await rowNames();
+    expect(left.length === before.length - 1 && left.includes("Midnight Haze"), `left: ${left}`);
   });
   await page.context().close();
 

@@ -374,13 +374,13 @@ async fn piece_try(
     let host = host_of(response.url().as_str());
     news.lock().unwrap_or_else(|p| p.into_inner()).server = Some(host.clone());
     let path = resume::piece_path(job.parts, job.file_id, index);
-    let disk = |e: std::io::Error| PieceProblem::Stop(failed(format!("could not write the download to disk: {e}"), false));
+    let disk = |e: std::io::Error| PieceProblem::Stop(unwritable(&path, e));
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
         .await
-        .map_err(|e| PieceProblem::Stop(failed(format!("could not create {}: {e}", path.display()), false)))?;
+        .map_err(disk)?;
     let mut stream = response.bytes_stream();
     let mut since = Instant::now();
     loop {

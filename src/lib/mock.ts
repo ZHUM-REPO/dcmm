@@ -2794,9 +2794,14 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   remove_mods: (a: { ids: string[] }) => {
     a.ids.forEach(need);
-    mods = mods.filter((m) => !a.ids.includes(m.id));
-    for (const p of profiles.profiles) p.entries = p.entries.filter((e) => !a.ids.includes(e.modId));
-    return changed();
+    // ?inuse=Noir: another program has a file of this mod open. Those before it are gone.
+    const held = mods.find((m) => a.ids.includes(m.id) && params.has("inuse") && m.name.includes(params.get("inuse") ?? ""));
+    const gone = held ? a.ids.slice(0, a.ids.indexOf(held.id)) : a.ids;
+    mods = mods.filter((m) => !gone.includes(m.id));
+    for (const p of profiles.profiles) p.entries = p.entries.filter((e) => !gone.includes(e.modId));
+    const after = changed();
+    if (held) throw { code: "invalid", message: `Windows does not let DCMM change C:\\DCMM\\mods\\${held.id}: a program has a file in it open. Close Deadlock, and folders of DCMM you have open, then try again.` };
+    return after;
   },
 
   player_get: () => player,
@@ -4009,9 +4014,10 @@ const commands: Record<string, (args: Args) => unknown> = {
   // ?blocked: GameBanana refuses this connection and Windows limits downloads.
   network_check: async () => {
     const bad = params.has("blocked");
-    // ?offline: no name can be looked up; ?walled: names are found, and nothing answers.
-    if (params.has("offline") || params.has("walled")) {
-      const result: Finding["result"] = params.has("offline") ? "names" : "connect";
+    // ?offline: no name can be looked up; ?walled: names are found, and nothing answers;
+    // ?proxylogin: the proxy refuses the password.
+    if (params.has("offline") || params.has("walled") || params.has("proxylogin")) {
+      const result: Finding["result"] = params.has("offline") ? "names" : params.has("walled") ? "connect" : "login";
       const hosts = { gamebanana: "gamebanana.com", pictures: "images.gamebanana.com", files: "files.gamebanana.com", stats: "api.deadlock-api.com", servers: "api.deadworks.net", updates: "raw.githubusercontent.com" };
       return [
         { id: "names", result: params.has("offline") ? "names" : "ok", ms: null, about: "gamebanana.com", status: null, detail: null },

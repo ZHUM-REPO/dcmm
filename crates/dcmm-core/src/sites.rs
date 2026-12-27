@@ -988,6 +988,8 @@ const MOST_SITES: usize = 40;
 pub struct Book {
     dir: PathBuf,
     sites: Vec<Site>,
+    /// The sites as they are in their file.
+    saved: Vec<Site>,
     /// The list that was asked for last: a page of the store asks often.
     open: Option<(String, Arc<Vec<SiteMod>>)>,
 }
@@ -1003,7 +1005,8 @@ impl Book {
         for damage in damages {
             log::warn!("sites: the list of mod sources was damaged; the file is kept as {}", damage.kept);
         }
-        Book { dir, sites: sites.unwrap_or_default(), open: None }
+        let sites = sites.unwrap_or_default();
+        Book { dir, saved: sites.clone(), sites, open: None }
     }
 
     pub fn all(&self) -> &[Site] {
@@ -1014,8 +1017,11 @@ impl Book {
         self.sites.iter().find(|s| s.key == key).ok_or_else(|| Error::invalid("This mod source is not there any more."))
     }
 
-    fn save(&self) -> Done<()> {
-        util::write_json(&self.dir.join("sites.json"), &self.sites)
+    /// A change that cannot be saved is taken back.
+    fn save(&mut self) -> Done<()> {
+        util::write_json(&self.dir.join("sites.json"), &self.sites).inspect_err(|_| self.sites.clone_from(&self.saved))?;
+        self.saved.clone_from(&self.sites);
+        Ok(())
     }
 
     /// Where its list is. The key is made of digits and letters here.

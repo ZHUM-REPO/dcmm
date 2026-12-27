@@ -189,7 +189,7 @@ export interface Ending {
 /** One result of the connection check. */
 export interface Finding {
   id: string;
-  result: "ok" | "slow" | "timeout" | "names" | "connect" | "tls" | "blocked" | "limited" | "server" | "http" | "restricted";
+  result: "ok" | "slow" | "timeout" | "names" | "connect" | "tls" | "login" | "blocked" | "limited" | "server" | "http" | "restricted";
   ms: number | null;
   about: string;
   status: number | null;

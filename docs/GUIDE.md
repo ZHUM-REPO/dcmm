@@ -37,7 +37,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   ticked and downloaded together. When a download holds several VPKs DCMM asks
   which of them to use; all of them stay stored, and the choice can be changed
   later. Archives (`.zip`, `.7z`, `.rar`) and bare `.vpk` files can also be
-  dropped on the window or added with "Add mod files".
+  dropped on the window or added with "Add mod files". Archives inside an archive are
+  opened, too, when there is no VPK beside them: some authors pack one per version.
 - **NSFW Shown, Hidden or Only**: the store's NSFW button is a list of the
   three. It lasts until DCMM is closed; Settings > Privacy & Content says what
   the store starts with, and whether pictures are blurred.
@@ -931,7 +932,9 @@ the game is closed.
   and moves your mods to another folder or drive. On Deadlock's drive the game
   folder uses links, so each mod is on the disk once. If the drive is not
   connected, DCMM says so and leaves the game folder alone. "Place again" puts
-  every mod into the game folder from scratch.
+  every mod into the game folder from scratch. DCMM keeps 4 MB of the
+  disk for itself (`reserve.bin`): when the disk is full it can still save your changes,
+  and take mods away to make room.
 - **Network**: Settings > Network checks whether every service DCMM uses can be
   reached and says what may be in the way, compares GameBanana's file servers
   and lets you choose the one to download from first, and connects through a

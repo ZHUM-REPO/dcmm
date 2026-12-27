@@ -13,14 +13,25 @@ impl Manager {
             )));
         }
         self.files_ready()?;
-        util::remove_dir_if_exists(&self.paths.mod_dir(id))?;
+        // The files only go aside until the library has forgotten the mod: when
+        // that cannot be saved, or a file is in use, the mod stays as it was.
+        let folder = self.paths.mod_dir(id);
+        let aside = self.move_aside(&folder, None)?;
         self.mods.retain(|m| m.id != id);
         self.index_cache.remove(id);
         self.health.forget(id);
         for profile in &mut self.profiles.profiles {
             profile.remove(id);
         }
-        self.save_library()?;
+        if let Err(e) = self.save_library() {
+            if let Some(aside) = &aside {
+                self.move_back(aside, &folder);
+            }
+            return Err(e);
+        }
+        if let Some(aside) = &aside {
+            self.clear_replaced(aside);
+        }
         self.save_profiles()?;
         if self.fixes.choices.remove(id).is_some() {
             self.save_fixes()?;
@@ -151,20 +162,12 @@ impl Manager {
         m.units.insert(to, unit);
         let updated = m.clone();
         self.save_library()?;
-        let path = self.paths.mod_dir(id).join(INDEX_FILE);
-        match index {
-            Some(mut index) if index.units.len() == count => {
-                let entries = index.units.remove(from);
-                index.units.insert(to, entries);
-                util::write_json(&path, &index)?;
-                self.index_cache.insert(id.to_string(), index);
-            }
-            _ => {
-                // Rebuilt from the VPKs the next time it is needed.
-                util::remove_file_if_exists(&path)?;
-                self.forget_index(id);
-            }
-        }
+        let index = index.filter(|index| index.units.len() == count).map(|mut index| {
+            let entries = index.units.remove(from);
+            index.units.insert(to, entries);
+            index
+        });
+        self.keep_index(id, index);
         log::info!(
             "mod \"{}\" ({id}): file #{} moved to #{} ({})",
             updated.name,
@@ -379,11 +382,7 @@ impl Manager {
         }
         let dir = self.paths.mod_dir(id);
         let index = self.index(id).ok().cloned().filter(|i| i.units.len() == m.units.len());
-        for i in &gone {
-            for name in std::iter::once(&m.units[*i].file).chain(m.units[*i].chunks.iter()) {
-                util::remove_file_if_exists(&dir.join(name))?;
-            }
-        }
+        let vpks: Vec<PathBuf> = gone.iter().flat_map(|i| std::iter::once(&m.units[*i].file).chain(&m.units[*i].chunks)).map(|name| dir.join(name)).collect();
         let keep = |i: usize| !gone.contains(&i);
         let reduced = index.map(|index| ModIndex { units: index.units.into_iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, e)| e).collect() });
         let m = self.get_mod_mut(id)?;
@@ -405,16 +404,10 @@ impl Manager {
         m.sync_files();
         let updated = m.clone();
         self.save_library()?;
-        match reduced {
-            Some(index) => {
-                util::write_json(&dir.join(INDEX_FILE), &index)?;
-                self.index_cache.insert(id.to_string(), index);
-            }
-            None => {
-                util::remove_file_if_exists(&dir.join(INDEX_FILE))?;
-                self.forget_index(id);
-            }
-        }
+        // Nothing needs them any more. One that is in use stays behind, until
+        // the mod is updated or removed.
+        vpks.iter().for_each(util::discard_file);
+        self.keep_index(id, reduced);
         self.health.forget(id);
         log::info!("mod \"{}\" ({id}): file {} removed with {} VPK(s)", updated.name, file.file_name, gone.len());
         Ok(updated)

@@ -39,8 +39,28 @@ impl Manager {
             let directory = vpk::read_directory(&dir.join(&unit.file))?;
             index.units.push(directory.entries.iter().map(IndexEntry::from).collect());
         }
-        util::write_json(&dir.join(INDEX_FILE), &index)?;
+        if let Err(e) = util::write_json(&dir.join(INDEX_FILE), &index) {
+            log::warn!("the list of files in the mod {id} could not be written: {e}");
+        }
         Ok(index)
+    }
+
+    /// Notes what is in a mod's VPKs now. Without an index, and when it cannot
+    /// be written, it is made from the VPKs the next time it is needed: an old
+    /// one would name the wrong files.
+    pub(super) fn keep_index(&mut self, id: &str, index: Option<ModIndex>) {
+        let path = self.paths.mod_dir(id).join(INDEX_FILE);
+        self.forget_index(id);
+        let written = index.as_ref().map(|index| util::write_json(&path, index));
+        if !matches!(written, Some(Ok(()))) {
+            util::discard_file(&path);
+        }
+        if let Some(Err(e)) = written {
+            log::warn!("the list of files in the mod {id} could not be written: {e}");
+        }
+        if let Some(index) = index {
+            self.index_cache.insert(id.to_string(), index);
+        }
     }
 
     pub(crate) fn forget_index(&mut self, id: &str) {

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.1.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.1.0.1. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -50,6 +50,8 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | Re-check the patch before every modded launch | Game updates replace `gameinfo.gi`. |
 | Another tool's lines between those markers stay, and where they are | The Deadworks launcher writes above the first `Game` line before each of its launches, and with mods on that one is DCMM's. Moving its lines out would have both rewrite the file for ever. |
 | Install into a staging folder, then swap | A failed or interrupted install leaves the previous version in place. |
+| What cannot be saved is taken back | The lists in memory are those a new start would find (`Manager::take_back`), and files that went aside come back. Otherwise the window and the game show something that is gone after the next start, or that a later change saves after all. |
+| 4 MB of room are kept in the data folder (`reserve.bin`) | On a full disk a mod can only be removed if that can be written down, and removing mods is what somebody does then. |
 | From archives, extract only `.vpk` members under names DCMM chooses | A crafted archive cannot write outside the mod's folder (path traversal). |
 | Download addresses are rebuilt from the file id; only GameBanana hosts are allowed | An install link or API response cannot point the downloader elsewhere. |
 | A `dcmm:` link only opens the mod's page | Nothing is installed without the user pressing Install. |
@@ -96,11 +98,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 682 tests pass (681 without RAR support) |
-| `cargo test -p dcmm` | 97 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 692 tests pass (691 without RAR support) |
+| `cargo test -p dcmm` | 99 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 389 interface checks pass |
+| `npm run test:ui` | 392 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

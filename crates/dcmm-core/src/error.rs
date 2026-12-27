@@ -49,6 +49,9 @@ pub enum Error {
     #[error("{path} is in use. Close Deadlock and try again.")]
     FileLocked { path: PathBuf },
 
+    #[error("the disk is full: there is no room left {place}. Make some room on it and try again.")]
+    DiskFull { place: String },
+
     #[error("invalid data in {path}: {source}")]
     Json {
         path: PathBuf,
@@ -81,6 +84,7 @@ impl Error {
             Error::ProfileNotFound(_) => "profile_not_found",
             Error::TooManyMods { .. } => "too_many_mods",
             Error::FileLocked { .. } => "file_locked",
+            Error::DiskFull { .. } => "disk_full",
             Error::Json { .. } => "bad_data",
             Error::Mismatch(_) => "mismatch",
             Error::Invalid(_) => "invalid",
@@ -93,11 +97,16 @@ impl Error {
 
     /// Builds an I/O error that remembers what we were doing and to which path.
     /// Sharing violations (the game holding a VPK open on Windows) are turned
-    /// into [`Error::FileLocked`] so the UI can tell the user to close the game.
+    /// into [`Error::FileLocked`] so the UI can tell the user to close the game,
+    /// and a full disk is said in plain words.
     pub fn io(action: &'static str, path: impl AsRef<Path>, source: std::io::Error) -> Self {
         let path = path.as_ref().to_path_buf();
         if is_lock_error(&source) {
             return Error::FileLocked { path };
+        }
+        if is_full(&source) {
+            log::warn!("could not {action} {}: {source}", path.display());
+            return Error::DiskFull { place: place_of(&path) };
         }
         Error::Io {
             action,
@@ -105,6 +114,28 @@ impl Error {
             source,
         }
     }
+}
+
+/// Which disk a file is on, in people's words: the drive's letter, or the folder
+/// where there are none. The file's own name is often one that only DCMM knows.
+fn place_of(path: &Path) -> String {
+    use std::path::{Component, Prefix};
+    let letter = match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => Some(char::from(letter).to_ascii_uppercase()),
+            _ => None,
+        },
+        _ => None,
+    };
+    match letter {
+        Some(letter) => format!("on drive {letter}:"),
+        None => format!("in {}", path.parent().unwrap_or(path).display()),
+    }
+}
+
+/// No room left on the disk, or in what an account may use of it.
+pub(crate) fn is_full(err: &std::io::Error) -> bool {
+    matches!(err.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded)
 }
 
 /// `ERROR_SHARING_VIOLATION` (32) and `ERROR_LOCK_VIOLATION` (33) on Windows,
@@ -127,5 +158,18 @@ pub(crate) trait IoContext<T> {
 impl<T> IoContext<T> for std::io::Result<T> {
     fn ctx(self, action: &'static str, path: impl AsRef<Path>) -> Result<T> {
         self.map_err(|e| Error::io(action, path, e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_named_by_its_letter_or_by_the_folder() {
+        let (path, place) = if cfg!(windows) { (r"\\?\d:\Mods\a\.index.json.1-2.tmp", "on drive D:") } else { ("/mods/a/.index.json.1-2.tmp", "in /mods/a") };
+        let full = Error::io("write", path, std::io::ErrorKind::StorageFull.into());
+        assert_eq!((full.code(), full.to_string()), ("disk_full", format!("the disk is full: there is no room left {place}. Make some room on it and try again.")));
+        assert_eq!(Error::io("write", path, std::io::ErrorKind::PermissionDenied.into()).code(), "io");
     }
 }

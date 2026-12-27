@@ -459,11 +459,13 @@ pub fn deploy(
         remove_files(addons, &left)?;
     }
     let coming: Vec<Coming> = targets.iter().filter(|t| !current.iter().any(|d| d.slot == t.slot && t.matches(d))).flat_map(|t| t.coming()).collect();
-    if !coming.is_empty() {
-        save_manifest(addons, &Manifest { coming, units: current.iter().chain(&broken).cloned().collect(), ..previous.clone() })?;
-    }
-
-    let result = run(addons, &targets, &mut current, &broken, prefer_link, &mut report);
+    // What goes makes room on a full disk, so it goes first.
+    let result = take_away(addons, &targets, &mut current, &broken, &mut report).and_then(|()| {
+        if !coming.is_empty() {
+            save_manifest(addons, &Manifest { coming, units: current.clone(), ..previous.clone() })?;
+        }
+        bring(addons, &targets, &mut current, prefer_link, &mut report)
+    });
 
     current.sort_by_key(|u| u.slot);
     let new_manifest = Manifest {
@@ -521,48 +523,41 @@ struct Move {
     to: DeployedUnit,
 }
 
-fn run(
-    addons: &Path,
-    targets: &[Target<'_>],
-    current: &mut Vec<DeployedUnit>,
-    broken: &[DeployedUnit],
-    prefer_link: bool,
-    report: &mut DeployReport,
-) -> Result<()> {
+/// Matches every target with the deployed unit that already holds its content
+/// (same mod, unit, source size and time), wherever it sits.
+fn reused(targets: &[Target<'_>], current: &[DeployedUnit]) -> Vec<Option<DeployedUnit>> {
+    let mut claimed = vec![false; current.len()];
+    let claim = |target: &Target<'_>| {
+        let index = (0..current.len()).find(|&i| !claimed[i] && target.matches(&current[i]))?;
+        claimed[index] = true;
+        Some(current[index].clone())
+    };
+    targets.iter().map(claim).collect()
+}
+
+/// Deletes what is no longer wanted. `current` is updated after every
+/// successful step so it always mirrors the disk.
+fn take_away(addons: &Path, targets: &[Target<'_>], current: &mut Vec<DeployedUnit>, broken: &[DeployedUnit], report: &mut DeployReport) -> Result<()> {
     // Leftovers of units whose files were tampered with, and of interrupted runs.
     for unit in broken {
         remove_files(addons, &unit.files)?;
         report.removed += 1;
     }
     clean_temp_files(addons);
-
-    // Match every target with the deployed unit that already holds its
-    // content (same mod, unit, source size and time), wherever it sits.
-    let mut claimed = vec![false; current.len()];
-    let reuse: Vec<Option<DeployedUnit>> = targets
-        .iter()
-        .map(|target| {
-            let index = (0..current.len()).find(|&i| !claimed[i] && target.matches(&current[i]))?;
-            claimed[index] = true;
-            Some(current[index].clone())
-        })
-        .collect();
-
-    // 1. Delete what is no longer wanted. `current` is updated after every
-    //    successful step so it always mirrors the disk.
-    let obsolete: Vec<DeployedUnit> = current
-        .iter()
-        .zip(&claimed)
-        .filter(|(_, claimed)| !**claimed)
-        .map(|(unit, _)| unit.clone())
-        .collect();
-    for unit in &obsolete {
+    let stay: Vec<DeployedUnit> = reused(targets, current).into_iter().flatten().collect();
+    for unit in current.clone().iter().filter(|unit| !stay.contains(unit)) {
         remove_files(addons, &unit.files)?;
         current.retain(|u| u != unit);
         report.removed += 1;
     }
+    Ok(())
+}
 
-    // 2. Units that only change slot are renamed. Going through temporary
+/// Puts what stays into its place, and what is new beside it.
+fn bring(addons: &Path, targets: &[Target<'_>], current: &mut Vec<DeployedUnit>, prefer_link: bool, report: &mut DeployReport) -> Result<()> {
+    let reuse = reused(targets, current);
+
+    // 1. Units that only change slot are renamed. Going through temporary
     //    names first makes swaps (1 <-> 2) work.
     let mut moves: Vec<Move> = Vec::new();
     for (target, reused) in targets.iter().zip(&reuse) {
@@ -624,7 +619,7 @@ fn run(
         return Err(e);
     }
 
-    // 3. Place everything that is new or changed.
+    // 2. Place everything that is new or changed.
     for (target, reused) in targets.iter().zip(&reuse) {
         if reused.is_some() {
             continue;

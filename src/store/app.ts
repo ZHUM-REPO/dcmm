@@ -568,6 +568,13 @@ export const useApp = create<AppStore>((set, get) => ({
     } catch (error) {
       logger.failed(`action "${key}" failed`, error);
       get().fail(error);
+      // It may have got half way, as when one mod of ten could not be removed.
+      if (get().phase === "ready") {
+        api
+          .getLibrary()
+          .then((library) => get().setLibrary({ ...library, applyError: library.deploy?.inSync === false ? get().library.applyError : null }))
+          .catch((e: unknown) => logger.debug("the library could not be asked for again", e));
+      }
       return undefined;
     } finally {
       set((s) => {

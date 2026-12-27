@@ -10,7 +10,9 @@ use crate::model::{
 };
 use crate::recolored::{PaintFrom, PaintRequest};
 use crate::testutil::{build_vpk, build_vpk_with, fake_game, write_zip};
-use crate::GamePaths;
+use crate::health::FixChoice;
+use crate::{util, GamePaths};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -637,6 +639,126 @@ fn an_update_that_was_cut_off_is_put_right_at_the_next_start() {
     w.reopen();
     assert_eq!(entries(&w), [name.as_str()]);
     assert_eq!(w.manager.list_mod_backups().len(), 1);
+}
+
+/// The names of all files in a folder and in the folders in it, with what is in them.
+fn everything_in(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    for entry in util::entries(folder) {
+        let (name, path) = (entry.file_name().to_string_lossy().into_owned(), entry.path());
+        if path.is_dir() {
+            out.extend(everything_in(&path).into_iter().map(|(inner, bytes)| (format!("{name}/{inner}"), bytes)));
+        } else {
+            out.insert(name, fs::read(path).unwrap());
+        }
+    }
+    out
+}
+
+/// Does something again and again while the disk runs full at every write it
+/// makes in turn, until it gets through. Whatever happened, DCMM shows what a new
+/// start finds, and every mod in the library has its files.
+fn on_a_disk_that_runs_full(what: &str, act: impl Fn(&mut World, &InstalledMod) -> crate::error::Result<()>) {
+    for fine in 0.. {
+        let mut w = World::new();
+        let old = w.zip_with("first", &[("models/heroes_staging/haze/a.vmdl_c", b"1")]);
+        let source = gb_source(7, 70, "first.zip", 1);
+        let meta = ModMeta { name: "First".into(), source: Some(source), ..Default::default() };
+        w.manager.install(&old, meta, None).unwrap();
+        // Another file of its page, and a mod with two VPKs.
+        let other = w.zip_with("first b", &[("models/heroes_staging/haze/b.vmdl_c", b"1b")]);
+        let first = w.manager.install(&other, ModMeta { name: "First".into(), source: Some(gb_source(7, 72, "first b.zip", 1)), ..Default::default() }, None).unwrap();
+        assert_eq!(first.files.len(), 2);
+        let two = w.downloads().join("second.zip");
+        write_zip(&two, &[("one_dir.vpk", &build_vpk(&[("models/b.vmdl_c", b"2")])), ("two_dir.vpk", &build_vpk(&[("models/b2.vmdl_c", b"2b")]))]);
+        w.manager.install(&two, ModMeta { name: "Second".into(), ..Default::default() }, None).unwrap();
+        w.manager.deploy().unwrap();
+        fs::remove_file(w.dir.path().join("data/reserve.bin")).unwrap();
+        util::full_disk::set(fine, 100);
+        let result = act(&mut w, &first);
+        let through = util::full_disk::set(0, 0) == 100;
+        if let Err(e) = &result {
+            assert_eq!(e.code(), "disk_full", "{what}, write {fine}: {e}");
+            w.manager.take_back();
+        }
+        let mods = w.dir.path().join("data/mods");
+        let state = |w: &World| {
+            // A version that was replaced goes among the backups at the next start.
+            let files: BTreeMap<_, _> = everything_in(&mods).into_iter().filter(|(name, _)| !name.starts_with(".replaced-")).collect();
+            (w.manager.mods().to_vec(), w.manager.profiles().clone(), w.manager.settings().clone(), w.manager.fixes.clone(), files)
+        };
+        let seen = state(&w);
+        w.reopen();
+        let found = state(&w);
+        // The list of what is in the VPKs is made again when it is not there.
+        let vpks = |files: &BTreeMap<String, Vec<u8>>| files.iter().filter(|(name, _)| !name.ends_with("/index.json")).map(|(name, bytes)| (name.clone(), util::hex(&bytes[bytes.len().saturating_sub(4)..]))).collect::<Vec<_>>();
+        assert_eq!(vpks(&seen.4), vpks(&found.4), "{what}, write {fine}: files");
+        assert!(seen.4.iter().all(|(name, bytes)| found.4.get(name) == Some(bytes)), "{what}, write {fine}: a list of the files is wrong");
+        assert_eq!((&seen.1, &seen.2, &seen.3), (&found.1, &found.2, &found.3), "{what}, write {fine}: profiles and settings");
+        assert_eq!(seen.0, found.0, "{what}, write {fine}: mods");
+        assert!(w.manager.mods().iter().all(|m| !w.manager.files_missing(m)), "{what}, write {fine}");
+        let known: Vec<&str> = w.manager.mods().iter().map(|m| m.id.as_str()).collect();
+        assert!(dir_entries(&mods).iter().all(|name| known.contains(&name.as_str())), "{what}, write {fine}: {:?}", dir_entries(&mods));
+        if through {
+            assert!(fine > 0 && result.is_ok(), "{what}: {result:?} after {fine} writes");
+            return;
+        }
+        assert!(fine < 40, "{what} never gets through");
+    }
+}
+
+#[test]
+fn a_change_that_cannot_be_saved_is_taken_back() {
+    on_a_disk_that_runs_full("switching a mod off", |w, m| w.manager.set_enabled(&m.id, false));
+    on_a_disk_that_runs_full("switching all off", |w, _| w.manager.set_all_enabled(false));
+    on_a_disk_that_runs_full("another order", |w, m| w.manager.reorder(&[w.manager.mods()[1].id.clone(), m.id.clone()]));
+    on_a_disk_that_runs_full("a new profile", |w, _| w.manager.create_profile("Other", None).and_then(|id| w.manager.set_active_profile(&id)));
+    on_a_disk_that_runs_full("a new name", |w, m| w.manager.patch_mod(&m.id, ModPatch { name: Some("Other".into()), ..Default::default() }).map(drop));
+    on_a_disk_that_runs_full("a setting", |w, _| w.manager.update_settings(Settings { launch_options: "-novid".into(), ..w.manager.settings().clone() }));
+    on_a_disk_that_runs_full("a choice about fixes", |w, m| w.manager.set_fix_choice(std::slice::from_ref(&m.id), FixChoice::Original));
+    on_a_disk_that_runs_full("a mod that waits for the game", |w, m| w.manager.mark_held(&m.id).and_then(|()| w.manager.release_held().map(drop)));
+    on_a_disk_that_runs_full("a group", |w, m| w.manager.set_groups(vec![crate::groups::Group { name: "Mine".into(), mods: vec![m.id.clone()], ..Default::default() }]));
+    on_a_disk_that_runs_full("another order of the VPKs in a mod", |w, _| {
+        let id = w.manager.mods()[1].id.clone();
+        w.manager.move_unit(&id, 1, 0).map(drop)
+    });
+    on_a_disk_that_runs_full("the other file of a mod", |w, m| w.manager.use_file(&m.id, "70").map(drop));
+    on_a_disk_that_runs_full("a page for a mod from disk that is there already", |w, _| {
+        let id = w.manager.mods()[1].id.clone();
+        let link = LinkRequest { source: gb_source(7, 0, "", 0), kind: LinkKind::Unverified, meta: ModMeta { name: "First".into(), ..Default::default() } };
+        let merged = w.manager.link_mod(&id, link).and_then(|_| w.manager.merge_page_of(&id));
+        if merged.is_err() {
+            // Two entries of one page become one at the next start, if not now.
+            util::full_disk::set(0, 0);
+            w.reopen();
+        }
+        merged.map(drop)
+    });
+    on_a_disk_that_runs_full("a profile somebody shared", |w, _| {
+        let shared = crate::share::SharedProfile { dcmm: 1, name: "Theirs".into(), about: String::new(), mods: vec![crate::share::SharedMod { model: "Mod".into(), item: 7, files: vec![70], name: "First".into() }] };
+        w.manager.import_share(&shared, "").map(drop)
+    });
+    on_a_disk_that_runs_full("other files for a mod from disk", |w, _| {
+        let path = w.downloads().join("other_dir.vpk");
+        fs::write(&path, build_vpk(&[("models/b3.vmdl_c", b"3")])).unwrap();
+        let part = LocalPartRef { label: "other_dir.vpk".into(), path: path.display().to_string() };
+        w.manager.replace_local(&ReplaceRequest { id: w.manager.mods()[1].id.clone(), parts: vec![part], ..Default::default() }).map(drop)
+    });
+    on_a_disk_that_runs_full("taking a file of a mod away", |w, m| w.manager.remove_file(&m.id, "70").map(drop));
+    on_a_disk_that_runs_full("taking a mod away", |w, m| w.manager.remove_mod(&m.id));
+    on_a_disk_that_runs_full("taking all away", |w, _| w.manager.clear_all().map(drop));
+    on_a_disk_that_runs_full("a new mod", |w, _| {
+        let zip = w.zip_with("third", &[("models/c.vmdl_c", b"3")]);
+        w.manager.install(&zip, ModMeta { name: "Third".into(), ..Default::default() }, None).map(drop)
+    });
+    on_a_disk_that_runs_full("a new version of a mod, and the old one back", |w, m| {
+        let zip = w.zip_with("newer", &[("models/heroes_staging/haze/a.vmdl_c", b"newer"), ("models/more.vmdl_c", b"4")]);
+        let meta = ModMeta { name: "First".into(), source: Some(gb_source(7, 71, "newer.zip", 2)), ..Default::default() };
+        w.manager.install_download(&zip, meta, Some(&m.id), Some("72"), true)?;
+        // The old version is kept as soon as it can be written down.
+        let kept = w.manager.list_mod_backups().into_iter().next().ok_or(crate::error::Error::DiskFull { place: String::new() })?;
+        w.manager.restore_mod_backup(&kept.id).map(drop)
+    });
 }
 
 #[test]

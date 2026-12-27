@@ -174,10 +174,13 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::create_dir_all(parent).ctx("create folder", parent)?;
     }
     let tmp = tmp_sibling(path);
-    {
-        let mut f = fs::File::create(&tmp).ctx("create", &tmp)?;
-        f.write_all(bytes).ctx("write", &tmp)?;
-        f.sync_all().ctx("flush", &tmp)?;
+    let mut written = write_through(&tmp, bytes);
+    if written.as_ref().is_err_and(crate::error::is_full) && use_reserve(path) {
+        written = write_through(&tmp, bytes);
+    }
+    if let Err(e) = written {
+        discard_file(&tmp);
+        return Err(Error::io("write", path, e));
     }
     if let Err(e) = patiently(|| fs::rename(&tmp, path)) {
         discard_file(&tmp);
@@ -188,6 +191,94 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
         return Err(Error::io("replace", path, e));
     }
     Ok(())
+}
+
+fn write_through(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = fs::File::create(path)?;
+    #[cfg(test)]
+    full_disk::look()?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
+/// A disk without room, for tests: writes of this thread fail.
+#[cfg(test)]
+pub(crate) mod full_disk {
+    use std::cell::Cell;
+    thread_local! { static WRITES: Cell<(u32, u32)> = const { Cell::new((0, 0)) } }
+
+    /// After `fine` more writes, `fail` of them do not work. Returns how many
+    /// of the last time are left.
+    pub fn set(fine: u32, fail: u32) -> u32 {
+        WRITES.replace((fine, fail)).1
+    }
+
+    pub fn look() -> std::io::Result<()> {
+        let (fine, fail) = WRITES.get();
+        match (fine, fail) {
+            (0, 0) => Ok(()),
+            (0, _) => {
+                WRITES.set((0, fail - 1));
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            _ => {
+                WRITES.set((fine - 1, fail));
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The room DCMM keeps for itself in its data folder. When the disk is full, it
+/// can still save what somebody changes, and above all take mods away.
+const RESERVE: &str = "reserve.bin";
+const RESERVE_BYTES: usize = if cfg!(test) { 4096 } else { 4 * 1024 * 1024 };
+
+/// Makes the reserve, unless it is there or the disk has no room for it. The
+/// bytes are of no pattern: a compressed folder would keep no room with others.
+pub fn keep_reserve(root: &Path) {
+    let file = root.join(RESERVE);
+    if fs::metadata(&file).is_ok_and(|m| m.len() == RESERVE_BYTES as u64) {
+        return;
+    }
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let bytes: Vec<u8> = (0..RESERVE_BYTES / 8)
+        .flat_map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()
+        })
+        .collect();
+    if let Err(e) = write_through(&file, &bytes) {
+        log::warn!("no room is kept for a full disk: {e}");
+        discard_file(&file);
+    }
+}
+
+/// Gives up the reserve of the data folder that a file is in. False if there
+/// is none (any more).
+fn use_reserve(path: &Path) -> bool {
+    let Some(file) = path.ancestors().skip(1).map(|dir| dir.join(RESERVE)).find(|file| file.is_file()) else { return false };
+    let gone = fs::remove_file(&file);
+    match &gone {
+        Ok(()) => log::warn!("the disk is full: DCMM uses the {} KB it had kept for this", RESERVE_BYTES / 1024),
+        Err(e) => log::warn!("the disk is full, and {} could not be removed: {e}", file.display()),
+    }
+    gone.is_ok()
+}
+
+/// Removes what a write left behind that was cut off: `.library.json.123-4.tmp`.
+pub fn tidy_temp_files(folder: &Path) {
+    for entry in entries(folder) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some((_, number)) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")).and_then(|n| n.rsplit_once('.')) else { continue };
+        let is_ours = number.split_once('-').is_some_and(|(process, n)| [process, n].iter().all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit())) && process != std::process::id().to_string());
+        if is_ours {
+            log::info!("removing {name}, left from a write that was cut off");
+            discard_file(entry.path());
+        }
+    }
 }
 
 /// Windows does not rename or delete a file while another program has it open,
@@ -436,8 +527,17 @@ pub fn link_or_copy(src: &Path, dst: &Path, prefer_link: bool) -> Result<Placed>
             ),
         }
     }
-    fs::copy(src, dst).ctx("copy", dst)?;
+    copy_whole(src, dst)?;
     Ok(Placed::Copied)
+}
+
+/// Copies a file. Half of one does not stay.
+fn copy_whole(src: &Path, dst: &Path) -> Result<()> {
+    if let Err(e) = fs::copy(src, dst) {
+        discard_file(dst);
+        return Err(Error::io("copy", dst, e));
+    }
+    Ok(())
 }
 
 /// Moves a file, falling back to copy + delete across drives.
@@ -450,7 +550,7 @@ pub fn move_file(src: &Path, dst: &Path) -> Result<()> {
     if fs::rename(src, dst).is_ok() {
         return Ok(());
     }
-    fs::copy(src, dst).ctx("copy", dst)?;
+    copy_whole(src, dst)?;
     patiently(|| fs::remove_file(src)).ctx("delete", src)?;
     Ok(())
 }
@@ -508,6 +608,46 @@ pub fn percent_encode(value: &str, keep: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_disk_costs_no_file_and_leaves_none_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, reserve) = (dir.path().join("store/a.json"), dir.path().join(RESERVE));
+        keep_reserve(dir.path());
+        assert_eq!(fs::metadata(&reserve).unwrap().len(), RESERVE_BYTES as u64);
+        atomic_write(&file, b"one").unwrap();
+        // The room that was kept is enough for this once...
+        full_disk::set(0, 1);
+        atomic_write(&file, b"two").unwrap();
+        assert_eq!((fs::read(&file).unwrap().as_slice(), reserve.exists()), (&b"two"[..], false));
+        // ...and then it is said what is wrong. What was there stays.
+        full_disk::set(0, 1);
+        let e = atomic_write(&file, b"three").unwrap_err();
+        assert_eq!(e.code(), "disk_full");
+        assert_eq!(e.to_string(), format!("the disk is full: there is no room left in {}. Make some room on it and try again.", file.parent().unwrap().display()));
+        assert_eq!((fs::read(&file).unwrap().as_slice(), entries(file.parent().unwrap()).len()), (&b"two"[..], 1));
+        // It comes back when there is room again, and only then.
+        full_disk::set(0, 1);
+        keep_reserve(dir.path());
+        assert!(!reserve.exists());
+        keep_reserve(dir.path());
+        assert!(reserve.exists());
+    }
+
+    #[test]
+    fn only_temp_files_of_a_write_that_was_cut_off_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = format!(".library.json.{}-7.tmp", std::process::id());
+        for name in [".library.json.1234567-12.tmp", &own, ".a.tmp", "library.json", "library.json.12-1.tmp", ".x.1-.tmp", ".x.12.tmp"] {
+            fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        tidy_temp_files(dir.path());
+        let mut left: Vec<String> = entries(dir.path()).iter().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        let mut wanted = vec![own, ".a.tmp".into(), ".x.1-.tmp".into(), ".x.12.tmp".into(), "library.json".into(), "library.json.12-1.tmp".into()];
+        wanted.sort();
+        assert_eq!(left, wanted);
+    }
 
     #[test]
     fn what_is_not_there_is_empty_and_no_fault() {

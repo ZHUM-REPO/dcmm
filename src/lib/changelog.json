@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.1.0.1",
+    "date": "2026-12-27",
+    "added": [
+      "Downloads that hold a zip, 7z or rar file for each version of the mod can be installed. Each of them counts as a folder, and you choose as usual."
+    ],
+    "changed": [
+      "DCMM keeps 4 MB of the disk for itself. When the disk is full it can still save your changes, and remove mods to make room.",
+      "When the disk is full, DCMM says so and names the drive.",
+      "When an archive cannot be read, DCMM says why and what to do: it needs a password, it is incomplete, or it is packed in a way DCMM does not know."
+    ],
+    "fixed": [
+      "A change that could not be saved, on a full disk for example, was still shown until DCMM was closed, and gone after that. It is taken back now, and a mod you were updating or removing gets its files back.",
+      "A SOCKS5 proxy works (Settings > Network). DCMM spoke to it as if it were one of the other kind, so nothing got through.",
+      "When a proxy refuses the user name or the password, DCMM says so. It told you to check your internet connection.",
+      "Zip files packed in two rarer ways (PPMd and XZ) are read.",
+      "Names in zip files made on a Mac are right: \"Grün\" became \"Gr├╝n\".",
+      "When one of several mods could not be removed, the ones that were gone stayed in the list."
+    ]
+  },
+  {
     "version": "1.1.0",
     "date": "2026-12-27",
     "added": [],

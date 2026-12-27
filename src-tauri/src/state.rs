@@ -128,7 +128,7 @@ impl AppState {
         let manager = self.manager.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let mut guard = lock(&manager);
-            f(&mut guard)
+            f(&mut guard).inspect_err(|_| guard.take_back())
         })
         .await
         .map_err(CmdError::internal)?
@@ -142,9 +142,13 @@ impl AppState {
         F: FnOnce(&mut Manager) -> dcmm_core::Result<()> + Send + 'static,
     {
         self.run(move |m| {
-            f(m)?;
+            let done = f(m);
+            if done.is_err() {
+                // It may have got half way: the game gets what was done.
+                m.take_back();
+            }
             let apply_error = apply_if_auto(m);
-            Ok(snapshot(m, apply_error))
+            done.map(|()| snapshot(m, apply_error))
         })
         .await
     }

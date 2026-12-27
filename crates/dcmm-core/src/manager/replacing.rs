@@ -15,14 +15,21 @@ pub(crate) const RESTORING: &str = ".restoring-";
 impl Manager {
     /// Moves a mod's folder out of the way, if there is one. `keep` is the mod
     /// as it was, when its files are to go among the backups later.
-    pub(super) fn move_aside(&self, folder: &Path, keep: Option<&InstalledMod>) -> Result<Option<PathBuf>> {
+    pub(crate) fn move_aside(&self, folder: &Path, keep: Option<&InstalledMod>) -> Result<Option<PathBuf>> {
         if !folder.exists() {
             return Ok(None);
         }
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let aside = folder.with_file_name(format!("{REPLACED}{name}"));
         util::remove_dir_if_exists(&aside)?;
-        util::patiently(|| fs::rename(folder, &aside)).ctx("move aside", folder)?;
+        util::patiently(|| fs::rename(folder, &aside)).map_err(|e| match e.raw_os_error() {
+            // Windows says "access denied" for a folder with an open file in it.
+            Some(5) if cfg!(windows) => Error::invalid(format!(
+                "Windows does not let DCMM change {}: a program has a file in it open. Close Deadlock, and folders of DCMM you have open, then try again.",
+                folder.display()
+            )),
+            _ => Error::io("move aside", folder, e),
+        })?;
         if let Some(old) = keep {
             if let Err(e) = util::write_json(&aside.join(MOD_RECORD), old) {
                 self.move_back(&aside, folder);
@@ -32,7 +39,7 @@ impl Manager {
         Ok(Some(aside))
     }
 
-    pub(super) fn move_back(&self, aside: &Path, folder: &Path) {
+    pub(crate) fn move_back(&self, aside: &Path, folder: &Path) {
         if let Err(e) = util::patiently(|| fs::rename(aside, folder)) {
             log::error!("{} could not go back to its place: {e}; DCMM tries again at its next start", aside.display());
             return;
@@ -41,7 +48,7 @@ impl Manager {
     }
 
     /// The new files are in the library: the old ones become a backup, or go.
-    pub(super) fn clear_replaced(&self, aside: &Path) {
+    pub(crate) fn clear_replaced(&self, aside: &Path) {
         let cleared = match util::read_json::<InstalledMod>(&aside.join(MOD_RECORD)) {
             Ok(Some(old)) => self.archive_mod_dir(&old, aside),
             Ok(None) => util::remove_dir_if_exists(aside),
@@ -62,6 +69,11 @@ impl Manager {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if let Some(folder) = name.strip_prefix(REPLACED) {
                 let live = path.with_file_name(folder);
+                if !live.exists() && self.damaged.is_empty() && !self.mods.iter().any(|m| self.paths.mod_dir(&m.id) == live) {
+                    log::info!("{folder} was removed: the files that were still in use go now");
+                    util::discard_dir(&path);
+                    continue;
+                }
                 // Which of the two does the library speak of?
                 let fits = |dir: &Path| {
                     let of = |m: &&InstalledMod| self.paths.mod_dir(&m.id) == live;

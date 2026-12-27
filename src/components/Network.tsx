@@ -42,6 +42,8 @@ function explain(f: Finding, proxy: boolean): { tone: "ok" | "warning" | "error"
       };
     case "tls":
       return { tone: "error", text: `The secure connection to ${f.about} failed`, help: "Something reads along on this connection (an antivirus that checks web traffic, or a company network), or the date and time of this PC are wrong." };
+    case "login":
+      return { tone: "error", text: "The proxy wants a user name and password, or refused the ones entered", help: "Enter them below, and use Test before saving." };
     case "blocked":
       return { tone: "error", text: `Access was refused (HTTP ${f.status})`, help: "The service, or something on the way to it, does not let you in. If you use a VPN, try without it or with another country." };
     case "limited":
@@ -88,6 +90,10 @@ export function troubles(found: Finding[], proxy: boolean): string[] {
   const rest = failed.filter((f) => !(names && f.result === "names"));
   for (const result of new Set(rest.map((f) => f.result))) {
     const same = rest.filter((f) => f.result === result);
+    if (result === "login") {
+      lines.push(`${explain(same[0], proxy).text}. ${explain(same[0], proxy).help ?? ""}`);
+      continue;
+    }
     const who = listed(same.map((f) => SERVICES[f.id]), same.length);
     const what =
       result === "timeout" ? `${who} did not answer in time`

@@ -285,9 +285,11 @@ pub fn write_vpk(path: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
         std::fs::create_dir_all(parent).ctx("create", parent)?;
     }
     let temp = path.with_extension(format!("vpk.tmp-{}", std::process::id()));
-    std::fs::write(&temp, &out).ctx("write", &temp)?;
-    util::patiently(|| std::fs::rename(&temp, path)).ctx("rename", path)?;
-    Ok(())
+    let written = std::fs::write(&temp, &out).ctx("write", &temp).and_then(|()| util::patiently(|| std::fs::rename(&temp, path)).ctx("rename", path));
+    if written.is_err() {
+        util::discard_file(&temp);
+    }
+    written
 }
 
 /// What went into a VPK made out of several.
@@ -397,7 +399,8 @@ pub fn join(parts: &[(PathBuf, Vec<PathBuf>)], out: &Path) -> Result<Joined> {
             let start = u64::from(location.offset) + if embedded { starts[*i] } else { 0 };
             from.seek(SeekFrom::Start(start)).ctx("read", source)?;
             let length = u64::from(location.length);
-            if std::io::copy(&mut from.take(length), &mut file).ctx("copy", source)? != length {
+            let copied = std::io::copy(&mut from.take(length), &mut file);
+            if copied.map_err(|e| Error::io("copy", if crate::error::is_full(&e) { &temp } else { source }, e))? != length {
                 return Err(bad(source, format!("{} runs past its end", location.entry.path)));
             }
         }

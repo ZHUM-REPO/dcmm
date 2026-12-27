@@ -399,12 +399,8 @@ impl Manager {
     }
 
     fn save_files_folder(&mut self, folder: Option<&Path>) -> Result<()> {
-        let before = self.settings.files_folder.clone();
         self.settings.files_folder = folder.map(|f| f.display().to_string());
-        if let Err(e) = util::write_json(&self.paths.settings_file(), &self.settings) {
-            self.settings.files_folder = before;
-            return Err(e);
-        }
+        self.save_settings()?;
         self.paths.set_files(folder);
         log::info!("mods, backups and downloads are kept in {}", self.paths.files().display());
         Ok(())
