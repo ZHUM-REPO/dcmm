@@ -90,8 +90,14 @@ async fn fetch(client: &reqwest::Client, source: &Source) -> CmdResult<(Vec<u8>,
             InGist::Card(bytes) => Ok((bytes, false)),
             InGist::At(url) => Ok((found(get(client, &url, None).await)?, false)),
         },
-        (Err(Trouble::Other(e)), Some(plain)) => {
-            log::info!("GitHub's API did not give a server card ({}), so the file itself is read", e.message);
+        // GitHub promises that whoever has the address of a secret gist can see
+        // it, but says so of its pages and not of its API.
+        (Err(trouble), Some(plain)) if source.gist || matches!(trouble, Trouble::Other(_)) => {
+            let why = match &trouble {
+                Trouble::Missing => "it knows no such page",
+                Trouble::Other(e) => &e.message,
+            };
+            log::info!("GitHub's API did not give a server card ({why}), so the file itself is read");
             Ok((found(get(client, plain, None).await)?, true))
         }
         (answer, _) => Ok((found(answer)?, false)),
@@ -160,6 +166,7 @@ mod tests {
             "/gist.githubusercontent.com/me/22222222222222222222/raw/3/server.json" => file("the large card"),
             "/api.github.com/gists/33333333333333333333" => "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
             "/gist.githubusercontent.com/me/33333333333333333333/raw/server.json" => file("a while ago"),
+            "/gist.githubusercontent.com/me/66666666666666666666/raw/server.json" => file("only on its page"),
             "/api.github.com/gists/44444444444444444444" => file(r#"{"files":{}}"#),
             "/api.github.com/repos/a/b/contents/now.json?ref=main" if asked.contains("application/vnd.github.raw+json") => file("now"),
             "/api.github.com/repos/a/b/contents/often.json?ref=main" => "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
@@ -194,6 +201,7 @@ mod tests {
         assert_eq!(read("https://gist.github.com/11111111111111111111").unwrap(), (b"the card".to_vec(), false));
         assert_eq!(read("https://gist.github.com/me/22222222222222222222").unwrap(), (b"the large card".to_vec(), false));
         assert_eq!(read("https://gist.github.com/me/33333333333333333333").unwrap(), (b"a while ago".to_vec(), true));
+        assert_eq!(read("https://gist.github.com/me/66666666666666666666").unwrap(), (b"only on its page".to_vec(), true));
         for (address, why) in [
             ("https://gist.github.com/me/44444444444444444444", "no server.json on this page"),
             ("https://gist.github.com/me/55555555555555555555", "no server card at this address"),

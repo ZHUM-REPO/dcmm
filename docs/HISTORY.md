@@ -4150,7 +4150,9 @@ find it in [SERVER-CARD.md](SERVER-CARD.md).
   message and no log line: `for_log` makes `gist.github.com` of it, errors of the web client
   are written down without their address, and the list shows it nowhere. A gist has many
   addresses, and the one behind "Raw" stays at an old version for ever, so what somebody
-  pastes becomes the address of the page.
+  pastes becomes the address of the page. GitHub promises that whoever has the address of a
+  secret gist sees it without a login, but it says so of the page. Should the API not know a
+  gist, the plain file is read.
 - A card can bring small mods with the file itself inside (`server_mods.rs`), because ZZ's
   mode hides a text of the game that makes no sense there. Deadworks has a way of its own
   for that, in which the game loads a file while it joins and drops it when it leaves; on
