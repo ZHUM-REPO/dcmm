@@ -61,6 +61,9 @@ test("crosshairs are shared once, liked once, and taken back by whoever shared t
   assert.deepEqual(first, { id: 1, new: true });
   assert.deepEqual((await post("/v1/crosshairs", { values: values(), by: by(2) })).body, { id: 1, new: false }, "the same one");
   await post("/v1/crosshairs", { values: values({ gap: 3.14159 }), by: by(2) });
+  // As far as the game's own menu goes.
+  assert.equal((await post("/v1/crosshairs", { values: values({ gap: -40, pipOutlineGap: 100, dotOutlineGap: 100, dotSize: 100 }), by: by(3) })).body.new, true);
+  assert.equal((await post("/v1/crosshairs/3/remove", { by: by(3) })).status, 200);
   for (const n of [1, 2, 2]) await post("/v1/crosshairs/1/like", { by: by(n), on: true });
   assert.deepEqual((await post("/v1/crosshairs/1/like", { by: by(1), on: false })).body, { likes: 1 });
   const liked = (await get("/v1/crosshairs?sort=liked")).body;

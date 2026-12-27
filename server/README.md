@@ -14,7 +14,7 @@ and DCMM goes on without it.
 | List | Kept |
 |---|---|
 | Reports of broken mods | The numbers of the mod and its file on GameBanana, what is wrong (one of five words), the game's version, the day. Deleted after 120 days |
-| Known files | A checksum of a VPK, and the numbers of the mod it came with |
+| Known files | A checksum of what is packed in a VPK, the numbers of the mod and its file on GameBanana, how many had it, the day |
 | Crosshairs | 21 values, the day, the number of likes |
 
 With a vote, a crosshair and a like there is a scrambled number, so that nobody counts

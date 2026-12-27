@@ -14,8 +14,8 @@ const share = [0, 1];
 const byte = [0, 255];
 const yes = [0, 1];
 export const VALUES = [
-  ["gap", -50, 100], ["width", 0, 100], ["height", 0, 100], ["pipOpacity", ...share], ["pipOutline", 0, 20], ["pipOutlineGap", 0, 20], ["pipOutlineOpacity", ...share],
-  ["pipGapStatic", ...yes], ["pipGapCollapse", ...yes], ["dotSize", 0, 100], ["dotOpacity", ...share], ["dotOutline", 0, 20], ["dotOutlineGap", 0, 20], ["dotOutlineOpacity", ...share],
+  ["gap", -50, 100], ["width", 0, 100], ["height", 0, 100], ["pipOpacity", ...share], ["pipOutline", 0, 20], ["pipOutlineGap", 0, 100], ["pipOutlineOpacity", ...share],
+  ["pipGapStatic", ...yes], ["pipGapCollapse", ...yes], ["dotSize", 0, 100], ["dotOpacity", ...share], ["dotOutline", 0, 20], ["dotOutlineGap", 0, 100], ["dotOutlineOpacity", ...share],
   ["red", ...byte], ["green", ...byte], ["blue", ...byte], ["outlineRed", ...byte], ["outlineGreen", ...byte], ["outlineBlue", ...byte], ["themed", ...yes],
 ];
 const WHOLE = /^(pipGap(Static|Collapse)|themed|(outline)?(red|green|blue))$/i;

@@ -19,7 +19,7 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
 <h2>What it keeps</h2>
 <ul>
 <li><strong>Reports of broken mods:</strong> the numbers of the mod and its file on GameBanana, what is wrong (for example "crashes the game"), the game's version, the day. They go after 120 days.</li>
-<li><strong>Which mod a file belongs to:</strong> a checksum of the file, and the numbers of the mod on GameBanana.</li>
+<li><strong>Which mod a file belongs to:</strong> a checksum of the file, the numbers of the mod and its file on GameBanana, how many had it, and the day.</li>
 <li><strong>Shared crosshairs:</strong> size, gap, color and the other values, the day, and the number of likes.</li>
 </ul>
 <p>With a report, a crosshair and a like there is also a scrambled number, so that nobody counts twice. DCMM makes another one for each thing you vote on; it does not say who you are, and two of them cannot be connected.</p>
