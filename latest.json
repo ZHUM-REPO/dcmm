@@ -1,12 +1,12 @@
 {
-  "version": "1.27.0",
-  "notes": "Report a problem: one file that shows what happened, a filled-in page on GitHub, and a line in the log for every error",
+  "version": "1.28.0",
+  "notes": "Community servers that run another version of Deadlock are marked, and DCMM says why a server turned the game away",
   "published": "2026-12-27",
   "installer": {
-    "name": "DCMM-1.27.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.27.0-setup.exe",
-    "size": 6810118,
-    "sha256": "7b532af0fcdea8cdc8973b369fc7087e9303350ce747105e493df9e92da0d57c"
+    "name": "DCMM-1.28.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.28.0-setup.exe",
+    "size": 6830697,
+    "sha256": "81463ab578a1a65a00ef4a7f363aff7259d5ccaff6850fc3f7a24402a186f148"
   },
-  "signature": "K8ZUNSHWe+x37UB2sGLnVdT2OVJyz33EkxSvJPTIE00ikClzMGj9XsPANar+6fubA4Bt1S3Wo9k0uEtehIx+Dw=="
+  "signature": "BOAzN3U4CoZmAI/33jcphwu0/GyGXTUfENlRhd18/gk7JwCR7yIHPQHW6FnAkQNmo9VDLsyWXO31QKhPAl4/Dw=="
 }
