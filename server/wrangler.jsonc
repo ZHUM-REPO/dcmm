@@ -1,0 +1,22 @@
+// What Cloudflare needs to know to run this server. Its database is made by
+// itself at the first deployment, and its tables at the first request.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "dcmm",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "dcmm" }],
+  // How often one address may ask and write in a minute. Cloudflare counts
+  // that for a moment; the server keeps no addresses.
+  "ratelimits": [
+    { "name": "READS", "namespace_id": "2701", "simple": { "limit": 120, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "2702", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // Once a day: votes that are too old go.
+  "triggers": { "crons": ["17 4 * * *"] },
+  // Only what the server itself writes down when it breaks. The other kind of
+  // log would hold who asked for what.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

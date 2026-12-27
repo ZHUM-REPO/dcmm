@@ -49,6 +49,11 @@ jobs:
       # so this also has to run before cargo touches that crate.
       - run: npm run build
 
+      # DCMM's own small server, against the SQLite that comes with Node.
+      - name: Server tests
+        run: npm test
+        working-directory: server
+
       - name: Core tests
         run: cargo test -p dcmm-core
 
