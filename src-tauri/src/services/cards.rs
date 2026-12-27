@@ -1,0 +1,187 @@
+//! Reads server cards: small files on somebody's web space that say where a
+//! server is right now (see [`dcmm_core::server_card`]).
+
+use crate::error::{CmdError, CmdResult};
+use crate::services::http::{self, Http};
+use crate::state::AppState;
+use dcmm_core::server_card::{self, Card, Source};
+use dcmm_core::util;
+use reqwest::Url;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// A card that was read for the list is good for so long there. Joining
+/// always reads it again.
+const GOOD_FOR: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Read {
+    #[serde(flatten)]
+    pub card: Card,
+    /// GitHub's API could not be asked, and what it gives out otherwise can
+    /// be five minutes old.
+    pub may_be_old: bool,
+}
+
+/// The cards that were read, by their address.
+#[derive(Default)]
+pub struct Cards(Mutex<HashMap<String, (Instant, Read)>>);
+
+impl Cards {
+    fn kept(&self, address: &str) -> Option<Read> {
+        let cards = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        cards.get(address).filter(|(at, _)| at.elapsed() < GOOD_FOR).map(|(_, read)| read.clone())
+    }
+}
+
+/// Why a card did not come.
+enum Trouble {
+    /// There is none.
+    Missing,
+    /// Another place may still have it.
+    Other(CmdError),
+}
+
+/// Reads the card at an address. `fresh`: what was read a moment ago does not count.
+pub async fn read(state: &AppState, address: &str, fresh: bool) -> CmdResult<Read> {
+    if let Some(read) = state.cards.kept(address).filter(|_| !fresh) {
+        return Ok(read);
+    }
+    let shown = server_card::for_log(address);
+    let source = server_card::source(address)?;
+    http::may_read_card(&source.url).map_err(CmdError::invalid)?;
+    let (proxy, password) = state.run(|m| Ok((m.settings().proxy.clone(), m.proxy_password()))).await?;
+    let client = Http::for_cards(&proxy, password.as_deref()).map_err(CmdError::internal)?;
+    let begun = Instant::now();
+    let (bytes, may_be_old) = fetch(&client, &source).await.inspect_err(|e| log::warn!("server card {shown}: not read after {} ms: {}", begun.elapsed().as_millis(), e.message))?;
+    let card = server_card::read(&bytes).inspect_err(|e| log::warn!("server card {shown}: refused: {e}"))?;
+    log::info!(
+        "server card {shown}: \"{}\" is {}, started {}, read in {} ms{}",
+        card.name,
+        card.address.as_deref().map_or("closed".to_string(), |a| format!("at {a}")),
+        card.started.map_or("at an unknown time".to_string(), util::local_stamp),
+        begun.elapsed().as_millis(),
+        if may_be_old { ", maybe from five minutes ago" } else { "" }
+    );
+    let read = Read { card, may_be_old };
+    state.cards.0.lock().unwrap_or_else(PoisonError::into_inner).insert(address.to_string(), (Instant::now(), read.clone()));
+    Ok(read)
+}
+
+/// The file, and whether it may be an old one.
+async fn fetch(client: &reqwest::Client, source: &Source) -> CmdResult<(Vec<u8>, bool)> {
+    let missing = || CmdError::new("not_found", "There is no server card at this address (any more). Ask whoever runs the server for the right one.");
+    match (get(client, &source.url, source.instead.is_some()).await, &source.instead) {
+        (Ok(bytes), _) => Ok((bytes, false)),
+        (Err(Trouble::Missing), _) => Err(missing()),
+        (Err(Trouble::Other(e)), None) => Err(e),
+        (Err(Trouble::Other(e)), Some(plain)) => {
+            log::info!("GitHub's API did not give a server card ({}), so the file itself is read", e.message);
+            match get(client, plain, false).await {
+                Ok(bytes) => Ok((bytes, true)),
+                Err(Trouble::Missing) => Err(missing()),
+                Err(Trouble::Other(e)) => Err(e),
+            }
+        }
+    }
+}
+
+/// For trials: a debug build asks this PC instead of the internet.
+fn for_trials(url: &Url) -> Url {
+    let here = std::env::var("DCMM_CARDS").ok().filter(|_| cfg!(debug_assertions));
+    here.and_then(|here| Url::parse(&format!("{here}/{}{}", url.host_str()?, &url[url::Position::BeforePath..])).ok()).unwrap_or_else(|| url.clone())
+}
+
+async fn get(client: &reqwest::Client, url: &Url, api: bool) -> Result<Vec<u8>, Trouble> {
+    let host = url.host_str().unwrap_or_default();
+    let fail = |message: String| Trouble::Other(CmdError::new("network", message));
+    let lost = |e: reqwest::Error| Trouble::Other(http::describe(&e, url.as_str()));
+    let mut request = client.get(for_trials(url)).timeout(PATIENCE).header("Cache-Control", "no-cache");
+    if api {
+        // The file as it is, instead of a description of it.
+        request = request.header("Accept", "application/vnd.github.raw+json").header("X-GitHub-Api-Version", "2022-11-28");
+    }
+    let mut response = request.send().await.map_err(lost)?;
+    match response.status().as_u16() {
+        200..=299 => {}
+        404 | 410 => return Err(Trouble::Missing),
+        403 | 429 => return Err(fail(format!("{host} does not want to be asked again right now. Try again later."))),
+        code => return Err(fail(format!("{host} answered with HTTP {code}."))),
+    }
+    let too_large = || fail("The file at this address is far too large for a server card.".into());
+    if response.content_length().is_some_and(|n| n > server_card::MOST_BYTES) {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(piece) = response.chunk().await.map_err(lost)? {
+        bytes.extend_from_slice(&piece);
+        if bytes.len() as u64 > server_card::MOST_BYTES {
+            return Err(too_large());
+        }
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dcmm_core::proxy::Proxy;
+    use std::io::{Read as _, Write as _};
+
+    /// The internet on this PC: each host is a folder.
+    fn answer(path: &str, asked: &str) -> String {
+        let file = |body: &str| format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        match path {
+            "/api.github.com/repos/a/b/contents/now.json?ref=main" if asked.contains("application/vnd.github.raw+json") => file("now"),
+            "/api.github.com/repos/a/b/contents/often.json?ref=main" => "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            "/raw.githubusercontent.com/a/b/main/often.json" => file("a while ago"),
+            "/cards.example.com/large.json" => file(&"x".repeat(server_card::MOST_BYTES as usize + 1)),
+            // Without saying how much it is.
+            "/cards.example.com/endless.json" => format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}", "x".repeat(200_000)),
+            "/cards.example.com/moved.json" => "HTTP/1.1 302 Found\r\nLocation: http://cards.example.com/x.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+        }
+    }
+
+    #[test]
+    fn a_card_is_read_in_the_way_that_shows_changes_at_once_and_never_too_much_of_it() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::env::set_var("DCMM_CARDS", format!("http://{}", listener.local_addr().unwrap()));
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut asked = [0u8; 4096];
+                let n = stream.read(&mut asked).unwrap();
+                let asked = String::from_utf8_lossy(&asked[..n]).into_owned();
+                let path = asked.split(' ').nth(1).unwrap_or_default();
+                // quiet: who has enough of it closes the connection.
+                let _ = stream.write_all(answer(path, &asked).as_bytes());
+            }
+        });
+        let client = Http::for_cards(&Proxy::default(), None).unwrap();
+        let read = |address: &str| tauri::async_runtime::block_on(fetch(&client, &server_card::source(address).unwrap()));
+        assert_eq!(read("https://github.com/a/b/blob/main/now.json").unwrap(), (b"now".to_vec(), false));
+        assert_eq!(read("https://github.com/a/b/blob/main/often.json").unwrap(), (b"a while ago".to_vec(), true));
+        for (address, why) in [
+            ("https://github.com/a/b/blob/main/gone.json", "no server card at this address"),
+            ("https://cards.example.com/gone.json", "no server card at this address"),
+            ("https://cards.example.com/large.json", "far too large"),
+            ("https://cards.example.com/endless.json", "far too large"),
+            ("https://cards.example.com/moved.json", "a location that is not allowed"),
+        ] {
+            let e = read(address).unwrap_err();
+            assert!(e.message.contains(why), "{address}: {}", e.message);
+        }
+    }
+
+    #[test]
+    fn a_card_is_only_read_over_https_and_never_at_home() {
+        for (address, may) in [("https://cards.example.com/a", true), ("http://cards.example.com/a", false), ("https://192.168.0.5/a", false), ("https://localhost/a", false), ("https://[::1]/a", false)] {
+            assert_eq!(http::may_read_card(&Url::parse(address).unwrap()).is_ok(), may, "{address}");
+        }
+    }
+}

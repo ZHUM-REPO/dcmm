@@ -2,7 +2,7 @@
 
 use crate::commands::game::start_through_steam;
 use crate::error::{CmdError, CmdResult};
-use crate::services::{hold, links};
+use crate::services::{cards, hold, http, links};
 use crate::state::AppState;
 use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
 use dcmm_core::community::{self, CommunityServer};
@@ -12,6 +12,7 @@ use dcmm_core::manager::PlayableMaps;
 use dcmm_core::deadlock_api::{self, Hero, HeroStat, Patch};
 use dcmm_core::lineups::{self, Book, Party};
 use dcmm_core::place::Place;
+use dcmm_core::server_card;
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -29,6 +30,8 @@ pub struct ServerStatus {
     pub online: bool,
     pub ping_ms: Option<u64>,
     pub info: Option<ServerInfo>,
+    /// For one with a card, which says nothing about whether it is on.
+    pub card: Option<cards::Read>,
     pub error: Option<String>,
 }
 
@@ -78,6 +81,15 @@ pub(super) async fn ask(address: &str, question: fn(Option<[u8; 4]>) -> Vec<u8>,
     }
 }
 
+/// What the card of a server says.
+async fn query_card(state: &AppState, address: String, fresh: bool) -> ServerStatus {
+    let (card, error) = match cards::read(state, &address, fresh).await {
+        Ok(card) => (Some(card), None),
+        Err(e) => (None, Some(e.message)),
+    };
+    ServerStatus { address, online: false, ping_ms: None, info: None, card, error }
+}
+
 async fn query_one(address: String) -> ServerStatus {
     let (ping_ms, info, error) = match ask(&address, a2s::info_request, false).await {
         Ok((ping, Response::Info(info))) => (Some(ping), Some(info), None),
@@ -87,32 +99,42 @@ async fn query_one(address: String) -> ServerStatus {
             (None, None, Some(reason))
         }
     };
-    ServerStatus { address, online: info.is_some(), ping_ms, info, error }
+    ServerStatus { address, online: info.is_some(), ping_ms, info, card: None, error }
 }
 
-/// The address of a server in what somebody typed or pasted.
+/// The address of a server, or of its card, in what somebody typed or pasted.
 #[tauri::command]
 pub fn server_address(text: String) -> CmdResult<String> {
+    if server_card::is_card(&text) {
+        let address = text.trim().to_string();
+        http::may_read_card(&server_card::source(&address)?.url).map_err(CmdError::invalid)?;
+        log::info!("the address of a server card: {}", server_card::for_log(&address));
+        return Ok(address);
+    }
     let (address, place) = Place::read(&text).inspect_err(|e| log::info!("not the address of a server: {e}"))?;
     log::info!("the address of a server: {address}{}", if matches!(place, Place::Steam(_)) { ", behind Valve's relays" } else { "" });
     Ok(address.to_string())
 }
 
-/// Queries name, map and player count of each server.
+/// Queries name, map and player count of each server, and reads the cards of
+/// those that have one. `fresh`: cards are read again even if that was a
+/// moment ago.
 #[tauri::command]
-pub async fn query_servers(addresses: Vec<String>) -> Vec<ServerStatus> {
+pub async fn query_servers(state: State<'_, AppState>, addresses: Vec<String>, fresh: bool) -> CmdResult<Vec<ServerStatus>> {
     let addresses: Vec<String> = addresses.into_iter().take(64).collect();
-    let results = futures_util::future::join_all(addresses.into_iter().map(query_one)).await;
+    let ask = async |address: String| if server_card::is_card(&address) { query_card(&state, address, fresh).await } else { query_one(address).await };
+    let results = futures_util::future::join_all(addresses.into_iter().map(ask)).await;
     let online = results.iter().filter(|r| r.online).count();
-    log::info!("server query: {online} of {} answered", results.len());
-    for status in results.iter().filter(|r| !r.online) {
+    let cards = results.iter().filter(|r| server_card::is_card(&r.address)).count();
+    log::info!("server query: {online} of {} answered; {cards} card(s), {} read", results.len() - cards, results.iter().filter(|r| r.card.is_some()).count());
+    for status in results.iter().filter(|r| !r.online && r.card.is_none()) {
         log::debug!(
             "server {} did not answer: {}",
-            status.address,
+            server_card::for_log(&status.address),
             status.error.as_deref().unwrap_or("unknown reason")
         );
     }
-    results
+    Ok(results)
 }
 
 /// The public list of community servers. Without the countries, which come
@@ -216,7 +238,7 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
                 Err(e) => log::debug!("server {at}: its address could not be looked up: {e}"),
             }
         }
-        watch_joining(&app, log, Joining::new(written), name);
+        watch_joining(&app, log, Joining::new(written), name, relayed);
     }
     Ok(())
 }
@@ -226,7 +248,7 @@ const JOINING: Duration = Duration::from_secs(4 * 60);
 
 /// Looks into the game's console log for what became of joining a server, and
 /// tells the player why it did not work.
-fn watch_joining(app: &AppHandle, mut log: ConsoleLog, mut joining: Joining, name: String) {
+fn watch_joining(app: &AppHandle, mut log: ConsoleLog, mut joining: Joining, name: String, relayed: bool) {
     let app = app.clone();
     let mine = app.state::<AppState>().visits.joined.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn(async move {
@@ -262,7 +284,7 @@ fn watch_joining(app: &AppHandle, mut log: ConsoleLog, mut joining: Joining, nam
                 Some(Outcome::Left) => return log::info!("joining \"{name}\": the game went somewhere else"),
                 Some(Outcome::Away(why)) => {
                     log::warn!("joining \"{name}\": the game could not stay there: {why:?}");
-                    return links::toast(&app, "warning", why.say(&name));
+                    return links::toast(&app, "warning", why.say(&name, relayed));
                 }
                 None => {}
             }

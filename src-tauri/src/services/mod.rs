@@ -13,6 +13,7 @@ pub mod net;
 pub mod pc;
 pub mod sessions;
 pub mod plugins;
+pub mod cards;
 pub mod scans;
 pub mod sites;
 pub mod steam_account;

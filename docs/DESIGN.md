@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.29.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.30.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -96,11 +96,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 672 tests pass (671 without RAR support) |
-| `cargo test -p dcmm` | 95 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 675 tests pass (674 without RAR support) |
+| `cargo test -p dcmm` | 97 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 381 interface checks pass |
+| `npm run test:ui` | 387 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.
@@ -189,6 +189,7 @@ Temporary files are now unique per write (test added).
 | The format is Deadlock Mod Manager's ("dmm-source" 1.0) | A site is made once and works in both programs. The format is documented for everybody; DCMM's reader is written from that description. |
 | A site is shown with all its addresses before it is added, and only these are asked | A file somebody else wrote decides where DCMM connects to. So the person sees it, a redirect is checked like the first address, and a change of the addresses stops the reading until somebody has looked again. |
 | Only https, only hosts with a name | A description cannot make DCMM ask the router or another machine at home. |
+| A server card is read over https only, up to 64 KB, at a click and never by a clock | It is a file on somebody else's web space that names an address the game goes to. The address has to pass the check a typed one does, and files the card names are handled like those of any community server. GitHub answers sixty times an hour without a login. |
 | Files of a community server only after somebody agreed to the list | Its host writes the names, the sizes and the address, so nobody but the player can say whether to trust them. Exactly the list that was shown is fetched. |
 | Such files also over http and from bare addresses, but never from the home network | Deadworks' format allows it, and the checksum comes from the server either way. Names are looked at again after they were looked up. |
 | A map of the game or one put there by hand is never replaced | The server's version may be right for that server only. |

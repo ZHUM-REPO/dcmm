@@ -73,6 +73,7 @@ pub struct AppState {
     pub launching: crate::services::vanilla::Launching,
     /// What community servers said they need.
     pub visits: crate::commands::servers::Visits,
+    pub cards: crate::services::cards::Cards,
     /// "Cancel" was pressed for the launch in progress.
     pub launch_cancel: std::sync::atomic::AtomicBool,
     /// The console log of the session that was started with a map.

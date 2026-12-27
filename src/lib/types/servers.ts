@@ -61,6 +61,22 @@ export interface ServerNeeds {
   host: string | null;
   /** The server uses more than it could name. */
   incomplete: boolean;
+  /** Deadlock is open, and looked for such files when it started. */
+  loaded: boolean;
+}
+
+/** The card of a server: a small file on the web that its host keeps, with
+ *  where the server is now. It does not say whether it still is there. */
+export interface ServerCard {
+  name: string;
+  /** `null`: the server is closed. */
+  address: string | null;
+  /** When it started, in Unix seconds. */
+  started: number | null;
+  map: string | null;
+  password: boolean;
+  /** GitHub could not be asked directly, so this can be from five minutes ago. */
+  mayBeOld: boolean;
 }
 
 /** How far the files of a server are. */
@@ -86,6 +102,8 @@ export interface ServerStatus {
   online: boolean;
   pingMs: number | null;
   info: ServerInfo | null;
+  /** For a server with a card, instead of an answer of its own. */
+  card: ServerCard | null;
   error: string | null;
 }
 

@@ -8,11 +8,13 @@
 
 use crate::commands::online::ask;
 use crate::error::{CmdError, CmdResult};
+use crate::services::cards;
 use crate::services::hold;
 use crate::services::http::{self, Http, CANCELLED};
 use crate::state::AppState;
 use dcmm_core::a2s::{self, Response};
 use dcmm_core::game::GamePaths;
+use dcmm_core::server_card;
 use dcmm_core::server_files::{self, Kind, Needs, Piece, Record, State, Trust};
 use dcmm_core::steamlog::LaunchLog;
 use dcmm_core::util;
@@ -73,6 +75,9 @@ pub struct ServerNeeds {
     pub host: Option<String>,
     /// The server uses more than it could name.
     pub incomplete: bool,
+    /// The game is open, and it looked into the folders for such files when
+    /// it started.
+    pub loaded: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,8 +114,12 @@ async fn with_record<T: Send + 'static>(state: &AppState, work: impl FnOnce(&Gam
     .map_err(|e| CmdError::new("internal", format!("the work on the files stopped: {e}")))?
 }
 
-/// What a server says it needs; `None`: it does not say.
-async fn needs_of(address: &str) -> Option<Needs> {
+/// What a server says it needs; `None`: it does not say. One with a card
+/// says it there.
+async fn needs_of(state: &AppState, address: &str) -> Option<Needs> {
+    if server_card::is_card(address) {
+        return cards::read(state, address, false).await.ok().and_then(|read| server_files::read(&read.card.rules));
+    }
     for _ in 0..2 {
         match ask(address, a2s::rules_request, true).await {
             Ok((_, Response::Rules(list))) => return server_files::read(&list),
@@ -127,7 +136,7 @@ async fn needs_of(address: &str) -> Option<Needs> {
 #[tauri::command]
 pub async fn servers_of_other_versions(state: TauriState<'_, AppState>, addresses: Vec<String>) -> CmdResult<Vec<String>> {
     let addresses: Vec<String> = addresses.into_iter().take(MOST_ASKED).collect();
-    let answers = futures_util::future::join_all(addresses.iter().map(|a| needs_of(a))).await;
+    let answers = futures_util::future::join_all(addresses.iter().map(|a| needs_of(&state, a))).await;
     let asked = addresses.len();
     let maps: Vec<(String, Vec<Piece>)> = addresses
         .into_iter()
@@ -159,12 +168,18 @@ pub async fn servers_of_other_versions(state: TauriState<'_, AppState>, addresse
 /// `None`: it does not say, so it is of another kind.
 #[tauri::command]
 pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> CmdResult<Option<ServerNeeds>> {
-    let Some(needs) = needs_of(&address).await else {
-        log::info!("server {address} does not say which files it needs");
+    let shown = server_card::for_log(&address);
+    let Some(needs) = needs_of(&state, &address).await else {
+        log::info!("server {shown} does not say which files it needs");
         return Ok(None);
     };
-    let (host, port) = a2s::parse_address(&address)?;
-    let at_home = tokio::net::lookup_host((host.trim_matches(['[', ']']), port)).await.is_ok_and(|mut found| found.any(|a| is_home(a.ip())));
+    // A card is on the internet, and what it names has to be there, too.
+    let at_home = if server_card::is_card(&address) {
+        false
+    } else {
+        let (host, port) = a2s::parse_address(&address)?;
+        tokio::net::lookup_host((host.trim_matches(['[', ']']), port)).await.is_ok_and(|mut found| found.any(|a| is_home(a.ip())))
+    };
     let mut asked = Asked { needs, interface: None, at_home };
     match state.http.json(INTERFACE_URL, Duration::from_secs(10 * 60)).await {
         Ok(answer) => match server_files::interface(&answer).filter(|(_, url)| http::is_allowed_host(url)) {
@@ -172,9 +187,9 @@ pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> C
                 asked.needs.pieces.push(piece);
                 asked.interface = Some(url);
             }
-            None => log::warn!("server {address}: Deadworks' answer about its interface files was not understood"),
+            None => log::warn!("server {shown}: Deadworks' answer about its interface files was not understood"),
         },
-        Err(e) => log::info!("server {address}: goes on without Deadworks' interface files: {}", e.message),
+        Err(e) => log::info!("server {shown}: goes on without Deadworks' interface files: {}", e.message),
     }
 
     let _one = state.visits.files.lock().await;
@@ -189,7 +204,7 @@ pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> C
         .map(|(p, s)| FileView { kind: p.kind, name: p.name.clone(), size: p.size, state: *s, offered: if p.kind == Kind::Interface { asked.interface.is_some() } else { from.is_some() } })
         .collect();
     log::info!(
-        "server {address} needs {} file(s), {} of them are here; they come from {}{}{}",
+        "server {shown} needs {} file(s), {} of them are here; they come from {}{}{}",
         files.len(),
         files.iter().filter(|f| f.state == State::Here).count(),
         from.as_ref().map_or("nowhere", |u| u.as_str()),
@@ -197,8 +212,15 @@ pub async fn server_needs(state: TauriState<'_, AppState>, address: String) -> C
         if files.iter().any(|f| f.state == State::OtherGame) { "; it runs another version of the game" } else { "" }
     );
     let incomplete = asked.needs.incomplete;
+    let loaded = state.run(|m| Ok(m.is_visiting())).await? && hold::game_process_async(&state.manager).await.is_some();
     state.visits.asked.lock().unwrap_or_else(PoisonError::into_inner).insert(address, asked);
-    Ok(Some(ServerNeeds { files, host: from.and_then(|u| u.host_str().map(str::to_string)), incomplete }))
+    Ok(Some(ServerNeeds { files, host: from.and_then(|u| u.host_str().map(str::to_string)), incomplete, loaded }))
+}
+
+/// Reads the card of a server again, right before joining it.
+#[tauri::command]
+pub async fn server_card(state: TauriState<'_, AppState>, address: String) -> CmdResult<cards::Read> {
+    cards::read(&state, &address, true).await
 }
 
 /// So long Steam may take to notice that the game was closed.
@@ -249,13 +271,13 @@ pub async fn fetch_server_files(app: AppHandle, state: TauriState<'_, AppState>,
         let told = Progress { address: address.clone(), name: piece.name.clone(), index, count: wanted.len(), received: 0, total: None, step: "download" };
         result = errand.fetch(piece, told).await;
         if let Err(e) = &result {
-            log::warn!("server {address}: {} was not fetched: {}", piece.name, e.message);
+            log::warn!("server {}: {} was not fetched: {}", server_card::for_log(&address), piece.name, e.message);
             break;
         }
     }
     util::discard_file(&errand.packed);
     if result.is_ok() {
-        log::info!("server {address}: {} file(s) fetched", wanted.len());
+        log::info!("server {}: {} file(s) fetched", server_card::for_log(&address), wanted.len());
     }
     result
 }

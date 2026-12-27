@@ -1,11 +1,11 @@
 // One server of a list: what it said about itself, and the way in.
 
-import { ChevronDown, ChevronUp, Copy, History, Lock, LogIn, Map as MapIcon, Package, Waypoints, Wifi, WifiOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, History, Lock, LogIn, Map as MapIcon, Package, Server, Waypoints, Wifi, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, copyText } from "../../lib/api";
-import { matchLength, plural } from "../../lib/format";
+import { dayAndTime, matchLength, plural } from "../../lib/format";
 import { useAsync } from "../../lib/hooks";
-import { isRelay } from "../../lib/serverAddress";
+import { isCard, isRelay } from "../../lib/serverAddress";
 import type { CommunityServer, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { Badge, Button, Spinner } from "../ui";
@@ -13,6 +13,8 @@ import { countryName } from "./countries";
 import type { JoinTarget, MapState } from "./joining";
 
 const BEHIND_RELAYS = "Valve's relays bring you to this server. It answers no questions from outside the game, so whether it is on shows when you join.";
+
+const HAS_A_CARD = "The host keeps a small file with where this server is now, its card. DCMM reads it again when you join. Whether the server is on shows then.";
 
 /** Who is on a server, asked for when the row is opened. */
 function Players({ address }: { address: string }) {
@@ -53,7 +55,7 @@ function Players({ address }: { address: string }) {
 }
 
 interface Props {
-  server: JoinTarget & { password?: boolean };
+  server: JoinTarget;
   /** Where it is asked, if not where it is joined. */
   askedAt?: string;
   /** Its own answer; missing while it was not asked. */
@@ -78,16 +80,21 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
   const up = s?.online ?? listed !== undefined;
   const now = s?.info ?? listed;
   const relay = isRelay(server.address);
+  const hasCard = isCard(askedAt);
+  const card = s?.card;
+  const closed = card?.address === null;
+  const known = hasCard ? HAS_A_CARD : relay ? BEHIND_RELAYS : null;
   return (
     <li className="server-entry">
       <div className={`server-row${up ? " online" : ""}`}>
-        <span className="server-state" title={relay ? BEHIND_RELAYS : s?.online ? "Online" : (s?.error ?? (listed ? "On the public list" : "Not queried yet"))}>
-          {relay ? <Waypoints size={18} aria-hidden /> : up ? <Wifi size={18} aria-hidden /> : <WifiOff size={18} aria-hidden />}
+        <span className="server-state" title={known ? known : s?.online ? "Online" : (s?.error ?? (listed ? "On the public list" : "Not queried yet"))}>
+          {relay ? <Waypoints size={18} aria-hidden /> : hasCard ? <Server size={18} aria-hidden /> : up ? <Wifi size={18} aria-hidden /> : <WifiOff size={18} aria-hidden />}
         </span>
         <div className="grow">
           <div className="row">
             <strong className="truncate">{server.name}</strong>
             {listed?.country && <Badge title={countryName(listed.country)}>{listed.country}</Badge>}
+            {closed && <Badge title="Its host has put into the card that the server is closed.">Closed</Badge>}
             {(s?.info?.password ?? server.password) && (
               <Badge tone="warning">
                 <Lock size={11} aria-hidden /> Password
@@ -105,10 +112,13 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
             )}
           </div>
           <div className="faint small truncate">
-            <span className="mono">{server.address}</span>
+            <span className="mono">{server.address || askedAt}</span>
             {/* The name the server reports, when you saved it under your own. */}
             {s?.info?.name && s.info.name !== server.name && !listed && ` · ${s.info.name}`}
             {now && ` · ${now.map || "unknown map"}`}
+            {card?.map && ` · ${card.map}`}
+            {/* Not that it is on: nobody tells when a server stops. */}
+            {card?.address && card.started !== null && ` · Started ${dayAndTime(card.started)}`}
             {s && !s.online && s.error && ` · ${s.error}`}
           </div>
           {map.state === "missing" && (
@@ -157,6 +167,7 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
           className="mini"
           aria-label={`Copy the command to join ${server.name}`}
           title="Copy the console command for friends"
+          disabled={!server.address}
           onClick={() =>
             void copyText(`connect ${server.address}`).then((ok) => toast(ok ? "success" : "error", ok ? `Copied "connect ${server.address}" for Deadlock's console (F7).` : "Could not copy to the clipboard"))
           }

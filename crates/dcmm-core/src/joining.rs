@@ -55,9 +55,11 @@ impl Why {
         })
     }
 
-    /// A sentence for the player.
-    pub fn say(&self, name: &str) -> String {
+    /// A sentence for the player. `relayed`: the server is behind Valve's
+    /// relays, where most get another address at every start.
+    pub fn say(&self, name: &str, relayed: bool) -> String {
         match self {
+            Why::Silence if relayed => format!("\"{name}\" did not answer. Either it is off, or it was started again and has another address now."),
             Why::Version => format!("\"{name}\" runs another version of Deadlock than you do, so your game could not stay on it. It works again when both have the same version: look for an update of the game, or wait until the server has it."),
             Why::Map => format!("The map on \"{name}\" is not the one you have, so your game could not stay on it."),
             Why::Password => format!("\"{name}\" wants another password."),
@@ -171,11 +173,12 @@ mod tests {
     #[test]
     fn a_server_with_another_version_turns_the_game_away() {
         assert_eq!(to_server().read(TURNED_AWAY), Some(Outcome::Away(Why::Version)));
-        assert!(Why::Version.say("Arena").starts_with("\"Arena\" runs another version of Deadlock"));
+        assert!(Why::Version.say("Arena", false).starts_with("\"Arena\" runs another version of Deadlock"));
         // Piece by piece, as the game writes it.
         let mut joining = to_server();
         let found: Vec<Outcome> = TURNED_AWAY.lines().filter_map(|line| joining.read(line)).collect();
         assert_eq!(found[0], Outcome::Away(Why::Version));
+        assert!(Why::Silence.say("Arena", true).contains("another address") && !Why::Silence.say("Arena", false).contains("address"));
         // The log of another server says nothing about this one.
         assert_eq!(Joining::new(["198.51.100.7:27015".to_string()]).read(TURNED_AWAY), None);
     }

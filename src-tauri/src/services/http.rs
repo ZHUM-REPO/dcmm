@@ -52,6 +52,15 @@ pub fn may_fetch(url: &reqwest::Url, at_home: bool) -> Result<(), String> {
     }
 }
 
+/// Whether a server card may be read here: like a file for a server that is
+/// not at home, and over a connection nobody can change it on.
+pub fn may_read_card(url: &reqwest::Url) -> Result<(), String> {
+    if url.scheme() != "https" {
+        return Err(format!("A server card is only read over https, and this leads to {}://{}.", url.scheme(), url.host_str().unwrap_or_default()));
+    }
+    may_fetch(url, false)
+}
+
 /// Looks names up and keeps only addresses on the internet.
 struct PublicNames;
 
@@ -120,11 +129,20 @@ impl Http {
     /// out to be there, unless the server itself is `at_home`. (With a proxy
     /// it is the proxy that looks names up.)
     pub fn for_servers(proxy: &Proxy, password: Option<&str>, at_home: bool) -> Result<reqwest::Client, reqwest::Error> {
+        Self::careful(proxy, password, at_home, move |url| may_fetch(url, at_home))
+    }
+
+    /// The same for the card of a server.
+    pub fn for_cards(proxy: &Proxy, password: Option<&str>) -> Result<reqwest::Client, reqwest::Error> {
+        Self::careful(proxy, password, false, may_read_card)
+    }
+
+    fn careful(proxy: &Proxy, password: Option<&str>, at_home: bool, may: impl Fn(&reqwest::Url) -> Result<(), String> + Send + Sync + 'static) -> Result<reqwest::Client, reqwest::Error> {
         let redirects = reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() >= 5 {
                 return attempt.error("too many redirects");
             }
-            match may_fetch(attempt.url(), at_home) {
+            match may(attempt.url()) {
                 Ok(()) => attempt.follow(),
                 Err(why) => attempt.error(why),
             }

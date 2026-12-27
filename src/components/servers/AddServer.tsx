@@ -1,7 +1,7 @@
 // A server for one's own list: a new one, or other details for one in it.
 
 import { useState } from "react";
-import { bareAddress, isRelay } from "../../lib/serverAddress";
+import { bareAddress, isCard, isRelay } from "../../lib/serverAddress";
 import { useApp } from "../../store/app";
 import { Button, Modal } from "../ui";
 
@@ -18,6 +18,16 @@ interface Props {
   /** Whether it is in the list now. */
   onSave: (typed: Typed) => Promise<boolean>;
   onClose: () => void;
+}
+
+/** What an address is, and what comes with it. */
+function about(address: string): string {
+  if (isCard(address)) return "The address of the server's card: a small file in which the host keeps where the server is now. DCMM reads it each time you join, so this stays right.";
+  if (!isRelay(address)) {
+    return "A name or an IP, with port 27015 if you give none; a Steam address such as [A:1:3481551874:53236]; or the https address of the server's card, if the host gave you one.";
+  }
+  if (address.startsWith("[A:")) return "A Steam address: Valve's relays bring you to the server. It gets a new one at every start, so ask the host for it again when you cannot get there.";
+  return "A Steam address that stays the same: Valve's relays bring you to the server.";
 }
 
 export function AddServer({ before, onSave, onClose }: Props) {
@@ -58,14 +68,8 @@ export function AddServer({ before, onSave, onClose }: Props) {
       >
         <label className="field">
           <span className="field-label">Address</span>
-          <input className="input mono" autoFocus spellCheck={false} placeholder="203.0.113.10:27015 or [A:1:…]" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <span className="field-hint">
-            {!relay
-              ? "A name or an IP, with port 27015 if you give none; or a Steam address such as [A:1:3481551874:53236]. The command for the game's console, connect …, is fine, too."
-              : bare.startsWith("[A:")
-                ? "A Steam address: Valve's relays bring you to the server. It gets a new one at every start, so ask the host for it again when you cannot get there."
-                : "A Steam address that stays the same: Valve's relays bring you to the server."}
-          </span>
+          <input className="input mono" autoFocus spellCheck={false} placeholder="203.0.113.10:27015, [A:1:…] or https://…" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <span className="field-hint">{about(bare)}</span>
         </label>
         <label className="field">
           <span className="field-label">Name (optional)</span>

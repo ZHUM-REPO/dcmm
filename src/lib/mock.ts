@@ -16,7 +16,7 @@ import { pluginMock } from "./mockPlugins";
 import { type SiteRequest, siteMock } from "./mockSites";
 import { isUnchanged, type Recolor } from "./recolor";
 import { scanWords } from "./scans";
-import { bareAddress, isRelay } from "./serverAddress";
+import { bareAddress, isCard, isRelay } from "./serverAddress";
 import type {
   EffectChoices,
   Ending,
@@ -140,6 +140,7 @@ import type {
   Scan,
   ReplaceRequest,
   ServerFile,
+  ServerCard,
   ServerNeeds,
   ServerStatus,
   ServerTime,
@@ -486,6 +487,7 @@ const joined: string[] = [];
 /** The passwords that went along, and the servers that were asked something. */
 const joinPasswords: (string | null)[] = [];
 const askedServers: string[] = [];
+const cardsRead: string[] = [];
 /** The maps Deadlock was asked to open. */
 const launchedMaps: (string | null)[] = [];
 // The checks see the game open and close sooner; ?nowatch: the interface
@@ -568,6 +570,10 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
   joined,
   joinPasswords,
   askedServers,
+  cardsRead,
+  get cards() {
+    return cards;
+  },
   /** A video setting is changed in the game's own menu; null reads one. */
   videoInGame: (name: string, value: string | null) => {
     if (value !== null) gameVideo.set(name, value);
@@ -2313,11 +2319,28 @@ const serverNeeds: Record<string, ServerNeeds> = {
     ],
     host: "files.jumpschool.example",
     incomplete: false,
+    loaded: false,
   },
-  "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false },
-  "203.0.113.27:27015": { files: [{ kind: "map", name: "dl_midtown", size: 1_231_000_000, state: "otherGame", offered: true }], host: "dl.example.com", incomplete: false },
-  "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false },
+  "203.0.113.24:27015": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false },
+  "203.0.113.27:27015": { files: [{ kind: "map", name: "dl_midtown", size: 1_231_000_000, state: "otherGame", offered: true }], host: "dl.example.com", incomplete: false, loaded: false },
+  "203.0.113.26:27015": { files: [{ kind: "addon", name: "tag_hats", size: 900_000, state: "here", offered: true }], host: "dl.example.com", incomplete: false, loaded: false },
+  // The mode of this one shows windows of its own; what it needs stands in its card.
+  "https://cards.example.com/harbor.json": { files: [{ ...deadworksOwn }], host: null, incomplete: false, loaded: false },
 };
+/** The cards of servers, by address. The checks write another one as a host would. */
+const cards: Record<string, ServerCard | string> = {
+  "https://cards.example.com/harbor.json": { name: "Harbor defense", address: "[A:1:3481551874:53236]", started: Math.floor(Date.now() / 1000) - 40 * 60, map: "dl_midtown", password: false, mayBeOld: false },
+  "https://github.com/some-one/cards/blob/main/arena.json": { name: "Arena with a password", address: "arena.example.com:27016", started: null, map: null, password: true, mayBeOld: true },
+  "https://cards.example.com/closed.json": { name: "Weekend server", address: null, started: null, map: null, password: false, mayBeOld: false },
+  "https://cards.example.com/newer.json": "This server card is for a newer DCMM than yours. Update DCMM, then try again.",
+  "https://cards.example.com/broken.json": "The file at this address is not a server card: it cannot be read (EOF while parsing an object at line 3 column 0).",
+  "https://cards.example.com/large.json": "The file at this address is far too large for a server card.",
+};
+function readCard(address: string): ServerCard {
+  const card = cards[address] ?? "There is no server card at this address (any more). Ask whoever runs the server for the right one.";
+  if (typeof card === "string") throw { code: "invalid", message: card };
+  return structuredClone(card);
+}
 let serverFetchStopped = false;
 
 const communityServers: CommunityServer[] = [
@@ -2359,6 +2382,7 @@ const stores = new Map<string, unknown>([
     { id: "srv-2", name: "Practice Range EU", address: "play.example.org:27016" },
     { id: "srv-3", name: "Old test server", address: "198.51.100.7:27015" },
     { id: "srv-4", name: "Blue lane with friends", address: "[A:1:3481551874:53236]" },
+    { id: "srv-5", name: "Harbor defense", address: "[A:1:3481551874:53230]", askedAt: "https://cards.example.com/harbor.json", seenAt: Math.floor(Date.now() / 1000) - 26 * 3600 },
   ]],
 ]);
 
@@ -4145,32 +4169,45 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   server_address: (a: { text: string }) => {
     const address = bareAddress(a.text);
-    if (isRelay(address)) return address;
+    if (isCard(address) && !address.startsWith("https://")) throw { code: "invalid", message: `"${address}" cannot be the address of a server card: it has to begin with https://.` };
+    if (isCard(address) || isRelay(address)) return address;
     if (/^\[[AG]:\d/.test(address)) throw { code: "invalid", message: `"${address}" is not a server's Steam address. One looks like [A:1:3481551874:53236], with nothing before or after it.` };
     if (address.startsWith("[U:")) throw { code: "invalid", message: `"${address}" is the Steam ID of a player, not the address of a server. A server's looks like [A:1:3481551874:53236].` };
     if (/^(\[[0-9a-f.]*:[0-9a-f:.]*\]|[\w.-]+)(:\d+)?$/i.test(address)) return address;
     throw { code: "invalid", message: `"${address}" is not the address of a server. One looks like 203.0.113.10:27015 or play.example.com.` };
+  },
+  server_card: async (a: { address: string }): Promise<ServerCard> => {
+    await delay(150);
+    cardsRead.push(a.address);
+    return readCard(a.address);
   },
   close_for_server: async () => {
     await delay(300);
     gameRunning = false;
     return null;
   },
-  query_servers: async (a: { addresses: string[] }): Promise<ServerStatus[]> => {
+  query_servers: async (a: { addresses: string[]; fresh: boolean }): Promise<ServerStatus[]> => {
     await delay(500);
     askedServers.push(...a.addresses);
-    return a.addresses.map((address, i) => {
+    return a.addresses.map((address, i): ServerStatus => {
+      if (isCard(address)) {
+        try {
+          return { address, online: false, pingMs: null, info: null, card: readCard(address), error: null };
+        } catch (e) {
+          return { address, online: false, pingMs: null, info: null, card: null, error: (e as { message: string }).message };
+        }
+      }
       const listed = communityServers.findIndex((s) => s.askedAt === address);
       if (listed >= 0) {
         const s = communityServers[listed];
         // One of them does not answer, and one asks for a password.
-        if (listed === 5 || s.atHome) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
-        return { address, online: true, pingMs: [48, 131, 22, 210, 96, 0, 65, 174][listed] ?? 80, info: { name: s.name, map: s.map, folder: "citadel", game: "Deadlock", players: s.players, maxPlayers: s.maxPlayers, bots: s.bots, password: listed === 3, vac: false, version: "6.7.1", keywords: null }, error: null };
+        if (listed === 5 || s.atHome) return { address, online: false, pingMs: null, info: null, card: null, error: "no reply (offline, or queries are blocked)" };
+        return { address, online: true, pingMs: [48, 131, 22, 210, 96, 0, 65, 174][listed] ?? 80, info: { name: s.name, map: s.map, folder: "citadel", game: "Deadlock", players: s.players, maxPlayers: s.maxPlayers, bots: s.bots, password: listed === 3, vac: false, version: "6.7.1", keywords: null }, card: null, error: null };
       }
-      if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
+      if (address.startsWith("198.")) return { address, online: false, pingMs: null, info: null, card: null, error: "no reply (offline, or queries are blocked)" };
       // The address says the map: "jump.example.com" plays one nobody has, "arena..." the one of ?mapmod.
       const map = address.startsWith("jump.") ? "maps/dl_jump_school" : address.startsWith("arena.") ? "rooftop_arena" : i === 0 ? "dl_midtown" : "dl_practice";
-      return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map, folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, error: null };
+      return { address, online: true, pingMs: 24 + i * 31, info: { name: i === 0 ? "Friday Night Customs | 6v6 | no rules" : "Practice Range EU", map, folder: "citadel", game: "Deadlock", players: i === 0 ? 9 : 2, maxPlayers: 12, bots: i === 0 ? 0 : 4, password: i === 1, vac: false, version: "6.7.1", keywords: null }, card: null, error: null };
     });
   },
   perf_outside: async (a: { keep: boolean }) => {

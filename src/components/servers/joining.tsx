@@ -2,10 +2,11 @@
 // password, and do the mods have to be in place?
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { api, copyText } from "../../lib/api";
+import { AppError, api, copyText } from "../../lib/api";
+import { dayAndTime } from "../../lib/format";
 import { logger } from "../../lib/log";
-import { isRelay } from "../../lib/serverAddress";
-import type { InstalledMod, PlayableMaps, ServerNeeds, ServerStatus } from "../../lib/types";
+import { isCard, isRelay } from "../../lib/serverAddress";
+import type { InstalledMod, PlayableMaps, ServerCard, ServerNeeds, ServerStatus } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { activeProfile } from "../../store/selectors";
 import { Button, Modal } from "../ui";
@@ -14,10 +15,19 @@ import { canFetch, FilesDialog } from "./FilesDialog";
 export interface JoinTarget {
   id: string;
   name: string;
+  /** For one with a card: the last one that is known, "" when none is. */
   address: string;
-  /** Where it is asked, if not where it is joined. */
+  /** Where it is asked, if not where it is joined. The address of its card,
+   *  for one that has a card. */
   askedAt?: string;
+  /** It has a password, which it cannot say itself. */
+  password?: boolean;
+  /** When a server with a card had `address`, in Unix seconds. */
+  seenAt?: number;
 }
+
+/** Where a server is asked, which stays the same for one with a card. */
+const askedOf = (server: JoinTarget) => server.askedAt ?? server.address;
 
 /** What a server's map means for joining it. */
 export type MapState = { state: "stock" | "unknown" } | { state: "on" | "off"; mod: InstalledMod } | { state: "missing" };
@@ -54,7 +64,7 @@ export function useMaps(): (map: string | undefined) => MapState {
 export function useVersions(): { other: ReadonlySet<string>; askVersions: (answered: ServerStatus[]) => void } {
   const [other, setOther] = useState<ReadonlySet<string>>(new Set());
   const askVersions = useCallback((answered: ServerStatus[]) => {
-    const addresses = answered.filter((s) => s.online).map((s) => s.address);
+    const addresses = answered.filter((s) => s.online || s.card).map((s) => s.address);
     if (addresses.length === 0) return;
     api
       .serversOfOtherVersions(addresses)
@@ -68,10 +78,15 @@ export function useVersions(): { other: ReadonlySet<string>; askVersions: (answe
  *  fetched: said once is enough, for as long as the window is there. */
 const told = new Set<string>();
 
-/** `join` asks what has to be asked; `dialog` belongs on the page. */
-export function useJoin(mapState: (map: string | undefined) => MapState): { join: (server: JoinTarget, map: string | undefined, password: boolean) => Promise<void>; dialog: ReactNode } {
+/** `join` asks what has to be asked; `dialog` belongs on the page. `onCard`
+ *  gets what the card of a server said when it was read for joining. */
+export function useJoin(
+  mapState: (map: string | undefined) => MapState,
+  onCard?: (server: JoinTarget, card: ServerCard) => void,
+): { join: (server: JoinTarget, map: string | undefined, password: boolean) => Promise<void>; dialog: ReactNode } {
   const run = useApp((s) => s.run);
   const toast = useApp((s) => s.toast);
+  const confirm = useApp((s) => s.ask);
   const choose = useApp((s) => s.choose);
   const toggleMod = useApp((s) => s.toggleMod);
   const browseFor = useApp((s) => s.browseFor);
@@ -99,46 +114,97 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
   /** What the server says it needs; null when it does not say, as one behind
    *  relays never does. */
   const ask = async (server: JoinTarget) =>
-    isRelay(server.askedAt ?? server.address) ? null : run(`join:${server.id}`, async () => {
+    isRelay(askedOf(server)) ? null : run(`join:${server.id}`, async () => {
       try {
-        return await api.serverNeeds(server.askedAt ?? server.address);
+        return await api.serverNeeds(askedOf(server));
       } catch (e) {
         logger.warn(`server ${server.address}: what it needs could not be found out`, e);
         return null;
       }
     });
 
-  /** Steam brings an open game to no server behind relays, so the game has to
-   *  be closed for one, or the player does it in the game. Whether to go on. */
-  const makeReady = async (server: JoinTarget, needsPassword: boolean): Promise<boolean> => {
-    if (!useApp.getState().gameRunning || !isRelay(server.address)) return true;
+  /** A server with a card is wherever that says now, so it is read again.
+   *  `null`: there is nowhere to go. */
+  const whereNow = async (server: JoinTarget): Promise<{ server: JoinTarget; map: string | undefined; password: boolean } | null> => {
+    const card = await run(`join:${server.id}`, async () => {
+      try {
+        return await api.serverCard(server.askedAt ?? "");
+      } catch (e) {
+        return e instanceof AppError ? e.message : String(e);
+      }
+    });
+    if (card === undefined) return null;
+    if (typeof card === "string") {
+      if (!server.address) {
+        toast("error", card);
+        return null;
+      }
+      const go = await confirm({
+        title: `Nobody can say where "${server.name}" is now`,
+        message: `${card} The last address DCMM knows is${server.seenAt ? ` from ${dayAndTime(server.seenAt).replace(/^on /, "")}` : " an older one"}. If the server was started again since then, it has another one now.`,
+        confirmLabel: "Try the last address",
+      });
+      logger.info(`server "${server.name}": its card could not be read, the last address ${go ? "is tried" : "is not tried"}`);
+      return go ? { server, map: undefined, password: server.password ?? false } : null;
+    }
+    onCard?.(server, card);
+    if (!card.address) {
+      toast("info", `"${server.name}" is closed right now. It can be joined when its host starts it again.`);
+      return null;
+    }
+    if (card.mayBeOld) toast("info", "GitHub could not be asked directly, so the server's address may be five minutes old. If you do not get there, join again in a few minutes.");
+    return { server: { ...server, address: card.address }, map: card.map ?? undefined, password: card.password };
+  };
+
+  /** Some servers want a game that DCMM starts for them: only then it looks
+   *  for the files of a server, and from outside nobody can send an open game
+   *  to one behind relays. Whether to go on, and how. */
+  const makeReady = async (server: JoinTarget, needs: ServerNeeds | null | undefined, needsPassword: boolean): Promise<"ready" | "as it is" | "stop"> => {
+    const relay = isRelay(server.address);
+    const files = needs ? !needs.loaded && needs.files.length > 0 : false;
+    if (!useApp.getState().gameRunning || (!relay && !files)) return "ready";
+    const why = files
+      ? `"${server.name}" shows or uses more than Deadlock itself has, and the game looks for that only when it starts.`
+      : `Deadlock is open, and from outside nobody can send an open game to "${server.name}".`;
+    const instead = relay
+      ? `Or copy the command and paste it into the game's console (F7)${files ? "; parts of the server are missing then" : ""}.`
+      : "If you join as it is, parts of the server are missing.";
     const answer = await choose({
       title: "Close Deadlock first?",
-      message: `Deadlock is open, and from outside nobody can send an open game to "${server.name}". DCMM can close it and start it again for the server; a match in progress is left then. Or copy the command and paste it into the game's console (F7).`,
+      message: `${why} DCMM can close it and start it again for the server; a match in progress is left then. ${instead}`,
       confirmLabel: "Close Deadlock and join",
-      altLabel: "Copy the command",
+      altLabel: relay ? "Copy the command" : "Join as it is",
     });
-    logger.info(`server "${server.name}": Deadlock is open: ${answer}`);
-    if (answer === "alt") {
+    logger.info(`server "${server.name}": Deadlock is open${files ? " without the server's files" : ""}: ${answer}`);
+    if (answer === "alt" && relay) {
       const command = `connect ${server.address}`;
       const ok = await copyText(command);
       toast(ok ? "success" : "error", ok ? `Copied "${command}" for Deadlock's console (F7).${needsPassword ? " This server has a password: type password, a space and the password there first." : ""}` : "Could not copy to the clipboard");
+      return "stop";
     }
-    if (answer !== "confirm") return false;
+    if (answer !== "confirm") return answer === "alt" ? "as it is" : "stop";
     const closed = await run(`join:${server.id}`, async () => {
       await api.closeForServer();
       return true;
     });
     await useApp.getState().refreshGameRunning();
-    return closed === true;
+    return closed ? "ready" : "stop";
   };
 
-  const join = async (server: JoinTarget, mapOf: string | undefined, needsPassword: boolean) => {
+  const join = async (chosen: JoinTarget, mapThere: string | undefined, withPassword: boolean) => {
+    const now = isCard(chosen.askedAt) ? await whereNow(chosen) : { server: chosen, map: mapThere, password: withPassword };
+    if (!now) return;
+    const { server, map: mapOf, password: needsPassword } = now;
     const needs = await ask(server);
-    if (!(await makeReady(server, needsPassword))) return;
+    const ready = await makeReady(server, needs, needsPassword);
+    if (ready === "stop") return;
     if (needs) {
+      if (ready === "as it is") {
+        await goOn(server, needsPassword, false, false);
+        return;
+      }
       const missing = needs.files.filter((f) => f.state !== "here");
-      if (missing.some(canFetch) || (missing.length > 0 && !told.has(server.address))) setLacking({ server, needs, password: needsPassword });
+      if (missing.some(canFetch) || (missing.length > 0 && !told.has(askedOf(server)))) setLacking({ server, needs, password: needsPassword });
       else await goOn(server, needsPassword, modsOn, true);
       return;
     }
@@ -179,13 +245,13 @@ export function useJoin(mapState: (map: string | undefined) => MapState): { join
   const dialog = lacking ? (
     <FilesDialog
       server={lacking.server}
-      askedAt={lacking.server.askedAt ?? lacking.server.address}
+      askedAt={askedOf(lacking.server)}
       needs={lacking.needs}
       modsOn={modsOn}
       onClose={() => setLacking(null)}
       onJoin={(withMods) => {
         setLacking(null);
-        told.add(lacking.server.address);
+        told.add(askedOf(lacking.server));
         void goOn(lacking.server, lacking.password, withMods, true);
       }}
     />

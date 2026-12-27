@@ -780,6 +780,8 @@ the game is closed.
   anything is fetched. **Download and join** gets them, checks each against the
   checksum the server gave, and puts them into folders beside your mods; **Join without
   them** goes in as you are. You choose whether your mods are loaded there as well.
+  The game looks for such files only when it starts, so with Deadlock open **Join** offers
+  to close it and to start it again for the server.
   The game looks into those folders only while you play on such a server. **Settings >
   Storage** shows how much space they take and deletes them.
 - **Servers with another version of Deadlock**: after an update of the game, community
@@ -797,6 +799,15 @@ the game is closed.
   every start of the server; the pencil beside a server of your list changes it.
   **Join** starts Deadlock for the server. If the game is open already, DCMM offers to close
   it first, or copies the command for the game's console.
+- **Servers with a card**: a host whose server has a new address after every start can keep
+  a *server card* on the web, a small file that says where the server is now
+  ([for hosts](SERVER-CARD.md)). Add the https address of the card once; for one on GitHub
+  the page you see there will do, of the file or of the whole repository. From then on
+  **Join** reads the card again each time and goes to where the server is. The list shows the name, the map and when the
+  server started. Whether it still runs nobody can say, so the list does not either. If the
+  card names files the server needs, DCMM lists them first, as for any community server. A
+  card starts nothing and downloads nothing by itself. If it cannot be read, DCMM says why
+  and offers the last address it knows.
 - **When joining does not work**: DCMM reads in the game's console log what became of it
   and says why: another version, a wrong password, a full server, no answer. It can do
   that when DCMM starts the game for the server, which happens with your launch options,

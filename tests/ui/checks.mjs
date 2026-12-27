@@ -6701,6 +6701,141 @@ try {
   });
   await page.context().close();
 
+  // ---- servers: one with a card, which says where it is now --------------------------------
+  page = await openApp(browser, "", problems);
+  const HARBOR = "https://cards.example.com/harbor.json";
+  const setCard = (address, card) => page.evaluate(([a, c]) => { window.__dcmmPreview.cards[a] = typeof c === "string" ? c : { ...window.__dcmmPreview.cards[a], ...c }; }, [address, card]);
+  const cardRow = (name) => page.locator(`.server-row:has-text("${name}")`);
+  const joinedWhere = () => page.evaluate(() => window.__dcmmPreview.joined);
+  const joinedNow = (what) => page.waitForFunction((w) => window.__dcmmPreview.joined.at(-1) === w, what);
+  const joinButton = (name) => cardRow(name).locator('button:has-text("Join")');
+  await check("servers with a card: the list shows what the card says, and never that the server is on", async () => {
+    await nav(page, "Server Browser");
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
+    const row = cardRow("Harbor defense");
+    // The address of the card, not the one of yesterday.
+    await row.locator('.mono:text-is("[A:1:3481551874:53236]")').waitFor();
+    const text = await row.innerText();
+    expect(/dl_midtown · Started (today|yesterday) at \d/.test(text) && text.includes("Steam relay") && !/online|offline|reply/i.test(text), text);
+    expect((await row.locator(".server-state").getAttribute("title")).includes("its card") && (await row.locator('button[title="Who is playing"]').count()) === 0, "nothing it cannot know");
+    await row.locator('button[aria-label^="Copy the command"]').click();
+    await page.locator('.toast:has-text("connect [A:1:3481551874:53236]")').waitFor();
+  });
+  await check("servers with a card: Join reads the card again, fetches what the server needs after a yes, and goes to where it is now", async () => {
+    // The server was started again since the list was looked at.
+    await setCard(HARBOR, { address: "[A:1:99:100]" });
+    await joinButton("Harbor defense").click();
+    const files = page.locator(`.modal:has(h2:text-is('Files for "Harbor defense"'))`);
+    await files.locator("text=additions to the game's interface").waitFor();
+    expect((await joinedWhere()).length === 0 && (await files.locator('.notice:has-text("Nobody has looked at them")').count()) === 0, "nothing before a yes, and no stranger's computer");
+    await files.locator('button:has-text("Download and join")').click();
+    await joinedNow("[A:1:99:100] with mods with files");
+    await cardRow("Harbor defense").locator('.mono:text-is("[A:1:99:100]")').waitFor();
+    // The next time everything is here, and the card is read all the same.
+    await setCard(HARBOR, { address: "[A:1:101:102]" });
+    await joinButton("Harbor defense").click();
+    await joinedNow("[A:1:101:102] with mods with files");
+    expect((await page.evaluate(() => window.__dcmmPreview.cardsRead)).length === 2, "once for each Join");
+  });
+  await check("servers with a card: with Deadlock open, Join offers to close it, because it looks for a server's files only when it starts", async () => {
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
+    await page.locator('button:has-text("Stop game")').waitFor();
+    const question = page.locator('.modal:has(h2:text-is("Close Deadlock first?"))');
+    const before = (await joinedWhere()).length;
+    await joinButton("Harbor defense").click();
+    await question.locator("text=/looks for that only when it starts.*parts of the server are missing then/").waitFor();
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    await joinButton("Harbor defense").click();
+    await question.locator('button:has-text("Copy the command")').click();
+    await page.locator('.toast:has-text("connect [A:1:101:102]")').waitFor();
+    expect((await joinedWhere()).length === before && (await page.locator('button:has-text("Stop game")').count()) === 1, "nothing is joined, and the game stays open");
+    await joinButton("Harbor defense").click();
+    await question.locator('button:has-text("Close Deadlock and join")').click();
+    await joinedNow("[A:1:101:102] with mods with files");
+    await page.locator('button:has-text("Stop game")').waitFor({ state: "detached" });
+    // One with an open port can be joined as it is, too: Steam tells the game.
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Community servers")');
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(true));
+    await page.locator('button:has-text("Stop game")').waitFor();
+    await joinButton("Hero wars").click();
+    await question.locator('button:has-text("Join as it is")').click();
+    await joinedNow("203.0.113.24:27015");
+    await page.evaluate(() => window.__dcmmPreview.setGameRunning(false));
+    await page.locator('button:has-text("Stop game")').waitFor({ state: "detached" });
+    await page.click('[aria-label="Which servers"] [role="tab"]:has-text("Your list")');
+  });
+  await check("servers with a card: a card that cannot be read says why, and the last known address can be tried", async () => {
+    await setCard(HARBOR, "cards.example.com took too long to answer. Check your connection and try again.");
+    const question = page.locator(`.modal:has(h2:text-is('Nobody can say where "Harbor defense" is now'))`);
+    const before = (await joinedWhere()).length;
+    await joinButton("Harbor defense").click();
+    await question.locator("text=/took too long to answer.*The last address DCMM knows is from (today|yesterday) at \\d/").waitFor();
+    await question.locator('button:has-text("Cancel")').click();
+    await question.waitFor({ state: "detached" });
+    expect((await joinedWhere()).length === before, "Cancel joins nothing");
+    await joinButton("Harbor defense").click();
+    await question.locator('button:has-text("Try the last address")').click();
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 1 && window.__dcmmPreview.joined.at(-1).startsWith("[A:1:101:102]"), before);
+    await page.click('.page-head button:has-text("Refresh")');
+    await cardRow("Harbor defense").locator("text=took too long to answer").waitFor();
+    expect((await cardRow("Harbor defense").locator(".mono").innerText()) === "[A:1:101:102]", "it is still known");
+  });
+  await check("servers with a card: one is added by the card's address; what is no card, or not on https, is refused with a reason", async () => {
+    const add = page.locator('.modal:has(h2:text-is("Add a server"))');
+    await page.click('button:has-text("Add server")');
+    for (const [wrong, why] of [
+      ["http://cards.example.com/harbor.json", "has to begin with https://"],
+      ["https://cards.example.com/newer.json", "for a newer DCMM than yours"],
+      ["https://cards.example.com/broken.json", "is not a server card"],
+      ["https://cards.example.com/large.json", "far too large"],
+      ["https://cards.example.com/nothing.json", "There is no server card at this address"],
+    ]) {
+      await page.fill("#server-add-form input.mono", wrong);
+      await add.locator('.field-hint:has-text("card")').waitFor();
+      await add.locator('button:has-text("Add")').click();
+      await page.locator(`.toast:has-text("${why}")`).first().waitFor();
+      expect(await add.isVisible(), "it can be typed again");
+    }
+    // One that is closed can be added all the same, with the name of the card.
+    await page.fill("#server-add-form input.mono", "https://cards.example.com/closed.json");
+    await add.locator('button:has-text("Add")').click();
+    const closed = cardRow("Weekend server");
+    await closed.locator('.badge:has-text("Closed")').waitFor();
+    expect(await closed.locator('button[aria-label^="Copy the command"]').isDisabled(), "there is nothing to copy");
+    const before = (await joinedWhere()).length;
+    await closed.locator('button:has-text("Join")').click();
+    await page.locator('.toast:has-text("is closed right now")').waitFor();
+    // Its host starts it: Join finds it without a Refresh.
+    await setCard("https://cards.example.com/closed.json", { address: "[A:1:5:6]", name: "Sunday server" });
+    await closed.locator('button:has-text("Join")').click();
+    await page.waitForFunction((n) => window.__dcmmPreview.joined.length === n + 1 && window.__dcmmPreview.joined.at(-1) === "[A:1:5:6]", before);
+    await cardRow("Sunday server").waitFor();
+  });
+  await check("servers with a card: an open port, a password, GitHub's own page, and a name of one's own", async () => {
+    await page.click('button:has-text("Add server")');
+    await page.fill("#server-add-form input.mono", "https://github.com/some-one/cards/blob/main/arena.json");
+    await page.fill("#server-add-form input:not(.mono)", "My arena");
+    await page.click('.modal-foot button:has-text("Add")');
+    const row = cardRow("My arena");
+    await row.locator('.badge:has-text("Password")').waitFor();
+    expect((await row.locator(".mono").innerText()) === "arena.example.com:27016" && !(await row.innerText()).includes("Steam relay"), await row.innerText());
+    await row.locator('button:has-text("Join")').click();
+    await page.locator('.toast:has-text("five minutes old")').waitFor();
+    await page.fill('#server-join-form input[type="password"]', "pumpkin");
+    await page.click('.modal-foot button:has-text("Join")');
+    await joinedNow("arena.example.com:27016");
+    expect((await page.evaluate(() => window.__dcmmPreview.joinPasswords.at(-1))) === "pumpkin", "with the password");
+    // Its card has another name, but this one was typed.
+    await page.click('.page-head button:has-text("Refresh")');
+    await soon(() => page.locator('.page-head button:has-text("Refresh")').isEnabled(), "the cards were read again");
+    expect((await row.count()) === 1, "the player's own name stays");
+    await row.locator('button[title^="Change"]').click();
+    expect((await page.locator("#server-add-form input.mono").inputValue()) === "https://github.com/some-one/cards/blob/main/arena.json", "the address that was typed");
+    await page.keyboard.press("Escape");
+  });
+  await page.context().close();
+
   // ---- server picker -------------------------------------------------------------------
   page = await openApp(browser, "", problems);
   const relayRow = (code) => page.locator(`.relay-row[data-code="${code}"]`);

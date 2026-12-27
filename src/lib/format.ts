@@ -38,6 +38,20 @@ export function formatDateTime(unixSeconds: number): string {
   });
 }
 
+/** `today at 16:20`, `yesterday at 9:05`, `on 24 Dec at 16:20`. */
+export function dayAndTime(unixSeconds: number): string {
+  const then = new Date(unixSeconds * 1000);
+  const time = then.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const day = (daysBack: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() - daysBack);
+    return date.toDateString();
+  };
+  if (then.toDateString() === day(0)) return `today at ${time}`;
+  if (then.toDateString() === day(1)) return `yesterday at ${time}`;
+  return `on ${then.toLocaleDateString(undefined, { day: "numeric", month: "short" })} at ${time}`;
+}
+
 export function timeAgo(unixSeconds: number): string {
   if (!unixSeconds) return "unknown";
   const seconds = Math.max(0, Date.now() / 1000 - unixSeconds);

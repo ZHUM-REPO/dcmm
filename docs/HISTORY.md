@@ -4112,6 +4112,31 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.30.0: server cards.** A server behind relays has another address after every start.
+Pasting it anew each evening is what 1.29.0 still asked of friends. The host's side, written
+by the chat that builds ZZ's mode, puts a small file on the web at every start; DCMM's side
+is this version. The two chats agreed on the file in a document both can read, and hosts
+find it in [SERVER-CARD.md](SERVER-CARD.md).
+
+- "Your list" keeps the card's address and what it said last. The list shows the name, the
+  map and when the server started. It never says "online": a server that stops, or whose PC
+  is switched off, cannot take its card back.
+- Join reads the card again and then does what it does for any server: it shows the files
+  the card names, fetches them after a yes, and goes to the address. If the card cannot be
+  read, it says why and offers the last address with its time.
+- The card is somebody else's word. It is read over https only, also after a redirect, from
+  no address in the home network, up to 64 KB, for up to ten seconds. The server's address
+  in it has to pass the same check as a typed one. It starts nothing and fetches nothing.
+- Most cards will be on GitHub, and people copy the address of the page they see: of the file,
+  or of the repository, where the card is the `server.json`. DCMM turns
+  it into the one of GitHub's API: there a change shows within a second, while the plain file
+  can be five minutes old. The API answers 60 times an hour without a login. So a card is
+  read when the list is opened, at Refresh and at Join, never by itself; after the limit the
+  plain file is read, and DCMM says that it can be old.
+- The game looks for a server's files only when it starts. For a server that needs some,
+  Join now offers to close an open game first, as it does since 1.29.0 for servers behind
+  relays. Not when the game was started for such a server already: then it has them.
+
 **1.29.0: servers behind Steam's relays.** ZZ runs a mode of his own on his PC and plays it
 with friends. The server has no open port: players reach it through Valve's relays, by an
 address such as `[A:1:3481551874:53236]` that they typed into the game's console. DCMM took

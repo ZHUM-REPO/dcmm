@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.30.0",
+    "date": "2026-12-27",
+    "added": [
+      "Server cards: a host can keep a small file on the web that says where the server is right now. Add the address of the card to your list once, and Join always goes to the right place, also when the server has a new address after every start.",
+      "For a server with a card the list shows the name, the map and when the server started."
+    ],
+    "changed": [
+      "When a server needs files and Deadlock is open, Join offers to close the game and start it again for the server: Deadlock looks for such files only when it starts."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.29.0",
     "date": "2026-12-27",
     "added": [

@@ -108,6 +108,7 @@ import type {
   RelayPlaces,
   ReplaceRequest,
   SearchChanged,
+  ServerCard,
   ServerNeeds,
   ServerPlayer,
   ServerStatus,
@@ -645,7 +646,10 @@ export const api = {
 
   // servers and stats
   communityServers: () => call<CommunityServer[]>("community_servers"),
-  queryServers: (addresses: string[]) => call<ServerStatus[]>("query_servers", { addresses }),
+  /** `fresh`: cards are read again even if that was a moment ago. */
+  queryServers: (addresses: string[], fresh = false) => call<ServerStatus[]>("query_servers", { addresses, fresh }),
+  /** Reads the card of a server again. */
+  serverCard: (address: string) => call<ServerCard>("server_card", { address }),
   /** Closes Deadlock, so that it can be started for a server. */
   closeForServer: () => call<void>("close_for_server"),
   /** The address in what somebody typed; it says why when it is none. */
