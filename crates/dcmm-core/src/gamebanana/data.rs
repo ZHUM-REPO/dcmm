@@ -81,6 +81,9 @@ pub struct ModDetails {
     pub removed: bool,
     /// GameBanana's staff are withholding it until the author fixes something.
     pub withheld: bool,
+    /// The game it is for, if that is not Deadlock: GameBanana has mods for
+    /// thousands of games, and an address or a link can name any of them.
+    pub other_game: Option<String>,
     /// Videos the author attached (links, opened in the browser).
     pub videos: Vec<String>,
     /// The videos DCMM can play in the gallery (YouTube, Vimeo), once each.

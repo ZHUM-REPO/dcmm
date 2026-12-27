@@ -1569,6 +1569,7 @@ function gbDetails(id: number): GbDetails {
       credits: [`${wip.author} (Author)`],
       removed: false,
       withheld: false,
+      otherGame: null,
       videos: [],
       embeds: [],
       commentsHidden: false,
@@ -1580,7 +1581,7 @@ function gbDetails(id: number): GbDetails {
   }
   // The library's sound mod has a page as well, with something to listen to.
   const mine = mods.find((m) => m.kind === "sound" && m.source.type === "gameBanana" && m.source.itemId === id);
-  const summary = CATALOGUE.find((m) => m.id === id) ?? (mine && { ...CATALOGUE[3], id, name: mine.name });
+  const summary = CATALOGUE.find((m) => m.id === id) ?? (mine ? { ...CATALOGUE[3], id, name: mine.name } : id === 999_001 ? { ...CATALOGUE[3], id, name: "Dance off", hero: null } : undefined);
   if (!summary) throw { code: "gamebanana", message: "GameBanana: this mod does not exist (preview data)." };
   const slug = summary.name.toLowerCase().replace(/\W+/g, "_");
   const newer = pageEntry(id)?.files.flatMap((f) => (f.update ? [f.update] : [])) ?? [];
@@ -1607,6 +1608,8 @@ function gbDetails(id: number): GbDetails {
     credits: [`${summary.author} (Author)`],
     removed: id % 29 === 13,
     withheld: id % 29 === 13,
+    // An address can name a mod for any game.
+    otherGame: id === 999_001 ? "Another Game" : null,
     // Every fourth mod needs two others and something from elsewhere.
     // Every fourth mod has a YouTube video, every eighth also one on Vimeo,
     // every twelfth also one on a site that does not play here.
@@ -2296,14 +2299,20 @@ const serverNeeds: Record<string, ServerNeeds> = {
 let serverFetchStopped = false;
 
 const communityServers: CommunityServer[] = [
-  { address: "203.0.113.20:27015", askedAt: "203.0.113.20:27016", name: "Lantern Street | Free for all", map: "dl_midtown", players: 14, maxPlayers: 24, bots: 0, country: "DE", addons: false },
-  { address: "203.0.113.21:27015", askedAt: "203.0.113.21:27015", name: "Rooftop runners", map: "rooftop_arena", players: 12, maxPlayers: 12, bots: 0, country: "US", addons: false },
-  { address: "203.0.113.22:27015", askedAt: "203.0.113.22:27015", name: "Jump school for beginners", map: "dl_jump_school", players: 5, maxPlayers: 31, bots: 0, country: "NL", addons: true },
-  { address: "203.0.113.23:27015", askedAt: "203.0.113.23:27015", name: "Friends of Baba", map: "dl_midtown", players: 3, maxPlayers: 16, bots: 5, country: null, addons: false },
-  { address: "203.0.113.24:27015", askedAt: "203.0.113.24:27015", name: "Hero wars, new every week", map: "dl_harbor", players: 1, maxPlayers: 16, bots: 9, country: "DE", addons: false },
-  { address: "203.0.113.25:27015", askedAt: "203.0.113.25:27015", name: "Quiet corner", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 0, country: null, addons: false },
-  { address: "203.0.113.26:27015", askedAt: "203.0.113.26:27015", name: "Tag, you are it", map: "dl_midtown", players: 0, maxPlayers: 32, bots: 1, country: "LT", addons: false },
-  { address: "203.0.113.27:27015", askedAt: "203.0.113.27:27015", name: "Tournament practice", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 20, country: null, addons: false },
+  { address: "203.0.113.20:27015", askedAt: "203.0.113.20:27016", name: "Lantern Street | Free for all", map: "dl_midtown", players: 14, maxPlayers: 24, bots: 0, country: "DE", addons: false, atHome: false },
+  { address: "203.0.113.21:27015", askedAt: "203.0.113.21:27015", name: "Rooftop runners", map: "rooftop_arena", players: 12, maxPlayers: 12, bots: 0, country: "US", addons: false, atHome: false },
+  { address: "203.0.113.22:27015", askedAt: "203.0.113.22:27015", name: "Jump school for beginners", map: "dl_jump_school", players: 5, maxPlayers: 31, bots: 0, country: "NL", addons: true, atHome: false },
+  { address: "203.0.113.23:27015", askedAt: "203.0.113.23:27015", name: "Friends of Baba", map: "dl_midtown", players: 3, maxPlayers: 16, bots: 5, country: null, addons: false, atHome: false },
+  { address: "203.0.113.24:27015", askedAt: "203.0.113.24:27015", name: "Hero wars, new every week", map: "dl_harbor", players: 1, maxPlayers: 16, bots: 9, country: "DE", addons: false, atHome: false },
+  { address: "203.0.113.25:27015", askedAt: "203.0.113.25:27015", name: "Quiet corner", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 0, country: null, addons: false, atHome: false },
+  { address: "203.0.113.26:27015", askedAt: "203.0.113.26:27015", name: "Tag, you are it", map: "dl_midtown", players: 0, maxPlayers: 32, bots: 1, country: "LT", addons: false, atHome: false },
+  { address: "203.0.113.27:27015", askedAt: "203.0.113.27:27015", name: "Tournament practice", map: "dl_midtown", players: 0, maxPlayers: 31, bots: 20, country: null, addons: false, atHome: false },
+  // Games people started on their own PC: most of what the real list has.
+  ...[
+    { ip: "203.0.113.101:27311", players: 1, bots: 9, map: "dl_midtown" },
+    { ip: "203.0.113.102:27264", players: 1, bots: 0, map: "dl_midtown" },
+    { ip: "203.0.113.103:27790", players: 0, bots: 0, map: "osic_level" },
+  ].map(({ ip, ...game }) => ({ address: ip, askedAt: ip, name: "Deadlock", maxPlayers: 16, country: null, addons: false, atHome: true, ...game })),
 ];
 
 let backups: Backups = {
@@ -4091,7 +4100,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       if (listed >= 0) {
         const s = communityServers[listed];
         // One of them does not answer, and one asks for a password.
-        if (listed === 5) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
+        if (listed === 5 || s.atHome) return { address, online: false, pingMs: null, info: null, error: "no reply (offline, or queries are blocked)" };
         return { address, online: true, pingMs: [48, 131, 22, 210, 96, 0, 65, 174][listed] ?? 80, info: { name: s.name, map: s.map, folder: "citadel", game: "Deadlock", players: s.players, maxPlayers: s.maxPlayers, bots: s.bots, password: listed === 3, vac: false, version: "6.7.1", keywords: null }, error: null };
       }
       if (!/^[\w.-]+(:\d+)?$/.test(address)) return { address, online: false, pingMs: null, info: null, error: `invalid server address: ${address}` };

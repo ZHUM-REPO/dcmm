@@ -841,6 +841,41 @@ and a mod with missing files, checks keys, order, origins, paths, the
 hashes, the profiles and the crosshair, and an export without the optional
 sections; an interface check covers the dialog.
 
+**1.26.0: what a day on the test PC showed.** 1.16.0 to 1.25.0 were looked at there on
+26 December, on a PC where the Deadworks launcher was in use as well.
+
+- DCMM took two lines of the Deadworks launcher out of `gameinfo.gi`. That launcher
+  writes its block above the first `Game` line, each time it starts and before each
+  launch. With mods on, that line is DCMM's, so the block came to stand between DCMM's
+  markers, and everything there went when the mods were switched off. Now a line there
+  is only taken out if it is one DCMM writes and does not stand between somebody else's
+  comments. `Mod citadel` and `Write citadel` stay with them: the other launcher leaves
+  them out when it finds DCMM's, and without them the game would write into its folder.
+  While DCMM needs nothing else it leaves the shared block as it is; moving the lines
+  out would have both programs rewrite the file at every launch.
+  Tried with the whole program, a stand-in for the game and the launcher's real lines:
+  the setting "Mods only when launched from DCMM" on and off, a launch, a launch after the
+  other launcher's, a visit to a server, mods off; and with its lines gone the file is as
+  before, byte for byte.
+- The public list of servers had 48 entries that evening. 44 were called "Deadlock", as
+  every game is until its host gives it a name: games people had started on their own
+  PC. None of them answered; the four with a name did. Sorted by players, the 44 stood on
+  top. They are folded below the servers now, and not asked for a ping until they show.
+- The search by address (1.22.0) opened a mod for another game, with an Install button
+  and a remark about Deadlock's last update. GameBanana names the game of each page;
+  DCMM says it, and neither installs nor links such a mod.
+- The lights of the Christmas look (1.24.0) hung behind the titles and tabs. A theme that
+  is picked in the setup is seen during a season too, as on the Themes page.
+- Smaller things: no count of the whole store on an author's page while it loads, a
+  3D preview that knows when the fix for an old skin is on, "+1 bot", one color for all
+  tick boxes.
+
+Seen on the PC without anything to correct: the setup, all five seasons, sounds from
+their cards, the shuffle for all heroes, an author's page, a page of one's own on the
+profile, a 2024 skin that moves in the 3D preview, ping and countries of the servers.
+Three games of 47, 6 and 67 minutes were played there with six mods on while DCMM stood
+open; its log has no warning from these fifteen hours.
+
 **1.25.0: clean-up.** Nothing new to use; what a version for Stable should be without.
 
 - `chrono`, which read and wrote dates in the core, is no longer maintained

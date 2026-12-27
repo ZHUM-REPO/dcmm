@@ -188,7 +188,6 @@ input[type="number"] {
 }
 
 input[type="range"] {
-  accent-color: var(--accent);
   width: 100%;
   cursor: pointer;
 }
@@ -1370,7 +1369,6 @@ input[type="color"] {
   width: 16px;
   height: 16px;
   margin-right: 4px;
-  accent-color: var(--accent);
 }
 
 .pick-head {
@@ -1407,7 +1405,6 @@ input[type="color"] {
   flex: none;
   width: 16px;
   height: 16px;
-  accent-color: var(--accent);
 }
 
 /* ---- right-click menu ---------------------------------------------------- */

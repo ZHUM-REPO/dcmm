@@ -90,7 +90,7 @@ export function GbModModal() {
   };
 
   /** A file that can be ticked, and one of "Download all": not installed, not on its way, readable. */
-  const pickable = (file: RemoteFile) => file.scan.state !== "found" && !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
+  const pickable = (file: RemoteFile) => !details?.otherGame && file.scan.state !== "found" && !installedFor(file) && !downloadFor(file) && (rarSupported || !/\.rar$/i.test(file.name));
 
   /** Downloads the ticked files, or every file of the list when none is ticked. */
   const downloadPicked = () => {
@@ -205,7 +205,7 @@ export function GbModModal() {
           <Badge tone="danger" title={`${scanWords(file.scan).text}. DCMM does not download it.`}>
             Not downloaded
           </Badge>
-        ) : updates ? (
+        ) : details?.otherGame ? null : updates ? (
           <Button size="sm" variant="primary" icon={<ArrowUpCircle size={14} aria-hidden />} onClick={() => install(file, { modId: updates.mod.id, fileKey: updates.file.key })}>
             Update
           </Button>
@@ -373,16 +373,18 @@ export function GbModModal() {
               >
                 Open on GameBanana
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-pressed={favorite}
-                icon={<Bookmark size={14} aria-hidden fill={favorite ? "currentColor" : "none"} />}
-                title={favorite ? "In your favorites. Click to remove." : "Save to favorites; the Mods Store can show only your favorites"}
-                onClick={() => toggleFavorite(details)}
-              >
-                {favorite ? "In favorites" : "Add to favorites"}
-              </Button>
+              {(favorite || !details.otherGame) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={favorite}
+                  icon={<Bookmark size={14} aria-hidden fill={favorite ? "currentColor" : "none"} />}
+                  title={favorite ? "In your favorites. Click to remove." : "Save to favorites; the Mods Store can show only your favorites"}
+                  onClick={() => toggleFavorite(details)}
+                >
+                  {favorite ? "In favorites" : "Add to favorites"}
+                </Button>
+              )}
             </div>
 
             {(elsewhere.length > 0 || details.support.length > 0) && (

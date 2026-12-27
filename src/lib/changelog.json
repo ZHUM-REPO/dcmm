@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.26.0",
+    "date": "2026-12-27",
+    "added": [],
+    "changed": [
+      "The Server Browser shows the servers people run for others first. Games somebody only started on their own PC stand folded below them: most of the public list is made of those, and hardly any can be joined.",
+      "The lights of the Christmas look hang above titles and tabs, not behind them."
+    ],
+    "fixed": [
+      "DCMM no longer takes out lines that another launcher, such as Deadworks, wrote between its own in gameinfo.gi.",
+      "The page of a mod for another game, opened by its address, says so and has no Install button.",
+      "A theme you pick in the setup shows during a season as well."
+    ]
+  },
+  {
     "version": "1.25.0",
     "date": "2026-12-26",
     "added": [],

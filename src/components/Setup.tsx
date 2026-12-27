@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { api, pickFolder } from "../lib/api";
 import { plural } from "../lib/format";
 import { logger } from "../lib/log";
+import { makeWayForTheme } from "../lib/seasons";
 import { BUILT_IN_THEMES } from "../lib/themes";
 import type { Finding, NsfwMode } from "../lib/types";
 import { useApp } from "../store/app";
@@ -272,11 +273,15 @@ function Look() {
   const theme = useApp((s) => s.settings.theme);
   const nsfwMode = useApp((s) => s.settings.nsfwMode);
   const saveSettings = useApp((s) => s.saveSettings);
+  const pick = (id: string) => {
+    makeWayForTheme();
+    void saveSettings({ theme: id });
+  };
   return (
     <>
       <div className="setup-themes" role="radiogroup" aria-label="Theme">
         {BUILT_IN_THEMES.map((t) => (
-          <button key={t.id} type="button" role="radio" aria-checked={t.id === theme} aria-label={t.name} className={t.id === theme ? "active" : ""} onClick={() => void saveSettings({ theme: t.id })}>
+          <button key={t.id} type="button" role="radio" aria-checked={t.id === theme} aria-label={t.name} className={t.id === theme ? "active" : ""} onClick={() => pick(t.id)}>
             <ThemeMini theme={t} />
             <span>{t.name}</span>
           </button>
@@ -361,6 +366,7 @@ function Ready({ connection, onOpen }: { connection: Finding[] | null; onOpen: (
   const proxy = useApp((s) => s.settings.proxy.mode === "own");
   const onlyMods = useApp((s) => s.settings.onlyMods);
   const extrasOff = useApp((s) => s.settings.extrasOff);
+  const connected = useApp((s) => s.player !== null);
   const inTheWay = connection ? troubles(connection, proxy) : [];
   const mods = fromHere ? "Deadlock has your mods when you launch it from DCMM" : game.gameinfo?.patched ? "Deadlock has your mods" : "Mods are switched off in the game";
   return (
@@ -398,7 +404,7 @@ function Ready({ connection, onOpen }: { connection: Finding[] | null; onOpen: (
           <button type="button" onClick={() => onOpen("player")}>
             <UserRound size={20} aria-hidden />
             <strong>Your profile</strong>
-            <span className="muted small">Connect it to Steam for your statistics</span>
+            <span className="muted small">{connected ? "Your matches, heroes and Wrapped" : "Connect it to Steam for your statistics"}</span>
           </button>
         )}
       </div>

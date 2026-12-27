@@ -127,7 +127,7 @@ export function ServerRow({ server, askedAt = server.address, status: s, listed,
           >
             <span className="server-players">
               {now.players}/{now.maxPlayers}
-              {now.bots > 0 && <span className="faint"> (+{now.bots} bots)</span>}
+              {now.bots > 0 && <span className="faint"> (+{plural(now.bots, "bot")})</span>}
             </span>
           </Button>
         )}

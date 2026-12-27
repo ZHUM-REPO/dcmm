@@ -494,7 +494,6 @@
   height: 17px;
   margin: 0;
   flex-shrink: 0;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 

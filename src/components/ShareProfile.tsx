@@ -111,7 +111,7 @@ export function ImportShareDialog({ onClose }: { onClose: () => void }) {
         const live = details.files.filter((f) => !f.archived);
         const wanted = details.files.filter((f) => mod.files.includes(f.id));
         const files = wanted.length > 0 ? wanted : live.length === 1 ? live : [];
-        if (details.removed || files.length === 0) {
+        if (details.removed || details.otherGame || files.length === 0) {
           result.open.push(mod);
           continue;
         }

@@ -24,6 +24,8 @@ body {
   overflow: hidden;
   user-select: none;
   cursor: default;
+  /* Tick boxes, sliders and the like take it from here. */
+  accent-color: var(--accent);
 }
 
 input,

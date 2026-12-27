@@ -348,6 +348,7 @@ pub fn parse_details(v: &Value, model: &str) -> Result<ModDetails> {
         credits,
         removed: is_removed(v),
         withheld: flag(v, "_bIsWithheld"),
+        other_game: v.get("_aGame").filter(|game| !matches!(uint(game, "_idRow"), 0) && uint(game, "_idRow") != u64::from(GAMEBANANA_GAME_ID)).map(|game| text(game, "_sName").unwrap_or_else(|| "another game".into())),
         embeds: {
             let mut embeds: Vec<VideoEmbed> = Vec::new();
             for video in videos.iter().filter_map(|u| parse_video(u)) {

@@ -178,6 +178,8 @@ export interface GbDetails extends GbSummary {
   removed: boolean;
   /** GameBanana's staff are withholding it until the author fixes something. */
   withheld: boolean;
+  /** The game it is for, if that is not Deadlock. */
+  otherGame: string | null;
   /** Videos the author attached: links. */
   videos: string[];
   /** The ones DCMM plays in the gallery (YouTube, Vimeo), once each. */

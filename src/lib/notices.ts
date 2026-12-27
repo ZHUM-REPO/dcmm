@@ -2,7 +2,7 @@ import { formatDate, plural } from "./format";
 import { updatedAt } from "./storeFilter";
 import type { GbSummary } from "./types";
 
-type NoticeKind = "withheld" | "removed" | "obsolete" | "outdated" | "recent";
+type NoticeKind = "otherGame" | "withheld" | "removed" | "obsolete" | "outdated" | "recent";
 
 interface ModNotice {
   kind: NoticeKind;
@@ -20,10 +20,12 @@ const DAY = 86_400;
 /** What a user should know about a mod before installing it, most serious
  *  first. `outdatedBefore` is the day set in Settings > Mods Store (seconds). */
 export function modNotices(
-  mod: GbSummary & { withheld?: boolean; removed?: boolean },
+  mod: GbSummary & { withheld?: boolean; removed?: boolean; otherGame?: string | null },
   outdatedBefore: number | null,
   now: number,
 ): ModNotice[] {
+  // Nothing else matters then: the rest is about what a mod does in Deadlock.
+  if (mod.otherGame) return [{ kind: "otherGame", label: "Another game", tone: "warning", text: `This is for ${mod.otherGame}, not for Deadlock. DCMM does not install it.` }];
   const notices: ModNotice[] = [];
   const updated = updatedAt(mod);
   if (mod.withheld) {

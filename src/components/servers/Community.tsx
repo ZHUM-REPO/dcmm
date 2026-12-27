@@ -33,10 +33,12 @@ interface View {
   order: Order;
   /** Ask each server, for its ping. */
   ping: boolean;
+  /** Games people host at home are shown as well. */
+  homes: boolean;
 }
 
 /** As it was left, for as long as the window is there. */
-let last: View = { search: "", country: "", playing: false, room: false, open: false, map: false, order: "players", ping: true };
+let last: View = { search: "", country: "", playing: false, room: false, open: false, map: false, order: "players", ping: true, homes: false };
 
 const QUICK: { key: "playing" | "room" | "open" | "map"; label: string; title: string }[] = [
   { key: "playing", label: "With players", title: "Only servers somebody is playing on" },
@@ -84,13 +86,14 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
     }
   }, []);
   useEffect(() => {
-    if (view.ping && list.data) void ask(list.data);
+    // Nobody has to answer who is not shown.
+    if (view.ping && list.data) void ask(list.data.filter((s) => view.homes || !s.atHome));
     else {
       round.current += 1;
       setAsking(false);
       if (!view.ping) setStatus({});
     }
-  }, [list.data, view.ping, ask]);
+  }, [list.data, view.ping, view.homes, ask]);
   useEffect(
     () => () => {
       round.current += 1;
@@ -99,6 +102,7 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
   );
 
   const all = list.data ?? [];
+  const servers = all.filter((s) => !s.atHome);
   const countries = useMemo(() => {
     const count = new Map<string, number>();
     for (const s of all) if (s.country) count.set(s.country, (count.get(s.country) ?? 0) + 1);
@@ -106,7 +110,7 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
   }, [all]);
 
   const wanted = view.search.trim().toLowerCase();
-  const shown = all.filter((s) => {
+  const fits = (s: CommunityServer) => {
     const now = status[s.askedAt]?.info ?? s;
     const map = mapName(now.map);
     return (
@@ -117,12 +121,47 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
       (!view.open || !status[s.askedAt]?.info?.password) &&
       (!view.map || mapState(now.map).state !== "missing")
     );
-  });
+  };
   const pingOf = (s: CommunityServer) => status[s.askedAt]?.pingMs ?? Number.POSITIVE_INFINITY;
-  if (view.order === "ping") shown.sort((a, b) => (pingOf(a) === pingOf(b) ? 0 : pingOf(a) - pingOf(b)));
-  else if (view.order === "name") shown.sort((a, b) => a.name.localeCompare(b.name));
-  const playing = all.reduce((n, s) => n + (status[s.askedAt]?.info ?? s).players, 0);
+  const inOrder = (some: CommunityServer[]) => {
+    if (view.order === "ping") return some.sort((a, b) => (pingOf(a) === pingOf(b) ? 0 : pingOf(a) - pingOf(b)));
+    if (view.order === "name") return some.sort((a, b) => a.name.localeCompare(b.name));
+    return some;
+  };
+  const shown = inOrder(servers.filter(fits));
+  const homes = inOrder(all.filter((s) => s.atHome && fits(s)));
+  const playing = servers.reduce((n, s) => n + (status[s.askedAt]?.info ?? s).players, 0);
   const narrowed = wanted !== "" || view.country !== "" || QUICK.some((q) => view[q.key]);
+  const row = (s: CommunityServer) => {
+    const answer = status[s.askedAt];
+    const target = { id: s.address, name: s.name, address: s.address, askedAt: s.askedAt };
+    const map = (answer?.info ?? s).map;
+    const isKept = kept.includes(s.address);
+    return (
+      <ServerRow
+        key={s.address}
+        server={target}
+        askedAt={s.askedAt}
+        status={answer}
+        listed={s}
+        map={mapState(map)}
+        open={open === s.address}
+        onOpen={() => setOpen(open === s.address ? null : s.address)}
+        onJoin={() => void join(target, map, answer?.info?.password ?? false)}
+      >
+        <button
+          type="button"
+          className="mini"
+          aria-label={isKept ? `${s.name} is in your list` : `Keep ${s.name} in your list`}
+          title={isKept ? "In your list" : "Keep it in your list"}
+          disabled={isKept}
+          onClick={() => onKeep(s)}
+        >
+          {isKept ? <BookmarkCheck size={14} aria-hidden /> : <BookmarkPlus size={14} aria-hidden />}
+        </button>
+      </ServerRow>
+    );
+  };
 
   return (
     <>
@@ -177,48 +216,36 @@ export function Community({ mapState, join, kept, onKeep, head }: Props) {
       ) : (
         <>
           <p className="muted small" role="status">
-            {narrowed ? `${shown.length} of ${plural(all.length, "server")}` : plural(all.length, "server")}, {plural(playing, "player")} on them
+            {narrowed ? `${shown.length} of ${plural(servers.length, "server")}` : plural(servers.length, "server")}, {plural(playing, "player")} on them
           </p>
           {shown.length === 0 ? (
             <Empty
-              title={all.length === 0 ? "No server is up right now" : "No server fits"}
+              title={servers.length === 0 ? "No server is up right now" : "No server fits"}
               actions={narrowed ? <Button onClick={() => change({ search: "", country: "", playing: false, room: false, open: false, map: false })}>Show all</Button> : undefined}
             >
-              {all.length === 0 ? "The list is empty. Try again later." : "Take away a filter, or search for something else."}
+              {servers.length === 0 ? "Nobody runs one at the moment. Try again later." : "Take away a filter, or search for something else."}
             </Empty>
           ) : (
             <ul className="server-list" aria-label="Community servers">
-              {shown.map((s) => {
-                const answer = status[s.askedAt];
-                const target = { id: s.address, name: s.name, address: s.address, askedAt: s.askedAt };
-                const map = (answer?.info ?? s).map;
-                const isKept = kept.includes(s.address);
-                return (
-                  <ServerRow
-                    key={s.address}
-                    server={target}
-                    askedAt={s.askedAt}
-                    status={answer}
-                    listed={s}
-                    map={mapState(map)}
-                    open={open === s.address}
-                    onOpen={() => setOpen(open === s.address ? null : s.address)}
-                    onJoin={() => void join(target, map, answer?.info?.password ?? false)}
-                  >
-                    <button
-                      type="button"
-                      className="mini"
-                      aria-label={isKept ? `${s.name} is in your list` : `Keep ${s.name} in your list`}
-                      title={isKept ? "In your list" : "Keep it in your list"}
-                      disabled={isKept}
-                      onClick={() => onKeep(s)}
-                    >
-                      {isKept ? <BookmarkCheck size={14} aria-hidden /> : <BookmarkPlus size={14} aria-hidden />}
-                    </button>
-                  </ServerRow>
-                );
-              })}
+              {shown.map(row)}
             </ul>
+          )}
+          {homes.length > 0 && (
+            <section className="server-homes">
+              <div className="row">
+                <p className="muted small grow">
+                  {plural(homes.length, "more game")} on players' own PCs, without a name. Such games can rarely be joined from outside.
+                </p>
+                <Button size="sm" variant="ghost" aria-expanded={view.homes} onClick={() => change({ homes: !view.homes })}>
+                  {view.homes ? "Hide them" : "Show them"}
+                </Button>
+              </div>
+              {view.homes && (
+                <ul className="server-list" aria-label="Games on players' own PCs">
+                  {homes.map(row)}
+                </ul>
+              )}
+            </section>
           )}
           <p className="muted small">
             You can run one yourself:{" "}

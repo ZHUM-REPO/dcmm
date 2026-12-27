@@ -39,12 +39,12 @@
 //!
 //! Everything DCMM adds sits between two marker comments, so "launch vanilla"
 //! can remove exactly those lines and restore the file byte for byte. The rest
-//! of the file (comments, indentation, line endings) is never touched. Game
-//! updates overwrite the file, so the patch is re-applied before every modded
-//! launch.
+//! of the file (comments, indentation, line endings) is never touched, nor are
+//! lines that another tool writes between the markers. Game updates overwrite
+//! the file, so the patch is re-applied before every modded launch.
 
 use crate::error::{Error, IoContext, Result};
-use crate::game::GamePaths;
+use crate::game::{GamePaths, MORE_ADDONS};
 use crate::server_files::{ADDONS_FOLDER, INTERFACE_FOLDER};
 use crate::util;
 use serde::Serialize;
@@ -212,6 +212,21 @@ impl Line {
             if key.eq_ignore_ascii_case("game") && normalize(value).starts_with(ADDONS_VALUE))
     }
 
+    /// One of the lines DCMM writes.
+    fn is_ours(&self) -> bool {
+        self.is_game(ADDONS_VALUE)
+            || matches!(&self.kind, Kind::Entry { key, value }
+                if key.eq_ignore_ascii_case("game") && normalize(value).starts_with(&format!("citadel/{MORE_ADDONS}")))
+            || self.has("game", INTERFACE_FOLDER)
+            || self.has("addonroot", ADDONS_FOLDER)
+            || self.has("mod", "citadel")
+            || self.has("write", "citadel")
+    }
+
+    fn is_comment(&self) -> bool {
+        self.kind == Kind::Other && !self.raw.trim().is_empty()
+    }
+
     /// The game asks one folder alone for the addons of a server.
     fn is_another_addon_root(&self) -> bool {
         matches!(&self.kind, Kind::Entry { key, value }
@@ -308,7 +323,32 @@ fn split_lines(body: &str) -> Vec<Line> {
     body.split_inclusive('\n').map(Line::parse).collect()
 }
 
-/// Removes every `// >>> DCMM` .. `// <<< DCMM` section.
+/// Which lines between DCMM's markers are somebody else's. The Deadworks
+/// launcher writes above the first `Game` line, and with mods on that one is
+/// DCMM's. DCMM writes no comments there, so a comment is not its own, nor is
+/// what stands between two of them, nor a folder it does not list.
+fn of_others(section: &[Line]) -> Vec<bool> {
+    let comments = section.iter().position(Line::is_comment).zip(section.iter().rposition(Line::is_comment));
+    let between = |i: usize| comments.is_some_and(|(first, last)| (first..=last).contains(&i));
+    section.iter().enumerate().map(|(i, line)| between(i) || !(line.is_ours() || line.raw.trim().is_empty())).collect()
+}
+
+/// Whether another tool's lines stand in DCMM's block, and DCMM's own there are
+/// exactly these, above the game's folder.
+fn shared_block_has(lines: &[Line], wanted: &[(&str, &str)]) -> bool {
+    let places = |kind: Kind| lines.iter().enumerate().filter(|(_, l)| l.kind == kind).map(|(i, _)| i).collect::<Vec<_>>();
+    let (&[begin], &[end]) = (&places(Kind::MarkBegin)[..], &places(Kind::MarkEnd)[..]) else { return false };
+    if begin > end || lines.iter().position(|l| l.is_game("citadel")).is_none_or(|game| game < end) {
+        return false;
+    }
+    let section = &lines[begin + 1..end];
+    let theirs = of_others(section);
+    let ours: Vec<&Line> = section.iter().zip(&theirs).filter(|(line, theirs)| !**theirs && matches!(line.kind, Kind::Entry { .. })).map(|(line, _)| line).collect();
+    theirs.contains(&true) && ours.len() == wanted.len() && ours.iter().zip(wanted).all(|(line, (key, value))| line.has(key, value))
+}
+
+/// Removes DCMM's markers and its lines between them. What others wrote there
+/// stays where it was.
 fn drop_managed(lines: Vec<Line>) -> Vec<Line> {
     let mut out = Vec::with_capacity(lines.len());
     let mut i = 0;
@@ -316,6 +356,12 @@ fn drop_managed(lines: Vec<Line>) -> Vec<Line> {
         if lines[i].kind == Kind::MarkBegin {
             match lines[i..].iter().position(|l| l.kind == Kind::MarkEnd) {
                 Some(len) => {
+                    let section = &lines[i + 1..i + len];
+                    let theirs = of_others(section);
+                    if theirs.contains(&true) {
+                        log::debug!("gameinfo.gi: {} line(s) of another tool stand between DCMM's; they stay", theirs.iter().filter(|t| **t).count());
+                    }
+                    out.extend(section.iter().zip(theirs).filter(|(_, theirs)| *theirs).map(|(line, _)| line.clone()));
                     i += len + 1;
                     continue;
                 }
@@ -407,10 +453,13 @@ pub fn unpatch(text: &str) -> Result<Option<String>> {
 /// it is like that already.
 pub fn set(text: &str, want: &Folders) -> Result<Option<String>> {
     let block = find_search_paths(text)?;
-    let mut lines = drop_managed(split_lines(&text[block.start..block.end]));
+    let written = split_lines(&text[block.start..block.end]);
+    let had_ours = written.iter().any(|l| l.kind == Kind::MarkBegin);
+    let mut lines = drop_managed(written.clone());
 
     // Lines by hand or of another tool are never deleted: what is in the way
     // is commented out, and comes back when it is not any more.
+    let mut switched = false;
     for line in &mut lines {
         let (indent, eol, body) = (line.indent().to_string(), line.eol().to_string(), line.raw.trim().to_string());
         let before = body.strip_prefix(DISABLED_PREFIX).filter(|_| line.kind == Kind::Disabled).map(|old| Line::parse(&format!("{indent}{}{eol}", old.trim())));
@@ -419,8 +468,9 @@ pub fn set(text: &str, want: &Folders) -> Result<Option<String>> {
         match before {
             Some(old) if on => *line = old,
             None if !on => *line = Line::parse(&format!("{indent}{DISABLED_PREFIX}{body}{eol}")),
-            _ => {}
+            _ => continue,
         }
+        switched = true;
     }
 
     let mut additions: Vec<(&str, &str)> = Vec::new();
@@ -434,11 +484,22 @@ pub fn set(text: &str, want: &Folders) -> Result<Option<String>> {
     if want.servers {
         additions.push(("addonroot", ADDONS_FOLDER));
     }
-    if !additions.is_empty() {
+    // The game takes the first `Game` folder for its own, and writes there,
+    // unless these two say otherwise. With DCMM's folders gone another tool's
+    // can be the first, and that tool left them out because DCMM had them.
+    let first = lines.iter().find(|l| matches!(&l.kind, Kind::Entry { key, .. } if key.eq_ignore_ascii_case("game")));
+    let another_first = had_ours && first.is_some_and(|l| !l.is_game("citadel"));
+    if !additions.is_empty() || another_first {
         additions.extend([("Mod", "citadel"), ("Write", "citadel")]);
     }
     // What somebody else wrote there need not stand there twice.
     additions.retain(|(key, value)| !lines.iter().any(|l| l.has(key, value)));
+    // Another tool puts its lines above the first `Game` line before each of
+    // its launches. Moving them out of DCMM's block after each of them would
+    // have both rewrite the file for ever.
+    if !switched && shared_block_has(&written, &additions) {
+        return Ok(None);
+    }
 
     if !additions.is_empty() {
         // Insert right above `Game citadel` (or the first entry as a fallback).
@@ -580,15 +641,11 @@ pub fn ensure_for_server(game: &GamePaths, backup_dir: &Path, with_mods: bool) -
 /// Whether DCMM's own lines are those for a community server.
 pub fn is_for_server(text: &str) -> bool {
     let Ok(block) = find_search_paths(text) else { return false };
-    let mut ours = false;
-    split_lines(&text[block.start..block.end]).iter().any(|line| {
-        match line.kind {
-            Kind::MarkBegin => ours = true,
-            Kind::MarkEnd => ours = false,
-            _ => {}
-        }
-        ours && line.has("game", INTERFACE_FOLDER)
-    })
+    let lines = split_lines(&text[block.start..block.end]);
+    let Some(begin) = lines.iter().position(|l| l.kind == Kind::MarkBegin) else { return false };
+    let section = &lines[begin + 1..];
+    let section = &section[..section.iter().position(|l| l.kind == Kind::MarkEnd).unwrap_or(section.len())];
+    section.iter().zip(of_others(section)).any(|(line, theirs)| !theirs && line.has("game", INTERFACE_FOLDER))
 }
 
 /// Lists the further folders that have VPKs in them now, and no others. Does
@@ -1011,12 +1068,64 @@ mod tests {
         assert!(theirs != STOCK_GAMEINFO && !is_for_server(&theirs));
         let more = set(&theirs, &Folders { mods: None, servers: true }).unwrap().unwrap();
         assert_eq!((more.matches("deadworks_mods").count(), more.matches("deadworks_addons").count()), (1, 1));
-        assert_eq!(unpatch(&more).unwrap().unwrap(), theirs);
+        assert_eq!(unpatch(&more).unwrap(), None, "without Mod and Write the game would take their folder for its own");
+        let whole = theirs.replacen("\t\t\tGame\t\t\t\tcitadel\n", "\t\t\tMod\t\t\t\tcitadel\n\t\t\tWrite\t\t\t\tcitadel\n\t\t\tGame\t\t\t\tcitadel\n", 1);
+        assert_eq!(set(&whole, &Folders { mods: None, servers: true }).unwrap(), None, "nothing is missing");
+        assert_eq!(unpatch(&patch(&whole, &[]).unwrap().unwrap()).unwrap().unwrap(), whole);
         // Another folder for addons makes room for the time of the visit.
         let visit = set(MODERN_GAMEINFO, &Folders { mods: None, servers: true }).unwrap().unwrap();
         assert!(!paths(&visit).contains(&"AddonRoot citadel_addons".to_string()) && paths(&visit).contains(&"OfficialAddonRoot citadel_community_addons".to_string()));
         assert_eq!(unpatch(&visit).unwrap().unwrap(), MODERN_GAMEINFO);
         assert_eq!(patch(&visit, &[]).unwrap(), patch(MODERN_GAMEINFO, &[]).unwrap());
+    }
+
+    /// As the Deadworks launcher leaves it when DCMM's lines are there: its own
+    /// above the first `Game` line, which is DCMM's, so between DCMM's markers.
+    #[test]
+    fn lines_of_another_tool_between_the_markers_stay() {
+        let theirs = "\t\t\t// Deadworks Launcher - Start\n\t\t\tGame                citadel/deadworks_mods\n\t\t\taddonroot           citadel/deadworks_addons\n\t\t\t// Deadworks Launcher - End\n";
+        for eol in ["\n", "\r\n"] {
+            let [stock, theirs] = [STOCK_GAMEINFO, theirs].map(|text| text.replace('\n', eol));
+            let ours = patch(&stock, &[]).unwrap().unwrap();
+            let first = ours.find("\t\t\tGame\t\t\t\tcitadel/addons").unwrap();
+            let inside = format!("{}{theirs}{}", &ours[..first], &ours[first..]);
+            assert!(ours.find(MARK_BEGIN).unwrap() < first && !is_for_server(&inside));
+
+            // As long as DCMM needs nothing else the file stays as it is: the
+            // launcher would only move its lines back again.
+            assert_eq!(patch(&inside, &[]).unwrap(), None);
+            assert!(validate(&inside).iter().all(|f| f.level != "problem" && f.level != "warning"), "{:?}", validate(&inside));
+
+            // When it writes, theirs come out whole and above, and its own block is as always.
+            let more = ["citadel/addons_dcmm2".to_string()];
+            let with = patch(&patch(&inside, &more).unwrap().unwrap(), &[]).unwrap().unwrap();
+            assert_eq!(with, ours.replacen(&format!("\t\t\t{MARK_BEGIN}"), &format!("{theirs}\t\t\t{MARK_BEGIN}"), 1));
+            assert_eq!(patch(&with, &[]).unwrap(), None);
+            assert!(!is_for_server(&with) && validate(&with).iter().all(|f| f.level != "problem" && f.level != "warning"), "{:?}", validate(&with));
+
+            // Without: theirs stays, and the game's own folder stays the one it writes to.
+            for from in [&inside, &with] {
+                let without = unpatch(from).unwrap().unwrap();
+                assert!(without.contains(&theirs) && !inspect(&without).unwrap().patched);
+                let paths = entries(&without);
+                assert_eq!(paths[..4], pairs(&[("Game", "citadel/deadworks_mods"), ("addonroot", "citadel/deadworks_addons"), ("Mod", "citadel"), ("Write", "citadel")]));
+                assert_eq!(unpatch(&without).unwrap(), None);
+                assert_eq!(patch(&without, &[]).unwrap().unwrap(), with);
+                // The other tool takes its lines out again, and nothing is left.
+                assert_eq!(unpatch(&without.replace(&theirs, "")).unwrap().unwrap(), stock);
+            }
+            // A visit to a server needs nothing more, and its end takes nothing of theirs.
+            assert_eq!(set(&inside, &Folders { mods: Some(Vec::new()), servers: true }).unwrap(), None);
+            assert!(unpatch(&set(&inside, &Folders { mods: None, servers: true }).unwrap().unwrap()).unwrap().is_none_or(|end| end.contains(&theirs)));
+        }
+        // A line without comments around it, a remark, and a folder of another mod manager.
+        let ours = patch(STOCK_GAMEINFO, &[]).unwrap().unwrap();
+        for line in ["\t\t\tGame citadel/other_tool\n", "\t\t\t// my own remark\n", "\t\t\tGame citadel/addons/profile_main\n"] {
+            let inside = ours.replacen("\t\t\tMod", &format!("{line}\t\t\tMod"), 1);
+            assert_eq!(patch(&inside, &[]).unwrap(), None, "{line}");
+            let without = unpatch(&inside).unwrap().unwrap();
+            assert!(without.contains(line.trim()) && !inspect(&without).unwrap().patched, "{line}");
+        }
     }
 
     #[test]

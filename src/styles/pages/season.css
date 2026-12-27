@@ -9,6 +9,11 @@
   pointer-events: none;
 }
 
+/* The wire with the lights hangs above the titles and tabs, not behind them. */
+:root[data-season="christmas"] .page > .page-inner {
+  padding-top: 48px;
+}
+
 .confetti {
   position: fixed;
   top: 62%;

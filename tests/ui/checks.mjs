@@ -315,6 +315,17 @@ try {
     await page.click('.theme-pick:has-text("Ember")');
     await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#f0a445");
     expect((await page.locator(".season-sky").count()) === 1, "the snow stays");
+    // So does one that is picked in the setup.
+    await page.click('.status-item:has-text("Christmas")');
+    await page.click('.modal .toggle[aria-label="Its colors"]');
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() !== "#f0a445");
+    await page.keyboard.press("Escape");
+    await settingsSection(page, "Application");
+    await page.click('button:has-text("Go through the setup again")');
+    for (let i = 0; i < 4; i++) await page.click('.modal-foot button:has-text("Next")');
+    await page.click('.setup-themes button[aria-label="Newsprint"]');
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#efeadf");
+    await page.click('.modal-foot button:has-text("Skip the setup")');
   });
   await check("seasons: a door of the Advent calendar opens on its day, and stays open", async () => {
     await page.click('.status-item:has-text("Christmas")');
@@ -3955,6 +3966,14 @@ try {
     await store.press("Enter");
     await page.waitForSelector(".gb-details");
     await page.keyboard.press("Escape");
+    // GameBanana has mods for other games, and an address can name any of them.
+    await store.fill("https://gamebanana.com/mods/999001");
+    await page.locator('.notice:has-text("mod 999001") button:has-text("Open it")').click();
+    await page.waitForSelector('.mod-notice[data-kind="otherGame"]:has-text("This is for Another Game, not for Deadlock.")');
+    const other = page.locator(".gb-details");
+    expect((await other.locator(".mod-notice").count()) === 1 && (await other.locator(".file-row").count()) > 0, "that is all there is to say, and the files are listed");
+    expect((await other.locator('.file-row button, .file-pick-bar, button:has-text("favorites")').count()) === 0, "nothing to install, tick or keep");
+    await page.keyboard.press("Escape");
     await store.fill("");
     await notice.waitFor({ state: "detached" });
   });
@@ -6279,6 +6298,23 @@ try {
     expect((await shownServers()).join() === "Hero wars, new every week", "a map is found by its name");
     await page.fill('input[aria-label="Search servers"]', "");
   });
+  await check("servers: games people host at home stand folded below the servers, and are not asked until they are shown", async () => {
+    const homes = page.locator(".server-homes");
+    expect((await homes.innerText()).includes("3 more games on players' own PCs"), await homes.innerText());
+    expect((await page.locator('.server-list[aria-label="Games on players\' own PCs"]').count()) === 0, "folded at first");
+    await homes.locator('button:has-text("Show them")').click();
+    const rows = page.locator('.server-list[aria-label="Games on players\' own PCs"] .server-row');
+    await page.waitForFunction(() => [...document.querySelectorAll(".server-homes .server-ping")].filter((p) => p.textContent === "no reply").length === 3);
+    expect((await rows.count()) === 3 && (await rows.first().innerText()).includes("(+9 bots)"), await rows.first().innerText());
+    // The filters go for them as well, and the servers keep their own count.
+    await page.fill('input[aria-label="Search servers"]', "osic");
+    await page.waitForFunction(() => document.querySelectorAll(".server-homes .server-row").length === 1);
+    expect((await homes.innerText()).includes("1 more game on") && (await page.locator('.page-inner > .muted[role="status"]').innerText()).startsWith("0 of 8 servers"), await homes.innerText());
+    await page.fill('input[aria-label="Search servers"]', "");
+    await homes.locator('button:has-text("Hide them")').click();
+    await rows.first().waitFor({ state: "detached" });
+    expect((await serverRow("Tag, you are it").innerText()).includes("(+1 bot)"), "one bot is no bots");
+  });
   await check("servers: one of the public list is joined, and kept in one's own list", async () => {
     await serverRow("Lantern Street").locator('button:has-text("Join")').click();
     await page.waitForFunction(() => window.__dcmmPreview.joined.at(-1) === "203.0.113.20:27015");
@@ -7000,8 +7036,15 @@ try {
     await page.click('.modal button:has-text("3D preview")');
     await shown(0, "mod", 0);
     await inMove("ui_hero_select");
-    const hint = await page.locator('.preview-side label:has-text("Pose or movement") .small').innerText();
-    expect(hint.includes("only moves with DCMM's fix"), hint);
+    const hint = page.locator('.preview-side label:has-text("Pose or movement") .small');
+    expect((await hint.innerText()).includes("only moves with DCMM's fix, which is offered on the mod's page"), await hint.innerText());
+    // With the fix on there is nothing left to offer.
+    await page.locator('.modal button[aria-label="Close"]').last().click();
+    await page.click('.game-version button:has-text("Fix")');
+    await page.waitForSelector('.game-version button:has-text("Use original files")');
+    await page.click('.modal button:has-text("3D preview")');
+    await shown(0, "mod", 0);
+    await page.waitForFunction(() => [...document.querySelectorAll(".preview-side label .small")].some((s) => /DCMM's fix is on for this mod, so it moves in the game as well/.test(s.textContent)));
   });
   await page.context().close();
 

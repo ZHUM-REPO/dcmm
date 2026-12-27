@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.25.0. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.26.0. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -48,12 +48,14 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | First mod in the list = `pak01` | The game gives the lowest number the highest priority, so "higher in the list wins" matches what the user sees. |
 | `gameinfo.gi`: add only missing lines, between marker comments | The rest of the file stays byte-for-byte, so "Launch without mods" can restore it exactly, and a newer stock layout that already has `Mod`/`Write` lines gets a single line. |
 | Re-check the patch before every modded launch | Game updates replace `gameinfo.gi`. |
+| Another tool's lines between those markers stay, and where they are | The Deadworks launcher writes above the first `Game` line before each of its launches, and with mods on that one is DCMM's. Moving its lines out would have both rewrite the file for ever. |
 | Install into a staging folder, then swap | A failed or interrupted install leaves the previous version in place. |
 | From archives, extract only `.vpk` members under names DCMM chooses | A crafted archive cannot write outside the mod's folder (path traversal). |
 | Download addresses are rebuilt from the file id; only GameBanana hosts are allowed | An install link or API response cannot point the downloader elsewhere. |
 | A `dcmm:` link only opens the mod's page | Nothing is installed without the user pressing Install. |
 | Crosshair in `citadel_hero_settings.lst`, both copies of it | The game takes its reticle from there and no longer follows console commands (0.116.0); all other settings stay letter for letter. |
 | Server page = saved addresses + `A2S_INFO` queries, and since 1.20.0 the public list of Deadworks | It works with any Source dedicated server, and DCMM needs no directory of its own. |
+| Games people host at home stand folded below the servers, and are not asked for a ping | On an evening in December 2026 they were 44 of 48 entries, and none of them answered. |
 | The window gets only event, dialog and log permissions | Opening links and folders goes through DCMM's own commands, which validate their input. |
 | Library snapshots carry a revision number | Answers from the backend can overtake each other; the interface ignores an older one. |
 | Settings saves are queued | Each save sends the whole settings object; two quick changes would otherwise overwrite each other. |
@@ -87,11 +89,11 @@ A Rust panic is logged with a backtrace.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 655 tests pass (654 without RAR support) |
+| `cargo test -p dcmm-core` | 657 tests pass (656 without RAR support) |
 | `cargo test -p dcmm` | 89 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 367 interface checks pass |
+| `npm run test:ui` | 368 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

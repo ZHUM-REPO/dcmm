@@ -122,6 +122,14 @@ fn local_names(m: &InstalledMod) -> Vec<String> {
     names
 }
 
+/// A page that is typed in can be one for any game GameBanana has.
+fn not_for_another_game(page: &ModDetails) -> CmdResult<()> {
+    match &page.other_game {
+        Some(game) => Err(CmdError::new("gamebanana", format!("This page is for {game}, not for Deadlock."))),
+        None => Ok(()),
+    }
+}
+
 /// A mod can be linked while it is a local file, or to correct a link made
 /// by hand. Mods installed from GameBanana already know their page.
 fn check_linkable(m: &InstalledMod) -> CmdResult<()> {
@@ -270,6 +278,7 @@ pub async fn link_compare(
     if page.removed {
         return Err(CmdError::new("gamebanana", "This page was removed from GameBanana."));
     }
+    not_for_another_game(&page)?;
     if page.files.is_empty() {
         return Err(CmdError::new("gamebanana", "This page has no files to compare with."));
     }
@@ -491,6 +500,7 @@ pub async fn link_mod(
     if page.removed {
         return Err(CmdError::new("gamebanana", "This page was removed from GameBanana."));
     }
+    not_for_another_game(&page)?;
 
     let finding = state.comparisons.finding_for(&id, &model, item_id);
     let names = local_names(&installed);

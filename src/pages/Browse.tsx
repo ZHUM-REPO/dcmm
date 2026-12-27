@@ -412,7 +412,7 @@ function GameBananaStore() {
       {author && (
         <AuthorHeader
           author={author}
-          found={results.data && !scan && !onlyFavorites ? total : null}
+          found={results.data && !(results.loading && page === 1) && !scan && !onlyFavorites ? total : null}
           noun={noun}
           onBack={leaveAuthor}
         />

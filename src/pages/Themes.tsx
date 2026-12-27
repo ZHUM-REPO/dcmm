@@ -14,7 +14,7 @@ import {
   type Theme,
   type ThemeFont,
 } from "../lib/themes";
-import { isDressed, SEASONS, setSeasonColors, useSeason } from "../lib/seasons";
+import { isDressed, makeWayForTheme, SEASONS, setSeasonColors, useSeason } from "../lib/seasons";
 import { useApp } from "../store/app";
 
 const FONTS: { value: ThemeFont; label: string }[] = [
@@ -82,9 +82,8 @@ export function Themes() {
 
   const edit = (patch: Partial<Theme>) => setDraft((d) => (d ? { ...d, ...patch } : d));
 
-  /** One that is picked is to be seen: the season's colors make way. */
   const pick = async (id: string) => {
-    if (seasonColors) setSeasonColors(false);
+    makeWayForTheme();
     await saveSettings({ theme: id });
   };
 

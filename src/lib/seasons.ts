@@ -229,6 +229,12 @@ export function setSeasonColors(colors: boolean): void {
   change({ colors });
 }
 
+/** A theme that is picked is to be seen: the season's colors make way for it. */
+export function makeWayForTheme(): void {
+  const now = useSeason.getState();
+  if (now.colors && isDressed(now)) setSeasonColors(false);
+}
+
 /** Shows a season outside its time, until DCMM is closed or it is put away. */
 export function trySeason(id: SeasonId): void {
   // The one that is on is no trial: what is found in it counts.

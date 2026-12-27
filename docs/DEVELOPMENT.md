@@ -176,9 +176,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 655 unit and scenario tests for the Rust core
+cargo test -p dcmm-core     # 657 unit and scenario tests for the Rust core
 cargo test -p dcmm          # 90 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 367 interface checks in a real browser
+npm run test:ui             # 368 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -202,7 +202,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.25.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.26.0. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 
@@ -252,6 +252,13 @@ Only missing lines are added: a file that already has `Mod citadel` and
 the file is changed (comments, indentation and line endings stay), the
 read-only attribute is restored, and the last 10 versions of the file are kept
 in `backups/gameinfo/`.
+
+Another tool can write between the markers. The Deadworks launcher puts its block
+above the first `Game` line each time it starts the game, and with mods on that line is
+DCMM's. DCMM writes no comments there, so what stands between somebody else's comments
+is theirs, and so is any folder DCMM does not list. Such lines stay when DCMM takes its
+own out, together with `Mod citadel` and `Write citadel`: without these two the game
+would take the other tool's folder, now the first, for its own and write there.
 
 "Launch without mods" removes the marked lines, which restores the file exactly. If
 `citadel/addons` was added by hand or by another tool, DCMM leaves that line in

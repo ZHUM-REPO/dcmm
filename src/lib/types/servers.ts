@@ -35,6 +35,8 @@ export interface CommunityServer {
   country: string | null;
   /** Players need files of the server's own, besides the map. */
   addons: boolean;
+  /** A game somebody started on their own PC, without a name of its own. */
+  atHome: boolean;
 }
 
 /** `older`: another version of it is here. `yours`: a map of that name that

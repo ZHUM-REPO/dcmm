@@ -302,6 +302,7 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
     const found = shownWith === "game" ? undefined : s.library.health.find((h) => h.modId === modId)?.outdatedModels.find((m) => m.path === `${path}_c`);
     return found && !found.misfit ? found.former : null;
   });
+  const fixed = useApp((s) => s.library.health.some((h) => h.modId === modId && h.status === "fixed"));
   const motion = shown?.motion ?? null;
   useEffect(() => view.current?.setMotion(motion), [motion]);
   useEffect(() => view.current?.setCloth(swings), [swings]);
@@ -648,9 +649,17 @@ function Preview({ mod, hero, models, asked, colors, onUnsaved }: Subject & { mo
               ))}
             </select>
             {former ? (
-              <span className="muted small">This skin is for a former model of {former} that the game no longer uses. It only shows in the game with DCMM's fix, which is offered on the mod's page.</span>
+              <span className="muted small">
+                This skin is for a former model of {former} that the game no longer uses.{" "}
+                {fixed ? "DCMM's fix is on for this mod, so it shows in the game all the same." : "It only shows in the game with DCMM's fix, which is offered on the mod's page."}
+              </span>
             ) : (
-              lent && <span className="muted small">This skin is from before the game's present animations and names none of them. In the game it only moves with DCMM's fix, which is offered on the mod's page.</span>
+              lent && (
+                <span className="muted small">
+                  This skin is from before the game's present animations and names none of them.{" "}
+                  {fixed ? "DCMM's fix is on for this mod, so it moves in the game as well." : "In the game it only moves with DCMM's fix, which is offered on the mod's page."}
+                </span>
+              )
             )}
           </label>
         )}

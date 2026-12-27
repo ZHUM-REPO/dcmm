@@ -682,6 +682,8 @@ the game is closed.
   are lost with the next game update. DCMM notices them, says so when it starts and on
   the Performance page, and keeps them as a config with one click: then it writes them
   again after every update. Or leave them as they are, and it does not ask again.
+- **Other launchers**: the Deadworks launcher and other mod managers write lines of their
+  own into `gameinfo.gi`. DCMM leaves them where they are, with and without mods.
 - **Performance configs from GameBanana**: open an archive with configs in it or
   paste the address of its GameBanana page; when there are several, you choose
   one, and its `video.txt`, author and link come along. "Find configs" on the
@@ -759,6 +761,9 @@ the game is closed.
   list**, where you can also add one by its address. The list comes from Deadworks, the
   project most of these servers run on. For the ping DCMM asks each server, so whoever
   runs it can see your IP address, as when you join; **Ping: on** switches that off.
+  Much of that list is games somebody started on their own PC. They have no name, and
+  hardly any lets people in from outside, so they stand below the servers, behind
+  **Show them**.
 - **Files of a server**: many community servers have maps and addons of their own. When
   you press **Join**, DCMM asks the server what it needs. If something is not here, a
   window lists each file with its size and says from whose computer it comes, before

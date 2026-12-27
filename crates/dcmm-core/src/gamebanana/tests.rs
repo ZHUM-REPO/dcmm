@@ -297,6 +297,11 @@ fn the_mod_page_extras_are_read_and_only_https_links_are_kept() {
     assert!(d.license_terms.forbidden.is_empty());
     // A page without any of this parses to empty lists.
     let plain = parse_details(&json!({"_idRow": 8, "_sName": "Plain", "_tsDateAdded": 1}), "Mod").unwrap();
+    // An address can name a mod for any game GameBanana has.
+    let game = |game: Value| parse_details(&json!({"_idRow": 8, "_sName": "Plain", "_tsDateAdded": 1, "_aGame": game}), "Mod").unwrap().other_game;
+    assert_eq!((plain.other_game.clone(), game(json!({"_idRow": 20948, "_sName": "Deadlock"})), game(json!([]))), (None, None, None));
+    assert_eq!(game(json!({"_idRow": 8694, "_sName": "Another Game"})).as_deref(), Some("Another Game"));
+    assert_eq!(game(json!({"_idRow": 8694})).as_deref(), Some("another game"));
     assert!(!plain.summary.obsolete && !plain.withheld && !plain.removed);
     // What the notices on a mod's page are built from.
     let flagged = parse_details(&json!({"_idRow": 9, "_sName": "Old", "_tsDateAdded": 1, "_bIsObsolete": true, "_bIsWithheld": true}), "Mod").unwrap();

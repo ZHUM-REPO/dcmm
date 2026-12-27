@@ -6,6 +6,11 @@
 //! without the other one only the countries are missing. The names and maps in
 //! both are written by whoever runs a server, so nothing in them is believed.
 //!
+//! Most entries are no servers to play on: whoever starts a game of their own
+//! with the Deadworks launcher is on Steam's list as well, under the name every
+//! game has until somebody gives it another. On an evening in December 2026
+//! those were 44 of 48, and none of them answered from outside.
+//!
 //! How a server is found and what its marks mean is described at
 //! <https://docs.deadworks.net/guides/content-discovery/>.
 
@@ -27,6 +32,8 @@ const MARK: &str = "dw1";
 const UNLISTED: &str = "dwu";
 /// Followed by a number for its set of addons.
 const ADDONS: &str = "dwa";
+/// What a server is called until its host gives it a name.
+const UNNAMED: &str = "Deadlock";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +52,9 @@ pub struct CommunityServer {
     pub country: Option<String>,
     /// Players need files of the server's own, besides the map.
     pub addons: bool,
+    /// A game somebody started on their own PC: it has no name of its own, and
+    /// nobody registered it.
+    pub at_home: bool,
 }
 
 /// Text that somebody else wrote, for one line.
@@ -99,21 +109,23 @@ pub fn list(steam: &Value, registered: Option<&Value>) -> Vec<CommunityServer> {
                 return None;
             }
             let name = line(&s["name"], 120);
+            let country = countries.get(&asked_at).cloned();
             Some(CommunityServer {
+                at_home: country.is_none() && name.eq_ignore_ascii_case(UNNAMED),
                 name: if name.is_empty() { address.clone() } else { name },
                 map: line(&s["map"], 80),
                 players: number(&s["players"]),
                 max_players: number(&s["max_players"]),
                 bots: number(&s["bots"]),
-                country: countries.get(&asked_at).cloned(),
+                country,
                 addons: marks.iter().any(|m| m.strip_prefix(ADDONS).is_some_and(|digest| !digest.is_empty())),
                 address,
                 asked_at,
             })
         })
-        .take(MOST)
         .collect();
-    all.sort_by(|a, b| b.players.cmp(&a.players).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    all.sort_by(|a, b| a.at_home.cmp(&b.at_home).then(b.players.cmp(&a.players)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    all.truncate(MOST);
     all
 }
 
@@ -146,6 +158,21 @@ mod tests {
         assert_eq!((all[0].address.as_str(), all[0].asked_at.as_str(), all[0].addons), ("203.0.113.6:27015", "203.0.113.6:27016", true));
         assert_eq!(all[0].country, None, "what is no code of a country is none");
         assert_eq!((all[1].players, all[1].bots, all[1].addons, all[1].country.as_deref()), (3, 1, false, Some("LT")));
+    }
+
+    #[test]
+    fn games_people_host_at_home_are_told_apart() {
+        let game = |addr: &str, name: &str, players: u32| json!({ "addr": addr, "name": name, "players": players, "max_players": 16, "map": "dl_midtown", "gametype": "dw1,insecure" });
+        let steam = json!({ "servers": [
+            game("203.0.113.40:27311", "Deadlock", 1),
+            game("203.0.113.41:27015", "Puddle Tag", 0),
+            game("203.0.113.42:27015", "Deadlock", 4),
+            game("203.0.113.43:27015", "Deadlock for friends", 0)
+        ] });
+        let registered = json!({ "servers": [{ "raw_address": "203.0.113.42:27015", "country": "SE" }] });
+        let all = list(&steam, Some(&registered));
+        let seen: Vec<(&str, bool)> = all.iter().map(|s| (s.address.as_str(), s.at_home)).collect();
+        assert_eq!(seen, [("203.0.113.42:27015", false), ("203.0.113.43:27015", false), ("203.0.113.41:27015", false), ("203.0.113.40:27311", true)], "they come last, whoever plays there");
     }
 
     #[test]
