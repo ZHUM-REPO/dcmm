@@ -6,6 +6,9 @@ or without them. It also repairs mods that a game update broke, and lets you
 make skins, sounds and pictures of your own. Built with Tauri 2 (Rust) and
 React + TypeScript.
 
+**[Download DCMM for Windows 10 and 11](https://github.com/ZHUM-REPO/dcmm/tree/updates)**:
+run the setup program once, and DCMM keeps itself up to date.
+
 DCMM is an unofficial community tool. It is not affiliated with or endorsed by
 Valve, GameBanana, or any other mod manager.
 
