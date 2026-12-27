@@ -71,6 +71,7 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | A plain NSIS installer script next to Tauri's bundler (`packaging/windows/`) | Tauri's NSIS bundle needs a helper plugin that is downloaded at build time; where that download is not possible (the cross-build on Linux) the plain script still produces a per-user setup program. It installs without administrator rights and its uninstaller leaves the user's data alone unless told otherwise. |
 | A report is a file somebody sends themselves, and a filled-in page on GitHub | DCMM has no server for it, and what leaves the PC should be seen first. The page is public, so names and account numbers are replaced in everything that goes in. |
 | A crash of DCMM is noticed by a file that is there while it runs, together with the Windows session | After a shutdown the file is still there, too; the session tells the two apart, and nobody is asked about a crash that was none. |
+| The window's page is loaded again when it crashes (`services/page.rs`) | The web view draws it in a process of its own, so DCMM goes on without it. An empty window helps nobody; a page that crashes four times in a minute is left alone, so that it does not go round for ever. |
 | MIT licence, no code from the original | Deadlock Mod Manager is GPL-3.0. DCMM is an independent implementation. |
 
 ## Logging

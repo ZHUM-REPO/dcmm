@@ -425,6 +425,10 @@ impl Plan {
         if self.block.values().any(|ips| ips.is_empty() || ips.len() > MAX_RELAYS || ips.iter().any(|ip| !is_public(*ip))) {
             return Err(Error::invalid("an address in the plan is not one of a relay"));
         }
+        // Windows reads it as the start of a variable's name and refuses the rule.
+        if !self.block.is_empty() && self.program.contains('%') {
+            return Err(Error::invalid(format!("Windows' firewall takes no rule for a program in a folder with a % in its name: {}", self.program)));
+        }
         if !self.block.is_empty() && !is_deadlock(&self.program) {
             return Err(Error::invalid(format!("{} is not Deadlock's program", self.program)));
         }
@@ -625,6 +629,9 @@ mod tests {
         // Everything closed is no choice.
         let all: BTreeSet<String> = list.locations.iter().map(|l| l.code.clone()).collect();
         assert!(Plan::new(&list, &[], GAME, &all, false).unwrap_err().to_string().contains("at least one"));
+        // Tried on a real Windows: it takes any other folder, "Ünï & Co's (x86)" too.
+        let percent = r"D:\100% x\game\bin\win64\deadlock.exe";
+        assert!(Plan::new(&list, &[], percent, &codes(&["ams"]), false).unwrap_err().to_string().contains("a % in its name"));
 
         // Taking DCMM off the PC: its rules go, the Blocker's are not DCMM's.
         let plan = Plan::nothing_blocked(&there).unwrap().unwrap();
