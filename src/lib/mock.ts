@@ -4468,7 +4468,7 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
   await delay(latency > 0 ? 5 + roll() * latency : 30);
   // ?slowsave: a busy disk.
-  if (params.has("slowsave") && /^(save_|network_save)/.test(command)) await delay(700);
+  if (params.has("slowsave") && /^(save_|network_save|patch_mod)/.test(command)) await delay(700);
   // ?stuck=<command>: one that never answers.
   if (params.get("stuck") === command) await new Promise(() => {});
   if (flaky > 0 && !SURE.test(command) && roll() * 100 < flaky) throw { code: "network", message: `Preview: ${command} failed on purpose` };

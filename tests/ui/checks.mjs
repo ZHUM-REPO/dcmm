@@ -2049,7 +2049,8 @@ try {
   await page.context().close();
 
   // ---- notes on a mod ---------------------------------------------------------
-  page = await openApp(browser, "", problems);
+  // The disk is slow here, so each time the window is opened again while they are still being saved.
+  page = await openApp(browser, "?slowsave", problems);
   await check("a mod's notes are kept, however its window is closed", async () => {
     await nav(page, "Mods Library");
     const notes = page.locator('[role="dialog"] textarea[placeholder^="Anything you want"]');
@@ -2069,7 +2070,12 @@ try {
       await close();
       await notes.waitFor({ state: "detached" });
       await open();
-      await soon(async () => (await notes.inputValue()) === `closed with ${way}`, `the notes after ${way}`);
+      // At once, and still there when they are saved.
+      for (const wait of [0, 1000]) {
+        await page.waitForTimeout(wait);
+        const there = await notes.inputValue();
+        expect(there === `closed with ${way}`, `${wait} ms after ${way} the notes are "${there}"`);
+      }
       await close();
       await notes.waitFor({ state: "detached" });
     }

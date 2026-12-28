@@ -1,5 +1,5 @@
 import { ArrowUpCircle, AudioLines, ChevronDown, ChevronUp, ExternalLink, FileQuestion, Files, FolderOpen, Images, Link2, Link2Off, PackageOpen, RotateCcw, Search, Sparkles, Swords, Trash2, Wrench } from "lucide-react";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatDate, formatDateTime, kindLabel, plural, versionLabel } from "../lib/format";
 import { logger } from "../lib/log";
@@ -344,11 +344,19 @@ export function InstalledModal() {
   const [filesError, setFilesError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
 
+  /** What is on its way to the disk, by mod: the window can be closed and opened again meanwhile. */
+  const sending = useRef(new Map<string, { name?: string; notes?: string }>());
+  /** What the two fields started from. */
+  const from = useRef({ id: "", name: "", notes: "" });
   useLayoutEffect(() => {
-    setName(mod?.name ?? "");
-    setNotes(mod?.notes ?? "");
-    // Reset only when a different mod is opened, not on every library refresh.
-  }, [mod?.id]);
+    const sent = sending.current.get(mod?.id ?? "");
+    const saved = { id: mod?.id ?? "", name: sent?.name ?? mod?.name ?? "", notes: sent?.notes ?? mod?.notes ?? "" };
+    const before = from.current;
+    from.current = saved;
+    // Another mod starts anew. The same one takes in what was saved, unless something else was typed.
+    setName((now) => (saved.id !== before.id || now === before.name ? saved.name : now));
+    setNotes((now) => (saved.id !== before.id || now === before.notes ? saved.notes : now));
+  }, [mod?.id, mod?.name, mod?.notes]);
 
   useLayoutEffect(() => {
     setFiles(null);
@@ -377,7 +385,10 @@ export function InstalledModal() {
   const key = `mod:${mod.id}`;
 
   const patch = async (change: { name?: string; hero?: string; notes?: string }) => {
+    const sent = { ...sending.current.get(mod.id), ...change };
+    sending.current.set(mod.id, sent);
     const updated = await run(key, () => api.patchMod(mod.id, change));
+    if (sending.current.get(mod.id) === sent) sending.current.delete(mod.id);
     if (updated) setLibrary(updated);
   };
   const usedUnits = mod.units.filter((u) => u.enabled).length;

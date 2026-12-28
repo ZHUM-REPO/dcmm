@@ -4139,6 +4139,10 @@ and nothing is stored that is about a person.
   server takes in a minute; it waits and goes on. And the server took votes that a website had
   the browsers of its visitors send, counted each address of an IPv6 connection by itself, and
   read thousands of rows for a far page.
+- One check failed now and then on GitHub's computers: it opened the window of a mod again before
+  its notes were saved, and saw the ones from before. With a library that is busy, somebody could
+  see that, too. The window shows what is on its way to the disk now, and in the check the disk is
+  slow, so it is the same each time.
 
 **1.1.1: the repairs of a review.** On 28 December the review of the versions that waited for
 the server found two serious mistakes, which were in 1.1.0 as well: moving the mods to another

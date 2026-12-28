@@ -7,7 +7,9 @@
       "\"Find a broken mod\" and the crash check can tell others which file it was."
     ],
     "changed": [],
-    "fixed": []
+    "fixed": [
+      "When a mod's window was opened again while its notes were still being saved, it showed the notes from before."
+    ]
   },
   {
     "version": "1.1.1",
