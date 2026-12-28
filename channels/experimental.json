@@ -1,12 +1,12 @@
 {
-  "version": "1.1.0.1",
-  "notes": "DCMM says when the disk is full, and nothing is lost then. Archives that hold one archive per version can be installed, and SOCKS5 proxies work.",
-  "published": "2026-12-27",
+  "version": "1.1.1",
+  "notes": "Moving your mods to another folder, or restoring a snapshot, can no longer lose files. And many smaller repairs.",
+  "published": "2026-12-28",
   "installer": {
-    "name": "DCMM-1.1.0.1-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.0.1-setup.exe",
-    "size": 6972918,
-    "sha256": "03116ef85388c38ad1d2d58336131f66f0583f32b57161a2a907357a220f7df1"
+    "name": "DCMM-1.1.1-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1-setup.exe",
+    "size": 7039916,
+    "sha256": "4d155aa5e8e7fdb7072c4a31f55b25c77a38ff3ab43b723f0f6a3ee49ba7d715"
   },
-  "signature": "a2teThUia/i9bi4W281Q7N5G2ny1zv6rP+CqhRrAwSptYlx5fj0qKR5RmmiqHqX4VESsQHXwJwFh0cKwm90lAA=="
+  "signature": "TQQYNyc+pX+PRX+SJXlteyjVgxfihNTraIIa4o2uP6UK6GVZdFudhMkFMbs5Pb0MUyML4N73yr5Fxpe6KhO0Cw=="
 }

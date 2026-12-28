@@ -1,12 +1,12 @@
 {
-  "version": "1.1000.0",
-  "notes": "Everything since 1.0.0: mod sources and plugins, more than 99 mods at once, community servers and server cards, statistics by season, a button to report problems, and more.",
-  "published": "2026-12-27",
+  "version": "1.1100.0",
+  "notes": "Moving your mods to another folder, or restoring a snapshot, can no longer lose files. And many smaller repairs.",
+  "published": "2026-12-28",
   "installer": {
-    "name": "DCMM-1.1000.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1000.0-setup.exe",
-    "size": 6889940,
-    "sha256": "1b36dda7c67fef236b7ded41e285fa27418cd5d48d7d8c5d87b8a7875820a8de"
+    "name": "DCMM-1.1100.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1100.0-setup.exe",
+    "size": 7039916,
+    "sha256": "4d155aa5e8e7fdb7072c4a31f55b25c77a38ff3ab43b723f0f6a3ee49ba7d715"
   },
-  "signature": "b+uE3GyMoulP3yiOJG7k3J8a73b7XaPqSuGKb8OizhnNJurIv3S8zXM5qCxnn+UZlUWy55PQiIN7sIYX8NSyAQ=="
+  "signature": "ivn0m2bWeTYwfnb06SEQ8jYwEzK5JAovJCh7e2qWUd91lMXpFnk9YTZBMPP+xGz21qO9BX+NjSoRtG/s1mJXBA=="
 }
