@@ -10,7 +10,7 @@
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::game_process::running_game;
 use crate::services::links::toast;
-use crate::state::{apply_if_auto, lock, snapshot, waiting_for_game, write_game_settings, AppState, SharedManager};
+use crate::state::{apply_if_auto, ask, lock, snapshot, waiting_for_game, write_game_settings, AppState, SharedManager};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -52,7 +52,7 @@ pub async fn game_process_async(manager: &SharedManager) -> Option<String> {
 /// Whether mods have to stay out of the game right now: the setting is on
 /// and Deadlock is running. Returns the game's process for the log.
 pub async fn must_hold_async(manager: &SharedManager) -> Option<String> {
-    if !lock(manager).settings().hold_while_game_runs {
+    if !ask(manager, |m| m.settings().hold_while_game_runs).await? {
         return None;
     }
     game_process_async(manager).await

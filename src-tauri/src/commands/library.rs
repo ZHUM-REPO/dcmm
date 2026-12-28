@@ -2,7 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
-use crate::state::{lock, snapshot, AppState, LibraryState};
+use crate::state::{snapshot, AppState, LibraryState};
 use dcmm_core::conflicts::Overlap;
 use dcmm_core::fonts::ModFont;
 use dcmm_core::heroes;
@@ -266,7 +266,7 @@ pub async fn delete_unmanaged(state: State<'_, AppState>, files: Vec<String>) ->
 /// With "Wait for Deadlock to close" on, files in the addons folder are not
 /// moved or deleted while the game runs: it keeps them open.
 async fn refuse_while_game_runs(state: &State<'_, AppState>, what: &str) -> CmdResult<()> {
-    if !lock(&state.manager).settings().wait_while_game_runs {
+    if !state.run(|m| Ok(m.settings().wait_while_game_runs)).await? {
         return Ok(());
     }
     if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {

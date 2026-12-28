@@ -365,12 +365,13 @@ export function SettingsPage() {
   const restoreSnapshot = async (id: string, label: string) => {
     const ok = await ask({
       title: "Restore this snapshot?",
-      message: `The addons folder is replaced by the snapshot "${label || id}". Your library and profiles are not changed, so DCMM may show pending changes afterwards.`,
+      message: `The addons folder is replaced by the snapshot "${label || id}". If you put VPKs there by hand, DCMM keeps them in a snapshot first. Your library and profiles are not changed, so DCMM may show pending changes afterwards.`,
       confirmLabel: "Restore",
     });
     if (!ok) return;
     const updated = await run("snapshot", () => api.restoreSnapshot(id), "Snapshot restored");
     if (updated) setLibrary(updated);
+    backups.reload();
   };
   const deleteSnapshot = async (id: string) => {
     const result = await run("snapshot", () => api.deleteSnapshot(id));
@@ -794,7 +795,7 @@ export function SettingsPage() {
                 {backups.data?.snapshots.map((s) => (
                   <li key={s.id}>
                     <div className="grow">
-                      <strong>{s.label || "Snapshot"}</strong> {s.auto && <Badge title="Taken by DCMM before an update">automatic</Badge>}
+                      <strong>{s.label || "Snapshot"}</strong> {s.auto && <Badge title="Taken by DCMM before it changed the folder">automatic</Badge>}
                       <div className="faint small">
                         {formatDateTime(s.createdAt)} · profile "{s.profile}" · {plural(s.files.filter((f) => f.toLowerCase().endsWith(".vpk")).length, "VPK file")} · {formatBytes(s.size)}
                       </div>

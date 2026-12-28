@@ -70,9 +70,9 @@ pub fn handle_link(app: &AppHandle, link: &str) {
             log::info!("a link leads to {}", target.said());
             let state = app.state::<AppState>();
             if let Ok(mut pending) = state.pending_links.lock() {
-                pending.push(target.clone());
+                pending.push(target);
             }
-            if let Err(e) = app.emit(EVENT_LINK, &target) {
+            if let Err(e) = app.emit(EVENT_LINK, ()) {
                 log::warn!("could not forward the link to the UI: {e}");
             }
             focus_main_window(app);
@@ -84,7 +84,8 @@ pub fn handle_link(app: &AppHandle, link: &str) {
     }
 }
 
-/// Links that arrived before the UI was listening.
+/// The links the UI has not taken yet. Each is taken once: a page that has to
+/// open again does not show what was clicked long ago.
 pub fn take_pending(app: &AppHandle) -> Vec<Link> {
     let state = app.state::<AppState>();
     state

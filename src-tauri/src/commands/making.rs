@@ -2,13 +2,13 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::follow::{self, FollowView};
+use crate::services::opening::{self, Thing};
 use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
 use dcmm_core::follow::{self as core, Follow, Kind};
 use dcmm_core::util;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub async fn follows(state: State<'_, AppState>) -> CmdResult<Vec<FollowView>> {
@@ -93,16 +93,16 @@ pub async fn follow_again(app: AppHandle, state: State<'_, AppState>, mod_id: St
 
 /// Shows what is followed for a mod in the file manager.
 #[tauri::command]
-pub async fn follow_show(app: AppHandle, state: State<'_, AppState>, mod_id: String) -> CmdResult<()> {
+pub async fn follow_show(state: State<'_, AppState>, mod_id: String) -> CmdResult<()> {
     let found = follow::change(&state, |all| all.get(&mod_id).cloned()).ok_or_else(|| CmdError::invalid("This mod is not followed."))?;
     let path = Path::new(&found.path);
     let shown = match found.kind {
         // While it is away, the folder it is to be in.
-        Kind::Vpk if path.is_file() => app.opener().reveal_item_in_dir(path),
-        Kind::Vpk => app.opener().open_path(path.parent().unwrap_or(path).display().to_string(), None::<&str>),
-        Kind::Folder => app.opener().open_path(&found.path, None::<&str>),
+        Kind::Vpk if path.is_file() => Thing::Shown(path.to_path_buf()),
+        Kind::Vpk => Thing::Folder(path.parent().unwrap_or(path).to_path_buf()),
+        Kind::Folder => Thing::Folder(path.to_path_buf()),
     };
-    shown.map_err(|e| CmdError::new("open", format!("{} could not be shown: {e}", found.path)))
+    opening::open(shown).await.map_err(|e| CmdError::new("open", format!("{} could not be shown: {e}", found.path)))
 }
 
 /// Forgets what was followed for a mod. The mod stays as it is.

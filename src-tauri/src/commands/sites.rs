@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, State};
 /// More are not sent at once.
 const MOST: usize = 200;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sites_list(state: State<'_, AppState>) -> Vec<Site> {
     state.sites().all().to_vec()
 }
@@ -46,7 +46,7 @@ pub async fn site_refresh(app: AppHandle, key: String) -> CmdResult<Site> {
 }
 
 /// Switches a site off or on, or the question before each of its mods.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn site_set(state: State<'_, AppState>, key: String, enabled: Option<bool>, trusted: Option<bool>) -> CmdResult<Vec<Site>> {
     let mut book = state.sites();
     let site = book.change(&key, |site| {
@@ -58,7 +58,7 @@ pub fn site_set(state: State<'_, AppState>, key: String, enabled: Option<bool>, 
 }
 
 /// Forgets a site. Mods from it stay in the library.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn site_remove(state: State<'_, AppState>, key: String) -> CmdResult<Vec<Site>> {
     let mut book = state.sites();
     log::info!("sites: removed \"{}\"", book.get(&key)?.name);
@@ -119,7 +119,7 @@ pub async fn site_mods(state: State<'_, AppState>, key: String, search: Search, 
 }
 
 /// One mod with everything the site says about it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn site_mod(state: State<'_, AppState>, key: String, id: String) -> CmdResult<Shown> {
     let mut book = state.sites();
     sites::usable(book.get(&key)?, "its mods are not shown")?;

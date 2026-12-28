@@ -405,12 +405,43 @@ pub fn read_json_strict<T: DeserializeOwned>(path: &Path) -> Result<T> {
     })
 }
 
+/// Why nothing may be written into a folder. `None`: it may be. A full disk is
+/// no such reason: DCMM has ways to go on with one.
+///
+/// It tries a folder with a file in it. Windows' protection against ransomware
+/// lets an empty file through, which nobody can delete then.
+pub fn kept_out_of(dir: &Path) -> Option<std::io::Error> {
+    use std::io::ErrorKind::{NotFound, PermissionDenied, ReadOnlyFilesystem};
+    let trial = dir.join(format!(".try-{}", std::process::id()));
+    let tried = fs::create_dir_all(dir).and_then(|()| fs::create_dir(&trial)).and_then(|()| {
+        let written = fs::write(trial.join("x"), b"x");
+        discard_dir(&trial);
+        written
+    });
+    tried.err().filter(|e| matches!(e.kind(), PermissionDenied | NotFound | ReadOnlyFilesystem))
+}
+
+/// Writes one of DCMM's own files. "Read-only" is taken off it: it comes along
+/// when somebody protects a whole folder of the game, or copies DCMM's data back
+/// from a backup, and means nothing for these files.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|source| Error::Json {
         path: path.to_path_buf(),
         source,
     })?;
+    #[cfg(windows)]
+    unprotect(path);
     atomic_write(path, &bytes)
+}
+
+#[cfg(windows)]
+fn unprotect(path: &Path) {
+    let Some(mut rights) = fs::metadata(path).ok().map(|meta| meta.permissions()).filter(|rights| rights.readonly()) else { return };
+    rights.set_readonly(false);
+    match fs::set_permissions(path, rights) {
+        Ok(()) => log::info!("{} was write-protected; it is DCMM's own, so that is taken off", path.display()),
+        Err(e) => log::warn!("{} stays write-protected: {e}", path.display()),
+    }
 }
 
 /// Makes a string safe to use as a single file name on Windows and Linux.
@@ -541,7 +572,9 @@ pub fn link_or_copy(src: &Path, dst: &Path, prefer_link: bool) -> Result<Placed>
 fn copy_whole(src: &Path, dst: &Path) -> Result<()> {
     if let Err(e) = fs::copy(src, dst) {
         discard_file(dst);
-        return Err(Error::io("copy", dst, e));
+        // "Not found" can be the source, or that nothing may be made there.
+        let action = if e.kind() == std::io::ErrorKind::NotFound && src.is_file() { "write" } else { "copy" };
+        return Err(Error::io(action, dst, e));
     }
     Ok(())
 }
@@ -797,6 +830,32 @@ mod tests {
         assert_eq!(read_json::<Vec<i32>>(&file).unwrap(), None);
         assert!(!file.exists(), "corrupt file should have been moved aside");
         assert_eq!(read_json::<Vec<i32>>(&file).unwrap(), None);
+    }
+
+    #[test]
+    fn a_folder_that_may_not_be_written_to_is_noticed() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(kept_out_of(&dir.path().join("new/one")).is_none());
+        assert_eq!(fs::read_dir(dir.path().join("new/one")).unwrap().count(), 0, "nothing is left behind");
+        // A file stands where the folder should be: another problem, told by whoever meets it.
+        fs::write(dir.path().join("file"), b"x").unwrap();
+        assert!(kept_out_of(&dir.path().join("file")).is_none());
+        #[cfg(target_os = "linux")]
+        assert!(kept_out_of(Path::new("/proc/dcmm")).is_some());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn read_only_is_taken_off_our_own_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.json");
+        write_json(&file, &1).unwrap();
+        let mut rights = fs::metadata(&file).unwrap().permissions();
+        rights.set_readonly(true);
+        fs::set_permissions(&file, rights).unwrap();
+        write_json(&file, &2).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"2");
+        assert!(!fs::metadata(&file).unwrap().permissions().readonly());
     }
 
     #[test]

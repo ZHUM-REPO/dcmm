@@ -2,6 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, Link};
+use crate::services::opening::{self, Thing};
 use crate::services::{system_notice, vanilla};
 use crate::services::updater::UpdateStatus;
 use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
@@ -16,7 +17,6 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter as _, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 /// Everything the UI needs to draw its first frame.
 #[derive(Debug, Serialize)]
@@ -34,6 +34,8 @@ pub struct Bootstrap {
     pub hero_names: Vec<String>,
     /// Files of DCMM's own that could not be read at this start.
     pub damaged: Vec<Damage>,
+    /// Somebody started DCMM as an administrator.
+    pub elevated: bool,
 }
 
 #[tauri::command]
@@ -52,6 +54,7 @@ pub async fn bootstrap(state: State<'_, AppState>) -> CmdResult<Bootstrap> {
                 game: m.game_status(),
                 hero_names: m.heroes().names(),
                 damaged: m.damaged().to_vec(),
+                elevated: crate::services::pc::is_elevated(),
                 library: snapshot(m, None),
             })
         })
@@ -147,9 +150,19 @@ pub async fn notify(app: AppHandle, state: State<'_, AppState>, title: String, b
     shown.map_err(|e| CmdError::new("notifications", e))
 }
 
+/// Something broke before the window's page could draw anything
+/// (`src/lib/early.ts`). With this the page has asked for something, so
+/// `window_thread` knows that it is not simply empty.
+#[tauri::command]
+pub fn ui_broken(why: String) {
+    let why: String = why.chars().take(3000).collect();
+    log::error!("DCMM's window could not be drawn: {}", why.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | "));
+}
+
 /// Called once the UI has subscribed to events. Returns links that
 /// arrived earlier and starts installing files passed on the command line.
-#[tauri::command]
+/// It waits for the library, so not on the thread that draws the window.
+#[tauri::command(async)]
 pub fn ui_ready(app: AppHandle) -> Vec<Link> {
     log::debug!("UI is ready");
     links::install_startup_files(&app);
@@ -160,10 +173,15 @@ pub fn ui_ready(app: AppHandle) -> Vec<Link> {
     links::take_pending(&app)
 }
 
+/// The links that were clicked since the UI asked last.
+#[tauri::command]
+pub fn take_links(app: AppHandle) -> Vec<Link> {
+    links::take_pending(&app)
+}
+
 /// Opens one of DCMM's or the game's folders in the file manager.
 #[tauri::command]
 pub async fn open_folder(
-    app: AppHandle,
     state: State<'_, AppState>,
     kind: String,
 ) -> CmdResult<()> {
@@ -194,15 +212,14 @@ pub async fn open_folder(
             .map_err(|e| CmdError::new("io", format!("could not create {}: {e}", path.display())))?;
     }
     log::info!("opening folder {}", path.display());
-    app.opener()
-        .open_path(path.display().to_string(), None::<&str>)
-        .map_err(|e| CmdError::new("io", format!("could not open {}: {e}", path.display())))
+    let failed = format!("could not open {}", path.display());
+    opening::open(Thing::Folder(path)).await.map_err(|e| CmdError::new("io", format!("{failed}: {e}")))
 }
 
 /// Shows a VPK that DCMM did not put in the addons folder in the file
 /// manager, selected. Only such files can be shown this way.
 #[tauri::command]
-pub async fn reveal_unmanaged(app: AppHandle, state: State<'_, AppState>, file: String) -> CmdResult<()> {
+pub async fn reveal_unmanaged(state: State<'_, AppState>, file: String) -> CmdResult<()> {
     let path: PathBuf = state
         .run(move |m| {
             let found = m.unmanaged_details()?.into_iter().find(|f| f.name == file);
@@ -213,14 +230,13 @@ pub async fn reveal_unmanaged(app: AppHandle, state: State<'_, AppState>, file: 
         })
         .await?;
     log::info!("showing {} in the file manager", path.display());
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
+    let failed = format!("could not show {}", path.display());
+    opening::open(Thing::Shown(path)).await.map_err(|e| CmdError::new("io", format!("{failed}: {e}")))
 }
 
 /// Shows a mod's VPK in the game's addons folder in the file manager.
 #[tauri::command]
-pub async fn reveal_deployed(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub async fn reveal_deployed(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let paths = state.run(move |m| m.deployed_paths(&id)).await?;
     let Some(first) = paths.first() else {
         return Err(CmdError::invalid(
@@ -228,9 +244,7 @@ pub async fn reveal_deployed(app: AppHandle, state: State<'_, AppState>, id: Str
         ));
     };
     log::info!("showing {} in the file manager", first.display());
-    app.opener()
-        .reveal_item_in_dir(first)
-        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", first.display())))
+    opening::open(Thing::Shown(first.clone())).await.map_err(|e| CmdError::new("io", format!("could not show {}: {e}", first.display())))
 }
 
 /// Saves a mod as one VPK where the user chose to, for a friend or another
@@ -262,14 +276,12 @@ fn vpk_path(path: &str, own: &Path) -> CmdResult<PathBuf> {
 
 /// Opens a web page in the default browser. Only `https://` is accepted.
 #[tauri::command]
-pub fn open_external(app: AppHandle, url: String) -> CmdResult<()> {
+pub async fn open_external(url: String) -> CmdResult<()> {
     if dcmm_core::gamebanana::https_host(&url).is_none() {
         return Err(CmdError::invalid("only https:// links can be opened"));
     }
     log::info!("opening {url}");
-    app.opener()
-        .open_url(url.clone(), None::<&str>)
-        .map_err(|e| CmdError::new("io", format!("could not open {url}: {e}")))
+    opening::open(Thing::Link(url.clone())).await.map_err(|e| CmdError::new("io", format!("could not open {url}: {e}")))
 }
 
 /// Last lines of the newest log file, for the log viewer in Settings.
@@ -478,7 +490,7 @@ fn add_crosshair_presets(state: &AppState, crosshairs: &[dcmm_core::interchange:
 
 /// Opens a bundle folder that DCMM exported (and nothing else).
 #[tauri::command]
-pub fn open_export_folder(app: AppHandle, path: String) -> CmdResult<()> {
+pub async fn open_export_folder(path: String) -> CmdResult<()> {
     let folder = PathBuf::from(&path);
     let exported = folder
         .file_name()
@@ -487,9 +499,8 @@ pub fn open_export_folder(app: AppHandle, path: String) -> CmdResult<()> {
         return Err(CmdError::invalid("that is not a folder DCMM exported"));
     }
     log::info!("opening folder {}", folder.display());
-    app.opener()
-        .open_path(folder.display().to_string(), None::<&str>)
-        .map_err(|e| CmdError::new("io", format!("could not open {}: {e}", folder.display())))
+    let failed = format!("could not open {}", folder.display());
+    opening::open(Thing::Folder(folder)).await.map_err(|e| CmdError::new("io", format!("{failed}: {e}")))
 }
 
 /// What is known about DCMM's own updates.
@@ -502,14 +513,14 @@ pub fn app_update_status(state: State<'_, AppState>) -> UpdateStatus {
 /// also downloaded; it is installed at the next start.
 #[tauri::command]
 pub async fn app_update_check(app: AppHandle, state: State<'_, AppState>) -> CmdResult<UpdateStatus> {
-    let download = crate::state::lock(&state.manager).settings().auto_update_app;
+    let download = state.run(|m| Ok(m.settings().auto_update_app)).await?;
     log::info!("selfupdate: check requested from the window (download: {download})");
     state.updater.check(&app, download).await;
     Ok(state.updater.status())
 }
 
 /// Closes DCMM and installs the downloaded update right away.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn app_update_install_now(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     state
         .updater

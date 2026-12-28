@@ -1,0 +1,49 @@
+/* A contrast theme of Windows gives every text, line and surface one of its
+   few colors. What DCMM shows by a color alone would be gone with that: which
+   page is open, whether a switch is on, how far a download has come. Those
+   parts take the theme's color for what is chosen. */
+
+@media (forced-colors: active) {
+  /* :root twice, to count more than the rules these stand in for. Without
+     forced-color-adjust the text would get a dark plate behind it. */
+  :root:root button:is(.active, .on, [aria-current], [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):not(.theme-pick) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :root:root button:is(.active, .on, [aria-current], [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):not(.theme-pick) * {
+    border-color: HighlightText;
+    background-color: transparent;
+    color: HighlightText;
+  }
+
+  :root:root :is(li, label, tr, .mod-card, .theme-card):is(.active, .selected, .chosen),
+  :root:root .collection-item.picked > .mod-card {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  .toggle-knob {
+    background: ButtonText;
+  }
+
+  :root:root .toggle.on .toggle-knob {
+    background: HighlightText;
+  }
+
+  :root:root :is(.progress-bar, .stats-table .bar > span, .share-bar span, .own-bar > span) {
+    background: Highlight;
+  }
+
+  /* These are there to show a color. */
+  .swatch,
+  .preset-dot,
+  .theme-swatches,
+  .theme-mini,
+  .fx-strip i,
+  .paint-colors button {
+    forced-color-adjust: none;
+  }
+}

@@ -1,3 +1,5 @@
+// First of all: it tells when something after it breaks.
+import "./lib/early";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -15,6 +17,7 @@ import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/pages.css";
 import "./styles/wrapped.css";
+import "./styles/contrast.css";
 
 installGlobalErrorLogging(
   (refused) => useApp.getState().fail(refused),

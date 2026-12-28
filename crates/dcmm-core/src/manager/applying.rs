@@ -36,6 +36,10 @@ impl Manager {
     pub fn deploy(&mut self) -> Result<DeployReport> {
         let game = self.game()?;
         self.files_ready()?;
+        // What a write that was cut off, or that Windows did not let through, left there.
+        for folder in [game.citadel(), game.cfg_dir(), game.addons()] {
+            util::tidy_temp_files(&folder);
+        }
         let mut desired = Vec::new();
         match self.live_unit(&game, true) {
             Ok(unit) => desired.extend(unit.map(|(unit, _)| unit)),

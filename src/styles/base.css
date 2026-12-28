@@ -513,6 +513,74 @@ button.status-item:hover:not(:disabled) {
   text-align: left;
 }
 
+/* Something broke before anything was drawn (lib/early.ts). Themes are not
+   there yet, so it has colors of its own. */
+.undrawn {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+  text-align: center;
+  color: #ececf4;
+  background: #14141c;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+/* It was drawn after all. */
+#root:not(:empty) ~ .undrawn {
+  display: none;
+}
+
+.undrawn h2,
+.undrawn p {
+  margin: 0;
+}
+
+.undrawn p {
+  max-width: 60ch;
+  color: #b9b9c8;
+}
+
+.undrawn pre {
+  max-width: 720px;
+  max-height: 180px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 14px;
+  border: 1px solid #3a3a4a;
+  border-radius: 8px;
+  background: #1d1d28;
+  font-size: 12px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.undrawn div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.undrawn button {
+  padding: 8px 14px;
+  border: 1px solid #4a4a5e;
+  border-radius: 8px;
+  color: inherit;
+  background: #26263a;
+  font: inherit;
+}
+
+.undrawn button:hover,
+.undrawn button:focus-visible {
+  background: #34344c;
+}
+
 .drop-overlay {
   position: fixed;
   inset: 12px;

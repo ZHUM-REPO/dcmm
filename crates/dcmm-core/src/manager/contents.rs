@@ -29,11 +29,16 @@ impl Manager {
     fn read_index(&self, id: &str) -> Result<ModIndex> {
         let m = self.get_mod(id)?;
         let dir = self.paths.mod_dir(id);
-        if let Some(index) = util::read_json::<ModIndex>(&dir.join(INDEX_FILE))?.filter(|index| index.units.len() == m.units.len()) {
+        let kept = util::read_json::<ModIndex>(&dir.join(INDEX_FILE)).unwrap_or_else(|e| {
+            log::warn!("the list of files in the mod {id} is damaged: {e}");
+            None
+        });
+        if let Some(index) = kept.filter(|index| index.units.len() == m.units.len()) {
             return Ok(index);
         }
-        // Missing or stale: made anew from the VPKs themselves.
+        // Missing, stale or damaged: made anew from the VPKs themselves.
         log::info!("rebuilding file index for mod {id}");
+        util::tidy_temp_files(&dir);
         let mut index = ModIndex::default();
         for unit in &m.units {
             let directory = vpk::read_directory(&dir.join(&unit.file))?;

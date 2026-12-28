@@ -7,10 +7,10 @@
 //! plays anything: an account can play in one place at a time only.
 
 use crate::error::{CmdError, CmdResult};
-use crate::services::game_process;
+use crate::services::hold::game_process_async;
 use crate::services::match_data;
 use crate::services::steam_line::Line;
-use crate::state::{lock, AppState};
+use crate::state::AppState;
 use dcmm_core::deadlock_api::API_BASE;
 use dcmm_core::match_keys::{MatchKey, Shared};
 use dcmm_core::player::account_of;
@@ -268,9 +268,8 @@ async fn end_at_steam(state: &AppState, login: &Login) -> CmdResult<()> {
 }
 
 /// Whether the player plays, or is about to.
-fn plays(state: &AppState) -> bool {
-    let root = lock(&state.manager).game().ok().map(|game| game.root().to_path_buf());
-    game_process::running(root.as_deref()).is_some()
+async fn plays(state: &AppState) -> bool {
+    game_process_async(&state.manager).await.is_some()
 }
 
 /// Asks for the keys of matches that are missing, and gives them on. The
@@ -283,7 +282,7 @@ pub async fn round(app: &AppHandle, shared: &mut Shared) -> CmdResult<Vec<MatchK
         forget(app)?;
         return Err(CmdError::new("steam_login", "DCMM's Steam login has run out. Sign in again."));
     }
-    if shared.questions_left(now) == 0 || plays(&state) {
+    if shared.questions_left(now) == 0 || plays(&state).await {
         log::info!("steam account: nothing is asked now ({} question(s) left)", shared.questions_left(now));
         return Ok(Vec::new());
     }
@@ -345,7 +344,7 @@ async fn ask(app: &AppHandle, line: &mut Line, login: &Login, shared: &mut Share
     let mut keys = Vec::new();
     for match_id in missing {
         // The player comes first.
-        if plays(&state) || line.plays_elsewhere {
+        if plays(&state).await || line.plays_elsewhere {
             log::info!("steam account: stopped, because a game was started");
             break;
         }

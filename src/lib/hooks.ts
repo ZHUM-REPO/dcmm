@@ -63,6 +63,9 @@ export function useDebounced<T>(value: T, delay: number): T {
   return debounced;
 }
 
+/** Drafts of pages that were left before they were saved, by name. */
+const left = new Map<string, unknown>();
+
 /**
  * What is being changed in a form, next to what is saved. A new saved value
  * takes the place of the draft while nothing was changed since it was sent;
@@ -70,10 +73,12 @@ export function useDebounced<T>(value: T, delay: number): T {
  *
  * `send` saves `to`: the form shows it right away and goes on from there. If
  * it could not be saved it counts as changed, until somebody decides.
+ *
+ * With a `name` the draft is still there when somebody comes back to the page.
  */
-export function useDraft<T>(saved: T): [T, Dispatch<SetStateAction<T>>, (to: T, save: () => Promise<boolean>) => Promise<boolean>] {
+export function useDraft<T>(saved: T, name?: string): [T, Dispatch<SetStateAction<T>>, (to: T, save: () => Promise<boolean>) => Promise<boolean>] {
   const key = JSON.stringify(saved);
-  const [draft, setDraft] = useState(saved);
+  const [draft, setDraft] = useState(() => (name && left.has(name) ? (left.get(name) as T) : saved));
   const [sent, setSent] = useState(0);
   /** What the draft started from. */
   const from = useRef(key);
@@ -85,6 +90,11 @@ export function useDraft<T>(saved: T): [T, Dispatch<SetStateAction<T>>, (to: T, 
     from.current = latest.current = key;
     setDraft((now) => (JSON.stringify(now) === before ? (JSON.parse(key) as T) : now));
   }, [key, sent]);
+  useEffect(() => {
+    if (!name) return;
+    if (JSON.stringify(draft) === key) left.delete(name);
+    else left.set(name, draft);
+  }, [draft, key, name]);
   const send = async (to: T, save: () => Promise<boolean>) => {
     from.current = JSON.stringify(to);
     setDraft(to);

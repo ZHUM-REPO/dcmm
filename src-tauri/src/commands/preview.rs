@@ -56,7 +56,7 @@ fn covers_dir(state: &AppState) -> std::path::PathBuf {
 #[tauri::command]
 pub async fn covers(state: State<'_, AppState>) -> CmdResult<Vec<CoverView>> {
     let folder = covers_dir(&state);
-    let mods: HashSet<String> = lock(&state.manager).mods().iter().map(|m| m.id.clone()).collect();
+    let mods: HashSet<String> = state.run(|m| Ok(m.mods().iter().map(|m| m.id.clone()).collect())).await?;
     let found = tauri::async_runtime::spawn_blocking(move || covers::read(&folder, &mods)).await.map_err(CmdError::internal)?;
     log::debug!("covers: {} picture(s) of mods without one of their own", found.len());
     Ok(found.into_iter().map(|c| CoverView { mod_id: c.mod_id, mark: c.mark, picture: format!("data:image/jpeg;base64,{}", STANDARD.encode(c.jpeg)) }).collect())

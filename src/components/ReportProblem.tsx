@@ -148,6 +148,7 @@ function Report({ about, asked }: { about: Fault | null; asked: boolean }) {
   if (made) return <Made made={made.bundle} toGitHub={made.toGitHub} onClose={close} />;
   return (
     <Modal
+      sticky={wrote.trim() !== ""}
       title="Report a problem"
       onClose={close}
       footer={

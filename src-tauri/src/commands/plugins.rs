@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager, State};
 /// The largest VPK a plugin can hand over.
 const MOST_MOD: usize = 200 * 1024 * 1024;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn plugins_list(state: State<'_, AppState>) -> Vec<Plugin> {
     state.plugins().all().to_vec()
 }
@@ -60,7 +60,7 @@ pub async fn plugin_add(state: State<'_, AppState>, path: String, seen: Manifest
     Ok(shelf.all().to_vec())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn plugin_enable(state: State<'_, AppState>, id: String, on: bool) -> CmdResult<Vec<Plugin>> {
     let mut shelf = state.plugins();
     shelf.enable(&id, on)?;
@@ -68,7 +68,7 @@ pub fn plugin_enable(state: State<'_, AppState>, id: String, on: bool) -> CmdRes
     Ok(shelf.all().to_vec())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn plugin_remove(state: State<'_, AppState>, id: String) -> CmdResult<Vec<Plugin>> {
     let mut shelf = state.plugins();
     shelf.remove(&id)?;

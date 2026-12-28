@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.1.1",
+    "date": "2026-12-28",
+    "added": [],
+    "changed": [
+      "When Windows refuses access to a file, DCMM says so in plain words, and what can be the reason: write protection, a virus scanner, or Windows' protection against ransomware.",
+      "On a PC without Steam, DCMM says so when it needs Steam. Before, Windows asked which app should open the link and had none to offer.",
+      "Started as administrator, DCMM says once what that means: Windows lets no file be dropped on its window then, and it works without those rights. When Steam or the game has them, \"Stop game\" says why it cannot close Deadlock.",
+      "Dates are in English like the rest of DCMM. On a PC with another language they were in that language, and in its calendar and digits.",
+      "When something breaks before DCMM's window is drawn, DCMM says so and makes a report of it. Without that the window would stay empty, with no button to close it.",
+      "When DCMM's window does not answer for some seconds, the log says so, and what holds it up."
+    ],
+    "fixed": [
+      "Moving your mods to another folder (Settings > Storage) could lose mods when another program had some of the files open, or when the PC went off in the middle. DCMM never deletes the only copy now, and puts everything back the next time it starts.",
+      "Restoring a snapshot took away files you had put into the game's folder by hand, for good. DCMM keeps them in another snapshot first.",
+      "When DCMM crashed or the PC went off in the middle of an update, a mod could have its new files while the library showed the version before. DCMM knows now which files belong to what it shows.",
+      "A snapshot, or a kept version of a mod, that was only half deleted looked as if it were whole. Now it is no longer listed, and DCMM changes nothing for one that lacks a file.",
+      "Restoring a snapshot could leave half a file in the game's folder when it was cut off.",
+      "When a mod's file was missing in the game's folder, \"Apply\" put it back and still said that changes were waiting, until you pressed it a second time.",
+      "When DCMM was ended while it wrote a big file and you opened it again at once, nothing happened. Now it waits until the old one is gone, and opens.",
+      "When DCMM was open but did not answer any more, opening it again did nothing. Now DCMM asks whether it should end the old one and open again.",
+      "When the page in DCMM's window crashed, the window stayed empty until DCMM was closed and opened again. Now DCMM opens the page again by itself, says so, and offers a report. Downloads go on meanwhile.",
+      "Notes on a mod, and a new name for it, were lost when its window was closed with Escape or a click beside it.",
+      "A crosshair you were designing, and commands typed on the Autoexec page, were gone after a look at another page. And a preset replaced your crosshair for good; now there is Undo.",
+      "A click beside \"Add local mod\" or \"Report a problem\" threw away what you had filled in.",
+      "All of DCMM stood still while Windows had a question about something DCMM was to open, such as which app takes a link. Now only that waits.",
+      "DCMM's window could stand still while a big mod was being unpacked, for example when you opened Settings > Match data, or while a drive with your mods woke up after you clicked Download.",
+      "With one DCMM open as administrator, a second start opened another one, and the two could write over each other's library. Now the second one says that DCMM is open already.",
+      "When several downloads started or ended at the same moment and DCMM was closed after that, the list could come back in an older state.",
+      "While Windows' protection against ransomware (\"Controlled folder access\") guarded the game's folder, DCMM said that a file could not be found.",
+      "A copy of DCMM in a guarded folder, on the desktop for example, did not open and gave a reason nobody could understand. Now it says what to do.",
+      "DCMM could not change the game's folder any more after somebody had write-protected all files in it: it stumbled over a small file of its own.",
+      "When Windows stopped DCMM in the middle of writing, an empty file with a name like .gameinfo.gi.1234-5.tmp could stay in the game's folder. DCMM takes those away.",
+      "The Server Picker says why it cannot block places when Deadlock is in a folder with a % in its name: Windows' firewall takes no rule for it.",
+      "The gap of a crosshair's border goes up to 100, as in the game. It was cut off at 20 on its way into the game and in codes.",
+      "With one of Windows' contrast themes, a switch looked the same on and off, and nothing marked the page that was open.",
+      "With a wrong date on the PC, Windows can refuse every secure connection, so that nothing loads. DCMM said \"Check your internet connection\"; now it names the date."
+    ]
+  },
+  {
     "version": "1.1.0.1",
     "date": "2026-12-27",
     "added": [

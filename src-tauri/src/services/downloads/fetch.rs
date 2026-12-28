@@ -137,10 +137,7 @@ pub(super) async fn fetch(
 ) -> Result<(), Stop> {
     let state = app.state::<AppState>();
     let parts = state.downloads.parts_dir();
-    let (faster, chosen) = {
-        let manager = lock(&state.manager);
-        (manager.settings().faster_downloads, manager.settings().file_server.clone())
-    };
+    let (faster, chosen) = state.run(|m| Ok((m.settings().faster_downloads, m.settings().file_server.clone()))).await.map_err(|e| failed(e.message, true))?;
     let place = match &request.site {
         Some(from) => of_site(&state, from).await?,
         None => {

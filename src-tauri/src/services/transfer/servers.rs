@@ -87,6 +87,8 @@ pub(super) fn error_host(error: &reqwest::Error, url: &str) -> String {
 pub(super) fn request_problem(job: &Transfer<'_>, error: &reqwest::Error) -> String {
     if error.is_timeout() {
         "took too long to answer".into()
+    } else if crate::services::net::is_tls(error) {
+        "could not be reached, as the secure connection failed (is this PC's date right?)".into()
     } else if error.is_connect() {
         "could not be reached".into()
     } else if error.is_redirect() {

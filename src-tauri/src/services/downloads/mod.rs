@@ -27,7 +27,7 @@ use saved::*;
 use crate::services::hold::{self, WAITING_NOTE};
 use crate::services::http::{is_allowed_host, Http};
 use crate::services::transfer::{failed, transfer, Mirrors, Stop, Transfer};
-use crate::state::{apply_if_auto, lock, snapshot, AppState};
+use crate::state::{apply_if_auto, ask, lock, snapshot, AppState};
 use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana::{self, Scan};
 use dcmm_core::manager::InstallPlan;
@@ -263,6 +263,8 @@ pub struct Downloads {
     /// Archives on their way, part files, the saved queue. Changes when the
     /// mod files are moved to another folder.
     dir: Mutex<PathBuf>,
+    /// Held while the queue is written, so that the newest state is written last.
+    saving: Mutex<()>,
 }
 
 impl Downloads {
@@ -271,6 +273,7 @@ impl Downloads {
             entries: Mutex::new(Vec::new()),
             limit: AtomicUsize::new(2),
             dir: Mutex::new(dir),
+            saving: Mutex::new(()),
         }
     }
 

@@ -76,8 +76,27 @@ pub fn is_proxy_login(error: &reqwest::Error) -> bool {
     ["proxy authorization required", "credentials not accepted", "does not support user/pass"].iter().any(|part| said.contains(part))
 }
 
+/// The other side is there, but no secure connection to it came about: its
+/// certificate is refused, which it always is on a PC whose date is wrong.
+pub fn is_tls(error: &reqwest::Error) -> bool {
+    classify(error) == "tls"
+}
+
+/// The number the system gave with its reason. Windows' words for it come in
+/// the language of the PC, the number does not.
+fn os_code(said: &str) -> Option<i32> {
+    said.rsplit_once("os error ")?.1.split(')').next()?.trim().parse().ok()
+}
+
+/// Windows' own numbers for trouble with a certificate or with agreeing on a
+/// secure connection.
+fn is_tls_code(code: i32) -> bool {
+    matches!(code as u32 >> 16, 0x8009 | 0x800B)
+}
+
 fn classify(error: &reqwest::Error) -> &'static str {
     let said = format!("{} {}", error, reason(error)).to_lowercase();
+    let code = os_code(&said);
     if error.is_timeout() {
         "timeout"
     } else if is_proxy_login(error) {
@@ -85,9 +104,9 @@ fn classify(error: &reqwest::Error) -> &'static str {
     } else if said.contains("tunnel error") || said.contains("socks error") {
         // The proxy is there, and did not get any further.
         "connect"
-    } else if said.contains("certificate") || said.contains("ssl") || said.contains("tls") || said.contains("handshake") {
+    } else if code.is_some_and(is_tls_code) || ["certificate", "ssl", "tls", "handshake"].iter().any(|part| said.contains(part)) {
         "tls"
-    } else if said.contains("dns") || said.contains("resolve") || said.contains("name or service") || said.contains("no such host") || said.contains("11001") {
+    } else if matches!(code, Some(11001..=11004)) || ["dns", "resolve", "name or service", "no such host"].iter().any(|part| said.contains(part)) {
         "names"
     } else {
         "connect"
@@ -269,6 +288,40 @@ mod tests {
         assert_eq!(judge_status(429, quick, true), "limited");
         assert_eq!(judge_status(503, quick, true), "server");
         assert_eq!(judge_status(404, quick, false), "http");
+    }
+
+    #[test]
+    fn the_systems_numbers_tell_in_every_language() {
+        assert_eq!(os_code("Das empfangene Zertifikat ist abgelaufen. (os error -2146762495)"), Some(-2146762495));
+        assert_eq!(os_code("connection refused (os error 111)"), Some(111));
+        assert_eq!(os_code("no number here"), None);
+        // Expired; not trusted; for another name; no common way to encrypt.
+        for code in [-2146762495, -2146762487, -2146762481, -2146893018, -2146893007] {
+            assert!(is_tls_code(code), "{code}");
+        }
+        // Refused; timed out; host not found; access denied.
+        for code in [10061, 10060, 11001, 5, -2147024891] {
+            assert!(!is_tls_code(code), "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_is_not_secure_is_told_from_none() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("https://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await.unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error = client.get(&url).send().await.unwrap_err();
+        server.await.unwrap();
+        assert!(error.is_connect() && is_tls(&error), "{error:?}");
+        let said = crate::services::http::describe(&error, "https://gamebanana.com/x").message;
+        assert!(said.starts_with("The secure connection to gamebanana.com failed. This PC's date is 20"), "{said}");
+        // Now nobody is there any more.
+        let error = client.get(&url).send().await.unwrap_err();
+        assert!(error.is_connect() && !is_tls(&error), "{error:?}");
     }
 
     /// A proxy that answers every request itself and returns what it was sent.

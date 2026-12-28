@@ -206,13 +206,19 @@ impl Manager {
         for dir in [paths.root().to_path_buf(), paths.store_dir(), paths.cache_dir()] {
             fs::create_dir_all(&dir).ctx("create folder", &dir)?;
         }
-        util::tidy_temp_files(paths.root());
+        for dir in [paths.root(), &paths.store_dir()] {
+            util::tidy_temp_files(dir);
+        }
         util::keep_reserve(paths.root());
         let mut damaged = Vec::new();
         let settings = keeping::read::<Settings>(&paths.settings_file(), "settings", &mut damaged)?
             .unwrap_or_default()
             .sanitized();
         paths.set_files(settings.files_folder.as_deref().map(Path::new));
+        // Without the settings nobody knows how far a move had got.
+        if damaged.is_empty() {
+            crate::storage::finish_move(&paths);
+        }
         if paths.files_ready() {
             for dir in [paths.mods_dir(), paths.backups_dir()] {
                 fs::create_dir_all(&dir).ctx("create folder", &dir)?;
@@ -260,6 +266,7 @@ impl Manager {
         };
         if manager.paths.files_ready() {
             manager.tidy_mods_dir();
+            manager.tidy_snapshots();
             // What is put right here is put right again at the next start, so
             // that it cannot be saved now is no reason not to open.
             for step in [Manager::repair, Manager::merge_pages, Manager::look_again] {

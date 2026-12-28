@@ -214,6 +214,8 @@ export interface Bootstrap {
   heroNames: string[];
   /** Files of DCMM's own that could not be read at this start. */
   damaged: Damage[];
+  /** Somebody started DCMM as an administrator. */
+  elevated: boolean;
 }
 
 /** A file of DCMM's own that could not be read (crates/dcmm-core/src/keeping.rs). */

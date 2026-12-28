@@ -6,10 +6,10 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::steam_account;
-use crate::state::{lock, AppState};
+use crate::state::{ask, lock, AppState};
 use dcmm_core::deadlock_api::API_BASE;
 use dcmm_core::match_keys::{self, MatchKey, Shared};
-use dcmm_core::util;
+use dcmm_core::{util, Manager};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -52,13 +52,21 @@ fn read_file(file: &Path) -> Shared {
     kept.unwrap_or_default()
 }
 
-fn cache(state: &AppState) -> Option<PathBuf> {
-    lock(&state.manager).steam_root().map(|steam| steam.join("appcache").join("httpcache")).filter(|dir| dir.is_dir())
+fn cache_of(m: &mut Manager) -> Option<PathBuf> {
+    m.steam_root().map(|steam| steam.join("appcache").join("httpcache")).filter(|dir| dir.is_dir())
 }
 
+/// How it stands. Waits for the library.
 pub fn state(state: &AppState) -> MatchData {
     let shared = read(state);
-    MatchData { cache: cache(state).is_some(), total: shared.total, sent: shared.sent, looked: shared.looked }
+    let cache = cache_of(&mut lock(&state.manager)).is_some();
+    MatchData { cache, total: shared.total, sent: shared.sent, looked: shared.looked }
+}
+
+/// The same, for a task.
+async fn now(app: &AppHandle) -> CmdResult<MatchData> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || state(&app.state::<AppState>())).await.map_err(CmdError::internal)
 }
 
 /// What the service made of some keys.
@@ -88,7 +96,7 @@ async fn send(state: &AppState, keys: &[MatchKey]) -> CmdResult<Answer> {
 /// last. One it does not know it looks for itself; that it has none yet is the
 /// usual answer.
 async fn ask_for_ended(state: &AppState, shared: &mut Shared) -> CmdResult<()> {
-    let citadel = lock(&state.manager).game().ok().map(|game| game.citadel());
+    let citadel = ask(&state.manager, |m| m.game().ok().map(|game| game.citadel())).await.flatten();
     let Some(citadel) = citadel else { return Ok(()) };
     let ended = tauri::async_runtime::spawn_blocking(move || match_keys::ended(&citadel)).await.map_err(CmdError::internal)?;
     for id in ended.into_iter().filter(|id| shared.is_news(*id)).collect::<Vec<_>>() {
@@ -105,18 +113,14 @@ async fn ask_for_ended(state: &AppState, shared: &mut Shared) -> CmdResult<()> {
 /// Looks for new keys and gives them on. Nothing happens while it is off.
 pub async fn look(app: &AppHandle, why: &str) -> CmdResult<MatchData> {
     let state = app.state::<AppState>();
-    let shares = {
-        let m = lock(&state.manager);
-        m.settings().share_matches && !m.settings().only_mods
-    };
-    if !shares {
-        return Ok(self::state(&state));
+    if !state.run(|m| Ok(m.settings().share_matches && !m.settings().only_mods)).await? {
+        return now(app).await;
     }
     // One look at a time: two would give on the same.
     let _turn = state.match_data.lock().await;
-    let Some(cache) = cache(&state) else {
+    let Some(cache) = ask(&state.manager, cache_of).await.flatten() else {
         log::info!("match data: Steam has no download cache here");
-        return Ok(self::state(&state));
+        return now(app).await;
     };
     let file = file(&state);
     let mut shared = read_file(&file);
@@ -138,7 +142,7 @@ pub async fn look(app: &AppHandle, why: &str) -> CmdResult<MatchData> {
         Ok(keys) => give(&state, &file, &mut shared, &keys).await?,
         Err(e) => log::info!("match data: own matches were not asked for: {}", e.message),
     }
-    Ok(self::state(&state))
+    now(app).await
 }
 
 /// Sends keys, a package at a time, and notes each that arrived.

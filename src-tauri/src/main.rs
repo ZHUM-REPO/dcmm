@@ -52,6 +52,8 @@ pub(crate) async fn fetch_heroes(state: &AppState) -> CmdResult<Vec<Hero>> {
             "the Deadlock API returned an empty hero list",
         ));
     }
+    let known = heroes.clone();
+    state::ask(&state.manager, move |m| teach_heroes(m, &known)).await;
     remember_heroes(state, &heroes);
     let cache = state.data_dir.join("cache").join(HEROES_CACHE);
     if let Err(e) = util::write_json(&cache, json.as_ref()) {
@@ -61,13 +63,11 @@ pub(crate) async fn fetch_heroes(state: &AppState) -> CmdResult<Vec<Hero>> {
     Ok(heroes)
 }
 
+fn teach_heroes(m: &mut Manager, heroes: &[Hero]) {
+    m.extend_heroes(heroes.iter().filter(|h| !h.class_name.is_empty()).map(|h| (h.class_name.as_str(), h.name.as_str())));
+}
+
 fn remember_heroes(state: &AppState, heroes: &[Hero]) {
-    lock(&state.manager).extend_heroes(
-        heroes
-            .iter()
-            .filter(|h| !h.class_name.is_empty())
-            .map(|h| (h.class_name.as_str(), h.name.as_str())),
-    );
     if let Ok(mut slot) = state.heroes.lock() {
         *slot = heroes.to_vec();
     }
@@ -195,12 +195,27 @@ fn create_main_window(app: &tauri::App, proxy: &dcmm_core::proxy::Proxy, zoom: u
         Err(e) => log::debug!("could not read the display size ({e}); using the default window size"),
     }
 
+    builder = match break_on_purpose().as_deref() {
+        Some("page") => builder.initialization_script("CSSStyleDeclaration.prototype.setProperty = () => { throw new Error('broken on purpose'); };"),
+        Some("nothing") => builder.disable_javascript(),
+        _ => builder,
+    };
+
     let window = builder.build()?;
     if zoom != 100 {
         commands::appearance::apply_zoom(&window, zoom);
     }
     services::page::watch(&window);
+    services::window_thread::watch(app.handle());
     Ok(())
+}
+
+/// Debug builds only, to try what happens then: `DCMM_BREAK=1` makes something
+/// break after a while, `DCMM_BREAK=window` keeps the window's thread busy for
+/// 40 seconds, `DCMM_BREAK=page` breaks the page before it is drawn, and with
+/// `DCMM_BREAK=nothing` its scripts do not run at all.
+fn break_on_purpose() -> Option<String> {
+    std::env::var("DCMM_BREAK").ok().filter(|_| cfg!(debug_assertions))
 }
 
 /// Opens DCMM. Without a window nobody would hear why that did not work.
@@ -228,6 +243,13 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     );
     log::info!("data folder: {}", data_dir.display());
     log::info!("log folder: {}", log_dir.display());
+    if let Some(what) = services::alone::before() {
+        log::warn!("{what}");
+    }
+    if !services::alone::take(&data_dir) {
+        commands::support::open_already(&data_dir);
+        std::process::exit(0);
+    }
 
     let manager = Manager::open(&data_dir).map_err(|e| format!("Its data folder could not be opened: {e}\nFolder: {}", data_dir.display()))?;
     commands::app::apply_log_level(&manager.settings().log_level);
@@ -300,6 +322,7 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Ok(Some(cached)) => {
             let heroes = deadlock_api::parse_heroes(&cached);
             if !heroes.is_empty() {
+                teach_heroes(&mut lock(&state.manager), &heroes);
                 remember_heroes(&state, &heroes);
                 log::debug!("loaded {} heroes from the cache", heroes.len());
             }
@@ -419,16 +442,28 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     services::game_watch::spawn(handle.clone());
     services::discord::spawn(handle.clone(), discord_woken);
 
-    // Debug builds only: `DCMM_BREAK=1` makes something break after a while, to
-    // try what happens then.
-    if cfg!(debug_assertions) && std::env::var_os("DCMM_BREAK").is_some() {
-        tauri::async_runtime::spawn(async {
+    if let Some(what) = break_on_purpose().filter(|what| what != "page" && what != "nothing") {
+        tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(6)).await;
-            panic!("broken on purpose");
+            assert!(what == "window", "broken on purpose");
+            handle.run_on_main_thread(|| std::thread::sleep(std::time::Duration::from_secs(40)))
         });
     }
 
     log::info!("startup complete");
+    Ok(())
+}
+
+/// The threads that all tasks share. Tauri makes one for each core. But a file
+/// window of Windows keeps one of them for as long as it is open (Tauri's plugin
+/// waits for it there), and on a small PC that is half of all there are. So
+/// there are some to spare.
+fn share_threads() -> std::io::Result<()> {
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(cores + 6).build()?;
+    tauri::async_runtime::set(runtime.handle().clone());
+    // It runs for as long as DCMM does.
+    std::mem::forget(runtime);
     Ok(())
 }
 
@@ -438,6 +473,19 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = services::firewall::helper(&args) {
         std::process::exit(code);
+    }
+    // Without its own folder there is neither a log nor a library.
+    if let Some((dir, why)) = data_dir_override().and_then(|dir| util::kept_out_of(&dir).map(|why| (dir, why))) {
+        commands::support::kept_out(&dir, &why);
+        std::process::exit(1);
+    }
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    if !services::alone::before_all(&context.config().identifier) {
+        std::process::exit(0);
+    }
+    if let Err(e) = share_threads() {
+        eprintln!("DCMM goes on with fewer threads: {e}");
     }
     let file_target = match data_dir_override() {
         Some(dir) => TargetKind::Folder {
@@ -515,10 +563,12 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(services::window_thread::noted(tauri::generate_handler![
             commands::app::bootstrap,
             commands::app::save_settings,
             commands::app::ui_ready,
+            commands::app::take_links,
+            commands::app::ui_broken,
             commands::app::notify,
             commands::app::open_folder,
             commands::app::reveal_unmanaged,
@@ -787,8 +837,8 @@ fn main() {
             commands::online::get_hero_stats,
             commands::online::party_rate,
             commands::online::get_patches,
-        ])
-        .build(tauri::generate_context!());
+        ]))
+        .build(context);
 
     match result {
         Ok(app) => app.run(|_, event| {

@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.1.0.1. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.1.1. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -44,7 +44,8 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 |---|---|
 | Mods are stored in the app's data folder and *deployed* into `addons` | The game folder only ever holds what the active profile needs. Switching profiles or load order is a rename, not a reinstall. |
 | Hard links, with copy as the fallback | No extra disk space and instant when both folders are on one drive; still works across drives. |
-| A manifest (`addons/.dcmm-deploy.json`) lists what DCMM placed | Files the user put there by hand are never renamed or deleted. DCMM skips their numbers. |
+| A manifest (`addons/.dcmm-deploy.json`) lists what DCMM placed | Files the user put there by hand are never renamed or deleted. DCMM skips their numbers. Only a snapshot takes the place of all files; those by hand are kept in another snapshot first. |
+| A move of the mods to another folder is written down before it begins (`store/moving-files.json`) | What was renamed is nowhere else: it is never deleted, and the next start takes back a move that was cut off. |
 | First mod in the list = `pak01` | The game gives the lowest number the highest priority, so "higher in the list wins" matches what the user sees. |
 | `gameinfo.gi`: add only missing lines, between marker comments | The rest of the file stays byte-for-byte, so "Launch without mods" can restore it exactly, and a newer stock layout that already has `Mod`/`Write` lines gets a single line. |
 | Re-check the patch before every modded launch | Game updates replace `gameinfo.gi`. |
@@ -72,6 +73,9 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | A report is a file somebody sends themselves, and a filled-in page on GitHub | DCMM has no server for it, and what leaves the PC should be seen first. The page is public, so names and account numbers are replaced in everything that goes in. |
 | A crash of DCMM is noticed by a file that is there while it runs, together with the Windows session | After a shutdown the file is still there, too; the session tells the two apart, and nobody is asked about a crash that was none. |
 | The window's page is loaded again when it crashes (`services/page.rs`) | The web view draws it in a process of its own, so DCMM goes on without it. An empty window helps nobody; a page that crashes four times in a minute is left alone, so that it does not go round for ever. |
+| Nothing that can wait runs on the thread that draws the window, and no task waits for the library (`services/opening.rs`, `services/window_thread.rs`, `state::ask`) | DCMM stands still until such a command is done: Windows with a question about a link, the library while a big mod is unpacked. Tasks share a few threads, and with them the network. A test keeps the list of the commands that may run on the window's thread. |
+| The first thing the window's page loads needs nothing else of it (`src/lib/early.ts`) | What shows errors is part of the page. If loading it breaks, nobody would hear why the window is empty, and it has no button to close it. The net says it in the window and in the log, and makes a report. |
+| The data folder is locked while DCMM is open (`services/alone.rs`) | The single-instance plugin finds a DCMM that runs by a name Windows keeps for each account and for each kind of rights. Beside one that was started as administrator a second one opened, and both wrote the same library. The system gives the lock back however DCMM ends. |
 | MIT licence, no code from the original | Deadlock Mod Manager is GPL-3.0. DCMM is an independent implementation. |
 
 ## Logging
@@ -88,7 +92,8 @@ or fails, and the same command many times in a row (a slider that is dragged) is
 counted after the fifth; detail level "Debug" writes them all, and adds the
 finer lines of the Rust side. Small helper functions have no lines of their own: they hand their
 errors on, and the operation that called them writes the line. Times are local.
-A Rust panic is logged with a backtrace, and offered as a report.
+A Rust panic is logged with a backtrace, and offered as a report. A window that stands still
+leaves a line as well: which command held it up, and since when it has not answered.
 
 Where an error is passed over on purpose, the place has a comment that begins with
 `quiet:` and says why. `scripts/quiet.mjs`, a part of `npm run lint`, looks for places
@@ -99,11 +104,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 692 tests pass (691 without RAR support) |
-| `cargo test -p dcmm` | 99 tests pass, 1 live test on request |
+| `cargo test -p dcmm-core` | 701 tests pass (700 without RAR support) |
+| `cargo test -p dcmm` | 111 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 392 interface checks pass |
+| `npm run test:ui` | 400 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

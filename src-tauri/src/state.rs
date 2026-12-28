@@ -10,6 +10,7 @@ use crate::services::links::Link;
 use crate::services::sessions::SessionWatch;
 use crate::services::steam_login::SteamLogin;
 use crate::services::updater::Updater;
+use crate::services::window_thread;
 use dcmm_core::conflicts::Conflict;
 use dcmm_core::deadlock_api::Hero;
 use dcmm_core::deploy::DeployStatus;
@@ -103,11 +104,27 @@ pub struct AppState {
 
 /// Locks the manager. A panic while the lock was held must not make every
 /// later command fail, so a poisoned lock is recovered (and logged).
+///
+/// The library can be busy for as long as a big mod is unpacked. So neither
+/// the thread that draws the window waits for it, nor a task (they share a few
+/// threads, and with them the network): those use [`AppState::run`] or [`ask`].
 pub fn lock(manager: &SharedManager) -> MutexGuard<'_, Manager> {
+    if window_thread::is_here() {
+        log::warn!("the window waits for the library, and stands still while it is busy");
+        debug_assert!(false, "asked on the window's thread");
+    }
     manager.lock().unwrap_or_else(|poisoned| {
         log::error!("library lock was poisoned by an earlier panic; continuing");
         poisoned.into_inner()
     })
+}
+
+/// Asks the library something from a task. `None`: that crashed, and the log
+/// says where.
+pub async fn ask<T: Send + 'static>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> T + Send + 'static) -> Option<T> {
+    let manager = manager.clone();
+    let asked = tauri::async_runtime::spawn_blocking(move || f(&mut lock(&manager))).await;
+    asked.inspect_err(|e| log::error!("a question to the library crashed: {e}")).ok()
 }
 
 impl AppState {

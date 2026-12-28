@@ -500,6 +500,8 @@ if (params.has("stuck")) Object.assign(commandWatch, { waitingMs: 1200 });
 const listQueries: GbQuery[] = [];
 const factQueries: { model: string; ids: number[] }[] = [];
 const openedLinks: string[] = [];
+/** Clicked on a website, and not shown yet. */
+const clickedLinks: Link[] = [];
 const crashAnswers: boolean[] = [];
 const revealed: string[] = [];
 /** The reports somebody made. */
@@ -552,7 +554,10 @@ function samplePicture(width: number, height: number, type: "image/png" | "image
       .sort()
       .join(" "),
   /** A button of a website was pressed. */
-  followLink: (link: Link) => emit("link://open", link),
+  followLink: (link: Link) => {
+    clickedLinks.push(link);
+    emit("link://open", null);
+  },
   setGameRunning: (on: boolean) => {
     gameRunning = on;
     // Like the real watch: a moment after the game closes, held mods go on.
@@ -2569,7 +2574,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (appUpdate.phase !== "ready") throw { code: "update", message: "No downloaded update is waiting." };
     emit("app://toast", { level: "info", message: "The preview cannot restart; the desktop app would close and install now." });
   },
-  bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES, damaged }),
+  bootstrap: (): Bootstrap => ({ version: VERSION, platform: "browser preview", dataDir: "C:\\Users\\you\\AppData\\Roaming\\com.dcmm.modmanager", logDir: "C:\\Users\\you\\AppData\\Local\\com.dcmm.modmanager\\logs", rarSupported: true, settings, game, library: library(), heroNames: HEROES, damaged, elevated: params.has("administrator") }),
   save_settings: (a: { settings: Settings }) => {
     const steam = a.settings.steamPath?.trim() || null;
     // Like the real check: a Steam folder has a steamapps folder (here: its name says Steam).
@@ -2587,7 +2592,8 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (settings.updateChannel !== channelBefore) setTimeout(() => void commands.app_update_check!({}), 50);
     return { settings, game, library: library() };
   },
-  ui_ready: () => [],
+  ui_ready: () => clickedLinks.splice(0),
+  take_links: () => clickedLinks.splice(0),
   open_folder: () => null,
   open_external: (a: { url: string }) => {
     openedLinks.push(a.url);
@@ -4117,7 +4123,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     backups = { ...backups, snapshots: [{ id: `snap-${Date.now()}`, label: a.label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", ".dcmm-deploy.json"], size: 40_000_000, auto: false }, ...backups.snapshots] };
     return backups;
   },
-  restore_snapshot: () => library(),
+  restore_snapshot: (a: { id: string }) => {
+    const label = `Before restoring "${backups.snapshots.find((s) => s.id === a.id)?.label}"`;
+    backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", "pak40_dir.vpk"], size: 60_000_000, auto: true }, ...backups.snapshots] };
+    return library();
+  },
   delete_snapshot: (a: { id: string }) => {
     backups = { ...backups, snapshots: backups.snapshots.filter((s) => s.id !== a.id) };
     return backups;

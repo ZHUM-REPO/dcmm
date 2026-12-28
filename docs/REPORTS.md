@@ -45,7 +45,7 @@ through belongs into `crates/dcmm-core/src/report.rs` (`Private`), with a test.
 | `internal` | A fault in DCMM's program: `problem.txt` or the log names the place |
 | `window` | A fault in the window: the detail below the error names the place |
 | `crash` | DCMM broke, or ended without closing |
-| `start` | DCMM could not open its window |
+| `start` | DCMM could not open its window, or nothing came up in it |
 | `archive`, `invalid_vpk` | A mod's file could not be read |
 
 Everything else (`network`, `invalid`, `not_found`, …) is a refusal with a reason and has no

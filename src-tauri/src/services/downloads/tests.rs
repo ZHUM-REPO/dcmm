@@ -111,3 +111,27 @@ fn a_download_in_pieces_comes_back_with_what_its_pieces_hold() {
     assert!((0..4).all(|i| !resume::piece_path(&parts, 9, i).exists()));
     assert!(!parts.join("9.part.json").exists());
 }
+
+/// Downloads start, pause and arrive at the same time, each in a thread of its
+/// own, and each writes the queue.
+#[test]
+fn the_queue_on_the_disk_is_the_last_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloads = Downloads::new(dir.path().to_path_buf());
+    let saved = (1..=8).map(|n| SavedDownload { request: request(n, &format!("Mod {n}")), started_at: 10, paused: true }).collect::<Vec<_>>();
+    util::write_json(&dir.path().join("queue.json"), &saved).unwrap();
+    assert_eq!(downloads.restore(), 8);
+    let ids: Vec<String> = downloads.list().into_iter().map(|d| d.id).collect();
+    for round in 0..20 {
+        std::thread::scope(|threads| {
+            for id in &ids {
+                threads.spawn(|| {
+                    downloads.update(id, |d| d.status = if round % 2 == 0 { Status::Queued } else { Status::Paused });
+                    downloads.save();
+                });
+            }
+        });
+        let there: Vec<SavedDownload> = util::read_json(&dir.path().join("queue.json")).unwrap().unwrap();
+        assert!(there.iter().all(|d| d.paused == (round % 2 == 1)), "round {round}: {:?}", there.iter().map(|d| d.paused).collect::<Vec<_>>());
+    }
+}

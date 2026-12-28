@@ -3,7 +3,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::http::Http;
-use crate::state::{lock, AppState};
+use crate::state::AppState;
 use dcmm_core::steamnet::messages::{self, result, Login, Said, Session};
 use dcmm_core::steamnet::wire::Packet;
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -72,10 +72,7 @@ impl Line {
     pub async fn open(state: &AppState) -> CmdResult<Line> {
         let list = state.http.json_once(messages::SERVERS).await?;
         let servers = messages::servers(&list);
-        let (proxy, password) = {
-            let m = lock(&state.manager);
-            (m.settings().proxy.clone(), m.proxy_password())
-        };
+        let (proxy, password) = state.run(|m| Ok((m.settings().proxy.clone(), m.proxy_password()))).await?;
         let client = Http::for_websocket(&proxy, password.as_deref()).map_err(CmdError::internal)?;
         let mut last = None;
         for server in servers.iter().take(TRIES) {

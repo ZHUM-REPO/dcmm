@@ -203,7 +203,10 @@ export const useApp = create<AppStore>((set, get) => ({
           set((s) => ({ downloads, toasts: s.toasts.filter((t) => !t.files || t.files.some((f) => left.has(f))) }));
         }),
         on<LibraryState>(EVENTS.library, (library) => get().setLibrary(library)),
-        on<Link>(EVENTS.link, (link) => get().followLink(link)),
+        on<null>(EVENTS.link, () => {
+          const follow = (links: Link[]) => links.length > 0 && get().followLink(links.at(-1)!);
+          api.takeLinks().then(follow, (error: unknown) => logger.error("a link could not be followed", error));
+        }),
         on<Damage>(EVENTS.damaged, (damage) => {
           if (canTell(damage)) set((s) => ({ damaged: [...s.damaged, damage] }));
         }),
@@ -324,6 +327,13 @@ export const useApp = create<AppStore>((set, get) => ({
       logger.info(
         `ready: ${boot.library.mods.length} mod(s), game ${boot.game.found ? "found" : "not found"}`,
       );
+
+      // Said once: some want it that way.
+      if (boot.elevated && readPref("told-elevated") === null) {
+        writePref("told-elevated", "yes");
+        const told = "DCMM was started as administrator. It works without that, and Windows lets no file be dropped on its window now. What DCMM starts, such as Steam, gets the same rights.";
+        get().toast("warning", told, { label: "OK", run: () => {} });
+      }
 
       // The window is open: from here on nothing that fails takes it away again.
       const links = await api.uiReady().catch((error: unknown) => {

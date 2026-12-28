@@ -597,6 +597,22 @@ fn updating_keeps_position_selection_and_a_restorable_backup() {
 }
 
 #[test]
+fn what_a_write_that_was_cut_off_left_in_the_game_folder_goes() {
+    let mut w = World::new();
+    w.install("One", &[("a.txt", b"1")]);
+    let left = [".gameinfo.gi.4000000001-7.tmp", "cfg/.autoexec.cfg.4000000001-1.tmp", "addons/..dcmm-deploy.json.4000000001-2.tmp"];
+    let theirs = ["gameinfo.gi.tmp", ".gameinfo.gi.tmp", "cfg/.4000000001-1.txt"];
+    for file in left.iter().chain(&theirs) {
+        let file = w.game.citadel().join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"").unwrap();
+    }
+    w.manager.deploy().unwrap();
+    assert!(left.iter().all(|file| !w.game.citadel().join(file).exists()));
+    assert!(theirs.iter().all(|file| w.game.citadel().join(file).exists()), "what is not DCMM's stays");
+}
+
+#[test]
 fn an_update_that_was_cut_off_is_put_right_at_the_next_start() {
     let mut w = World::new();
     let m = w.install("Skin", &[("a.txt", b"v1")]);
@@ -618,13 +634,30 @@ fn an_update_that_was_cut_off_is_put_right_at_the_next_start() {
     assert_eq!(entries(&w), [name.as_str()]);
     assert!(is_whole(&w));
 
-    // The new files were in place, but not yet in the library.
-    fs::rename(&folder, &aside).unwrap();
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("u07_pak01_dir.vpk"), b"new").unwrap();
-    w.reopen();
-    assert_eq!(entries(&w), [name.as_str()]);
-    assert!(is_whole(&w) && !folder.join("u07_pak01_dir.vpk").exists());
+    // The new files were in place, but not yet in the library. Those of two
+    // versions often have the same names.
+    for new in ["u07_pak01_dir.vpk", "u00_pak01_dir.vpk"] {
+        fs::rename(&folder, &aside).unwrap();
+        fs::write(aside.join(".mod.json.4000000001-1.tmp"), b"half").unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(new), b"new").unwrap();
+        w.reopen();
+        assert_eq!(entries(&w), [name.as_str()]);
+        assert!(is_whole(&w) && !folder.join("u07_pak01_dir.vpk").exists() && !folder.join(".mod.json.4000000001-1.tmp").exists());
+        assert_ne!(fs::read(folder.join("u00_pak01_dir.vpk")).unwrap(), b"new", "the version the library speaks of");
+    }
+    // Even of the same size. DCMM wrote down what the library had.
+    for record in ["mod.json", "was.json"] {
+        let old = fs::read(folder.join("u00_pak01_dir.vpk")).unwrap();
+        fs::rename(&folder, &aside).unwrap();
+        fs::write(aside.join(record), serde_json::to_vec(&w.manager.mods()[0]).unwrap()).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("u00_pak01_dir.vpk"), vec![7; old.len()]).unwrap();
+        w.reopen();
+        assert_eq!(entries(&w), [name.as_str()]);
+        assert_eq!(fs::read(folder.join("u00_pak01_dir.vpk")).unwrap(), old);
+        assert!(!folder.join(record).exists() && w.manager.list_mod_backups().is_empty());
+    }
 
     // The library had them as well: the version before becomes a backup, which it was meant to be.
     fs::create_dir_all(&aside).unwrap();
@@ -642,6 +675,48 @@ fn an_update_that_was_cut_off_is_put_right_at_the_next_start() {
     w.reopen();
     assert_eq!(entries(&w), [name.as_str()]);
     assert_eq!(w.manager.list_mod_backups().len(), 1);
+}
+
+#[test]
+fn what_is_half_deleted_or_half_made_is_not_put_back() {
+    let mut w = World::new();
+    let m = w.install("Skin", &[("a.txt", b"v1")]);
+    w.manager.deploy().unwrap();
+    let snapshot = w.manager.create_snapshot("whole").unwrap();
+    let zip = w.zip_with("new", &[("a.txt", b"v2")]);
+    w.manager.install(&zip, ModMeta { name: "Skin".into(), ..ModMeta::default() }, Some(&m.id)).unwrap();
+    w.manager.deploy().unwrap();
+    let (before, now) = (w.deployed(), w.manager.mods()[0].clone());
+    let backups = w.manager.paths().backups_dir();
+
+    // Their files are gone, the records are not: DCMM before 1.1.0.6 deleted in that order.
+    let kept = w.manager.list_mod_backups()[0].id.clone();
+    let hidden = |file: &Path| file.with_extension("away");
+    let (a, b) = (backups.join("mods").join(&kept).join("u00_pak01_dir.vpk"), backups.join("snapshots").join(&snapshot.id).join("pak01_dir.vpk"));
+    for file in [&a, &b] {
+        fs::rename(file, hidden(file)).unwrap();
+    }
+    for error in [w.manager.restore_mod_backup(&kept).map(|_| ()), w.manager.restore_snapshot(&snapshot.id).map(|_| ())] {
+        assert!(error.unwrap_err().to_string().contains("not whole any more"));
+    }
+    assert_eq!((w.deployed(), &w.manager.mods()[0]), (before, &now), "nothing was changed for them");
+    for file in [&a, &b] {
+        fs::rename(hidden(file), file).unwrap();
+    }
+
+    // Without its record a snapshot was never finished, or is being deleted.
+    let half = backups.join("snapshots/half");
+    fs::create_dir_all(&half).unwrap();
+    fs::write(half.join("pak01_dir.vpk"), b"half").unwrap();
+    // And the list of a mod's files was damaged.
+    let list = w.manager.paths().mod_dir(&m.id).join("index.json");
+    fs::write(&list, b"{ not whole").unwrap();
+    w.reopen();
+    assert!(!half.exists() && w.manager.list_snapshots().len() == 1);
+    assert_eq!(w.manager.mod_files(&m.id, 10).unwrap()[0].files.len(), 1);
+    assert!(fs::read_to_string(&list).unwrap().contains("a.txt"));
+    w.manager.restore_mod_backup(&kept).unwrap();
+    w.manager.restore_snapshot(&snapshot.id).unwrap();
 }
 
 /// The names of all files in a folder and in the folders in it, with what is in them.
@@ -2078,6 +2153,35 @@ fn snapshots_capture_and_restore_the_addons_folder() {
     assert!(w.manager.list_snapshots().is_empty());
     assert!(w.manager.restore_snapshot(&snapshot.id).is_err());
     assert!(w.manager.restore_snapshot("..").is_err());
+}
+
+#[test]
+fn restoring_a_snapshot_keeps_the_players_own_files_first() {
+    let mut w = World::new();
+    w.install("A", &[("a.txt", b"AAA")]);
+    w.manager.deploy().unwrap();
+    let settings = Settings { max_snapshots: 1, ..w.manager.settings().clone() };
+    w.manager.update_settings(settings).unwrap();
+    let first = w.manager.snapshot_before("an old one").unwrap().unwrap();
+    let before = w.deployed();
+    // Nothing of the player's own is there: DCMM can place all of it again.
+    w.manager.restore_snapshot(&first.id).unwrap();
+    assert_eq!(w.manager.list_snapshots().len(), 1);
+    // A VPK somebody put there by hand, in two parts.
+    fs::write(w.game.addons().join("pak40_dir.vpk"), build_vpk(&[("mine.txt", b"MINE")])).unwrap();
+    fs::write(w.game.addons().join("pak40_000.vpk"), b"more of it").unwrap();
+    w.manager.restore_snapshot(&first.id).unwrap();
+    assert_eq!(w.deployed(), before);
+    // Both were taken within a second here, so their order says nothing.
+    let mut kept = w.manager.list_snapshots();
+    kept.sort_by_key(|s| s.id != first.id);
+    assert_eq!(kept.iter().map(|s| (s.label.as_str(), s.auto)).collect::<Vec<_>>(), [("an old one", true), ("Before restoring a snapshot", true)], "the one being restored stays, too");
+    // It has everything, and brings it back without another one.
+    w.manager.restore_snapshot(&kept[1].id).unwrap();
+    assert_eq!(fs::read(w.game.addons().join("pak40_000.vpk")).unwrap(), b"more of it");
+    assert!(w.game.addons().join("pak40_dir.vpk").is_file());
+    w.manager.restore_snapshot(&kept[1].id).unwrap();
+    assert_eq!(w.manager.list_snapshots().len(), 2);
 }
 
 #[test]

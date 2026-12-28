@@ -19,7 +19,10 @@ pub fn list_downloads(state: State<'_, AppState>) -> Vec<DownloadItem> {
     state.downloads.list()
 }
 
-#[tauri::command]
+// What waits here is written down in the folder the mod files are in, and that
+// can be on a disk that sleeps: so none of these run on the window's thread.
+
+#[tauri::command(async)]
 pub fn download_mod(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -32,25 +35,25 @@ pub fn download_mod(
     Ok(state.downloads.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_download(app: AppHandle, state: State<'_, AppState>, id: String) -> Vec<DownloadItem> {
     state.downloads.cancel(&app, &id);
     state.downloads.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pause_download(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Vec<DownloadItem>> {
     state.downloads.pause(&app, &id).map_err(CmdError::invalid)?;
     Ok(state.downloads.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resume_download(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<Vec<DownloadItem>> {
     state.downloads.resume(&app, &id).map_err(CmdError::invalid)?;
     Ok(state.downloads.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retry_download(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -61,7 +64,7 @@ pub fn retry_download(
     Ok(state.downloads.list())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_downloads(app: AppHandle, state: State<'_, AppState>) -> Vec<DownloadItem> {
     state.downloads.clear_finished(&app);
     state.downloads.list()

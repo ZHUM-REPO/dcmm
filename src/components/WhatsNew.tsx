@@ -4,6 +4,7 @@
 import { Plus, RefreshCw, Sparkles, Wrench } from "lucide-react";
 import { useState } from "react";
 import { releasesUpTo, type Release } from "../lib/changelog";
+import { LOCALE } from "../lib/format";
 import { useApp } from "../store/app";
 import type { WhatsNewView } from "../store/state";
 import { Button, Modal } from "./ui";
@@ -14,10 +15,10 @@ const GROUPS = [
   { key: "fixed", label: "Fixed", icon: <Wrench size={13} aria-hidden /> },
 ] as const;
 
-/** "2026-12-17" as the person's own way of writing a date. */
+/** "2026-12-17" in words. */
 function releaseDay(date: string): string {
   const day = new Date(`${date}T12:00:00`);
-  return Number.isNaN(day.getTime()) ? date : day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  return Number.isNaN(day.getTime()) ? date : day.toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" });
 }
 
 function ReleaseNotes({ release, current }: { release: Release; current: boolean }) {

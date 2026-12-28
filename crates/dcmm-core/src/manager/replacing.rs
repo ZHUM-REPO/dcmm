@@ -11,11 +11,13 @@ use crate::backup::MOD_RECORD;
 pub(crate) const STAGING: &str = ".staging-";
 const REPLACED: &str = ".replaced-";
 pub(crate) const RESTORING: &str = ".restoring-";
+/// The mod as the library had it, beside files that are not to be kept.
+const WAS: &str = "was.json";
 
 impl Manager {
-    /// Moves a mod's folder out of the way, if there is one. `keep` is the mod
-    /// as it was, when its files are to go among the backups later.
-    pub(crate) fn move_aside(&self, folder: &Path, keep: Option<&InstalledMod>) -> Result<Option<PathBuf>> {
+    /// Moves a mod's folder out of the way, if there is one. `was` is the mod
+    /// as the library has it. With `keep` its files go among the backups later.
+    pub(crate) fn move_aside(&self, folder: &Path, was: Option<&InstalledMod>, keep: bool) -> Result<Option<PathBuf>> {
         if !folder.exists() {
             return Ok(None);
         }
@@ -30,10 +32,14 @@ impl Manager {
             )),
             _ => Error::io("move aside", folder, e),
         })?;
-        if let Some(old) = keep {
-            if let Err(e) = util::write_json(&aside.join(MOD_RECORD), old) {
-                self.move_back(&aside, folder);
-                return Err(e);
+        if let Some(old) = was {
+            match util::write_json(&aside.join(if keep { MOD_RECORD } else { WAS }), old) {
+                Err(e) if keep => {
+                    self.move_back(&aside, folder);
+                    return Err(e);
+                }
+                Err(e) => log::warn!("{e}"),
+                Ok(()) => {}
             }
         }
         Ok(Some(aside))
@@ -44,7 +50,9 @@ impl Manager {
             log::error!("{} could not go back to its place: {e}; DCMM tries again at its next start", aside.display());
             return;
         }
-        util::discard_file(folder.join(MOD_RECORD));
+        for record in [MOD_RECORD, WAS] {
+            util::discard_file(folder.join(record));
+        }
     }
 
     /// The new files are in the library: the old ones become a backup, or go.
@@ -67,6 +75,9 @@ impl Manager {
     pub(super) fn tidy_mods_dir(&self) {
         for path in util::entries(&self.paths.mods_dir()).into_iter().map(|f| f.path()) {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.starts_with(REPLACED) || name.starts_with(RESTORING) {
+                util::tidy_temp_files(&path);
+            }
             if let Some(folder) = name.strip_prefix(REPLACED) {
                 let live = path.with_file_name(folder);
                 if !live.exists() && self.damaged.is_empty() && !self.mods.iter().any(|m| self.paths.mod_dir(&m.id) == live) {
@@ -74,12 +85,21 @@ impl Manager {
                     util::discard_dir(&path);
                     continue;
                 }
-                // Which of the two does the library speak of?
+                // Which of the two does the library speak of? The record
+                // says so. Without one, the names and sizes of the files.
+                let was = [MOD_RECORD, WAS].iter().find_map(|record| {
+                    util::read_json::<InstalledMod>(&path.join(record)).unwrap_or_else(|e| {
+                        log::warn!("{e}");
+                        None
+                    })
+                });
+                let is_known = was.is_some_and(|was| self.mods.contains(&was));
+                let bytes = |file: PathBuf| fs::metadata(file).ok().filter(|m| m.is_file()).map(|m| m.len());
                 let fits = |dir: &Path| {
-                    let of = |m: &&InstalledMod| self.paths.mod_dir(&m.id) == live;
-                    self.mods.iter().find(of).is_some_and(|m| m.units.iter().flat_map(|u| std::iter::once(&u.file).chain(&u.chunks)).all(|f| dir.join(f).is_file()))
+                    let whole = |u: &VpkUnit| std::iter::once(&u.file).chain(&u.chunks).map(|f| bytes(dir.join(f))).sum::<Option<u64>>() == Some(u.size);
+                    self.mods.iter().find(|m| self.paths.mod_dir(&m.id) == live).is_some_and(|m| m.units.iter().all(whole))
                 };
-                if !live.exists() || (!fits(&live) && fits(&path)) {
+                if !live.exists() || is_known || (!fits(&live) && fits(&path)) {
                     log::warn!("an update of {folder} was cut off: its files before that are back");
                     if let Err(e) = util::remove_dir_if_exists(&live) {
                         log::error!("{e}");

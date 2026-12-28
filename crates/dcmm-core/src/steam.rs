@@ -167,6 +167,29 @@ fn windows_registry_roots() -> Vec<PathBuf> {
     out
 }
 
+/// Whether a program on this PC takes `steam://` links. Without one, Windows
+/// asks which app should open the link and has none to offer. Steam writes
+/// this down when it is installed, and again when it is started.
+#[cfg(windows)]
+pub fn takes_links() -> bool {
+    use winreg::{enums::HKEY_CLASSES_ROOT, RegKey};
+    let command = RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(r"steam\shell\open\command").and_then(|key| key.get_value::<String, _>(""));
+    match command {
+        Ok(command) if !command.trim().is_empty() => true,
+        Ok(_) => false,
+        Err(e) => {
+            log::info!("no program takes steam:// links: {e}");
+            false
+        }
+    }
+}
+
+/// Elsewhere the system says at once when it has none.
+#[cfg(not(windows))]
+pub fn takes_links() -> bool {
+    true
+}
+
 /// Steam libraries known to a Steam root: the root itself plus everything
 /// listed in `steamapps/libraryfolders.vdf`.
 pub(crate) fn library_folders(steam_root: &Path) -> Vec<PathBuf> {
