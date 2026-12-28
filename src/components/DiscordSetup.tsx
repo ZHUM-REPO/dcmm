@@ -27,7 +27,7 @@ type Line = "top" | "bottom" | "largeText" | "smallText";
 export function DiscordSetupEditor({ settings, onSave }: { settings: DiscordSettings; onSave: (change: Partial<DiscordSettings>) => Promise<boolean> }) {
   const heroNames = useApp((s) => s.boot?.heroNames);
   const [scope, setScope] = useState<string>(EVERYWHERE);
-  const [draft, setDraft, send] = useDraft<DiscordSetup>(setupOf(settings));
+  const [draft, setDraft, send] = useDraft<DiscordSetup>(setupOf(settings), "discord");
   const [line, setLine] = useState<Line>("top");
   const inputs = { top: useRef<HTMLInputElement>(null), bottom: useRef<HTMLInputElement>(null), largeText: useRef<HTMLInputElement>(null), smallText: useRef<HTMLInputElement>(null) };
 

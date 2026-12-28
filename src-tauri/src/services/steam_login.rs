@@ -6,6 +6,7 @@
 use crate::error::{CmdError, CmdResult};
 use crate::services::http::{Http, CANCELLED};
 use dcmm_core::player::{self, openid};
+use std::future::Future;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,7 +60,7 @@ fn random_state() -> String {
 
 /// Runs a sign-in: `open` shows Steam's page, and the result is the account
 /// id Steam confirmed.
-pub async fn sign_in(login: &SteamLogin, http: Http, open: impl FnOnce(&str) -> CmdResult<()>) -> CmdResult<u32> {
+pub async fn sign_in<F: Future<Output = CmdResult<()>>>(login: &SteamLogin, http: Http, open: impl FnOnce(String) -> F) -> CmdResult<u32> {
     let failed = |e: std::io::Error| CmdError::new("network", format!("DCMM could not wait for Steam's answer on this PC: {e}"));
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(failed)?;
     listener.set_nonblocking(true).map_err(failed)?;
@@ -67,7 +68,7 @@ pub async fn sign_in(login: &SteamLogin, http: Http, open: impl FnOnce(&str) -> 
     let state = random_state();
     let cancelled = login.begin();
     log::info!("steam sign-in: opening Steam's page, waiting on 127.0.0.1:{port}");
-    if let Err(e) = open(&openid::login_url(port, &state)) {
+    if let Err(e) = open(openid::login_url(port, &state)).await {
         login.cancel();
         return Err(e);
     }

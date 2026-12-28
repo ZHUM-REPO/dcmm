@@ -1,8 +1,9 @@
-//! The five things DCMM has to ask Windows itself for, because Rust's library
-//! has no way to: starting a copy of DCMM with an administrator's rights, a
-//! ping, locking a secret away so that only this Windows account can read it,
-//! a plain message when DCMM has no window of its own, and word of the web
-//! view when a part of it crashes. This is the only file with `unsafe` in it.
+//! The six things DCMM has to ask Windows itself for, because Rust's library
+//! has no way to: starting a copy of DCMM with an administrator's rights, and
+//! whether this one has them, a ping, locking a secret away so that only this
+//! Windows account can read it, a plain message when DCMM has no window of its
+//! own, and word of the web view when a part of it crashes. This is the only
+//! file with `unsafe` in it.
 
 use crate::services::page::Gone;
 use std::ffi::OsStr;
@@ -16,13 +17,16 @@ use std::time::Duration;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, ProcessFailedEventHandler};
 use windows::core::{Interface as _, PWSTR};
-use windows_sys::Win32::Foundation::{LocalFree, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::NetworkManagement::IpHelper::{IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, ICMP_ECHO_REPLY};
 use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
+use windows_sys::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_ELEVATION_TYPE, TOKEN_QUERY};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
-use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, OpenMutexW, OpenProcess, OpenProcessToken, TerminateProcess, WaitForSingleObject, PROCESS_TERMINATE, SYNCHRONIZATION_SYNCHRONIZE};
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, MessageBoxW, IDYES, MB_ICONERROR, MB_SETFOREGROUND, MB_YESNO, SM_SHUTTINGDOWN, SW_HIDE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, GetSystemMetrics, GetWindowThreadProcessId, MessageBoxW, SendMessageTimeoutW, IDYES, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_YESNO, SMTO_NORMAL, SM_SHUTTINGDOWN, SW_HIDE, WM_NULL,
+};
 
 /// What Windows answers when the player says No to its question.
 pub const SAID_NO: i32 = 1223;
@@ -32,6 +36,83 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
+/// Whether somebody started DCMM as an administrator, beside programs that
+/// run without those rights. No, where Windows' questions about them are
+/// switched off: there every program has them.
+pub fn is_elevated() -> bool {
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: the process's own handle needs no closing, and `token` is
+    // written when the call succeeds.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        log::debug!("whether DCMM has an administrator's rights is not known: {}", io::Error::last_os_error());
+        return false;
+    }
+    // SAFETY: the handle is DCMM's, and nothing else closes it.
+    let token = unsafe { OwnedHandle::from_raw_handle(token as _) };
+    let mut kind: TOKEN_ELEVATION_TYPE = 0;
+    let mut written = 0;
+    // SAFETY: the place to write to is as long as is said.
+    let known = unsafe { GetTokenInformation(token.as_raw_handle() as _, TokenElevationType, (&raw mut kind).cast(), size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut written) };
+    known != 0 && kind == TokenElevationTypeFull
+}
+
+/// The DCMM that was started before this one, as it can be seen from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First {
+    /// None is there, or one that lets nobody near it (`services::alone`).
+    None,
+    /// It is ending, or has only just begun.
+    Fleeting,
+    /// It takes over what another start brings.
+    Open,
+    /// It is there and does not answer. The number of its process.
+    Stuck(u32),
+}
+
+/// Looks for the DCMM that was started first. `patience` is for its answer.
+/// The names are those of the plugin that hands a second start over to it.
+pub fn the_first(identifier: &str, patience: Duration) -> First {
+    let [name, class, window] = ["sim", "sic", "siw"].map(|end| wide(format!("{identifier}-{end}").as_ref()));
+    let (mut answer, mut process) = (0, 0);
+    // SAFETY: the names end with a zero and live until the end of this
+    // function. The handle is closed at once, and only if there is one. The
+    // message carries nothing, and both answers have their place.
+    unsafe {
+        let there = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        if there.is_null() {
+            return First::None;
+        }
+        CloseHandle(there);
+        let takes = FindWindowW(class.as_ptr(), window.as_ptr());
+        if takes.is_null() {
+            return First::Fleeting;
+        }
+        if SendMessageTimeoutW(takes, WM_NULL, 0, 0, SMTO_NORMAL, patience.as_millis() as u32, &mut answer) != 0 {
+            return First::Open;
+        }
+        GetWindowThreadProcessId(takes, &mut process);
+    }
+    // It can have closed its window meanwhile.
+    if process == 0 { First::Fleeting } else { First::Stuck(process) }
+}
+
+/// Ends a program from outside, as the Task Manager does.
+pub fn end(process: u32) -> io::Result<()> {
+    // SAFETY: the handle is DCMM's own and closed by `OwnedHandle`, and only
+    // used when there is one.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, process);
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let handle = OwnedHandle::from_raw_handle(handle as _);
+        if TerminateProcess(handle.as_raw_handle() as _, 1) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 /// A message with "Yes" and "No", for when DCMM's window cannot be had. Waits
 /// for the answer.
 pub fn ask(title: &str, text: &str) -> bool {
@@ -39,6 +120,13 @@ pub fn ask(title: &str, text: &str) -> bool {
     // SAFETY: both texts end with a zero and live until the call returns. No
     // window owns the message, which the call allows.
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONERROR | MB_SETFOREGROUND) == IDYES }
+}
+
+/// A message with "OK", as above.
+pub fn tell(title: &str, text: &str) {
+    let (title, text) = (wide(title.as_ref()), wide(text.as_ref()));
+    // SAFETY: as above.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND) };
 }
 
 /// Starts `program` with an administrator's rights, which makes Windows ask
@@ -210,6 +298,12 @@ fn what_failed(args: &ICoreWebView2ProcessFailedEventArgs) -> (Gone, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dcmm_that_is_not_there_is_not_found() {
+        assert_eq!(the_first("com.example.never-started", Duration::from_millis(50)), First::None);
+        assert!(end(u32::MAX).is_err());
+    }
 
     #[test]
     fn this_pc_answers_and_a_place_that_is_nowhere_does_not() {

@@ -56,8 +56,10 @@ pub fn read(file: &Path) -> Sessions {
         .unwrap_or_default()
 }
 
-/// Reads the notes, changes them and writes them back.
+/// Reads the notes, changes them and writes them back, one after the other.
 pub fn change(file: &Path, change: impl FnOnce(&mut Sessions)) -> Sessions {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut sessions = read(file);
     change(&mut sessions);
     if let Err(e) = util::write_json(file, &sessions) {

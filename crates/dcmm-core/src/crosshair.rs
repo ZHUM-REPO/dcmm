@@ -204,7 +204,8 @@ fn yes(value: &str) -> Option<bool> {
 }
 
 impl Crosshair {
-    /// Every value within what makes sense on a screen.
+    /// Every value within what makes sense on a screen, and at least within
+    /// what the game's menu allows.
     pub fn sanitized(self) -> Self {
         let usual = Crosshair::default();
         let within = |v: f32, other: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { other };
@@ -215,12 +216,12 @@ impl Crosshair {
             height: within(self.height, usual.height, 0.0, 100.0),
             pip_opacity: share(self.pip_opacity, usual.pip_opacity),
             pip_outline: within(self.pip_outline, usual.pip_outline, 0.0, 20.0),
-            pip_outline_gap: within(self.pip_outline_gap, usual.pip_outline_gap, 0.0, 20.0),
+            pip_outline_gap: within(self.pip_outline_gap, usual.pip_outline_gap, 0.0, 100.0),
             pip_outline_opacity: share(self.pip_outline_opacity, usual.pip_outline_opacity),
             dot_size: within(self.dot_size, usual.dot_size, 0.0, 100.0),
             dot_opacity: share(self.dot_opacity, usual.dot_opacity),
             dot_outline: within(self.dot_outline, usual.dot_outline, 0.0, 20.0),
-            dot_outline_gap: within(self.dot_outline_gap, usual.dot_outline_gap, 0.0, 20.0),
+            dot_outline_gap: within(self.dot_outline_gap, usual.dot_outline_gap, 0.0, 100.0),
             dot_outline_opacity: share(self.dot_outline_opacity, usual.dot_outline_opacity),
             ..self
         }
@@ -421,6 +422,13 @@ mod tests {
     fn values_are_clamped() {
         let c = Crosshair::parse("citadel_crosshair_pip_opacity 7; citadel_crosshair_pip_gap -900; citadel_crosshair_color_r 999; citadel_crosshair_pip_width nan").unwrap();
         assert_eq!((c.pip_opacity, c.gap, c.red, c.width), (1.0, -50.0, 255, Crosshair::default().width));
+    }
+
+    #[test]
+    fn what_the_games_menu_allows_stays_as_it_is() {
+        let c = Crosshair { width: 50.0, height: 50.0, gap: -40.0, pip_outline: 10.0, pip_outline_gap: 100.0, dot_size: 100.0, dot_outline: 10.0, dot_outline_gap: 100.0, ..Crosshair::default() };
+        assert_eq!(c.sanitized(), c);
+        assert_eq!(Crosshair::parse(&c.to_code()).unwrap(), c);
     }
 
     #[test]

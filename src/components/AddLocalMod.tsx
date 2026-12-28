@@ -120,6 +120,7 @@ export function AddLocalMod({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       size="lg"
+      sticky={preview !== null}
       title="Add local mod"
       onClose={onClose}
       footer={

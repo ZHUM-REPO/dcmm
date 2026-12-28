@@ -1,5 +1,20 @@
 // Small display helpers.
 
+/** The country in the language of the PC. Not everything that a system calls
+ *  its language is one: Linux without any says "c". */
+function country(): string {
+  try {
+    return new Intl.Locale(navigator.language).maximize().region ?? "US";
+  } catch {
+    // quiet: this runs before the log, and a date in the American order is no fault.
+    return "US";
+  }
+}
+
+/** DCMM speaks English, so its dates do, too, in the calendar and the digits
+ *  that go with it. Their order and the clock are as usual where the PC is. */
+export const LOCALE = `en-${country()}-u-ca-gregory-nu-latn`;
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -17,7 +32,7 @@ export function formatCount(value: number): string {
 
 export function formatDate(unixSeconds: number): string {
   if (!unixSeconds) return "unknown";
-  return new Date(unixSeconds * 1000).toLocaleDateString(undefined, {
+  return new Date(unixSeconds * 1000).toLocaleDateString(LOCALE, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -29,7 +44,7 @@ export const dayInWords = (day: string): string => formatDate(Date.parse(`${day}
 
 export function formatDateTime(unixSeconds: number): string {
   if (!unixSeconds) return "unknown";
-  return new Date(unixSeconds * 1000).toLocaleString(undefined, {
+  return new Date(unixSeconds * 1000).toLocaleString(LOCALE, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -41,7 +56,7 @@ export function formatDateTime(unixSeconds: number): string {
 /** `today at 16:20`, `yesterday at 9:05`, `on 24 Dec at 16:20`. */
 export function dayAndTime(unixSeconds: number): string {
   const then = new Date(unixSeconds * 1000);
-  const time = then.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = then.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   const day = (daysBack: number) => {
     const date = new Date();
     date.setDate(date.getDate() - daysBack);
@@ -49,7 +64,7 @@ export function dayAndTime(unixSeconds: number): string {
   };
   if (then.toDateString() === day(0)) return `today at ${time}`;
   if (then.toDateString() === day(1)) return `yesterday at ${time}`;
-  return `on ${then.toLocaleDateString(undefined, { day: "numeric", month: "short" })} at ${time}`;
+  return `on ${then.toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} at ${time}`;
 }
 
 export function timeAgo(unixSeconds: number): string {

@@ -282,7 +282,9 @@ Everything, by subject. The short list is in the [README](../README.md).
 - **Snapshots before updates**: DCMM copies the game's addons folder before
   several mods are updated together (or before every update, or never), and
   nothing is updated when the copy cannot be made. You choose how many snapshots
-  and how many previous versions of each mod are kept.
+  and how many previous versions of each mod are kept. A snapshot put back takes the
+  place of what is in the folder; files you put there by hand are kept in another
+  snapshot first.
 - **Reinstall your mods**: Settings > Storage downloads all of your GameBanana
   mods again, or the ones you tick, in case files were damaged or changed. Each
   mod is replaced only once its download has arrived; order, on/off state and
@@ -621,6 +623,11 @@ the game is closed.
   PC and your Steam profile are replaced. It is plain text, so you can look into it first.
 - **When only DCMM's window crashes**, DCMM opens its page again by itself. Downloads and
   changes to your mods go on meanwhile. A bar says so and offers a report.
+- **When Windows keeps DCMM out**: with the protection against ransomware on (Windows
+  Security > Virus & threat protection > Ransomware protection), unknown programs may not
+  write to the desktop, to Documents, or to folders you added. DCMM says so when it meets
+  that. Allow it there under "Allow an app through Controlled folder access", or keep a
+  portable copy in another folder.
 - **When DCMM itself crashes**, or hangs and you end it, a bar says so at the next start
   and offers the same report. If DCMM cannot open its window at all, a message says why
   and can save the file with the log.
@@ -677,7 +684,9 @@ the game is closed.
   the lines move, and whether heroes keep reticles of their own shape. The
   preview draws it as the game does. Codes are the game's own (`DL.…`): copy one
   from Deadlock's settings into DCMM or the other way round. Older codes made of
-  console commands can still be loaded.
+  console commands can still be loaded. What you design stays while you look at other
+  pages, until DCMM is closed; when you load another crosshair, **Undo** brings yours
+  back.
 - **Command library**: below the autoexec editor, 73 console commands with what
   each does, in ten groups and with a search. Set a value and press Add; a
   command that is in your file shows the value the file gives it and changes
@@ -944,7 +953,9 @@ the game is closed.
   code you see before you add it.
 - **Storage**: Settings > Storage shows what DCMM keeps on this PC and how much
   space it takes, clears previous versions, snapshots, the cache and old logs,
-  and moves your mods to another folder or drive. On Deadlock's drive the game
+  and moves your mods to another folder or drive. When a move cannot get to its end,
+  or the PC goes off in the middle, everything goes back to where it was. On
+  Deadlock's drive the game
   folder uses links, so each mod is on the disk once. If the drive is not
   connected, DCMM says so and leaves the game folder alone. "Place again" puts
   every mod into the game folder from scratch. DCMM keeps 4 MB of the

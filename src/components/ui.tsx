@@ -188,6 +188,12 @@ document.addEventListener(
   true,
 );
 
+/** Some fields save what was typed when they are left. A dialog that is closed
+ *  takes them away without that, so they are left first. */
+function leaveField() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 export function Modal({ title, onClose, children, footer, size = "md", sticky = false }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -220,6 +226,7 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
       // A confirmation shown above another dialog must not close both.
       if (e.key === "Escape" && place.isTop()) {
         e.stopPropagation();
+        leaveField();
         closeRef.current();
       }
     };
@@ -243,7 +250,9 @@ export function Modal({ title, onClose, children, footer, size = "md", sticky = 
       // move the header and the fields away from under the pointer.
       className={size === "lg" || size === "xl" ? "modal-backdrop modal-backdrop-top" : "modal-backdrop"}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !sticky) onClose();
+        if (e.target !== e.currentTarget || sticky) return;
+        leaveField();
+        onClose();
       }}
     >
       <div

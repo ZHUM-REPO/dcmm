@@ -16,6 +16,13 @@ const FRESH: Duration = Duration::from_secs(30 * 60);
 /// It is small and answers at once, or DCMM goes on without it.
 const PATIENCE: Duration = Duration::from_secs(12);
 const MOST_BYTES: usize = 1024 * 1024;
+/// So long after a question that failed, DCMM asks nothing of its own accord:
+/// a server that is down, or over its limit for the day, is not helped by it.
+const REST: Duration = Duration::from_secs(5 * 60);
+/// The code of an error that says: what was asked for is not there any more.
+const GONE: &str = "gone";
+/// The server wants a moment: too much was sent within a minute.
+pub const BUSY: &str = "busy";
 
 /// What DCMM knows about the shared lists while it runs.
 pub struct Commons {
@@ -23,6 +30,8 @@ pub struct Commons {
     own: Mutex<Own>,
     /// By file, with when they were asked for.
     votes: Mutex<HashMap<u64, (Instant, Votes)>>,
+    /// When the server did not answer last.
+    failed: Mutex<Option<Instant>>,
 }
 
 impl Commons {
@@ -31,7 +40,23 @@ impl Commons {
         if !own.said.is_empty() {
             log::info!("shared lists: something was said about {} file(s)", own.said.len());
         }
-        Commons { file, own: Mutex::new(own), votes: Mutex::new(HashMap::new()) }
+        Commons { file, own: Mutex::new(own), votes: Mutex::new(HashMap::new()), failed: Mutex::new(None) }
+    }
+
+    /// Notes whether the server answered, whatever the answer was.
+    fn answered(&self, did: bool) {
+        *self.failed.lock().unwrap_or_else(|e| e.into_inner()) = (!did).then(Instant::now);
+    }
+
+    /// Whether DCMM leaves the server alone for now, unless somebody presses
+    /// a button.
+    fn rests(&self) -> bool {
+        let failed = *self.failed.lock().unwrap_or_else(|e| e.into_inner());
+        let rests = failed.is_some_and(|at| at.elapsed() < REST);
+        if rests {
+            log::debug!("shared lists: the server did not answer a moment ago, so nothing is asked now");
+        }
+        rests
     }
 
     /// Where the server is. Without one, the window shows nothing about the lists.
@@ -104,25 +129,43 @@ async fn ask(state: &AppState, path: &str, sent: Option<&Value>) -> CmdResult<Va
     // Not the whole address: it names files.
     let what = path.split('?').next().unwrap_or(path);
     let unreachable = |e: reqwest::Error| {
+        state.commons.answered(false);
         log::warn!("shared lists: {what} failed: {}", e.without_url());
         CmdError::new("network", "DCMM's server for the shared lists could not be reached. Everything else works without it.")
     };
-    let answer = request.timeout(PATIENCE).send().await.map_err(unreachable)?;
+    let mut answer = request.timeout(PATIENCE).send().await.map_err(unreachable)?;
     let status = answer.status();
-    let bytes = answer.bytes().await.map_err(unreachable)?;
+    let mut bytes = Vec::new();
+    while let Some(piece) = answer.chunk().await.map_err(unreachable)? {
+        bytes.extend_from_slice(&piece);
+        if bytes.len() > MOST_BYTES {
+            break;
+        }
+    }
     log::debug!("shared lists: {what}: HTTP {} after {} ms, {} bytes", status.as_u16(), started.elapsed().as_millis(), bytes.len());
     let read = if bytes.len() > MOST_BYTES { None } else { serde_json::from_slice::<Value>(&bytes).ok() };
     if status.is_success() {
+        state.commons.answered(read.is_some());
         return read.ok_or_else(|| {
             log::warn!("shared lists: {what}: the answer cannot be read ({} bytes)", bytes.len());
             CmdError::new("network", "DCMM's server for the shared lists sent something DCMM cannot read.")
         });
     }
+    // Too much at once, over the limit of the day, or broken: that passes.
+    let busy = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+    state.commons.answered(!busy && !status.is_server_error());
     // What the server says about it, else (over the day's limit, for example)
     // only the number.
     let said = read.as_ref().and_then(|v| v.get("error")).and_then(Value::as_str).map(|s| s.chars().take(200).collect::<String>());
     log::warn!("shared lists: {what}: HTTP {}: {}", status.as_u16(), said.as_deref().unwrap_or("no reason"));
-    Err(CmdError::new("network", said.unwrap_or_else(|| format!("DCMM's server for the shared lists does not answer at the moment (HTTP {}). Everything else works without it.", status.as_u16()))))
+    let code = if status == reqwest::StatusCode::NOT_FOUND {
+        GONE
+    } else if busy {
+        BUSY
+    } else {
+        "network"
+    };
+    Err(CmdError::new(code, said.unwrap_or_else(|| format!("DCMM's server for the shared lists does not answer at the moment (HTTP {}). Everything else works without it.", status.as_u16()))))
 }
 
 /// The version of the game that is installed; 0: not known.
@@ -131,7 +174,8 @@ async fn build(state: &AppState) -> u64 {
 }
 
 /// How many people said what about these files. Files nobody said anything
-/// about are there as well, without votes.
+/// about are there as well, without votes; those that could not be asked about
+/// now are not.
 pub async fn votes(state: &AppState, files: &[u64]) -> CmdResult<BTreeMap<u64, Votes>> {
     let (mut found, mut open) = (BTreeMap::new(), Vec::new());
     {
@@ -143,7 +187,7 @@ pub async fn votes(state: &AppState, files: &[u64]) -> CmdResult<BTreeMap<u64, V
             }
         }
     }
-    if open.is_empty() {
+    if open.is_empty() || state.commons.rests() {
         return Ok(found);
     }
     let mut answered = BTreeMap::new();
@@ -182,4 +226,24 @@ pub async fn say(state: &AppState, file: u64, said: Option<(Kind, Said)>) -> Cmd
         }
     })?;
     Ok(votes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_that_did_not_answer_is_left_alone_until_it_does() {
+        let folder = tempfile::tempdir().unwrap();
+        let commons = Commons::open(folder.path().join("commons.json"));
+        assert!(!commons.rests(), "nothing was asked yet");
+        commons.answered(false);
+        assert!(commons.rests());
+        // Somebody pressed a button, and that went well.
+        commons.answered(true);
+        assert!(!commons.rests());
+        // Long ago.
+        *commons.failed.lock().unwrap() = Instant::now().checked_sub(REST);
+        assert!(!commons.rests());
+    }
 }

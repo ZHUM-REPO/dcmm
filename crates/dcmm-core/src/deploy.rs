@@ -459,9 +459,10 @@ pub fn deploy(
         remove_files(addons, &left)?;
     }
     let coming: Vec<Coming> = targets.iter().filter(|t| !current.iter().any(|d| d.slot == t.slot && t.matches(d))).flat_map(|t| t.coming()).collect();
+    let places_something = !coming.is_empty();
     // What goes makes room on a full disk, so it goes first.
     let result = take_away(addons, &targets, &mut current, &broken, &mut report).and_then(|()| {
-        if !coming.is_empty() {
+        if places_something {
             save_manifest(addons, &Manifest { coming, units: current.clone(), ..previous.clone() })?;
         }
         bring(addons, &targets, &mut current, prefer_link, &mut report)
@@ -477,8 +478,9 @@ pub fn deploy(
     };
     report.deployed = new_manifest.units.len();
     // A deployment that changed nothing leaves the folder exactly as it was,
-    // manifest and its time included.
-    let unchanged = had_manifest && !new_manifest.units.is_empty() && previous == Manifest { version: previous.version, deployed_at: previous.deployed_at, ..new_manifest.clone() };
+    // manifest and its time included. (One that puts back files which were
+    // gone ends with the same units, but wrote what was coming in between.)
+    let unchanged = had_manifest && !places_something && !new_manifest.units.is_empty() && previous == Manifest { version: previous.version, deployed_at: previous.deployed_at, ..new_manifest.clone() };
     let saved = if unchanged {
         Ok(())
     } else {
@@ -663,7 +665,7 @@ fn bring(addons: &Path, targets: &[Target<'_>], current: &mut Vec<DeployedUnit>,
 
 /// Links or copies a file into the folder. A copy has another name until it is
 /// whole, so that the game never sees half a VPK.
-fn place(addons: &Path, source: &Path, name: &str, prefer_link: bool) -> Result<Placed> {
+pub(crate) fn place(addons: &Path, source: &Path, name: &str, prefer_link: bool) -> Result<Placed> {
     let temp = addons.join(format!("{TMP_PREFIX}{name}.tmp"));
     let target = addons.join(name);
     let placed = util::link_or_copy(source, &temp, prefer_link).and_then(|how| {
@@ -1031,6 +1033,7 @@ mod tests {
             fx.slots(),
             pairs(&[("pak01_dir.vpk", "a"), ("pak02_dir.vpk", "b")])
         );
+        assert!(status(&fx.addons, &wanted).in_sync, "and that is all there was to do");
     }
 
     #[test]

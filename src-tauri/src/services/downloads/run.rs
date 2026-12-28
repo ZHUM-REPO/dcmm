@@ -89,15 +89,14 @@ pub(super) async fn run(
         // installed right away, switched off (below).
         // (Another file for a mod that is there joins it without replacing
         // anything, so it does not wait either.)
-        let replaces = {
-            let m = lock(&manager);
-            let source = request.source();
-            let plan = m.install_plan(Some(&source), request.replace_mod_id.as_deref(), request.replaces_file.as_deref());
-            plan.mod_id()
-                .filter(|_| plan.replaces_files())
-                .and_then(|id| m.get_mod(id).ok())
-                .map(|existing| existing.name.clone())
-        };
+        let wanted = request.clone();
+        let replaces = ask(&manager, move |m| {
+            let plan = m.install_plan(Some(&wanted.source()), wanted.replace_mod_id.as_deref(), wanted.replaces_file.as_deref());
+            let existing = plan.mod_id().filter(|_| plan.replaces_files()).and_then(|id| m.get_mod(id).ok());
+            existing.map(|existing| existing.name.clone())
+        })
+        .await
+        .flatten();
         if let Some(existing) = replaces {
             log::info!(
                 "Deadlock is running as {process}: the update for \"{existing}\" waits until the game is closed"

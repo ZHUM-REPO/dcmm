@@ -161,6 +161,7 @@ impl Downloads {
     /// Writes the downloads that have not arrived yet, so the next start can
     /// list them (paused) and continue them.
     pub(super) fn save(&self) {
+        let _turn = self.saving.lock().unwrap_or_else(|e| e.into_inner());
         let saved: Vec<SavedDownload> = self
             .entries()
             .iter()

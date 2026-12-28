@@ -3,6 +3,7 @@
 use crate::commands::app::SettingsSaved;
 use crate::error::{CmdError, CmdResult};
 use crate::services::game_process;
+use crate::services::opening::{self, Thing};
 use crate::services::{hold, sessions, vanilla};
 use crate::state::{apply_if_auto, lock, snapshot, write_game_settings, AppState, LibraryState};
 use std::path::Path;
@@ -14,7 +15,6 @@ use dcmm_core::steamlog::{LaunchLog, Step};
 use dcmm_core::{steam, util};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_opener::OpenerExt;
 
 pub const EVENT_LAUNCH: &str = "launch://progress";
 /// Error code of a launch that was not started because the game is open.
@@ -115,24 +115,25 @@ pub async fn gameinfo_restore(state: State<'_, AppState>, name: String) -> CmdRe
 /// Opens gameinfo.gi in a text editor (Notepad on Windows, where the file
 /// type has no program of its own; the system's choice elsewhere).
 #[tauri::command]
-pub async fn gameinfo_open(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn gameinfo_open(state: State<'_, AppState>) -> CmdResult<()> {
     let path = state.run(|m| Ok(m.game()?.gameinfo())).await?;
     let with = if cfg!(windows) { Some("notepad") } else { None };
     log::info!("opening {} in {}", path.display(), with.unwrap_or("the system's editor"));
-    app.opener()
-        .open_path(path.display().to_string(), with)
-        .map_err(|e| CmdError::new("io", format!("gameinfo.gi could not be opened: {e}")))
+    opening::open(Thing::File(path, with)).await.map_err(|e| CmdError::new("io", format!("gameinfo.gi could not be opened: {e}")))
 }
 
 /// Asks Steam to verify Deadlock's files, which puts back the original
 /// gameinfo.gi (and any other changed game file); the mods stay in DCMM.
 #[tauri::command]
-pub fn steam_verify(app: AppHandle) -> CmdResult<()> {
+pub async fn steam_verify() -> CmdResult<()> {
     let url = format!("steam://validate/{}", dcmm_core::DEADLOCK_APP_ID);
     log::info!("asking Steam to verify the game files ({url})");
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))
+    ask_steam(url).await
+}
+
+/// Opens a `steam://` link.
+async fn ask_steam(url: String) -> CmdResult<()> {
+    opening::open(Thing::Link(url)).await.map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))
 }
 
 /// Syncs the addons folder with the active profile right now.
@@ -140,7 +141,7 @@ pub fn steam_verify(app: AppHandle) -> CmdResult<()> {
 pub async fn apply_mods(state: State<'_, AppState>, force: Option<bool>) -> CmdResult<LibraryState> {
     // With "Wait for Deadlock to close" on, applying while the game runs
     // needs the user's "Apply anyway" (force).
-    if !force.unwrap_or(false) && lock(&state.manager).settings().wait_while_game_runs {
+    if !force.unwrap_or(false) && state.run(|m| Ok(m.settings().wait_while_game_runs)).await? {
         if let Some(process) = crate::services::hold::game_process_async(&state.manager).await {
             log::info!("apply refused: Deadlock is running as {process}");
             return Err(CmdError::new(
@@ -211,15 +212,13 @@ pub fn crash_report(state: State<'_, AppState>) -> Option<Report> {
 
 /// Shows the crash report the game wrote in its folder.
 #[tauri::command]
-pub fn crash_show(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn crash_show(state: State<'_, AppState>) -> CmdResult<()> {
     let dump = sessions::read(&sessions::file(&state))
         .report
         .and_then(|r| r.dump)
         .filter(|d| Path::new(d).is_file())
         .ok_or_else(|| CmdError::invalid("The crash report is no longer there."))?;
-    app.opener()
-        .reveal_item_in_dir(&dump)
-        .map_err(|e| CmdError::new("open", format!("The folder could not be opened ({e}).")))
+    opening::open(Thing::Shown(dump.into())).await.map_err(|e| CmdError::new("open", format!("The folder could not be opened ({e}).")))
 }
 
 /// The player has seen the crash. `closed_it`: it was no crash, the game was
@@ -294,11 +293,9 @@ pub async fn game_update_seen(state: State<'_, AppState>) -> CmdResult<()> {
 
 /// Opens Steam's list of downloads.
 #[tauri::command]
-pub fn open_steam_downloads(app: AppHandle) -> CmdResult<()> {
+pub async fn open_steam_downloads() -> CmdResult<()> {
     log::info!("opening Steam's downloads");
-    app.opener()
-        .open_url("steam://open/downloads", None::<&str>)
-        .map_err(|e| CmdError::new("open", format!("Steam could not be opened ({e}).")))
+    ask_steam("steam://open/downloads".into()).await
 }
 
 /// "Cancel" in the launch dialog. Stops the launch in progress before Steam
@@ -340,7 +337,7 @@ pub async fn stop_game(state: State<'_, AppState>) -> CmdResult<usize> {
 /// Asks Steam to start Deadlock. With launch options Steam's own program is
 /// called where it is known; without any, or if that fails, a `steam://` link
 /// does it.
-pub(crate) fn start_through_steam(app: &AppHandle, steam: Option<&str>, options: &[String]) -> CmdResult<()> {
+pub(crate) async fn start_through_steam(steam: Option<&str>, options: &[String]) -> CmdResult<()> {
     // What the log gets: a password for a server stays out of it.
     let shown = dcmm_core::launch::join(&dcmm_core::launch::without_password(options));
     if !options.is_empty() {
@@ -364,12 +361,7 @@ pub(crate) fn start_through_steam(app: &AppHandle, steam: Option<&str>, options:
     }
     let url = steam::launch_url(&dcmm_core::launch::join(options));
     log::info!("starting Deadlock through {}", steam::launch_url(&shown));
-    app.opener().open_url(url, None::<&str>).map_err(|e| {
-        CmdError::new(
-            "launch",
-            format!("Steam could not be started ({e}). Is Steam installed?"),
-        )
-    })
+    ask_steam(url).await
 }
 
 /// A number nobody can foresee, without a dependency for it: the standard
@@ -520,8 +512,7 @@ async fn start_game(app: &AppHandle, state: &AppState, modded: bool, map: Option
         *log = launched.game.steam_path.as_deref().map(|root| LaunchLog::now(Path::new(root)));
     }
     report(app, "steam", "active", None);
-    start_through_steam(app, launched.game.steam_path.as_deref(), &options)
-        .map_err(|e| fail("steam", e))?;
+    start_through_steam(launched.game.steam_path.as_deref(), &options).await.map_err(|e| fail("steam", e))?;
     state.sessions.launched(&options);
     report(app, "steam", "done", None);
     Ok(launched)

@@ -257,6 +257,8 @@ Section "Uninstall"
 
   DeleteRegKey HKCU "${UNINST_KEY}"
   DeleteRegKey HKCU "${APP_KEY}"
+  ; Windows forgets this one by itself when somebody signs out (services/ending.rs).
+  DeleteRegKey HKCU "Software\DCMM session"
   ; The "dcmm:" link scheme, which the program registers itself when it starts.
   ; Removed only if it still points at this installation.
   ; (The program writes exactly: "<path>\dcmm.exe" "%1". NSIS compares

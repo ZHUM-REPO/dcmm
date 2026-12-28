@@ -52,6 +52,9 @@ pub enum Error {
     #[error("the disk is full: there is no room left {place}. Make some room on it and try again.")]
     DiskFull { place: String },
 
+    #[error("{} does not let DCMM {action} {path}. Look whether it is write-protected{}.", SYSTEM.0, SYSTEM.1)]
+    Denied { action: &'static str, path: PathBuf },
+
     #[error("invalid data in {path}: {source}")]
     Json {
         path: PathBuf,
@@ -65,6 +68,13 @@ pub enum Error {
     #[error("{0}")]
     Invalid(String),
 }
+
+/// Who refuses, and what else there can be the reason.
+const SYSTEM: (&str, &str) = if cfg!(windows) {
+    ("Windows", ", and whether Windows' protection against ransomware (\"Controlled folder access\") or a virus scanner keeps DCMM out")
+} else {
+    ("the system", "")
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -85,6 +95,7 @@ impl Error {
             Error::TooManyMods { .. } => "too_many_mods",
             Error::FileLocked { .. } => "file_locked",
             Error::DiskFull { .. } => "disk_full",
+            Error::Denied { .. } => "denied",
             Error::Json { .. } => "bad_data",
             Error::Mismatch(_) => "mismatch",
             Error::Invalid(_) => "invalid",
@@ -97,8 +108,8 @@ impl Error {
 
     /// Builds an I/O error that remembers what we were doing and to which path.
     /// Sharing violations (the game holding a VPK open on Windows) are turned
-    /// into [`Error::FileLocked`] so the UI can tell the user to close the game,
-    /// and a full disk is said in plain words.
+    /// into [`Error::FileLocked`] so the UI can tell the user to close the game;
+    /// a full disk and missing rights are said in plain words.
     pub fn io(action: &'static str, path: impl AsRef<Path>, source: std::io::Error) -> Self {
         let path = path.as_ref().to_path_buf();
         if is_lock_error(&source) {
@@ -107,6 +118,10 @@ impl Error {
         if is_full(&source) {
             log::warn!("could not {action} {}: {source}", path.display());
             return Error::DiskFull { place: place_of(&path) };
+        }
+        if is_kept_out(action, &path, &source) {
+            log::warn!("could not {action} {}: {source}", path.display());
+            return Error::Denied { action, path };
         }
         Error::Io {
             action,
@@ -136,6 +151,14 @@ fn place_of(path: &Path) -> String {
 /// No room left on the disk, or in what an account may use of it.
 pub(crate) fn is_full(err: &std::io::Error) -> bool {
     matches!(err.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded)
+}
+
+/// The system refuses. Windows' protection against ransomware does that with
+/// "file not found" where something new is to be made, seen on a real Windows.
+fn is_kept_out(action: &str, path: &Path, err: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    let makes = matches!(action, "write" | "create" | "create folder");
+    err.kind() == PermissionDenied || (makes && err.kind() == NotFound && path.parent().is_some_and(Path::is_dir))
 }
 
 /// `ERROR_SHARING_VIOLATION` (32) and `ERROR_LOCK_VIOLATION` (33) on Windows,
@@ -170,6 +193,13 @@ mod tests {
         let (path, place) = if cfg!(windows) { (r"\\?\d:\Mods\a\.index.json.1-2.tmp", "on drive D:") } else { ("/mods/a/.index.json.1-2.tmp", "in /mods/a") };
         let full = Error::io("write", path, std::io::ErrorKind::StorageFull.into());
         assert_eq!((full.code(), full.to_string()), ("disk_full", format!("the disk is full: there is no room left {place}. Make some room on it and try again.")));
-        assert_eq!(Error::io("write", path, std::io::ErrorKind::PermissionDenied.into()).code(), "io");
+        let denied = Error::io("write", path, std::io::ErrorKind::PermissionDenied.into());
+        assert!(denied.code() == "denied" && denied.to_string().contains("does not let DCMM write") && denied.to_string().contains("write-protected"), "{denied}");
+        // The folder is there, and what is to be made in it is "not found": something keeps DCMM out.
+        let dir = tempfile::tempdir().unwrap();
+        let not_found = |action, path: PathBuf| Error::io(action, path, std::io::ErrorKind::NotFound.into()).code();
+        assert_eq!((not_found("create folder", dir.path().join("addons")), not_found("write", dir.path().join("a.json"))), ("denied", "denied"));
+        assert_eq!((not_found("write", dir.path().join("gone/a.json")), not_found("read", dir.path().join("a.json"))), ("io", "io"));
+        assert_eq!(Error::io("write", path, std::io::ErrorKind::UnexpectedEof.into()).code(), "io");
     }
 }

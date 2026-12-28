@@ -117,7 +117,8 @@ pub fn stop_game(game_root: Option<&Path>) -> Result<usize, String> {
         }
     }
     if ended == 0 && !found.is_empty() {
-        return Err("Deadlock could not be closed (Windows refused to end its process).".into());
+        let system = if cfg!(windows) { "Windows" } else { "The system" };
+        return Err(format!("{system} does not let DCMM close Deadlock. That is so when Steam or the game was started as administrator. Close it in the game."));
     }
     Ok(ended)
 }

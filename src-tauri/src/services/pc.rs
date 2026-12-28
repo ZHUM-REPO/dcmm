@@ -10,7 +10,17 @@ use sysinfo::{DiskRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
 pub fn system() -> String {
     let webview = tauri::webview_version().unwrap_or_else(|e| format!("not found ({e})"));
     let kind = if cfg!(windows) { "WebView2" } else { "WebKit" };
-    format!("{}, {kind} {webview}", windows())
+    let rights = if is_elevated() { ", DCMM as administrator" } else { "" };
+    format!("{}, {kind} {webview}{rights}", windows())
+}
+
+/// Whether DCMM was started as an administrator. It works without that, and
+/// Windows lets no file be dropped on its window then.
+pub fn is_elevated() -> bool {
+    #[cfg(windows)]
+    return super::windows::is_elevated();
+    #[cfg(not(windows))]
+    false
 }
 
 #[cfg(windows)]

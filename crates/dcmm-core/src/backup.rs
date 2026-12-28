@@ -184,6 +184,7 @@ impl Manager {
         self.files_ready()?;
         let backup_dir = self.mod_backup_path(backup_id)?;
         let mut restored: InstalledMod = util::read_json_strict(&backup_dir.join(MOD_RECORD))?;
+        whole(restored.units.iter().flat_map(|u| std::iter::once(&u.file).chain(&u.chunks)).map(|f| backup_dir.join(f)))?;
         restored.update = None;
         restored.updated_at = util::now_unix();
         // A version kept before 0.49.0 has no list of files yet; an update
@@ -212,7 +213,7 @@ impl Manager {
         let current = self.mods.iter().find(|m| m.id == restored.id).cloned();
         let swap = || -> Result<Option<PathBuf>> {
             let aside = match &current {
-                Some(current) => self.move_aside(&live_dir, Some(current))?,
+                Some(current) => self.move_aside(&live_dir, Some(current), true)?,
                 None => {
                     util::remove_dir_if_exists(&live_dir)?;
                     None
@@ -264,7 +265,7 @@ impl Manager {
 
     pub fn delete_mod_backup(&mut self, backup_id: &str) -> Result<()> {
         let path = self.mod_backup_path(backup_id)?;
-        util::remove_dir_if_exists(&path)?;
+        delete_kept(&path)?;
         if let Some(parent) = path.parent() {
             util::remove_if_empty(parent);
         }
@@ -277,7 +278,7 @@ impl Manager {
     /// files and the deploy manifest) into a new snapshot, and what is in the
     /// further folders of more than 99 VPKs.
     pub fn create_snapshot(&mut self, label: &str) -> Result<Snapshot> {
-        self.take_snapshot(label, false)
+        self.take_snapshot(label, false, None)
     }
 
     /// The snapshot before mods are updated, if the settings ask for one and
@@ -302,7 +303,7 @@ impl Manager {
         if !self.game().is_ok_and(|g| g.addon_folders().iter().any(|f| snapshot_candidates(f).iter().any(|n| n != MANIFEST_NAME))) {
             return Ok(None);
         }
-        self.take_snapshot(label, true).map(Some)
+        self.take_snapshot(label, true, None).map(Some)
     }
 
     /// The file in DCMM's storage that a file in the addons folder was made
@@ -329,7 +330,8 @@ impl Manager {
         (size(&stored)? == size(&addons.join(name))?).then_some(stored)
     }
 
-    fn take_snapshot(&mut self, label: &str, auto: bool) -> Result<Snapshot> {
+    /// `spare` is a snapshot that stays, however old it is.
+    fn take_snapshot(&mut self, label: &str, auto: bool, spare: Option<&str>) -> Result<Snapshot> {
         self.files_ready()?;
         let folders = self.game()?.addon_folders();
         let created_at = util::now_unix();
@@ -404,22 +406,33 @@ impl Manager {
             snapshot.vpk_count(),
             util::human_size(snapshot.size)
         );
-        self.prune_snapshots();
+        self.prune_snapshots(&[&snapshot.id, spare.unwrap_or_default()]);
         Ok(snapshot)
     }
 
     /// Deletes the oldest snapshots beyond the number that is kept. The
     /// player's own and the automatic ones are counted apart, so neither
     /// pushes the other out.
-    fn prune_snapshots(&self) {
+    fn prune_snapshots(&self, stay: &[&str]) {
         let keep = self.settings.max_snapshots as usize;
         let all = self.list_snapshots();
         for auto in [false, true] {
-            for old in all.iter().filter(|s| s.auto == auto).skip(keep) {
-                match util::remove_dir_if_exists(&self.snapshots_dir().join(&old.id)) {
+            for old in all.iter().filter(|s| s.auto == auto).skip(keep).filter(|s| !stay.contains(&s.id.as_str())) {
+                match delete_kept(&self.snapshots_dir().join(&old.id)) {
                     Ok(()) => log::info!("removed the old snapshot {}", old.id),
                     Err(e) => log::warn!("could not remove the old snapshot {}: {e}", old.id),
                 }
+            }
+        }
+    }
+
+    /// At start: takes away the halves of snapshots that were cut off. The
+    /// record is written last, so what has none was never finished.
+    pub(crate) fn tidy_snapshots(&self) {
+        for half in util::entries(&self.snapshots_dir()).iter().map(fs::DirEntry::path).filter(|dir| dir.is_dir() && !dir.join(SNAPSHOT_RECORD).exists()) {
+            match util::remove_dir_if_exists(&half) {
+                Ok(()) => log::info!("removed {}, a snapshot that was cut off", half.display()),
+                Err(e) => log::warn!("{e}"),
             }
         }
     }
@@ -443,7 +456,9 @@ impl Manager {
     }
 
     /// Replaces the contents of the addons folder with a snapshot. Other files
-    /// in the folder (anything that is not `pak*.vpk`) are left alone.
+    /// in the folder (anything that is not `pak*.vpk`) are left alone. If it
+    /// holds VPKs that DCMM did not put there, a snapshot of what is there now
+    /// is taken first: they may be nowhere else.
     pub fn restore_snapshot(&mut self, id: &str) -> Result<Snapshot> {
         let dir = self.snapshot_path(id)?;
         let snapshot: Snapshot = util::read_json_strict(&dir.join(SNAPSHOT_RECORD))?;
@@ -461,6 +476,13 @@ impl Manager {
             };
             wanted.push((dir.join(file), folder, safe_segment(name)?));
         }
+        whole(wanted.iter().map(|(source, ..)| source.clone()))?;
+        let stamp = |p: &Path| fs::metadata(p).ok().map(|m| (m.len(), util::mtime_millis(&m)));
+        let is_kept = |folder: &PathBuf, name: &str| wanted.iter().any(|(source, f, n)| *f == folder && *n == name && stamp(source) == stamp(&folder.join(name)));
+        if folders.iter().any(|f| deploy::unmanaged_files(f, &deploy::load_manifest(f)).iter().any(|name| !is_kept(f, name))) {
+            let label = if snapshot.auto || snapshot.label.is_empty() { "Before restoring a snapshot".into() } else { format!("Before restoring \"{}\"", snapshot.label) };
+            self.take_snapshot(&label, true, Some(id))?;
+        }
         fs::create_dir_all(&folders[0]).ctx("create folder", &folders[0])?;
         for folder in &folders {
             for name in snapshot_candidates(folder) {
@@ -469,7 +491,7 @@ impl Manager {
         }
         for (source, folder, name) in wanted {
             fs::create_dir_all(folder).ctx("create folder", folder)?;
-            util::link_or_copy(&source, &folder.join(name), true)?;
+            deploy::place(folder, &source, name, true)?;
         }
         for folder in folders.iter().skip(1) {
             util::remove_if_empty(folder);
@@ -483,7 +505,27 @@ impl Manager {
     }
 
     pub fn delete_snapshot(&mut self, id: &str) -> Result<()> {
-        util::remove_dir_if_exists(&self.snapshot_path(id)?)
+        delete_kept(&self.snapshot_path(id)?)
+    }
+}
+
+/// Deletes a snapshot or a kept version of a mod. The record goes first: what
+/// has none is not listed, so nothing that looks whole and is not stays when
+/// the PC goes off in the middle.
+fn delete_kept(folder: &Path) -> Result<()> {
+    forget_kept(folder)?;
+    util::remove_dir_if_exists(folder)
+}
+
+pub(crate) fn forget_kept(folder: &Path) -> Result<()> {
+    [SNAPSHOT_RECORD, MOD_RECORD].iter().try_for_each(|record| util::remove_file_if_exists(&folder.join(record)))
+}
+
+/// Nothing is changed for something that is not all there.
+fn whole(mut files: impl Iterator<Item = PathBuf>) -> Result<()> {
+    match files.find(|f| !f.is_file()) {
+        Some(gone) => Err(Error::invalid(format!("It is not whole any more, so nothing was changed: {} is missing.", gone.display()))),
+        None => Ok(()),
     }
 }
 
@@ -529,7 +571,7 @@ fn prune_dirs(parent: &Path, keep: usize) {
     dirs.sort();
     while dirs.len() > keep.max(1) {
         let (_, oldest) = dirs.remove(0);
-        match util::remove_dir_if_exists(&oldest) {
+        match delete_kept(&oldest) {
             Ok(()) => log::info!("pruned old backup {}", oldest.display()),
             Err(e) => log::warn!("could not prune {}: {e}", oldest.display()),
         }

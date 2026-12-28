@@ -88,6 +88,11 @@ impl AppPaths {
     }
 
     /// Folders that still have to be deleted after the files were moved.
+    /// There while the big files are being moved.
+    pub fn moving_file(&self) -> PathBuf {
+        self.store_dir().join("moving-files.json")
+    }
+
     pub fn cleanup_file(&self) -> PathBuf {
         self.store_dir().join("moved-files.json")
     }

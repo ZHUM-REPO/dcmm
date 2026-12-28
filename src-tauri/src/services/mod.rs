@@ -1,3 +1,4 @@
+pub mod alone;
 pub mod commons;
 pub mod discord;
 pub mod downloads;
@@ -11,6 +12,7 @@ pub mod http;
 pub mod links;
 pub mod match_data;
 pub mod net;
+pub mod opening;
 pub mod page;
 pub mod pc;
 pub mod sessions;
@@ -25,6 +27,7 @@ pub mod system_notice;
 pub mod transfer;
 pub mod updater;
 pub mod vanilla;
+pub mod window_thread;
 #[cfg(windows)]
 pub mod windows;
 

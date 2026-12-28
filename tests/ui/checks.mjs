@@ -7,7 +7,7 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, startPreview, withRefusals } from "./lib.mjs";
+import { base, expect, launchBrowser, nav, openApp, PATIENCE, root, settingsSection, startPreview, withRefusals } from "./lib.mjs";
 
 // The preview runs as the version in package.json; the update it "finds" is the
 // next one, and ?updated starts it as the first run after the version before.
@@ -1439,7 +1439,11 @@ try {
     await gap.fill("20");
     await nav(page, "Dashboard");
     await nav(page, "Crosshairs");
-    await soon(async () => (await gap.inputValue()) === "9", "the crosshair in the game, loaded again");
+    await soon(async () => (await gap.inputValue()) === "20", "what was changed, as it was left");
+    await page.click('button:has-text("Load the game")');
+    await soon(async () => (await gap.inputValue()) === "9", "the crosshair in the game");
+    await page.click('.toast:has-text("crosshair is loaded") button:has-text("Undo")');
+    await soon(async () => (await gap.inputValue()) === "20", "the one before, brought back");
     await page.click('.notice button:has-text("Take it out")');
     await page.waitForSelector('.notice:has-text("Your crosshair is in the game.")', { state: "detached" });
     await page.click('button:has-text("Load the game")');
@@ -1469,11 +1473,16 @@ try {
     expect((await page.locator(".xhair-zoom").first().innerText()) === "1×", "the small preview is zoomed");
   });
 
-  await check("autoexec: edit, save with Ctrl+S, text is still there later", async () => {
+  await check("autoexec: edit, look at another page, save with Ctrl+S; the text is still there later", async () => {
     await nav(page, "Autoexec Config");
     await page.locator("textarea.editor").click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\ncl_showfps 1", { delay: 5 });
+    await nav(page, "Dashboard");
+    await nav(page, "Autoexec Config");
+    await page.waitForSelector(".unsaved");
+    expect((await page.inputValue("textarea.editor")).includes("cl_showfps 1"), "what was not saved yet is lost");
+    await page.locator("textarea.editor").click();
     expect(await page.locator(".page-head button.btn-primary").isEnabled(), "Save stays disabled after editing");
     await page.keyboard.press("Control+S");
     await page.waitForFunction(() => document.querySelector(".page-head button.btn-primary")?.hasAttribute("disabled"));
@@ -1997,6 +2006,125 @@ try {
     expect((await page.evaluate(() => localStorage.getItem("dcmm.notes-seen"))) === NEXT, "the newer version stays remembered");
   });
   await page.context().close();
+  page = await openApp(browser, "", problems, undefined, { locale: "fa-IR" });
+  await check("dates: English like the rest of DCMM, also on a PC with another language and calendar", async () => {
+    await page.evaluate((v) => localStorage.setItem("dcmm.notes-seen", v), PREVIOUS);
+    await page.reload();
+    const day = await page.locator('[role="dialog"] .release-date').first().innerText();
+    expect(/^[A-Z][a-z]+ \d{1,2}, 20\d\d$/.test(day), day);
+    await page.keyboard.press("Escape");
+    for (const label of ["Mods Library", "Downloads", "Stats"]) {
+      await nav(page, label);
+      const foreign = (await page.locator("main").first().innerText()).match(/[\u0600-\u06FF]+/);
+      expect(!foreign, `${label}: ${foreign}`);
+    }
+  });
+  await page.context().close();
+  const nameless = () => Object.defineProperty(navigator, "language", { get: () => "c" });
+  page = await openApp(browser, "", problems, undefined, { before: nameless });
+  await check("dates: a PC whose language is none has them as well (Linux without one calls it \"c\")", async () => {
+    await page.evaluate((v) => localStorage.setItem("dcmm.notes-seen", v), PREVIOUS);
+    await page.reload();
+    const day = await page.locator('[role="dialog"] .release-date').first().innerText();
+    expect(/^[A-Z][a-z]+ \d{1,2}, 20\d\d$/.test(day), day);
+  });
+  await page.context().close();
+
+  // ---- a contrast theme of Windows --------------------------------------------
+  page = await openApp(browser, "", problems, undefined, { forcedColors: "active" });
+  await check("contrast theme: what is chosen, and whether a switch is on, can be seen", async () => {
+    await nav(page, "Settings");
+    const look = (e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color];
+    const [open, openText] = await page.locator('.nav-item:has-text("Settings")').evaluate(look);
+    const [closed] = await page.locator('.nav-item:has-text("Mods Library")').evaluate(look);
+    expect(open !== closed && open !== openText, `the page that is open: ${openText} on ${open}, another one is on ${closed}`);
+    const [on, off] = [page.locator(".toggle.on").first(), page.locator(".toggle:not(.on)").first()];
+    const parts = async (toggle) => [(await toggle.evaluate(look))[0], (await toggle.locator(".toggle-knob").evaluate(look))[0]];
+    const [[isOn, knobOn], [isOff, knobOff]] = [await parts(on), await parts(off)];
+    expect(isOn !== isOff && isOn !== knobOn && isOff !== knobOff, `on: ${knobOn} on ${isOn}, off: ${knobOff} on ${isOff}`);
+    await settingsSection(page, "Themes");
+    const colors = await page.locator(".theme-mini").evaluateAll((all) => new Set(all.map((e) => getComputedStyle(e).backgroundColor)).size);
+    expect(colors > 5, `the themes show ${colors} color(s)`);
+  });
+  await page.context().close();
+
+  // ---- notes on a mod ---------------------------------------------------------
+  page = await openApp(browser, "", problems);
+  await check("a mod's notes are kept, however its window is closed", async () => {
+    await nav(page, "Mods Library");
+    const notes = page.locator('[role="dialog"] textarea[placeholder^="Anything you want"]');
+    const open = async () => {
+      await page.locator(".mod-card").first().click();
+      await notes.waitFor();
+    };
+    const ways = {
+      Escape: () => page.keyboard.press("Escape"),
+      "a click beside it": () => page.mouse.click(8, 400),
+      "its button": () => page.locator('[role="dialog"] button[aria-label="Close"]').click(),
+    };
+    for (const [way, close] of Object.entries(ways)) {
+      await open();
+      await notes.fill("");
+      await notes.pressSequentially(`closed with ${way}`);
+      await close();
+      await notes.waitFor({ state: "detached" });
+      await open();
+      await soon(async () => (await notes.inputValue()) === `closed with ${way}`, `the notes after ${way}`);
+      await close();
+      await notes.waitFor({ state: "detached" });
+    }
+  });
+  await page.context().close();
+
+  // ---- started as administrator -----------------------------------------------
+  page = await openApp(browser, "?administrator", problems);
+  await check("started as administrator: DCMM says once what that means", async () => {
+    const said = page.locator('.toast:has-text("started as administrator")');
+    await said.waitFor();
+    await said.locator('button:has-text("OK")').click();
+    await said.waitFor({ state: "detached" });
+    await page.reload();
+    await page.waitForSelector(".app");
+    await page.waitForTimeout(700);
+    expect((await said.count()) === 0, "it is said again at the next start");
+  });
+  await page.context().close();
+
+  // ---- a window that cannot be drawn ------------------------------------------
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+    await context.addInitScript(() => {
+      window.__asked = [];
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (command, given) => {
+          window.__asked.push({ command, given });
+          return command === "report_problem" ? { path: "C:\\Downloads\\dcmm-report.zip", short: { link: "https://github.com/ZHUM-REPO/dcmm/issues/new?title=x" } } : undefined;
+        },
+      };
+      CSSStyleDeclaration.prototype.setProperty = () => {
+        throw new Error("broken on purpose");
+      };
+    });
+    const broken = await context.newPage();
+    await broken.goto(`${base}/`);
+    await check("start: a window that cannot be drawn says so, tells the log, and can be closed", async () => {
+      const box = broken.locator(".undrawn");
+      await box.waitFor();
+      expect((await box.innerText()).includes("Error: broken on purpose"), await box.innerText());
+      const colors = await box.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor].join(" on "));
+      expect(colors === "rgb(236, 236, 244) on rgb(20, 20, 28)", `it needs colors of its own: ${colors}`);
+      await box.locator('button:has-text("Report it")').click();
+      await box.locator('p:has-text("dcmm-report.zip")').waitFor();
+      await box.locator('button:has-text("Close DCMM")').click();
+      const asked = await broken.evaluate(() => window.__asked);
+      const said = asked.find((a) => a.command === "ui_broken" && a.given.why.startsWith("Error: broken on purpose"));
+      expect(said, `nothing in the log: ${JSON.stringify(asked).slice(0, 300)}`);
+      const about = asked.find((a) => a.command === "report_problem")?.given.problem.error;
+      expect(about?.message.endsWith("broken on purpose") && about.detail.includes("setProperty"), `the report is about ${JSON.stringify(about)}`);
+      for (const command of ["show_bundle", "open_external", "plugin:window|close"]) expect(asked.some((a) => a.command === command), `${command} was not asked for`);
+    });
+    await context.close();
+  }
 
   // ---- mods that arrive while Deadlock is running ------------------------------
   page = await openApp(browser, "?gamerunning", problems);
@@ -3225,6 +3353,16 @@ try {
     const taken = part.locator(".backup-list li").filter({ hasText: "Before updating Noir Detective Haze" });
     await taken.locator('.badge:has-text("automatic")').waitFor();
     expect((await part.locator('select[aria-label="Snapshots kept"]').inputValue()) === "10" && (await part.locator('select[aria-label="Versions kept of each mod"]').inputValue()) === "5", "both numbers are kept");
+  });
+
+  await check("backups: before a snapshot is put back, files somebody put into the folder by hand are kept in another one", async () => {
+    const list = page.locator(".settings-section .backup-list").first();
+    await list.locator('li:has-text("before tournament") button:has-text("Restore")').click();
+    const question = page.locator('.modal:has-text("Restore this snapshot?")');
+    expect((await question.innerText()).includes("If you put VPKs there by hand, DCMM keeps them in a snapshot first."), await question.innerText());
+    await question.locator('.modal-foot button:has-text("Restore")').click();
+    await page.waitForSelector('.toast:has-text("Snapshot restored")');
+    await list.locator('li:has-text("Before restoring \\"before tournament\\"") .badge:has-text("automatic")').waitFor();
   });
   await page.context().close();
 

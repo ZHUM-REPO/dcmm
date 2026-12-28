@@ -16,7 +16,7 @@ impl Manager {
         // The files only go aside until the library has forgotten the mod: when
         // that cannot be saved, or a file is in use, the mod stays as it was.
         let folder = self.paths.mod_dir(id);
-        let aside = self.move_aside(&folder, None)?;
+        let aside = self.move_aside(&folder, None, false)?;
         self.mods.retain(|m| m.id != id);
         self.index_cache.remove(id);
         self.health.forget(id);

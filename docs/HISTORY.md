@@ -4114,7 +4114,7 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
-**1.1.0.2: how mods work for others.** DMM has reports of broken mods on its own server,
+**1.1.1.1: how mods work for others.** DMM has reports of broken mods on its own server,
 with an account. On 27 December the choice fell on a server without any: nobody signs in,
 and nothing is stored that is about a person.
 
@@ -4133,17 +4133,157 @@ and nothing is stored that is about a person.
 - DCMM learns the server's address from the version files it looks at for updates, signed
   with the key of the releases. So the server can move, or end, without a new version, and
   this version could be built and tried before there was an address.
-- **A window that stays empty.** In one of the runs with random clicks on GitHub's Windows
-  the process that draws the window crashed. DCMM itself went on, with an empty window. It
-  listens for that now (`services/page.rs`), loads the page again, or starts itself again
-  when the whole web view is gone, and offers a report. A page that crashes four times in
-  a minute is left alone.
+- What the review of 28 December found in it: DCMM asked its server again at every change of the
+  library while the server did not answer, and leaves it alone for five minutes now, unless
+  somebody presses a button. "Take back everything" stopped after 20 answers, which is what the
+  server takes in a minute; it waits and goes on. And the server took votes that a website had
+  the browsers of its visitors send, counted each address of an IPv6 connection by itself, and
+  read thousands of rows for a far page.
+
+**1.1.1: the repairs of a review.** On 28 December the review of the versions that waited for
+the server found two serious mistakes, which were in 1.1.0 as well: moving the mods to another
+folder, and restoring a snapshot, could lose files. ZZ's answer: repair them and put them on the
+Stable channel at once, as 1.1.1. It is 1.1.0.1 with every repair made since, and without the
+new features, which go on from here as 1.1.1.1 and so on. Like 1.1.0 it is announced in both
+channels.
+
+What was found by the review, and by trying DCMM under conditions that nobody here has, on
+GitHub's Windows computers with a real firewall, real drives and Windows' own protections:
+
+- **The protection against ransomware** ("Controlled folder access") keeps a program out by
+  saying "file not found" where it wants to make something, and "access denied" where it
+  wants to write. DCMM passed the first on, which sent people looking for a file. Both are
+  told as what they are now (`Error::Denied`), with the usual reasons beside them.
+- **A copy on the desktop** lies in a folder which that protection guards. DCMM could not
+  even make its log there and ended with "failed to initialize plugin". It looks at its own
+  folder first now, and says how to let it in or that it can be moved. The first try at this
+  made an empty file, which that protection lets through; it takes a folder with a file in it.
+- **Empty files left in the game folder** are the other side of that: DCMM writes a new file
+  beside the old one and swaps them, and could neither fill nor delete it. They go before the
+  next change to the game.
+- **Write protection**: a protected `gameinfo.gi` was no problem, and neither were protected
+  mods. The list of what DCMM placed there was, because it is replaced as a whole. For files
+  of its own DCMM takes the protection off.
+- **A window that stands still.** In one of the runs with random clicks the window stayed as it
+  was. On a computer without Steam, "Verify game files" hands Windows a link that only Steam
+  takes. Windows asks which app should open it. That command ran on the thread that draws the
+  window, and there it waited for an answer nobody gave. What DCMM opens is handed over beside
+  that thread now (`services/opening.rs`), and nothing waits for it longer than five seconds.
+  When no program takes links for Steam, DCMM says that itself and Windows is not asked.
+- **A page that crashes.** That run looked like one at first, so there is help for that now,
+  too. DCMM listens for it (`services/page.rs`), loads the page again, or starts itself again
+  when the whole web view is gone, and offers a report. A page that crashes four times in a
+  minute is left alone.
+- **The same without a frozen window.** All tasks share one thread for each core. Tauri's file
+  window keeps one of them until it is closed, a link that Windows asks about kept another. In
+  the runs with random clicks nobody closes anything: three file windows and one link, and on
+  a computer with four cores no command had an answer any more. There are six threads more.
+- Nothing in the log had pointed to either. Now it names a command that held the window up,
+  and says when the window has not answered for ten seconds (`services/window_thread.rs`).
+  Looking for more of the kind, three commands were found with which the window waited for the
+  library, which is busy for as long as a big mod is unpacked, and a dozen tasks that did. The
+  buttons for downloads write their queue beside the mods, which can be on a drive that sleeps.
+  A test keeps the list of the commands that may run on the window's thread.
+- The queue was written by whoever changed it, without waiting for each other, so an older
+  state could be written last. A test with eight threads found it at once; they take turns now.
+- **Dates** followed the language of the PC, so that a Persian one showed the year 1405 in
+  the middle of English words. They are English now; their order and the clock still follow
+  the country.
+- **A window that stays empty.** The first try at those dates asked for the country of the
+  PC's language. A Linux without a language calls it "c", which is no language to the browser
+  inside DCMM: it threw an error while the page was still loading, and the window stayed empty.
+  Nobody got that version; the check that starts the program on GitHub's computers found it.
+  An error of that kind had nobody to tell: what shows errors is part of the page. So the first
+  thing the page loads now is a small net (`src/lib/early.ts`) that needs nothing else of it. It
+  says what broke, writes it to the log, makes the usual report and can close the window.
+- For the case that not even that runs, DCMM waits for the page's first question. If none has
+  come after 90 seconds, a plain message of the system says so, offers the report, and names the
+  web view if it is older than the ones the page is made for (105). To see how old it may be,
+  the whole interface was opened in Chromium 103 and 106, both from 2022: every page works.
+- **Contrast themes of Windows** give a page a handful of colors and take all others away.
+  Every page could be read with one, but a switch looked the same on and off, and neither the
+  page that was open nor the tab that was chosen was marked. `styles/contrast.css` gives those
+  parts the theme's own color for what is chosen, and leaves swatches and theme previews alone.
+- **A PC whose date is wrong** (an old one with an empty battery on its board) can load nothing:
+  every certificate looks expired, or not valid yet. DCMM said "Check your internet connection"
+  for that. Now it names the date it sees. Settings > Network knew the case, but looked for
+  English words, and Windows gives its reasons in the language of the PC; both go by Windows'
+  numbers now. (Tried with the year 2041: Windows Server 2022 refuses, the newest Windows copes
+  by itself. In the same trial DCMM refused certificates that were not trusted, too old, or made
+  out to somebody else, and took a right one.)
+- **Started as administrator**, a program gets no files dropped on it from programs without
+  those rights, such as the Explorer: Windows shows a sign that it is not allowed and gives no
+  reason. Many players start everything that way. DCMM works without it (the Server Picker asks
+  for itself), so it says so, once, and the log and a report say it too.
+- **Two DCMMs on one library.** A second start hands over to the DCMM that is open. Windows
+  does not let it reach one that runs as administrator, and it is not told that there is one:
+  it opened as well. Both had the library in memory and wrote all of it at each change, and the
+  second cleared away the first one's unfinished downloads. The data folder is locked now while
+  DCMM is open (`services/alone.rs`). GitHub's computers have no question about an
+  administrator's rights, so the trial there takes away the name by which the second one finds
+  the first. Before the change two were open then, and the second said that DCMM had crashed.
 - **The Server Picker with a real firewall.** On the test PC its question of Windows' could
   not be answered, so the rules had never been written for real. On GitHub's Windows they
   were: a copy of another program in Deadlock's place no longer reached the blocked
   address and still reached the others, all other programs reached both, rules of the
   Deadlock Server Blocker were taken over, and the uninstaller took DCMM's rules with it.
   One thing did not work: `netsh` refuses a rule for a folder with a percent sign.
+- **A review** of everything since 1.1.0, asked for on 28 December, line by line:
+  - Moving the mods to another folder on the same drive renames three folders. If the second
+    could not be renamed (a program had a file in it open) and the first could not go back
+    right away, DCMM went on by copying, and took the first for what an earlier move had left.
+    All mods were deleted then, or stayed where DCMM does not look (seen on a real Windows with
+    1.1.0.1). Now a move is written down before it begins, with what was renamed and is nowhere
+    else, and that is never deleted. A move that was cut off by the PC going off is taken back
+    at the next start.
+  - Restoring a snapshot replaced everything in the addons folder, also files DCMM had not put
+    there. They are kept in an automatic snapshot first, and that one does not push out the one
+    that is being restored.
+  - Notes on a mod are saved when the field is left. Escape and a click beside the window took
+    the field away without that, so they were lost. Every dialog leaves its field first now.
+  - A designed crosshair and typed commands were gone after a look at another page
+    (`useDraft` with a name keeps them), and a preset replaced one's own without a way back.
+  - Links that websites opened DCMM with were kept for a page that is not there yet, and never
+    forgotten: a page that opened again after a crash would have shown the last one once more.
+  - Two of the 544 Rust packages have a known problem. In `curve25519-dalek` it is in a part
+    that is not built here. In `zbus` (Linux) another program on the same PC can cut DCMM off
+    from the desktop's messages; Tauri's plugins use the same version, so it goes when they
+    move to a repaired one. The JavaScript packages have none.
+- What was tried and was fine: folders with long and unusual names, `gameinfo.gi` and mods
+  that are write-protected, exFAT and FAT32 drives for the game and for the mods, a PC without
+  WebView2, taking DCMM off and installing it again with and without its data, a shared
+  profile between two PCs with real mods, and some 45,000 random clicks.
+
+**Ended at any moment.** A move of the mods that was ended from outside, on GitHub's Windows
+computers, led to a start that did nothing. So the whole core was put to that test: a program
+beside it installs, updates, moves, restores and deletes mods at random, is ended after up to a
+quarter of a second, and another one looks whether every mod has the files the library speaks
+of, whether files put into the game by hand are still there, whether anything half done is left,
+and whether applying the mods gives the game what it should have
+(`crates/dcmm-core/tests/cut_off.rs`).
+
+- **Applying had to be pressed twice** after a deployed file was gone, also without any crash: the
+  result was the same list of files as before, so it was not written, and what was on its way
+  stayed noted.
+- An update that was cut off between its two last steps left the new files with the old entry
+  when both versions had files of the same names. The old entry lies beside the old files now
+  (`mod.json`, or `was.json` when they are not to be kept), and the next start goes by it.
+- What is deleted loses its record first. Snapshots and kept versions that were half deleted had
+  theirs, were listed, and could be put back; a snapshot emptied the game's folder first and
+  then found its files missing. Both are looked through before anything changes now.
+- A snapshot is put back like a deployment: under another name until a file is whole.
+- Small things that stayed for ever: halves of snapshots, temporary files in `store/` and beside
+  a mod, an empty folder of a move that had hardly begun. A damaged list of a mod's contents is
+  made anew.
+- A program that was ended while Windows still writes for it (a mod of 900 MB in the tests)
+  stays for some seconds: its windows are gone, its names are taken. The single-instance plugin
+  ends a second start then without a word, because there is somebody to hand over to and
+  nobody who takes it. `services/alone.rs` looks before the plugin does and waits, up to half a
+  minute; after that it says why DCMM does not open.
+- A DCMM that is there and does not answer for 12 seconds got the second start's message, and
+  that one ended as well. Now the second one asks whether it should end the first and open.
+  Every file DCMM keeps is written beside the old one and then takes its place, so nothing is
+  lost by it.
 
 **1.1.0.1: a full disk, odd archives and SOCKS5 proxies.** While the next features waited for
 a server, the things that nobody had ever tried for real were tried with the real program.
@@ -4322,4 +4462,3 @@ happened, and is there a line in the log for every error?
   on the screen and nowhere else. `scripts/quiet.mjs` looks for new ones at every build.
 - Tried with the whole program: killed and started again, closed and started again, broken
   on purpose, and a report written each time.
-

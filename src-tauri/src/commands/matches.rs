@@ -152,7 +152,7 @@ pub async fn match_details(state: State<'_, AppState>, id: u64) -> CmdResult<Mat
 }
 
 /// How many matches' keys were given on so far, for Settings.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn match_data_state(state: State<'_, AppState>) -> MatchData {
     match_data::state(&state)
 }

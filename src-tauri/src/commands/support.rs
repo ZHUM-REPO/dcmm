@@ -4,6 +4,7 @@
 use crate::commands::player;
 use crate::error::{CmdError, CmdResult};
 use crate::services::ending::{self, Ending};
+use crate::services::opening::{self, Thing};
 use crate::services::{pc, steam_account};
 use crate::state::{lock, AppState, SharedManager};
 use dcmm_core::report::{self, Fault, Private, Problem};
@@ -42,7 +43,7 @@ pub async fn crash_dumps(state: State<'_, AppState>) -> CmdResult<Dumps> {
 
 /// Shows the newest crash report in the file manager.
 #[tauri::command]
-pub async fn show_crash_dump(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn show_crash_dump(state: State<'_, AppState>) -> CmdResult<()> {
     let newest: Option<PathBuf> = state
         .run(|m| {
             let (folder, found) = support::dumps(m.game()?.root());
@@ -53,9 +54,13 @@ pub async fn show_crash_dump(app: AppHandle, state: State<'_, AppState>) -> CmdR
         return Err(CmdError::invalid("Deadlock has written no crash report."));
     };
     log::info!("showing {} in the file manager", path.display());
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
+    show(path).await
+}
+
+/// A file, selected in the file manager.
+async fn show(path: PathBuf) -> CmdResult<()> {
+    let failed = format!("could not show {}", path.display());
+    opening::open(Thing::Shown(path)).await.map_err(|e| CmdError::new("io", format!("{failed}: {e}")))
 }
 
 /// What a bundle says besides the library: read before it is written.
@@ -168,17 +173,66 @@ pub fn own_ending_answered() {
     ending::answered();
 }
 
+/// What DCMM's page is made for (`vite.config.ts`).
+const OLDEST_VIEW: u32 = 105;
+const WEB_VIEW_PAGE: &str = "https://developer.microsoft.com/microsoft-edge/webview2";
+
+/// DCMM may not write into its own folder, where its log and the library are.
+/// There is nothing to report: only the player can change that.
+pub fn kept_out(folder: &Path, why: &std::io::Error) {
+    let hint = if cfg!(windows) {
+        "\n\nWindows' protection against ransomware can be the reason. It guards the desktop, Documents and folders somebody added. Either let DCMM in (Windows Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled folder access), or move DCMM's folder somewhere else."
+    } else {
+        ""
+    };
+    let text = format!("DCMM could not start: it may not write into its own folder.\n\n{}\n({why}){hint}", folder.display());
+    eprintln!("{text}");
+    #[cfg(windows)]
+    crate::services::windows::tell("Deadlock Custom Mod Manager", &text);
+}
+
+/// Another DCMM has the data folder, and this one could not hand over to it.
+pub fn open_already(data_dir: &Path) {
+    log::warn!("another DCMM uses {}, so this one ends", data_dir.display());
+    let text = "DCMM is open already, but this start cannot reach it: somebody started that one as administrator, or in another account of this PC.\n\nUse its window, or close it first. Two at once would write over each other's library.";
+    eprintln!("{text}");
+    #[cfg(windows)]
+    crate::services::windows::tell("Deadlock Custom Mod Manager", text);
+}
+
 /// DCMM cannot open its window. Says why in a plain message, and offers the
 /// file with the log: there is no page to do that on.
 pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
     log::error!("DCMM cannot start: {why}");
     let hint = if tauri::webview_version().is_err() {
-        "\n\nWindows' part that draws the window (Microsoft Edge WebView2 Runtime) was not found. Microsoft offers it for free: https://developer.microsoft.com/microsoft-edge/webview2"
+        format!("\n\nWindows' part that draws the window (Microsoft Edge WebView2 Runtime) was not found. Microsoft offers it for free: {WEB_VIEW_PAGE}")
     } else {
-        ""
+        String::new()
     };
+    offer_report(app, "DCMM could not start.", &format!("{why}{hint}"), why);
+}
+
+/// DCMM's window is open and stays empty: its page has asked for nothing. It
+/// has no button to close it then either, as the page draws those.
+pub fn nothing_drawn(app: &AppHandle) {
+    let why = "nothing came up in DCMM's window within 90 seconds";
+    log::error!("{why}");
+    let hint = tauri::webview_version().ok().filter(|_| cfg!(windows)).and_then(|version| too_old(&version)).unwrap_or_default();
+    offer_report(Some(app), "DCMM's window is open, but nothing is drawn in it.", &format!("You can close it with Alt+F4.{hint}"), why);
+}
+
+/// For a web view from before the ones DCMM's page is made for. Somebody who
+/// keeps Windows from updating can have one.
+fn too_old(version: &str) -> Option<String> {
+    let number: u32 = version.split('.').next()?.parse().ok()?;
+    (number < OLDEST_VIEW).then(|| format!("\n\nWindows' part that draws the window (Microsoft Edge WebView2 Runtime) is version {version}. DCMM needs {OLDEST_VIEW} or newer. Microsoft offers the newest one for free: {WEB_VIEW_PAGE}"))
+}
+
+/// Says something without DCMM's page, and offers the file with the log.
+/// `about` goes into the report.
+fn offer_report(app: Option<&AppHandle>, headline: &str, more: &str, about: &str) {
     let then = if app.is_some() { "saves a file with its log and opens the page for reports" } else { "opens the page for reports, filled in" };
-    let text = format!("DCMM could not start.\n\n{why}{hint}\n\nDo you want to report this? DCMM then {then}. Your mods and settings are not changed.");
+    let text = format!("{headline}\n\n{more}\n\nDo you want to report this? DCMM then {then}. Your mods and settings are not changed.");
     #[cfg(windows)]
     let wanted = crate::services::windows::ask("Deadlock Custom Mod Manager", &text);
     // There is no message without a window elsewhere: who starts it reads this.
@@ -190,8 +244,8 @@ pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
     if !wanted {
         return;
     }
-    let error = Fault { message: why.to_string(), code: "start".into(), at: util::now_unix(), ..Fault::default() };
-    let mut problem = Problem { wrote: "DCMM did not start.".into(), error: Some(error), ..Problem::default() };
+    let error = Fault { message: about.to_string(), code: "start".into(), at: util::now_unix(), ..Fault::default() };
+    let mut problem = Problem { wrote: headline.into(), error: Some(error), ..Problem::default() };
     let Some(app) = app else {
         // So early that nobody knows a folder to write to: the page alone.
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
@@ -210,7 +264,7 @@ pub fn cannot_start(app: Option<&AppHandle>, why: &str) {
         Err(e) => return log::error!("the report cannot be written: {e}"),
     };
     let facts = Facts::gather(app, &data_dir, &log_dir);
-    match facts.write(Err("DCMM did not start".into()), &easy_folder(app, &data_dir), false, Some(&problem)) {
+    match facts.write(Err("DCMM has no window to work with".into()), &easy_folder(app, &data_dir), false, Some(&problem)) {
         Ok(made) => {
             let shown = app.opener().reveal_item_in_dir(&made.path).and_then(|()| app.opener().open_url(made.short.unwrap_or_default().link, None::<&str>));
             if let Err(e) = shown {
@@ -233,19 +287,28 @@ fn is_bundle(path: &Path) -> bool {
 
 /// Shows a bundle that was just written in the file manager.
 #[tauri::command]
-pub async fn show_bundle(app: AppHandle, path: String) -> CmdResult<()> {
+pub async fn show_bundle(path: String) -> CmdResult<()> {
     let path = PathBuf::from(path);
     if !is_bundle(&path) {
         return Err(CmdError::invalid("that is not a file DCMM made for troubleshooting"));
     }
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|e| CmdError::new("io", format!("could not show {}: {e}", path.display())))
+    show(path).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_web_view_is_named_with_where_to_get_a_newer_one() {
+        let said = too_old("98.0.1108.62").unwrap();
+        assert!(said.contains("is version 98.0.1108.62. DCMM needs 105 or newer") && said.ends_with(WEB_VIEW_PAGE), "{said}");
+        for fine in ["105.0.1343.22", "143.0.3650.80", "not found"] {
+            assert_eq!(too_old(fine), None, "{fine}");
+        }
+        let made_for = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../vite.config.ts")).unwrap();
+        assert!(made_for.contains(&format!("\"chrome{OLDEST_VIEW}\"")), "the page is made for another one");
+    }
 
     /// The third-party notices name every package at the version that is
     /// built: after dependencies change, `npm run notices` writes them again.

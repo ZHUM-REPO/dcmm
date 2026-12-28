@@ -7,6 +7,7 @@ use crate::state::AppState;
 use dcmm_core::commons::{Kind, Said, Votes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::time::Duration;
 use tauri::State;
 
 #[derive(Debug, Serialize)]
@@ -62,14 +63,27 @@ pub async fn commons_say(state: State<'_, AppState>, about: About, kind: Option<
     Ok(Told { votes, said: state.commons.own().said.clone() })
 }
 
+/// How often, and how long each time, the server is waited for when it wants
+/// a moment: it counts what comes in within a minute.
+const WAITS: usize = 5;
+const A_MOMENT: Duration = Duration::from_secs(15);
+
 /// Takes back everything that was said. What the server did not take back
 /// stays in the list, to be tried again.
 #[tauri::command]
 pub async fn commons_take_back(state: State<'_, AppState>) -> CmdResult<BTreeMap<u64, Said>> {
     let files: Vec<u64> = state.commons.own().said.keys().copied().collect();
     log::info!("shared lists: taking back what was said about {} file(s)", files.len());
+    let mut waits = 0;
     for file in files {
-        commons::say(&state, file, None).await?;
+        while let Err(e) = commons::say(&state, file, None).await {
+            if e.code != commons::BUSY || waits == WAITS {
+                return Err(e);
+            }
+            waits += 1;
+            tokio::time::sleep(A_MOMENT).await;
+        }
+        waits = 0;
     }
     Ok(state.commons.own().said.clone())
 }

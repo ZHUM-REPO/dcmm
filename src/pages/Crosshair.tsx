@@ -144,6 +144,10 @@ function InGame({ view, busy, onRemove }: { view: CrosshairView; busy: boolean; 
   );
 }
 
+/** What was changed here and is not in the game yet. It stays while somebody
+ *  looks at another page. */
+let design: Crosshair | null = null;
+
 export function CrosshairPage() {
   const game = useApp((s) => s.game);
   const running = useApp((s) => s.gameRunning);
@@ -151,7 +155,7 @@ export function CrosshairPage() {
   const run = useApp((s) => s.run);
   const toast = useApp((s) => s.toast);
 
-  const [crosshair, setCrosshair] = useState<Crosshair>(GAME_DEFAULT);
+  const [crosshair, setCrosshair] = useState<Crosshair>(design ?? GAME_DEFAULT);
   const [scene, setScene] = useState<Scene>("night");
   const [weapon, setWeapon] = useState<Weapon>("haze");
   const stored = useStoredList<Preset>("crosshairs", (p) => (typeof p.name === "string" && p.crosshair ? { ...p, crosshair: complete(p.crosshair) } : null));
@@ -166,7 +170,7 @@ export function CrosshairPage() {
   const { reload } = state;
 
   // The editor starts with what is in the game.
-  const started = useRef(false);
+  const started = useRef(design !== null);
   useEffect(() => {
     const now = view && (view.wanted ?? view.old ?? view.game);
     if (!now || started.current) return;
@@ -194,28 +198,36 @@ export function CrosshairPage() {
 
   const change = (patch: Partial<Crosshair>) => {
     started.current = true;
-    setCrosshair((c) => ({ ...c, ...patch }));
+    design = { ...(design ?? crosshair), ...patch };
+    setCrosshair(design);
+  };
+  /** Another one takes its place, and a click brings it back. */
+  const load = (other: Crosshair, said: string) => {
+    const before = crosshair;
+    change(other);
+    toast("success", said, { label: "Undo", run: () => change(before) });
   };
 
   const apply = async () => {
     const now = await run("crosshair", () => api.applyCrosshair(crosshair));
     if (!now) return;
+    design = null;
     state.setData(now);
     toast("success", now.waiting ? (now.file ? "Saved. It goes into the game when Deadlock is closed." : "Saved for the game's first start.") : "Your crosshair is in the game.");
   };
   const remove = async () => {
     const now = await run("crosshair", () => api.removeCrosshair());
     if (!now) return;
+    design = crosshair;
     state.setData(now);
     toast("success", now.waiting ? "Your former crosshair comes back when Deadlock is closed." : "Your former crosshair is back in the game.");
   };
   const importCode = async () => {
     const parsed = await run("parse", () => api.parseCrosshair(pasted));
     if (parsed) {
-      change(parsed);
+      load(parsed, "Crosshair loaded");
       setPasting(false);
       setPasted("");
-      toast("success", "Crosshair loaded");
     }
   };
 
@@ -241,7 +253,7 @@ export function CrosshairPage() {
               Copy code
             </Button>
             {view?.game && (
-              <Button icon={<Gamepad2 size={15} aria-hidden />} title="Load the crosshair the game has now" onClick={() => view.game && change(view.game)}>
+              <Button icon={<Gamepad2 size={15} aria-hidden />} title="Load the crosshair the game has now" onClick={() => view.game && load(view.game, "The game's crosshair is loaded")}>
                 Load the game's
               </Button>
             )}
@@ -335,7 +347,7 @@ export function CrosshairPage() {
           <div className="preset-list">
             {allPresets.map((preset) => (
               <span key={preset.id} className="preset">
-                <button type="button" onClick={() => change(preset.crosshair)} title="Load this preset">
+                <button type="button" onClick={() => load(preset.crosshair, `"${preset.name}" is loaded`)} title="Load this preset">
                   <span className="preset-dot" style={{ background: hex(preset.crosshair.red, preset.crosshair.green, preset.crosshair.blue) }} />
                   {preset.name}
                 </button>

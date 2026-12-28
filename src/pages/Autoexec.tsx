@@ -18,7 +18,7 @@ export function Autoexec() {
 
   const file = useAsync(() => (game.found ? api.readAutoexec() : Promise.resolve(null)), [game.found], "autoexec");
   const saved = file.data?.userContent ?? "";
-  const [text, setText, send] = useDraft(saved);
+  const [text, setText, send] = useDraft(saved, "autoexec");
   const dirty = text !== saved;
 
   const save = () =>

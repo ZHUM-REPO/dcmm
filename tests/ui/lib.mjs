@@ -94,9 +94,10 @@ export const withRefusals = () => Object.assign([], { refusals: true });
  * Opens the app in a fresh browser context. `query` selects a scenario of the
  * stand-in backend: ?welcome ?nogame ?vanilla ?pending ?unmanaged ?downloads ?theme=<id>
  * `heard` gets every line the app writes to its log (here: the console).
+ * `pc.before` runs in the page before DCMM does.
  */
-export async function openApp(browser, query = "", problems = [], heard = () => {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
+export async function openApp(browser, query = "", problems = [], heard = () => {}, { before, ...pc } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1, ...pc });
   context.setDefaultTimeout(10_000 * PATIENCE);
   // The checks never reach the internet: YouTube's still pictures and the two
   // video players are answered here (a 1x1 picture, an empty page).
@@ -109,6 +110,7 @@ export async function openApp(browser, query = "", problems = [], heard = () => 
   await context.addInitScript(() => {
     window.open = () => null;
   });
+  if (before) await context.addInitScript(before);
   const page = await context.newPage();
   page.on("console", (m) => {
     heard(m.text());

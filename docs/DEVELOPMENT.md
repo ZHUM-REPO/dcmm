@@ -190,15 +190,25 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 697 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 101 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 400 interface checks in a real browser
+cargo test -p dcmm-core     # 706 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 113 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 407 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
 The core tests build fake game folders and real archives (zip, 7z, RAR5, VPK)
 in temporary directories and cover patching, deployment, conflicts, updates,
 backups, hostile archives, and comparing and linking local mods.
+
+One of them ends the core at random moments while it installs, updates, moves and
+restores mods, and looks each time whether anything was lost or left half done. It
+takes a while and runs only when asked, before a version that changes how files are
+put in place or deleted. `DCMM_ENDINGS`, `DCMM_SEED` and `DCMM_OTHER_DRIVE` are
+described at its top.
+
+```bash
+cargo test -p dcmm-core --test cut_off -- --ignored --nocapture
+```
 
 The shell tests start a pretend game process and look for it in the real
 process list, and run the comparison download against a small HTTP server on
@@ -214,7 +224,21 @@ without a line in the log. Such a place gets a line, or a comment that says why 
 needed (`// quiet: ...`).
 
 A debug build started with `DCMM_BREAK=1` breaks something six seconds later: to see what
-a person sees then, and what is in their report ([REPORTS.md](REPORTS.md)).
+a person sees then, and what is in their report ([REPORTS.md](REPORTS.md)). With
+`DCMM_BREAK=window` its window stands still for 40 seconds: the log has to say so. With
+`DCMM_BREAK=page` the page breaks before anything is drawn: `src/lib/early.ts` has to say so,
+in the window and in the log, and offer a report. With `DCMM_BREAK=nothing` its scripts do not
+run at all: after 90 seconds a message of the system has to say that nothing came up.
+
+A command that is not `async` runs on the thread that draws the window, and DCMM stands still
+until it is done. So whatever waits for something (the library's lock, the network, a program
+that is started, an answer of Windows) is `async`, or `#[tauri::command(async)]`. Pages, folders
+and `steam://` links are opened through `services::opening` alone. The log names a command that
+held the window up for longer than 0.7 seconds, and a window that does not answer for 10.
+
+The same goes for tasks: they share a few threads. One that needs the library asks with
+`state.run(...)` or `state::ask(...)`, which wait elsewhere; `state::lock` is for code that runs
+beside both.
 
 Two more look at the interface as a whole, before a release:
 
@@ -223,7 +247,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.1.0.2. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.1.1.1. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

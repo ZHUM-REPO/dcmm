@@ -24,7 +24,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager as _};
 use tokio::io::AsyncWriteExt;
 
-use crate::state::{lock, AppState};
+use crate::state::{ask, lock, AppState};
 
 pub const EVENT_APP_UPDATE: &str = "app-update";
 /// DCMM learned where its own small server is, or that there is none any more.
@@ -344,6 +344,8 @@ impl Updater {
         let response = client.get(url).send().await.map_err(|e| {
             if e.is_timeout() {
                 "the update server took too long to answer".to_string()
+            } else if crate::services::net::is_tls(&e) {
+                "the secure connection to the update server failed; is this PC's date right?".to_string()
             } else if e.is_connect() {
                 "the update server could not be reached; check your internet connection".to_string()
             } else {
@@ -449,11 +451,11 @@ impl Updater {
                 log::debug!("selfupdate: a check is already running");
                 return;
             }
-            let channel = chosen_channel(app);
+            let channel = chosen_channel(app).await;
             self.round(app, download, channel).await;
             self.busy.store(false, Ordering::SeqCst);
             // Whoever changes the channel from now on starts a check of their own.
-            if chosen_channel(app) == channel {
+            if chosen_channel(app).await == channel {
                 return;
             }
         }
@@ -578,12 +580,13 @@ impl Updater {
     }
 
     /// "Restart and install now": the same step the next start would take.
+    /// Waits for the library.
     pub fn install_now(&self, app: &AppHandle) -> Result<(), String> {
         if !self.status().can_install {
             return Err("This copy of DCMM does not install updates by itself.".into());
         }
         let data_dir = self.dir.parent().map(Path::to_path_buf).unwrap_or_default();
-        let outcome = at_start(&data_dir, &InstallKind::Installed, true, chosen_channel(app), false);
+        let outcome = at_start(&data_dir, &InstallKind::Installed, true, lock(&app.state::<AppState>().manager).settings().update_channel, false);
         if outcome.exit {
             log::info!("selfupdate: closing so the installer can replace the program");
             app.exit(0);
@@ -603,8 +606,8 @@ fn force_download() -> bool {
 }
 
 /// The channel in the settings.
-fn chosen_channel(app: &AppHandle) -> Channel {
-    lock(&app.state::<AppState>().manager).settings().update_channel
+async fn chosen_channel(app: &AppHandle) -> Channel {
+    ask(&app.state::<AppState>().manager, |m| m.settings().update_channel).await.unwrap_or_default()
 }
 
 /// Looks for a new version because of `why`, unless automatic updates are off.
@@ -622,8 +625,7 @@ pub fn look(app: &AppHandle, why: &str) {
 
 /// Whether automatic updates are on. The manager can be busy for a moment.
 async fn wanted(app: &AppHandle) -> bool {
-    let manager = app.state::<AppState>().manager.clone();
-    tauri::async_runtime::spawn_blocking(move || lock(&manager).settings().auto_update_app).await.unwrap_or(false)
+    ask(&app.state::<AppState>().manager, |m| m.settings().auto_update_app).await.unwrap_or(false)
 }
 
 /// DCMM was opened.

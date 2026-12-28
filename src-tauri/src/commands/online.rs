@@ -3,6 +3,7 @@
 use crate::commands::game::start_through_steam;
 use crate::commands::servers::mods_of;
 use crate::error::{CmdError, CmdResult};
+use crate::services::opening::{self, Thing};
 use crate::services::{cards, hold, http, links};
 use crate::state::AppState;
 use dcmm_core::a2s::{self, Response, ServerInfo, ServerPlayer};
@@ -19,7 +20,6 @@ use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 use tokio::net::UdpSocket;
 
 const QUERY_TIMEOUT: Duration = Duration::from_millis(1800);
@@ -231,12 +231,12 @@ pub async fn connect_server(app: AppHandle, state: State<'_, AppState>, address:
         Place::Host { host, port } if open || password.is_some() => {
             log::info!("server {at}: Steam is asked to join it{with}, with the game {}", if open { "open" } else { "closed" });
             let url = steam::connect_url(host, *port, password.as_deref());
-            app.opener().open_url(url, None::<&str>).map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))?;
+            opening::open(Thing::Link(url)).await.map_err(|e| CmdError::new("launch", format!("Steam could not be started ({e}). Is Steam installed?")))?;
         }
         _ => {
             log::info!("server {at}: Deadlock is closed and is started for it{with}");
             let options = joining::arguments(options, &at, password.as_deref());
-            start_through_steam(&app, steam_path.as_deref(), &options)?;
+            start_through_steam(steam_path.as_deref(), &options).await?;
             state.sessions.launched(&options);
         }
     }

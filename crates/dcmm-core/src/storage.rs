@@ -7,11 +7,13 @@
 //!   mods/  backups/  downloads/
 //! ```
 //!
-//! On the same drive the folders are renamed. To another drive every file is
-//! copied and compared by size first, then the setting changes, and only then
-//! the old files are deleted: whatever goes wrong before that leaves
-//! everything where it was. Files that are hard links to each other (a
-//! snapshot and the mod it was taken from) stay links.
+//! On the same drive the folders are renamed. To another drive, and when a
+//! program holds a folder, every file is copied and compared by size first,
+//! then the setting changes, and only then the old files are deleted:
+//! whatever goes wrong before that leaves everything where it was. What a move
+//! has done is written down ([`Moving`]), so the next start can take it back
+//! when the PC goes off in the middle. Files that are hard links to each other
+//! (a snapshot and the mod it was taken from) stay links.
 
 use crate::error::{Error, IoContext, Result};
 use crate::manager::Manager;
@@ -24,13 +26,14 @@ use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The folder DCMM makes inside the one the player picks.
 pub const FOLDER: &str = "DCMM files";
 /// What moves.
 const PARTS: [&str; 3] = ["mods", "backups", "downloads"];
-/// In the new folder while files are copied into it: what an interrupted
-/// move left there can be deleted.
+/// In the new folder while files are copied into it, and nothing else is in
+/// it: what an interrupted move left there can be deleted.
 const MOVING: &str = "dcmm-moving.json";
 const BUFFER: usize = 1 << 20;
 
@@ -84,6 +87,27 @@ struct Marker {
 #[derive(Debug, Serialize, Deserialize)]
 struct Cleanup {
     folder: PathBuf,
+}
+
+/// What is being moved from where to where. It is written down before the
+/// first folder is touched.
+#[derive(Debug, Serialize, Deserialize)]
+struct Moving {
+    from: PathBuf,
+    to: PathBuf,
+    /// These were renamed, or may have been: what of them is in the new
+    /// folder is nowhere else. Of the others there are only copies.
+    renamed: Vec<String>,
+    /// All of it is in the new folder, and the setting says so.
+    done: bool,
+}
+
+/// How the parts got to the new folder.
+enum Carried {
+    Renamed,
+    Copied(u64),
+    /// The player pressed Cancel.
+    Stopped,
 }
 
 /// A number that is the same for two names of one file on the disk (hard
@@ -279,9 +303,8 @@ fn copy_parts(from: &Path, to: &Path, progress: &mut dyn FnMut(Progress) -> bool
     Ok(Some(done))
 }
 
-/// Renames the parts. If one cannot be renamed, the ones before it go back.
+/// Renames the parts, up to the first that cannot be renamed.
 fn rename_parts(from: &Path, to: &Path) -> Result<()> {
-    let mut moved: Vec<&str> = Vec::new();
     for part in PARTS {
         let (a, b) = (from.join(part), to.join(part));
         if !a.is_dir() {
@@ -290,17 +313,102 @@ fn rename_parts(from: &Path, to: &Path) -> Result<()> {
         if is_empty_dir(&b) {
             util::remove_if_empty(&b);
         }
-        if let Err(e) = util::patiently(|| fs::rename(&a, &b)) {
-            for back in moved {
-                if let Err(e) = fs::rename(to.join(back), from.join(back)) {
-                    log::error!("could not put {} back: {e}", from.join(back).display());
-                }
-            }
-            return Err(Error::io("move", &a, e));
-        }
-        moved.push(part);
+        util::patiently(|| fs::rename(&a, &b)).map_err(|e| Error::io("move", &a, e))?;
     }
     Ok(())
+}
+
+/// Renames something that has to get back to its place. A folder that has just
+/// been moved is often looked through by a virus scanner, for some seconds.
+fn rename_back(from: &Path, to: &Path) -> Result<()> {
+    const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 500 });
+    for _ in 0..10 {
+        // quiet: the last try says what is wrong.
+        if util::patiently(|| fs::rename(from, to)).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(PAUSE);
+    }
+    fs::rename(from, to).map_err(|e| Error::io("move back", from, e))
+}
+
+/// Moves what is in `away` back to `home`, where new files may be by now. They
+/// stay, and so does the old one of the same name where it is.
+fn give_back(away: &Path, home: &Path) -> Result<()> {
+    if is_empty_dir(home) {
+        util::remove_if_empty(home);
+    }
+    if !home.exists() {
+        return rename_back(away, home);
+    }
+    let inside: Vec<fs::DirEntry> = fs::read_dir(away).and_then(Iterator::collect).ctx("list", away)?;
+    for entry in inside {
+        let (path, place) = (entry.path(), home.join(entry.file_name()));
+        if place.exists() {
+            log::warn!("{} stays there: {} is another one", path.display(), place.display());
+        } else {
+            rename_back(&path, &place)?;
+        }
+    }
+    util::remove_if_empty(away);
+    Ok(())
+}
+
+impl Moving {
+    fn write(&self, record: &Path) -> Result<()> {
+        util::write_json(record, self)
+    }
+
+    /// Brings the parts into the new folder. What a program holds cannot be
+    /// renamed, but nearly always be copied.
+    fn carry(&mut self, record: &Path, progress: &mut dyn FnMut(Progress) -> bool) -> Result<Carried> {
+        fs::create_dir_all(&self.to).ctx("create folder", &self.to)?;
+        if same_drive(&self.from, &self.to) {
+            self.renamed = PARTS.map(String::from).to_vec();
+            self.write(record)?;
+            match rename_parts(&self.from, &self.to) {
+                Ok(()) => return Ok(Carried::Renamed),
+                Err(e) => log::warn!("renaming the folders did not work ({e}); the rest is copied instead"),
+            }
+            let (from, to) = (&self.from, &self.to);
+            self.renamed.retain(|part| to.join(part).is_dir() && !from.join(part).exists());
+        }
+        self.write(record)?;
+        if self.renamed.is_empty() {
+            util::write_json(&self.to.join(MOVING), &Marker::new())?;
+        }
+        Ok(copy_parts(&self.from, &self.to, progress)?.map_or(Carried::Stopped, Carried::Copied))
+    }
+
+    /// Takes the move back: what was renamed gets its place again, copies are
+    /// deleted. False: something could not go back yet, and is where it is.
+    fn take_back(&self) -> bool {
+        let mut whole = true;
+        for part in PARTS {
+            let (home, away) = (self.from.join(part), self.to.join(part));
+            if !away.is_dir() {
+                continue;
+            }
+            if !self.renamed.iter().any(|renamed| renamed == part) {
+                if let Err(e) = util::remove_dir_if_exists(&away) {
+                    log::warn!("could not delete a copied folder: {e}");
+                }
+            } else if let Err(e) = give_back(&away, &home) {
+                log::error!("{} is not back in its place: {e}", home.display());
+                whole = false;
+            }
+        }
+        if whole {
+            leave(&self.to);
+        }
+        whole
+    }
+}
+
+impl Marker {
+    fn new() -> Self {
+        Marker { note: "Deadlock Custom Mod Manager keeps its mods in this folder. Move it in DCMM: Settings > Storage.".into() }
+    }
 }
 
 /// Deletes the parts in a folder DCMM no longer uses, and the folder itself
@@ -315,11 +423,18 @@ fn delete_parts(folder: &Path, keep_folder: bool) -> bool {
     }
     if clean && !keep_folder {
         util::discard_dir(folder.join("tmp"));
-        util::discard_file(folder.join(FILES_MARKER));
-        util::discard_file(folder.join(MOVING));
-        util::remove_if_empty(folder);
+        leave(folder);
     }
     clean
+}
+
+/// Takes DCMM's marks out of a folder it does not use (any more), and the
+/// folder itself if nothing else is in it.
+fn leave(folder: &Path) {
+    util::discard_file(folder.join(MOVING));
+    util::discard_file(folder.join(FILES_MARKER));
+    util::tidy_temp_files(folder);
+    util::remove_if_empty(folder);
 }
 
 /// The folder the files would go to when the player picks `picked`, or why
@@ -361,17 +476,51 @@ fn reusable(folder: &Path) -> bool {
     })
 }
 
+/// Whether two paths are one folder. Windows starts DCMM with the path as it
+/// was written somewhere, in capitals or not.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a == b || util::real_path(a) == util::real_path(b)
+}
+
+/// At start: a move that was cut off is taken back. If it had got to its end,
+/// only the files in the former folder are left to delete.
+pub(crate) fn finish_move(paths: &AppPaths) {
+    if !paths.files_ready() {
+        // The drive is not connected. That waits, too.
+        return;
+    }
+    let record = paths.moving_file();
+    let read = util::read_json::<Moving>(&record).inspect_err(|e| log::warn!("whether a move of the mod files was cut off is not known: {e}"));
+    let Ok(Some(moving)) = read else { return };
+    if same_folder(paths.files(), &moving.to) {
+        log::info!("the mod files are in {}; the former ones in {} are deleted", moving.to.display(), moving.from.display());
+        if let Err(e) = util::write_json(&paths.cleanup_file(), &Cleanup { folder: moving.from }) {
+            log::warn!("the former files stay for now: {e}");
+            return;
+        }
+    } else if same_folder(paths.files(), &moving.from) && !moving.done {
+        log::warn!("moving the mod files to {} was cut off: everything goes back", moving.to.display());
+        if !moving.take_back() {
+            log::error!("DCMM tries it again at its next start");
+            return;
+        }
+    } else {
+        log::warn!("a move from {} to {} was cut off, but the mod files are in {} now: nothing is changed", moving.from.display(), moving.to.display(), paths.files().display());
+    }
+    util::discard_file(&record);
+}
+
 /// At start: deletes old files an earlier move could not delete.
 pub(crate) fn finish_cleanup(paths: &AppPaths) {
     let record = paths.cleanup_file();
     let left = util::read_json::<Cleanup>(&record).inspect_err(|e| log::warn!("what a move of the mod files left behind is not known: {e}"));
     let Ok(Some(cleanup)) = left else { return };
-    if cleanup.folder == paths.files() {
+    if same_folder(&cleanup.folder, paths.files()) {
         // Moved back in the meantime: these files are in use again.
         util::discard_file(&record);
         return;
     }
-    if !cleanup.folder.exists() || delete_parts(&cleanup.folder, cleanup.folder == paths.root()) {
+    if !cleanup.folder.exists() || delete_parts(&cleanup.folder, same_folder(&cleanup.folder, paths.root())) {
         log::info!("deleted the files that were left in {} after a move", cleanup.folder.display());
         util::discard_file(&record);
     }
@@ -411,6 +560,9 @@ impl Manager {
     /// is told about copied bytes and returns `false` to stop.
     pub fn move_files(&mut self, picked: Option<&Path>, progress: &mut dyn FnMut(Progress) -> bool) -> Result<Option<Moved>> {
         self.files_ready()?;
+        if self.paths.moving_file().exists() {
+            return Err(Error::invalid("An earlier move of the files did not get to its end. Close DCMM and open it again first: it puts everything back when it starts."));
+        }
         let from = self.paths.files().to_path_buf();
         let to = match picked {
             Some(picked) => {
@@ -428,68 +580,44 @@ impl Manager {
             }
         }
         log::info!("moving the mod files from {} to {}", from.display(), to.display());
-        let made = !to.exists();
-        fs::create_dir_all(&to).ctx("create folder", &to)?;
-        let marker = Marker { note: "Deadlock Custom Mod Manager keeps its mods in this folder. Move it in DCMM: Settings > Storage.".into() };
         util::discard_dir(self.paths.tmp_dir());
-
-        let undo = |why: &str| {
-            log::info!("the move was undone: {why}");
+        if to.join(MOVING).is_file() {
+            // Copies that an interrupted move left.
             for part in PARTS {
-                if let Err(e) = util::remove_dir_if_exists(&to.join(part)) {
-                    log::warn!("could not delete a copied folder: {e}");
-                }
-            }
-            util::discard_file(to.join(MOVING));
-            if made {
-                util::discard_file(to.join(FILES_MARKER));
-                util::remove_if_empty(&to);
-            }
-        };
-
-        let renamed = same_drive(&from, &to)
-            && match rename_parts(&from, &to) {
-                Ok(()) => true,
-                Err(e) => {
-                    log::warn!("renaming the folders did not work ({e}); copying them instead");
-                    false
-                }
-            };
-        let bytes = if renamed {
-            0
-        } else {
-            util::write_json(&to.join(MOVING), &marker)?;
-            for part in PARTS {
-                // What an interrupted move left.
                 util::remove_dir_if_exists(&to.join(part))?;
             }
-            match copy_parts(&from, &to, progress) {
-                Ok(Some(bytes)) => bytes,
-                Ok(None) => {
-                    undo("stopped by the player");
-                    return Ok(None);
+        }
+
+        let record = self.paths.moving_file();
+        let mut moving = Moving { from: from.clone(), to: to.clone(), renamed: Vec::new(), done: false };
+        moving.write(&record)?;
+        let carried = moving.carry(&record, progress).and_then(|carried| {
+            if !matches!(carried, Carried::Stopped) {
+                if !home {
+                    util::write_json(&to.join(FILES_MARKER), &Marker::new())?;
                 }
-                Err(e) => {
-                    undo(&e.to_string());
-                    return Err(e);
+                self.save_files_folder((!home).then_some(to.as_path()))?;
+            }
+            Ok(carried)
+        });
+        let bytes = match carried {
+            Ok(Carried::Renamed) => None,
+            Ok(Carried::Copied(bytes)) => Some(bytes),
+            stopped => {
+                log::info!("the move is taken back: {}", stopped.as_ref().err().map_or("stopped by the player".into(), Error::to_string));
+                if !moving.take_back() {
+                    return Err(Error::invalid(format!(
+                        "The files could not be moved, and another program does not let go of those in {}. Close programs that look into that folder, then close DCMM and open it again: it puts them back when it starts.",
+                        to.display()
+                    )));
                 }
+                util::discard_file(&record);
+                return stopped.map(|_| None);
             }
         };
-        let saved = (|| {
-            if !home {
-                util::write_json(&to.join(FILES_MARKER), &marker)?;
-            }
-            self.save_files_folder((!home).then_some(to.as_path()))
-        })();
-        if let Err(e) = saved {
-            if renamed {
-                if let Err(e) = rename_parts(&to, &from) {
-                    log::error!("could not put the folders back: {e}");
-                }
-            } else {
-                undo(&e.to_string());
-            }
-            return Err(e);
+        moving.done = true;
+        if let Err(e) = moving.write(&record) {
+            log::warn!("{e}");
         }
         util::discard_file(to.join(MOVING));
         for dir in [self.paths.mods_dir(), self.paths.backups_dir()] {
@@ -499,7 +627,8 @@ impl Manager {
         if !clean {
             util::write_json(&self.paths.cleanup_file(), &Cleanup { folder: from })?;
         }
-        Ok(Some(Moved { folder: to.display().to_string(), bytes, copied: !renamed, left_behind: !clean }))
+        util::discard_file(&record);
+        Ok(Some(Moved { folder: to.display().to_string(), bytes: bytes.unwrap_or(0), copied: bytes.is_some(), left_behind: !clean }))
     }
 
     /// The folder was moved or its drive has another letter now: uses the one
@@ -541,7 +670,17 @@ impl Manager {
     /// Deletes the previous versions of every mod, or every snapshot.
     pub fn delete_backups(&mut self, snapshots: bool) -> Result<usize> {
         self.files_ready()?;
-        let gone = empty_folder(&self.paths.backups_dir().join(if snapshots { "snapshots" } else { "mods" }));
+        let folder = self.paths.backups_dir().join(if snapshots { "snapshots" } else { "mods" });
+        // The records of all of them first: see `backup::delete_kept`.
+        for entry in util::entries(&folder) {
+            let kept = if snapshots { vec![entry] } else { util::entries(&entry.path()) };
+            for dir in kept {
+                if let Err(e) = crate::backup::forget_kept(&dir.path()) {
+                    log::warn!("{e}");
+                }
+            }
+        }
+        let gone = empty_folder(&folder);
         log::info!("deleted {gone} {}", if snapshots { "snapshot(s)" } else { "mod(s)' previous versions" });
         Ok(gone)
     }
@@ -682,6 +821,114 @@ mod tests {
             calls < 3
         });
         assert_eq!(result.unwrap(), None);
+    }
+
+    /// The files on their way to a new folder.
+    fn moving(w: &World, renamed: &[&str]) -> Moving {
+        let to = w.folder("new").join(FOLDER);
+        fs::create_dir_all(&to).unwrap();
+        Moving { from: w.manager.paths().files().to_path_buf(), to, renamed: renamed.iter().map(|p| p.to_string()).collect(), done: false }
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_renamed_is_copied_and_all_of_it_can_go_back() {
+        let w = World::new();
+        let (before, record) = (w.listing(), w.manager.paths().moving_file());
+        for stop in [false, true] {
+            let mut m = moving(&w, &[]);
+            // No folder takes the place of one with something in it.
+            fs::create_dir_all(m.to.join("backups/in the way")).unwrap();
+            let mut calls = 0;
+            let carried = m.carry(&record, &mut |_| {
+                calls += 1;
+                !stop || calls < 3
+            });
+            assert!(matches!((carried.unwrap(), stop), (Carried::Copied(1..), false) | (Carried::Stopped, true)));
+            assert_eq!(m.renamed, ["mods"], "the mods are nowhere else now");
+            assert_eq!(util::read_json::<Moving>(&record).unwrap().unwrap().renamed, m.renamed);
+            assert!(!m.from.join("mods").exists() && m.to.join("mods").is_dir() && !m.to.join(MOVING).exists());
+            assert!(m.take_back());
+            assert_eq!(w.listing(), before);
+            assert!(!m.to.exists());
+        }
+    }
+
+    #[test]
+    fn a_move_that_was_cut_off_is_taken_back_at_the_next_start() {
+        let mut w = World::new();
+        let (before, record) = (w.listing(), w.manager.paths().moving_file());
+        // The PC went off after the first folder was renamed, and DCMM was
+        // started with another spelling of its folder then.
+        let m = moving(&w, &PARTS);
+        Moving { from: w.dir.path().join("data/store/.."), to: m.to.clone(), renamed: m.renamed.clone(), done: false }.write(&record).unwrap();
+        fs::rename(m.from.join("mods"), m.to.join("mods")).unwrap();
+        assert!(w.manager.move_files(Some(&w.folder("another")), &mut |_| true).unwrap_err().to_string().contains("did not get to its end"));
+        w.reopen();
+        assert_eq!(w.listing(), before);
+        assert!(!m.to.exists() && !record.exists() && w.manager.missing_files().is_empty());
+        // While it was copied: what is there is a copy.
+        let m = moving(&w, &[]);
+        m.write(&record).unwrap();
+        fs::create_dir_all(m.to.join("mods/half")).unwrap();
+        fs::write(m.to.join("mods/half/x.vpk"), "half").unwrap();
+        fs::write(m.to.join(MOVING), "{}").unwrap();
+        w.reopen();
+        assert_eq!(w.listing(), before);
+        assert!(!m.to.exists() && !record.exists());
+        // Another mod was added before the others are back.
+        let m = moving(&w, &PARTS);
+        m.write(&record).unwrap();
+        fs::rename(m.from.join("mods"), m.to.join("mods")).unwrap();
+        fs::create_dir_all(m.from.join("mods/added")).unwrap();
+        fs::write(m.from.join("mods/added/x.vpk"), "added").unwrap();
+        w.reopen();
+        assert_eq!(w.listing().len(), before.len() + 1);
+        assert!(!m.to.exists() && w.manager.missing_files().is_empty());
+    }
+
+    #[test]
+    fn a_move_is_brought_to_its_end_when_the_setting_was_saved() {
+        let mut w = World::new();
+        let (before, record) = (w.listing(), w.manager.paths().moving_file());
+        let target = w.folder("new");
+        w.manager.move_files(Some(&target), &mut |_| true).unwrap().unwrap();
+        assert!(!record.exists());
+        let data = w.dir.path().join("data");
+        fs::create_dir_all(data.join("mods/old")).unwrap();
+        fs::write(data.join("mods/old/x.vpk"), "x").unwrap();
+        Moving { from: util::real_path(&data), to: w.manager.paths().files().to_path_buf(), renamed: Vec::new(), done: true }.write(&record).unwrap();
+        w.reopen();
+        assert_eq!(w.listing(), before);
+        assert!(!data.join("mods").exists() && !record.exists());
+        // The settings were lost after that: nothing is deleted on a guess.
+        Moving { from: util::real_path(&data), to: target.join(FOLDER), renamed: Vec::new(), done: true }.write(&record).unwrap();
+        let mut paths = AppPaths::new(&data);
+        paths.set_files(None);
+        finish_move(&paths);
+        assert!(target.join(FOLDER).join("mods").is_dir() && !record.exists());
+    }
+
+    #[test]
+    fn what_cannot_go_back_yet_stays_where_it_is() {
+        let w = World::new();
+        let (before, record) = (w.listing(), w.manager.paths().moving_file());
+        let m = moving(&w, &PARTS);
+        m.write(&record).unwrap();
+        fs::rename(m.from.join("mods"), m.to.join("mods")).unwrap();
+        // Something is in the way that is no folder.
+        fs::write(m.from.join("mods"), "").unwrap();
+        finish_move(w.manager.paths());
+        assert!(record.exists() && !files_below(&m.to.join("mods")).unwrap().is_empty());
+        fs::remove_file(m.from.join("mods")).unwrap();
+        finish_move(w.manager.paths());
+        assert_eq!(w.listing(), before);
+        assert!(!record.exists() && !m.to.exists());
+        // A drive that is not connected says nothing about it.
+        m.write(&record).unwrap();
+        let mut paths = w.manager.paths().clone();
+        paths.set_files(Some(&w.dir.path().join("away")));
+        finish_move(&paths);
+        assert!(record.exists());
     }
 
     #[test]

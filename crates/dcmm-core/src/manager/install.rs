@@ -326,7 +326,7 @@ impl Manager {
         // The files so far only go aside: they come back when the new ones
         // cannot take their place, and leave once the library has these.
         let keep = previous.is_some() && !build && self.settings.backup_before_update && !matches!(plan, InstallPlan::AddFile { .. });
-        let replaced = match self.move_aside(&final_dir, previous.as_ref().filter(|_| keep)) {
+        let replaced = match self.move_aside(&final_dir, previous.as_ref(), keep) {
             Ok(replaced) => replaced,
             Err(e) => {
                 util::discard_dir(&staging_dir);

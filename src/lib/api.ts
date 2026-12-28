@@ -273,6 +273,8 @@ export const api = {
   bootstrap: () => call<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => call<SettingsSaved>("save_settings", { settings }),
   uiReady: () => call<Link[]>("ui_ready"),
+  /** The links somebody clicked since the last time this was asked. */
+  takeLinks: () => call<Link[]>("take_links"),
   /** A notification of the system. An error says why it stays unseen. */
   /** `true`: Windows only lists it in its notification center ("Do not disturb"). */
   notify: (title: string, body: string) => call<boolean>("notify", { title, body }),

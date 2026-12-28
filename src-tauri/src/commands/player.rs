@@ -2,6 +2,7 @@
 //! knows about it.
 
 use crate::error::{CmdError, CmdResult};
+use crate::services::opening::{self, Thing};
 use crate::services::{links, steam_login};
 use crate::state::AppState;
 use dcmm_core::habits::Which;
@@ -12,7 +13,6 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 
 const PROFILE_TTL: Duration = Duration::from_secs(10 * 60);
 const HISTORY_TTL: Duration = Duration::from_secs(5 * 60);
@@ -93,14 +93,8 @@ async fn connect(state: &AppState, account_id: u32, by: ConnectedBy, known_as: O
 /// Signs in on Steam's own page and connects the account Steam names.
 #[tauri::command]
 pub async fn player_sign_in(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Player> {
-    let opener = app.clone();
-    let account_id = steam_login::sign_in(&state.steam_login, state.http.clone(), move |url| {
-        opener
-            .opener()
-            .open_url(url, None::<&str>)
-            .map_err(|e| CmdError::new("launch", format!("your browser could not be opened: {e}")))
-    })
-    .await?;
+    let open = |url| async { opening::open(Thing::Link(url)).await.map_err(|e| CmdError::new("launch", format!("your browser could not be opened: {e}"))) };
+    let account_id = steam_login::sign_in(&state.steam_login, state.http.clone(), open).await?;
     let player = connect(&state, account_id, ConnectedBy::SignIn, None).await?;
     // The browser is in front now; the profile is in DCMM.
     links::focus_main_window(&app);
@@ -201,7 +195,10 @@ pub async fn player_overview(state: State<'_, AppState>, refresh: bool, which: W
                 if p.name != connected.name || p.avatar != connected.avatar {
                     connected.name = p.name;
                     connected.avatar = p.avatar;
-                    util::write_json(&file, &connected)?;
+                    // It may have been disconnected while that was asked.
+                    if read_player(&file).is_some_and(|now| now.account_id == id) {
+                        util::write_json(&file, &connected)?;
+                    }
                 }
             }
         }

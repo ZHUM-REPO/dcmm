@@ -3,7 +3,7 @@
 
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { matchLength, percent, plural, timeAgo } from "../../lib/format";
+import { formatDateTime, matchLength, percent, plural, timeAgo } from "../../lib/format";
 import type { Hero, HeroRecord, PlayerMatch, PlayerRecord } from "../../lib/types";
 import { KIND_NAMES } from "../MatchDialog";
 
@@ -107,7 +107,7 @@ export function MatchLines({ matches, heroes, onOpen }: { matches: PlayerMatch[]
               <span className="block">
                 <strong className={m.won ? "good" : "bad"}>{m.won ? "Won" : "Lost"}</strong> <strong>{heroName(heroes, m.heroId)}</strong>
               </span>
-              <span className="block faint small" title={new Date(m.start * 1000).toLocaleString()}>
+              <span className="block faint small" title={formatDateTime(m.start)}>
                 {KIND_NAMES[m.kind]} · {matchLength(m.durationS)} · {timeAgo(m.start)}
               </span>
             </span>

@@ -4,7 +4,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::net::with_proxy;
 use dcmm_core::gamebanana::https_host;
 use dcmm_core::proxy::Proxy;
-use dcmm_core::util::is_public;
+use dcmm_core::util::{self, is_public};
 use futures_util::StreamExt;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -473,6 +473,10 @@ pub fn describe(error: &reqwest::Error, url: &str) -> CmdError {
         format!("{host} took too long to answer. Check your connection and try again.")
     } else if crate::services::net::is_proxy_login(error) {
         "The proxy wants a user name and password, or refused the ones entered. They are in Settings > Network.".into()
+    } else if crate::services::net::is_tls(error) {
+        let now = util::local_stamp(util::now_unix());
+        let today = now.split(' ').next().unwrap_or(&now);
+        format!("The secure connection to {host} failed. This PC's date is {today}. If that is wrong, set it right. If not, try again; an antivirus or a company network that reads along can be the reason, too.")
     } else if error.is_connect() {
         format!("Could not connect to {host}. Check your internet connection.")
     } else if error.is_redirect() {
