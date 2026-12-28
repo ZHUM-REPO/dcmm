@@ -27,6 +27,17 @@ Cloudflare sees the internet addresses of requests, as every web host does. The 
 only lets Cloudflare count them for a minute (`ratelimits`), and its own log is set to
 leave out who asked for what (`invocation_logs: false`).
 
+## What it refuses
+
+- Everything that is not exactly what DCMM sends (`src/checks.js`).
+- Anything but JSON, so that a website cannot use the browsers of its visitors to vote.
+- More than 120 questions and 20 changes a minute from one connection. For IPv6 that is
+  the first half of the address: the other half somebody can change as often as they like.
+
+What it cannot do is tell people apart. Without accounts, somebody with a program of their
+own can say the same thing many times, as someone else each time. So the lists only give
+hints: DCMM shows what was said, and never takes, blocks or switches off a mod because of it.
+
 ## Setting it up
 
 Once, in a browser, by the owner of the Cloudflare account:
@@ -49,6 +60,13 @@ Once, in a browser, by the owner of the Cloudflare account:
 Every push to `main` deploys again. To do that only when something here changed, set
 **Build watch paths** to `server/*` in the project's build settings.
 
+## When it grows
+
+The free plan allows 5,000,000 rows read a day. A question about the files of a library reads
+every vote about them, so with some thousand people a day the votes have to be added up when
+they come in, in a table of their own, instead of when somebody asks. Nothing in DCMM has to
+change for that.
+
 ## Working on it
 
 ```bash
@@ -68,7 +86,7 @@ sends is written in `src-tauri/src/services/commons.rs`.
 | `POST /v1/broken` | `{model, mod, file, build, kind, by}`; `kind: null` takes the vote back |
 | `POST /v1/files/find` | `{prints}`: which mods these checksums belong to |
 | `POST /v1/files` | `{files: [{print, model, mod, file}]}` |
-| `GET /v1/crosshairs?sort=liked&page=1` | 30 a page |
+| `GET /v1/crosshairs?sort=liked&page=1` | 30 a page, 34 pages |
 | `POST /v1/crosshairs` | `{values, by}` |
 | `POST /v1/crosshairs/<id>/like` | `{by, on}` |
 | `POST /v1/crosshairs/<id>/remove` | `{by}`: only whoever shared it |

@@ -5,6 +5,8 @@ import { mark, Refusal, whole } from "./checks.js";
 import { today } from "./tables.js";
 
 const PAGE = 30;
+/** Nobody scrolls through more, and each page reads all those before it. */
+export const PAGES = 34;
 /** So many that nobody likes yet stay; the newest of them. */
 export const UNLIKED_KEPT = 5000;
 
@@ -36,10 +38,10 @@ function look(values) {
 /** `?sort=new|liked&page=1` */
 export function page(db, query) {
   const at = whole(Number(query.get("page") ?? 1), "the page");
-  if (at > 1000) throw new Refusal(400, "there are not so many pages");
+  if (at > PAGES) throw new Refusal(400, "there are not so many pages");
   const order = query.get("sort") === "new" ? "id DESC" : "likes DESC, id DESC";
   const rows = db.all(`SELECT id, look, likes, day FROM crosshairs ORDER BY ${order} LIMIT ? OFFSET ?`, PAGE + 1, (at - 1) * PAGE);
-  return { crosshairs: rows.slice(0, PAGE).map(({ id, look, likes, day }) => ({ id, values: JSON.parse(look), likes, day })), more: rows.length > PAGE };
+  return { crosshairs: rows.slice(0, PAGE).map(({ id, look, likes, day }) => ({ id, values: JSON.parse(look), likes, day })), more: rows.length > PAGE && at < PAGES };
 }
 
 export function add(db, sent) {

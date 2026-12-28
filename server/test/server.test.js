@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { KEPT_DAYS } from "../src/broken.js";
-import { UNLIKED_KEPT, VALUES } from "../src/crosshairs.js";
-import server from "../src/index.js";
+import { PAGES, UNLIKED_KEPT, VALUES } from "../src/crosshairs.js";
+import server, { connection } from "../src/index.js";
 import { today } from "../src/tables.js";
 import { lists } from "./object.js";
 
@@ -15,7 +15,7 @@ beforeEach((t) => {
 });
 
 const ask = async (method, path, sent, headers = {}) => {
-  const request = new Request(`https://dcmm.example.workers.dev${path}`, { method, headers, ...(sent === undefined ? {} : { body: typeof sent === "string" ? sent : JSON.stringify(sent) }) });
+  const request = new Request(`https://dcmm.example.workers.dev${path}`, { method, headers: { ...(sent === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(sent === undefined ? {} : { body: typeof sent === "string" ? sent : JSON.stringify(sent) }) });
   const response = await server.fetch(request, env);
   const type = response.headers.get("content-type");
   return { status: response.status, headers: response.headers, body: type.startsWith("application/json") ? await response.json() : await response.text() };
@@ -88,8 +88,10 @@ test("pages of crosshairs, and what goes when there are far too many", async () 
   const [one, two, three] = await Promise.all([1, 2, 3].map(async (n) => (await get(`/v1/crosshairs?sort=new&page=${n}`)).body));
   assert.deepEqual([one.crosshairs.length, one.more, two.crosshairs.length, two.more, three.crosshairs.length], [30, true, 5, false, 0]);
   await post("/v1/crosshairs/1/like", { by: by(1), on: true });
-  env.LISTS.all("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO crosshairs (look, by, day) SELECT 'flood ' || i, 'x', 1 FROM n", UNLIKED_KEPT);
+  env.LISTS.all("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO crosshairs (look, by, day) SELECT '[' || i || ']', 'x', 1 FROM n", UNLIKED_KEPT);
   await tidied();
+  const last = (await get(`/v1/crosshairs?sort=new&page=${PAGES}`)).body;
+  assert.deepEqual([last.crosshairs.length, last.more], [30, false], "as far as it goes");
   const [left] = env.LISTS.all("SELECT COUNT(*) AS n, MIN(id) AS first FROM crosshairs");
   assert.deepEqual({ ...left }, { n: UNLIKED_KEPT + 1, first: 1 }, "the liked one stays, the newest of the others too");
 });
@@ -132,7 +134,7 @@ test("what DCMM would not send is refused, and nothing is kept of it", async () 
   }
   assert.equal((await post("/v1/files/find", `{"prints":["${"a".repeat(20_000)}"]}`)).status, 413);
   assert.equal((await ask("POST", "/v1/files/find", "{}", { "content-length": "20000" })).status, 413, "before it is read");
-  for (const path of ["/v1/broken?files=&build=1", "/v1/broken?files=1&build=x", "/v1/broken?files=1,a&build=1", "/v1/crosshairs?page=0", "/v1/crosshairs?page=5000"]) assert.equal((await get(path)).status, 400, path);
+  for (const path of ["/v1/broken?files=&build=1", "/v1/broken?files=1&build=x", "/v1/broken?files=1,a&build=1", "/v1/crosshairs?page=0", `/v1/crosshairs?page=${PAGES + 1}`]) assert.equal((await get(path)).status, 400, path);
   for (const path of ["/v2", "/v1/other", "/v1/crosshairs/1/steal"]) assert.equal((await get(path)).status, 404, path);
   assert.equal((await post("/v1/toString", {})).status, 404);
   assert.equal((await ask("DELETE", "/v1/broken")).status, 405);
@@ -150,6 +152,21 @@ test("too many requests from one place are refused, and which place it was is ke
   assert.deepEqual(asked, Array(3).fill("203.0.113.9"));
   const kept = JSON.stringify(env.LISTS.all("SELECT * FROM broken"));
   assert.ok(!kept.includes("203.0.113.9"), kept);
+});
+
+test("a connection counts as one, however many addresses it has", async () => {
+  assert.equal(connection("203.0.113.9"), "203.0.113.9");
+  for (const same of ["2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:DB8:1:2::1", "2001:db8:1:2::"]) assert.equal(connection(same), "2001:db8:1:2", same);
+  for (const [other, key] of [["2001:db8::1", "2001:db8:0:0"], ["::1", "0:0:0:0"], ["2001:db8:1:3::1", "2001:db8:1:3"], ["unknown", "unknown"]]) assert.equal(connection(other), key);
+});
+
+test("a website cannot make the browsers of its visitors say something", async () => {
+  const vote = JSON.stringify({ model: "Mod", mod: 1, file: 1, build: 1, kind: "crash", by: by(1) });
+  // What a browser sends for a page without asking first.
+  for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", ""]) assert.equal((await ask("POST", "/v1/broken", vote, { "content-type": type })).status, 415, type);
+  const asked = await ask("OPTIONS", "/v1/broken", undefined, { origin: "https://elsewhere.example", "access-control-request-method": "POST" });
+  assert.deepEqual([asked.status, asked.headers.get("access-control-allow-origin")], [405, null]);
+  assert.equal((await ask("POST", "/v1/broken", vote, { "content-type": "application/json; charset=utf-8" })).status, 200);
 });
 
 test("a database that is down is said without details, and the next request tries again", async (t) => {
@@ -200,6 +217,7 @@ test("the lists survive a restart, and get neither the address nor the headers o
 test("the page says what is kept; answers may be kept for a moment, votes never", async () => {
   const page = await get("/");
   assert.match(page.body, /What it does not keep/);
+  assert.match(page.headers.get("content-security-policy"), /default-src 'none'/);
   assert.equal((await get("/v1")).body.dcmm, 1);
   assert.equal((await get("/v1/broken?files=1&build=1")).headers.get("cache-control"), "public, max-age=300");
   assert.equal((await vote(1, 1, "crash")).headers.get("cache-control"), "no-store");
