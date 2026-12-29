@@ -1,12 +1,12 @@
 {
-  "version": "1.1.1",
-  "notes": "Moving your mods to another folder, or restoring a snapshot, can no longer lose files. And many smaller repairs.",
-  "published": "2026-12-28",
+  "version": "1.1.1.1",
+  "notes": "Mods Library: see which of your mods are NSFW, with a list that shows them with the others, leaves them out, or shows nothing else.",
+  "published": "2026-12-29",
   "installer": {
-    "name": "DCMM-1.1.1-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1-setup.exe",
-    "size": 7039916,
-    "sha256": "4d155aa5e8e7fdb7072c4a31f55b25c77a38ff3ab43b723f0f6a3ee49ba7d715"
+    "name": "DCMM-1.1.1.1-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1.1-setup.exe",
+    "size": 7046875,
+    "sha256": "c5566c97c4f700ed6ba6776a55836250cfebb854e4356c08cd72b7b193b7b29f"
   },
-  "signature": "TQQYNyc+pX+PRX+SJXlteyjVgxfihNTraIIa4o2uP6UK6GVZdFudhMkFMbs5Pb0MUyML4N73yr5Fxpe6KhO0Cw=="
+  "signature": "kIJpOtAgYGCly6kmIK+GVKK9b3ylSfsqYLZrAnoUIfCbklS3ETm2IeUzWdA9shManhz6k9vWKJb+bonCr8L4DQ=="
 }
