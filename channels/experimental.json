@@ -1,12 +1,12 @@
 {
-  "version": "1.1.1.1",
-  "notes": "Mods Library: see which of your mods are NSFW, with a list that shows them with the others, leaves them out, or shows nothing else.",
+  "version": "1.1.1.2",
+  "notes": "Mods that are in the game's folder already are added at once, without copying them back and forth, in the order the game had. DCMM shows how far it is, and nothing waits for it.",
   "published": "2026-12-29",
   "installer": {
-    "name": "DCMM-1.1.1.1-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1.1-setup.exe",
-    "size": 7046875,
-    "sha256": "c5566c97c4f700ed6ba6776a55836250cfebb854e4356c08cd72b7b193b7b29f"
+    "name": "DCMM-1.1.1.2-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1.2-setup.exe",
+    "size": 7073282,
+    "sha256": "513849ac548fddff9ae5d68bc1fb310d77d03f5e29a621c83a462d9dabd9e81f"
   },
-  "signature": "kIJpOtAgYGCly6kmIK+GVKK9b3ylSfsqYLZrAnoUIfCbklS3ETm2IeUzWdA9shManhz6k9vWKJb+bonCr8L4DQ=="
+  "signature": "+WzFBlC9TnKEi3FoEZQqz1KuNp6NX1iNLw1usqEDzZmn+F+xg54BGQ4RlaYnSMCDHIocwc1+ffRZTUg8SZdSCw=="
 }
