@@ -222,7 +222,7 @@ fn same_drive(from: &Path, to: &Path) -> bool {
 
 /// Copies one file in pieces, keeping its modification time: the deploy
 /// manifest recognizes a mod's version by size and time.
-fn copy_file(from: &Path, to: &Path, report: &mut dyn FnMut(u64) -> bool) -> Result<bool> {
+pub(crate) fn copy_file(from: &Path, to: &Path, report: &mut dyn FnMut(u64) -> bool) -> Result<bool> {
     let mut source = fs::File::open(from).ctx("open", from)?;
     let meta = source.metadata().ctx("inspect", from)?;
     let mut target = fs::File::create(to).ctx("create", to)?;

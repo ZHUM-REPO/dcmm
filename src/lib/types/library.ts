@@ -351,6 +351,25 @@ export interface LibraryState {
   waitingForGame: boolean;
 }
 
+/** How far mod files of the game's folder are on their way into the library. */
+export interface TakingStep {
+  /** They are brought, or held against the game's own files. */
+  step: "files" | "look";
+  /** How many mods are done, and of how many. */
+  done: number;
+  of: number;
+  bytes: number;
+  total: number;
+}
+
+/** What became of them. */
+export interface TakenOver {
+  library: LibraryState;
+  taken: number;
+  /** The name of a file, and why it stays what it was. */
+  failed: [string, string][];
+}
+
 /** A profile ready to be shared. */
 export interface SharedCode {
   name: string;

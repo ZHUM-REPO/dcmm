@@ -551,6 +551,13 @@ input[type="color"] {
   animation: slide 1.1s ease-in-out infinite;
 }
 
+/* How far files are on their way, below what was pressed for it. */
+.taking {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
 @keyframes slide {
   from {
     transform: translateX(-110%);

@@ -479,6 +479,33 @@ try {
     expect((await page.locator(".statusbar").innerText()).includes("Mods on when launched from DCMM"), "nothing was changed");
   });
   await page.context().close();
+  page = await openApp(browser, "?welcome&unmanaged=3&slowtake&slowsave=6000", problems);
+  await check("setup: big files on their way into the library show how far they are, and nobody has to wait for them", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    for (let i = 0; i < 3; i += 1) await setup.locator('button:has-text("Next")').click();
+    await setup.locator('button:has-text("Add all to the library")').click();
+    await setup.locator('.taking:has-text("Adding to the library: 2 of 3")').waitFor();
+    const said = await setup.locator(".taking").innerText();
+    expect(/2 of 3 · [\d.]+ MB of 227 MB\. You can go on meanwhile\./.test(said), said);
+    const at = Number(await setup.locator('.taking [role="progressbar"]').getAttribute("aria-valuenow"));
+    expect(at >= 7 && at < 100, `the bar goes along: ${at}`);
+    // Also while a save takes long.
+    const from = Date.now();
+    await setup.locator('button:has-text("Skip the setup")').click();
+    await setup.waitFor({ state: "detached" });
+    expect(Date.now() - from < 3000, `the setup closed after ${Date.now() - from} ms`);
+    // The page behind it shows the same, until they are there.
+    const notice = page.locator('.notice:has-text("unrecognized files")');
+    await notice.locator('.taking:has-text("Comparing with the game\'s own files: 1 of 2")').waitFor();
+    await page.locator('.notice:has-text("1 unrecognized file")').waitFor();
+    expect((await page.locator(".taking").count()) === 0, "nothing is on its way any more");
+    const told = await page.locator(".toast").allInnerTexts();
+    expect(told.some((t) => t.includes("One file was not added and stays in the game's folder: pak11_dir.vpk (this is not a VPK file")), told.join(" | "));
+    await toLibraryList(page);
+    const names = await rowNames();
+    expect(names.includes("pak07") && names.includes("pak08"), `the others are in the library: ${names}`);
+  });
+  await page.context().close();
   page = await openApp(browser, "?welcome&nogame&offline", problems);
   await check("setup: without the game and offline it goes on, and says once what is missing", async () => {
     const setup = page.locator(".modal:has(.setup-steps)");

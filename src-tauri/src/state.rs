@@ -21,9 +21,13 @@ use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
 use serde::Serialize;
 use std::collections::BTreeSet;
+use std::future::Future;
+use std::ops::{Deref, DerefMut};
+use std::panic::Location;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 pub type SharedManager = Arc<Mutex<Manager>>;
@@ -92,6 +96,8 @@ pub struct AppState {
     pub unread: Mutex<BTreeSet<&'static str>>,
     /// Held while match data is looked for and given on.
     pub match_data: tokio::sync::Mutex<()>,
+    /// Held during a first look at mods or at the game's tables.
+    pub looking: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
     /// The plugins somebody added.
@@ -102,29 +108,79 @@ pub struct AppState {
     pub log_dir: PathBuf,
 }
 
+/// Who has the library, and since when.
+static HELD: Mutex<Option<(&'static Location<'static>, Instant)>> = Mutex::new(None);
+/// Whoever has it for longer than this is named in the log.
+const LONG: Duration = Duration::from_secs(5);
+
+fn held() -> MutexGuard<'static, Option<(&'static Location<'static>, Instant)>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Who has had the library for so long that others notice, and since when.
+pub fn busy_since() -> Option<(&'static Location<'static>, Instant)> {
+    held().filter(|(_, since)| since.elapsed() > LONG)
+}
+
+/// The library, for as long as somebody works with it.
+pub struct Library<'a>(MutexGuard<'a, Manager>);
+
+impl Deref for Library<'_> {
+    type Target = Manager;
+    fn deref(&self) -> &Manager {
+        &self.0
+    }
+}
+
+impl DerefMut for Library<'_> {
+    fn deref_mut(&mut self) -> &mut Manager {
+        &mut self.0
+    }
+}
+
+impl Drop for Library<'_> {
+    fn drop(&mut self) {
+        let had = held().take();
+        if let Some((who, since)) = had.filter(|(_, since)| since.elapsed() > LONG) {
+            log::info!("the library was busy for {} s, with {who}", since.elapsed().as_secs());
+        }
+    }
+}
+
 /// Locks the manager. A panic while the lock was held must not make every
 /// later command fail, so a poisoned lock is recovered (and logged).
 ///
 /// The library can be busy for as long as a big mod is unpacked. So neither
 /// the thread that draws the window waits for it, nor a task (they share a few
 /// threads, and with them the network): those use [`AppState::run`] or [`ask`].
-pub fn lock(manager: &SharedManager) -> MutexGuard<'_, Manager> {
+#[track_caller]
+pub fn lock(manager: &SharedManager) -> Library<'_> {
+    lock_for(manager, Location::caller())
+}
+
+/// [`lock`], for `who`.
+fn lock_for<'a>(manager: &'a SharedManager, who: &'static Location<'static>) -> Library<'a> {
     if window_thread::is_here() {
         log::warn!("the window waits for the library, and stands still while it is busy");
         debug_assert!(false, "asked on the window's thread");
     }
-    manager.lock().unwrap_or_else(|poisoned| {
+    let guard = manager.lock().unwrap_or_else(|poisoned| {
         log::error!("library lock was poisoned by an earlier panic; continuing");
         poisoned.into_inner()
-    })
+    });
+    *held() = Some((who, Instant::now()));
+    Library(guard)
 }
 
 /// Asks the library something from a task. `None`: that crashed, and the log
 /// says where.
-pub async fn ask<T: Send + 'static>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> T + Send + 'static) -> Option<T> {
-    let manager = manager.clone();
-    let asked = tauri::async_runtime::spawn_blocking(move || f(&mut lock(&manager))).await;
-    asked.inspect_err(|e| log::error!("a question to the library crashed: {e}")).ok()
+#[track_caller]
+pub fn ask<T: Send + 'static>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> T + Send + 'static) -> impl Future<Output = Option<T>> + Send + 'static {
+    let (manager, who) = (manager.clone(), Location::caller());
+    async move {
+        let asked = tauri::async_runtime::spawn_blocking(move || f(&mut lock_for(&manager, who))).await;
+        asked.inspect_err(|e| log::error!("a question to the library crashed: {e}")).ok()
+    }
 }
 
 impl AppState {
@@ -137,28 +193,40 @@ impl AppState {
     }
 
     /// Runs a (blocking) library operation off the async runtime.
-    pub async fn run<T, F>(&self, f: F) -> CmdResult<T>
+    #[track_caller]
+    pub fn run<T, F>(&self, f: F) -> impl Future<Output = CmdResult<T>> + Send + 'static
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Manager) -> dcmm_core::Result<T> + Send + 'static,
+    {
+        self.run_for(Location::caller(), f)
+    }
+
+    fn run_for<T, F>(&self, who: &'static Location<'static>, f: F) -> impl Future<Output = CmdResult<T>> + Send + 'static
     where
         T: Send + 'static,
         F: FnOnce(&mut Manager) -> dcmm_core::Result<T> + Send + 'static,
     {
         let manager = self.manager.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut guard = lock(&manager);
-            f(&mut guard).inspect_err(|_| guard.take_back())
-        })
-        .await
-        .map_err(CmdError::internal)?
-        .map_err(CmdError::from)
+        async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                let mut guard = lock_for(&manager, who);
+                f(&mut guard).inspect_err(|_| guard.take_back())
+            })
+            .await
+            .map_err(CmdError::internal)?
+            .map_err(CmdError::from)
+        }
     }
 
     /// Runs a library change, applies it to the game folder when auto-apply
     /// is on, and returns the fresh library snapshot.
-    pub async fn change<F>(&self, f: F) -> CmdResult<LibraryState>
+    #[track_caller]
+    pub fn change<F>(&self, f: F) -> impl Future<Output = CmdResult<LibraryState>> + Send + 'static
     where
         F: FnOnce(&mut Manager) -> dcmm_core::Result<()> + Send + 'static,
     {
-        self.run(move |m| {
+        self.run_for(Location::caller(), move |m| {
             let done = f(m);
             if done.is_err() {
                 // It may have got half way: the game gets what was done.
@@ -167,7 +235,32 @@ impl AppState {
             let apply_error = apply_if_auto(m);
             done.map(|()| snapshot(m, apply_error))
         })
-        .await
+    }
+
+    /// A first look at these mods, and at the tables of a new version of the
+    /// game. It reads a lot, and leaves the library to others meanwhile. What
+    /// is asked about them after that takes no time. `said` hears how many of
+    /// the mods are done.
+    pub async fn look_first(&self, ids: Vec<String>, mut said: impl FnMut(usize) + Send + 'static) {
+        let _alone = self.looking.lock().await;
+        let wanted = ids.clone();
+        let Some(mut look) = ask(&self.manager, move |m| m.first_look(&wanted)).await.flatten() else {
+            ask(&self.manager, move |m| m.no_longer_unseen(&ids)).await;
+            return;
+        };
+        let looked = tauri::async_runtime::spawn_blocking(move || {
+            look.look(&mut said);
+            look
+        });
+        match looked.await {
+            Ok(look) => {
+                ask(&self.manager, |m| m.learn(look)).await;
+            }
+            Err(e) => {
+                log::error!("the first look at mods crashed: {e}");
+                ask(&self.manager, move |m| m.no_longer_unseen(&ids)).await;
+            }
+        }
     }
 }
 

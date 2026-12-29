@@ -1,6 +1,6 @@
 # DCMM: design notes
 
-Deadlock Custom Mod Manager (DCMM), version 1.1.1.1. This file records what was
+Deadlock Custom Mod Manager (DCMM), version 1.1.1.2. This file records what was
 built, the decisions behind it, how it was checked, and what is still open.
 What DCMM can do is in the [guide](GUIDE.md), how to build it in
 [DEVELOPMENT.md](DEVELOPMENT.md), and what each version brought in
@@ -74,6 +74,8 @@ src/ (React)  --invoke-->  src-tauri/src/commands  --calls-->  crates/dcmm-core
 | A crash of DCMM is noticed by a file that is there while it runs, together with the Windows session | After a shutdown the file is still there, too; the session tells the two apart, and nobody is asked about a crash that was none. |
 | The window's page is loaded again when it crashes (`services/page.rs`) | The web view draws it in a process of its own, so DCMM goes on without it. An empty window helps nobody; a page that crashes four times in a minute is left alone, so that it does not go round for ever. |
 | Nothing that can wait runs on the thread that draws the window, and no task waits for the library (`services/opening.rs`, `services/window_thread.rs`, `state::ask`) | DCMM stands still until such a command is done: Windows with a question about a link, the library while a big mod is unpacked. Tasks share a few threads, and with them the network. A test keeps the list of the commands that may run on the window's thread. |
+| What takes long needs nothing of the library while it goes on (`manager/taking.rs`, `checking.rs::FirstLook`), and `state::lock` remembers who has it | Copying big mods, or holding them against the game's files, can take minutes on a slow drive, and everybody else waited: a setting that was to be saved, the button that closes the setup. The files are brought to a folder of their own first, and a copy of the checker looks at them; the library only takes over the result. If somebody holds it for long all the same, the log names the place in the code. |
+| Mods found in the game's folder stay there when they are taken over | The game goes on loading them whatever happens, nothing is copied back, and they keep the order they had. |
 | The first thing the window's page loads needs nothing else of it (`src/lib/early.ts`) | What shows errors is part of the page. If loading it breaks, nobody would hear why the window is empty, and it has no button to close it. The net says it in the window and in the log, and makes a report. |
 | The data folder is locked while DCMM is open (`services/alone.rs`) | The single-instance plugin finds a DCMM that runs by a name Windows keeps for each account and for each kind of rights. Beside one that was started as administrator a second one opened, and both wrote the same library. The system gives the lock back however DCMM ends. |
 | MIT licence, no code from the original | Deadlock Mod Manager is GPL-3.0. DCMM is an independent implementation. |
@@ -104,11 +106,11 @@ that is thrown away, an error that is caught and forgotten.
 
 | Check | Result |
 |---|---|
-| `cargo test -p dcmm-core` | 704 tests pass (703 without RAR support) |
+| `cargo test -p dcmm-core` | 708 tests pass (707 without RAR support) |
 | `cargo test -p dcmm` | 111 tests pass, 1 live test on request |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `npm run lint` and `npm run build` (types, bundle) | clean |
-| `npm run test:ui` | 402 interface checks pass |
+| `npm run test:ui` | 403 interface checks pass |
 
 All of it runs on GitHub for every version, which also builds the Windows
 program with Microsoft's compiler, starts it and waits until it is up.

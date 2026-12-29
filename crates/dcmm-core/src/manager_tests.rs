@@ -1041,15 +1041,127 @@ fn unmanaged_vpks_are_respected_and_can_be_imported() {
 
     let imported = w.manager.import_unmanaged(&["pak05_dir.vpk".to_string()]).unwrap();
     assert_eq!(imported[0].name, "Imported pak05");
-    assert!(!addons.join("pak05_dir.vpk").exists(), "original was taken over");
+    // The game has the same files in the same places, and now they are DCMM's.
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "AAA"), ("pak05_dir.vpk", "manual")]));
+    let status = w.manager.deploy_status().unwrap();
+    assert!(status.unmanaged.is_empty() && status.deployed == 2, "{status:?}");
+    // What it had before the other still comes first.
     w.manager.deploy().unwrap();
-    assert_eq!(
-        w.deployed(),
-        pairs(&[("pak01_dir.vpk", "manual"), ("pak02_dir.vpk", "AAA")])
-    );
-    assert!(w.manager.deploy_status().unwrap().unmanaged.is_empty());
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "AAA"), ("pak02_dir.vpk", "manual")]));
+    assert!(w.manager.deploy_status().unwrap().in_sync);
     assert!(w.manager.import_unmanaged(&["pak01_dir.vpk".to_string()]).is_err(), "managed file");
     assert!(w.manager.import_unmanaged(&["../x.vpk".to_string()]).is_err());
+}
+
+/// A VPK in the game's folder whose file is in a numbered file beside it.
+fn put_by_hand(w: &World, slot: u8, content: &str, chunk: bool) -> String {
+    let addons = w.game.addons();
+    fs::create_dir_all(&addons).unwrap();
+    let whole = build_vpk(&[("same.txt", content.as_bytes())]);
+    let name = format!("pak{slot:02}_dir.vpk");
+    if chunk {
+        // The content moves out: the entry names file 0 instead of the VPK itself.
+        let end = whole.len() - content.len();
+        let mut dir = whole[..end].to_vec();
+        let at = dir.windows(2).rposition(|w| w == [0xff, 0x7f]).unwrap();
+        dir[at..at + 2].copy_from_slice(&0u16.to_le_bytes());
+        fs::write(addons.join(&name), dir).unwrap();
+        fs::write(addons.join(format!("pak{slot:02}_000.vpk")), content).unwrap();
+    } else {
+        fs::write(addons.join(&name), whole).unwrap();
+    }
+    name
+}
+
+#[test]
+fn mods_taken_over_stay_in_place_and_in_the_order_the_game_had() {
+    let mut w = World::new();
+    // Two that are on already, at 1 and 2; one is off.
+    let one = w.install("One", &[("one.txt", b"1")]);
+    let off = w.install("Off", &[("off.txt", b"0")]);
+    let two = w.install("Two", &[("two.txt", b"2")]);
+    w.manager.set_enabled(&off.id, false).unwrap();
+    w.manager.reorder(&[one.id.clone(), off.id.clone(), two.id.clone()]).unwrap();
+    w.manager.deploy().unwrap();
+    // By hand: at 4, 7 (with a numbered file) and 9, all with the same file in them.
+    let names: Vec<String> = [(4, "four", false), (7, "seven", true), (9, "nine", false)].iter().map(|(slot, what, chunk)| put_by_hand(&w, *slot, what, *chunk)).collect();
+    let places = |w: &World| {
+        let mut all: Vec<(String, Vec<u8>)> = util::entries(&w.game.addons()).into_iter().filter(|e| e.path().extension().is_some_and(|x| x == "vpk")).map(|e| (e.file_name().to_string_lossy().into_owned(), fs::read(e.path()).unwrap())).collect();
+        all.sort();
+        all
+    };
+    let before = places(&w);
+
+    // Whichever is asked for first.
+    let taken = w.manager.import_unmanaged(&[names[2].clone(), names[0].clone(), names[1].clone()]).unwrap();
+    let id = |slot: &str| taken.iter().find(|m| m.name.ends_with(slot)).unwrap().id.clone();
+    let order: Vec<String> = w.manager.profiles().active().entries.iter().map(|e| e.mod_id.clone()).collect();
+    assert_eq!(order, [one.id.clone(), off.id, two.id, id("04"), id("07"), id("09")]);
+    assert_eq!(places(&w), before, "nothing changed for the game");
+    assert_eq!(taken.iter().find(|m| m.name.ends_with("07")).unwrap().units[0].chunks.len(), 1);
+    assert!(w.manager.deploy_status().unwrap().unmanaged.is_empty());
+
+    // "Apply" moves them up; the first of the three still wins.
+    let report = w.manager.deploy().unwrap();
+    assert_eq!((report.renamed, report.linked, report.copied, report.removed), (3, 0, 0, 0), "nothing is written again: {report:?}");
+    let conflicts = w.manager.conflicts().unwrap();
+    assert!(!conflicts.is_empty() && conflicts.iter().all(|c| c.winner == id("04") || c.winner == id("07")), "{conflicts:?}");
+    // Off: its files leave the game, also the numbered one.
+    w.manager.set_enabled(&id("07"), false).unwrap();
+    w.manager.deploy().unwrap();
+    assert_eq!(places(&w).len(), 4);
+    assert!(util::entries(&w.manager.paths.tmp_dir()).is_empty(), "nothing is left behind");
+}
+
+#[test]
+fn a_file_that_changes_or_is_no_vpk_is_not_taken_over() {
+    let mut w = World::new();
+    let addons = w.game.addons();
+    let good = put_by_hand(&w, 3, "good", false);
+    fs::write(addons.join("pak05_dir.vpk"), b"not a vpk").unwrap();
+
+    // Somebody writes another one there while DCMM reads it.
+    let one = w.manager.taking(std::slice::from_ref(&good)).unwrap().remove(0);
+    assert_eq!((one.name.as_str(), one.size), ("pak03_dir.vpk", fs::metadata(addons.join(&good)).unwrap().len()));
+    let mut said = 0;
+    one.bring(&mut |bytes| said = bytes).unwrap();
+    assert_eq!(said, one.size);
+    fs::write(addons.join(&good), build_vpk(&[("same.txt", b"another, longer one")])).unwrap();
+    let e = w.manager.take_over(&one).unwrap_err().to_string();
+    assert!(e.contains("was changed or taken away"), "{e}");
+    one.done();
+    assert!(w.manager.mods().is_empty());
+
+    // What is no VPK stays where it is, and nothing of it is in the library.
+    assert!(w.manager.import_unmanaged(&["pak05_dir.vpk".into()]).is_err());
+    assert!(addons.join("pak05_dir.vpk").is_file() && w.manager.mods().is_empty());
+    let mut left = w.manager.deploy_status().unwrap().unmanaged;
+    left.sort();
+    assert_eq!(left, ["pak03_dir.vpk", "pak05_dir.vpk"]);
+
+    // The one that changed can be taken over now, also as a copy of its own.
+    let copies = Settings { deploy_method: crate::model::DeployMethod::Copy, ..w.manager.settings().clone() };
+    w.manager.update_settings(copies).unwrap();
+    let taken = w.manager.import_unmanaged(std::slice::from_ref(&good)).unwrap().remove(0);
+    let own = w.manager.paths.mod_dir(&taken.id).join(&taken.units[0].file);
+    let bytes = fs::read(addons.join(&good)).unwrap();
+    assert_eq!(fs::read(&own).unwrap(), bytes);
+    fs::write(addons.join(&good), b"somebody else's").unwrap();
+    assert_eq!(fs::read(&own).unwrap(), bytes, "two files, not two names of one");
+}
+
+#[test]
+fn a_numbered_file_that_does_not_belong_goes_with_the_rest() {
+    let mut w = World::new();
+    let addons = w.game.addons();
+    // The VPK needs no numbered file, but there is one.
+    let name = put_by_hand(&w, 6, "six", false);
+    fs::write(addons.join("pak06_000.vpk"), b"left over").unwrap();
+    let taken = w.manager.import_unmanaged(std::slice::from_ref(&name)).unwrap().remove(0);
+    assert!(taken.units[0].chunks.is_empty());
+    assert!(!addons.join("pak06_000.vpk").exists() && !addons.join(&name).exists());
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "six")]));
 }
 
 #[test]
@@ -3150,6 +3262,15 @@ fn lang(lines: &[(&str, &str)]) -> Vec<u8> {
 }
 
 /// The lines of a text file inside a deployed VPK.
+/// A first look, the way the shell does it. Returns what was said meanwhile.
+fn look_first(w: &mut World, ids: &[String]) -> Vec<usize> {
+    let mut said = Vec::new();
+    let mut look = w.manager.first_look(ids).unwrap();
+    look.look(&mut |i| said.push(i));
+    w.manager.learn(look);
+    said
+}
+
 fn deployed_lines(vpk: &Path, path: &str) -> Vec<(String, String)> {
     let files = crate::vpk::read_files(vpk, &[], |p| p == path, 1 << 20).unwrap();
     let parsed = crate::langfile::parse(&files[0].1).unwrap();
@@ -3174,7 +3295,7 @@ fn an_outdated_table_gets_the_games_new_rows_and_keeps_the_mods_changes() {
     let first = object(&[("test_a", row(6, "a.vmdl", "particles/old.vpcf")), ("test_b", row(6, "b.vmdl", "particles/old.vpcf"))]);
     update(&w, 9001, &first);
     // DCMM looks at each version, also before there is a mod with a table.
-    w.manager.note_tables();
+    look_first(&mut w, &[]);
     assert!(w.manager.paths.tables_dir().join("scripts+heroes.vdata_c").is_file());
 
     // A mod for this version: another model for A, which it brings along, and
@@ -3232,7 +3353,7 @@ fn the_changes_of_several_mods_to_a_table_are_put_together() {
         fs::write(w.game.citadel().join("steam.inf"), format!("ClientVersion={build}\r\nVersionDate=Jan 01 2027\r\n")).unwrap();
     };
     update(&w, 9001, &table([1, 1], [1, 1]));
-    w.manager.note_tables();
+    look_first(&mut w, &[]);
     // Both change A's speed, and each something else. The first also has a
     // file of its own that both have.
     let one = w.install("One", &[(HEROES, &compiled(&table([5, 5], [1, 1])))]);
@@ -3281,6 +3402,47 @@ fn the_changes_of_several_mods_to_a_table_are_put_together() {
     assert_eq!(in_game(&mut w), [[5, 5], [2, 7]]);
     combine(&mut w, false);
     assert_eq!(in_game(&mut w), [[5, 5], [2, 1]]);
+}
+
+#[test]
+fn nothing_is_said_about_a_mod_from_the_games_folder_before_its_first_look() {
+    use crate::health::HealthStatus;
+    let mut w = World::new();
+    let names = "resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt";
+    let game_file = w.game.citadel().join(names);
+    fs::create_dir_all(game_file.parent().unwrap()).unwrap();
+    fs::write(&game_file, lang(&[("hero_a:n", "A"), ("hero_new:n", "New")])).unwrap();
+    let skin = w.install("Skin", &[("models/x.vmdl_c", b"skin")]);
+    let addons = w.game.addons();
+    fs::create_dir_all(&addons).unwrap();
+    fs::write(addons.join("pak04_dir.vpk"), build_vpk(&[(names, &lang(&[("hero_a:n", "Renamed")]))])).unwrap();
+    let one = w.manager.taking(&["pak04_dir.vpk".into()]).unwrap().remove(0);
+    one.bring(&mut |_| ()).unwrap();
+    let old = w.manager.take_over(&one).unwrap();
+    one.done();
+    let said = |w: &mut World| -> Vec<(String, HealthStatus)> { w.manager.mod_health().into_iter().map(|h| (h.mod_id, h.status)).collect() };
+
+    // Somebody else asks while it is not looked at yet, or while it is.
+    assert_eq!(said(&mut w), [(skin.id.clone(), HealthStatus::Works)]);
+    let mut look = w.manager.first_look(std::slice::from_ref(&old.id)).unwrap();
+    let mut steps = Vec::new();
+    look.look(&mut |i| steps.push(i));
+    assert_eq!(steps, [0, 1]);
+    assert_eq!(said(&mut w).len(), 1);
+    // Then the library knows what was found, without a look of its own.
+    w.manager.learn(look);
+    let mut all = said(&mut w);
+    all.sort_by_key(|(id, _)| *id == skin.id);
+    assert_eq!(all, [(old.id.clone(), HealthStatus::Fixable), (skin.id, HealthStatus::Works)]);
+
+    // One that did not get to its end: it is looked at like any other.
+    fs::write(addons.join("pak09_dir.vpk"), build_vpk(&[("y.txt", b"y")])).unwrap();
+    let one = w.manager.taking(&["pak09_dir.vpk".into()]).unwrap().remove(0);
+    one.bring(&mut |_| ()).unwrap();
+    let new = w.manager.take_over(&one).unwrap();
+    assert_eq!(said(&mut w).len(), 2);
+    w.manager.no_longer_unseen(std::slice::from_ref(&new.id));
+    assert_eq!(said(&mut w).len(), 3);
 }
 
 #[test]

@@ -147,11 +147,12 @@ impl Manager {
         let new_fonts = match &from {
             InstallFrom::File(path) => fonts::beside(path),
             InstallFrom::Parts(_, files) => fonts::read(files),
-            InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
+            InstallFrom::Ready(_) | InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
         };
         let extracted = match from {
             InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Parts(parts, _) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Ready(path) => archive::link_vpk(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Build(part, _) => archive::copy_vpk_parts(std::slice::from_ref(part), &tmp.join("extract"), Limits::default())?,
         };
@@ -537,46 +538,6 @@ impl Manager {
             .unwrap_or(base)
     }
 
-    /// Takes over VPKs that were placed in the addons folder by hand: they
-    /// become regular library mods and the originals are removed.
-    pub fn import_unmanaged(&mut self, file_names: &[String]) -> Result<Vec<InstalledMod>> {
-        let game = self.game()?;
-        let addons = game.addons();
-        let manifest = deploy::load_manifest(&addons);
-        let unmanaged = deploy::unmanaged_files(&addons, &manifest);
-        let mut imported = Vec::new();
-        for name in file_names {
-            if !unmanaged.contains(name) {
-                return Err(Error::invalid(format!(
-                    "{name} is not an unmanaged VPK in the addons folder"
-                )));
-            }
-            let source = addons.join(name);
-            let slot = deploy::slot_of(name).unwrap_or(0);
-            let meta = ModMeta {
-                name: format!("Imported pak{slot:02}"),
-                source: Some(ModSource::Local {
-                    original_path: source.display().to_string(),
-                }),
-                ..ModMeta::default()
-            };
-            let chunks = deploy::unmanaged_chunks(&addons, &manifest, slot);
-            let installed = self.install(&source, meta, None)?;
-            // Remove the originals (directory file and its chunks).
-            util::remove_file_if_exists(&source)?;
-            for chunk in &chunks {
-                util::remove_file_if_exists(&addons.join(chunk))?;
-            }
-            log::info!(
-                "took over {name} from the addons folder as mod \"{}\" ({})",
-                installed.name,
-                installed.id
-            );
-            imported.push(installed);
-        }
-        Ok(imported)
-    }
-
     /// The VPKs in the addons folder that DCMM did not put there, with what
     /// can be told about each from its files (for reviewing them).
     pub fn unmanaged_details(&mut self) -> Result<Vec<UnmanagedFile>> {
@@ -836,6 +797,8 @@ pub(super) enum InstallFrom<'a> {
     /// VPKs chosen by hand, in order, with their names in the mod.
     /// The second: fonts that go with them.
     Parts(&'a [(String, PathBuf)], &'a [PathBuf]),
+    /// A bare VPK that waits, with its chunks, in a folder of DCMM's own.
+    Ready(&'a Path),
     /// VPKs from DCMM's own storage, for a mod made out of others.
     Own(&'a [archive::VpkPart]),
     /// The VPK of a mod that is being made, with its name in the mod, and
@@ -847,7 +810,7 @@ impl InstallFrom<'_> {
     /// The path errors and the log name.
     fn origin(&self) -> PathBuf {
         match self {
-            InstallFrom::File(path) => path.to_path_buf(),
+            InstallFrom::File(path) | InstallFrom::Ready(path) => path.to_path_buf(),
             InstallFrom::Parts(parts, _) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
             InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
             InstallFrom::Build(_, origin) => origin.to_path_buf(),

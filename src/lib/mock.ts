@@ -87,6 +87,7 @@ import type {
   LaunchOptions,
   Link,
   LibraryState,
+  TakenOver,
   LinkSuggestion,
   LocalAccount,
   LocalModRequest,
@@ -3416,17 +3417,34 @@ const commands: Record<string, (args: Args) => unknown> = {
     missingNames.delete(target.name);
     return changed();
   },
-  import_unmanaged: (a: { files: string[] }) => {
-    // Like the real backend: each stray VPK becomes a local mod at the end of the load order.
-    const taken = unmanaged.filter((f) => a.files.includes(f));
-    unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !a.files.includes(f)));
+  import_unmanaged: async (a: { files: string[] }): Promise<TakenOver> => {
+    // Like the real backend: each stray VPK becomes a local mod and stays where the game has it. ?slowtake: big ones on a slow drive.
+    const sizeOf = (name: string) => UNMANAGED_DETAILS[name]?.size ?? 1_000_000;
+    const chosen = unmanaged.filter((f) => a.files.includes(f));
+    const total = chosen.reduce((sum, name) => sum + sizeOf(name), 0);
+    const failed = chosen.flatMap((name): [string, string][] => (UNMANAGED_DETAILS[name]?.problem ? [[name, UNMANAGED_DETAILS[name].problem ?? ""]] : []));
+    const taken = chosen.filter((name) => !failed.some(([other]) => other === name));
+    let bytes = 0;
+    for (const [done, name] of chosen.entries()) {
+      for (const part of [0, 0.5]) {
+        emit("library://taking", { step: "files", done, of: chosen.length, bytes: bytes + sizeOf(name) * part, total });
+        if (params.has("slowtake")) await delay(500);
+      }
+      bytes += sizeOf(name);
+    }
+    if (taken.length === 0 && failed.length > 0) throw { code: "vpk", message: failed[0][1] };
+    for (const done of taken.keys()) {
+      emit("library://taking", { step: "look", done, of: taken.length, bytes: total, total });
+      if (params.has("slowtake")) await delay(500);
+    }
+    unmanaged.splice(0, unmanaged.length, ...unmanaged.filter((f) => !taken.includes(f)));
     for (const file of taken) {
       const name = file.replace(/_dir\.vpk$/i, "");
       const mod = installed(70 + mods.length, name, "other", null, { source: { type: "local", originalPath: `D:\\SteamLibrary\\steamapps\\common\\Deadlock\\game\\citadel\\addons\\${file}` }, id: `local-${Date.now().toString(36)}-${mods.length}`, thumbnail: null, images: [] });
       mods = [...mods, mod];
       for (const p of profiles.profiles) p.entries.push({ modId: mod.id, enabled: p.id === profiles.active });
     }
-    return changed();
+    return { library: changed(), taken: taken.length, failed };
   },
   list_unmanaged: (): UnmanagedFile[] =>
     unmanaged.map((name) => ({
@@ -4461,8 +4479,8 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
   const handler = commands[command];
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
   await delay(latency > 0 ? 5 + roll() * latency : 30);
-  // ?slowsave: a busy disk.
-  if (params.has("slowsave") && /^(save_|network_save|patch_mod)/.test(command)) await delay(700);
+  // ?slowsave: a busy disk; with a number: how many milliseconds it takes.
+  if (params.has("slowsave") && /^(save_|network_save|patch_mod)/.test(command)) await delay(Number(params.get("slowsave")) || 700);
   // ?stuck=<command>: one that never answers.
   if (params.get("stuck") === command) await new Promise(() => {});
   if (flaky > 0 && !SURE.test(command) && roll() * 100 < flaky) throw { code: "network", message: `Preview: ${command} failed on purpose` };

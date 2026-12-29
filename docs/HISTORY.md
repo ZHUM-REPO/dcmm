@@ -4114,6 +4114,37 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.1.2: mods that are there already.** A friend of ZZ's started DCMM for the first time, with
+eight mods in the game's folder, and "Add all to the library" in the setup did not come to an end.
+His report was not there yet when this was made, so it is not known what took so long on his PC.
+Tried on a Windows computer of GitHub's with eight files of 750 MB together, the button of 1.1.1
+needed half a second; with an internet connection that swallows everything as well. What can take
+long was measured with the real game and eight real mods, and all of it is changed:
+
+- **Everything happened with the library held.** The files were copied into it, copied or linked back
+  into the game's folder, and then each mod was held against the game's own files: its models, tables,
+  layouts, and what its files name. On a slow drive that reads as much again as the mods are big.
+  Whoever wanted something of the library waited: also the setup, which saves a setting when it is
+  closed. Now the files are brought first (`Taking::bring`), which needs nothing of the library, and
+  the first look at them has a checker of its own (`FirstLook`), whose findings the library takes over
+  at the end. With those eight mods the library is held for two milliseconds at a time. Before, it
+  was three and a half seconds in one piece, on a fast disk.
+- **Nothing is copied that need not be.** On the same drive a file gets a second name. And the one in
+  the game's folder stays there: it goes into the list of what DCMM placed (`deploy::adopt`), so the
+  next "Apply" finds it in its place, or moves it up. Should DCMM be closed in the middle, the game
+  has every file it had.
+- **The order was the wrong way round.** Each mod went on top, so the last file of the folder came
+  first in the library, while for the game the lowest number wins. Each gets its place by its number
+  now, also between mods that are there already.
+- **A file that is no VPK** ended the whole thing with an error, each time again. It is left out and
+  named.
+- The look at the game's tables after an update of Deadlock was meant to come eight seconds after the
+  start, but the first list of the library already asked for it, so the window waited for it. Nothing
+  is read now when nothing is asked, and the look runs beside the library as well.
+- `state::lock` remembers who has the library (`file:line`). After five seconds that is in the log when
+  it is given back, and the watch that looks after the window names it while it still goes on. A report
+  written meanwhile has it, too.
+
 **1.1.1.1: NSFW mods in the library.** Asked for on 29 December with a picture of the Mods
 Library: which of the installed mods are NSFW?
 

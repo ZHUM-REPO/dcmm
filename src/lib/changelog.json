@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.1.1.2",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [
+      "Adding mods that are in the game's folder already shows how far it is, and you can go on with something else meanwhile. \"Skip the setup\" no longer waits for anything.",
+      "Such mods stay where the game has them and become DCMM's there. On the same drive nothing is copied, so it takes a moment even with big mods; on another drive each file is copied once instead of twice.",
+      "When DCMM's library is busy for long, the log says with what, so that a report shows it."
+    ],
+    "fixed": [
+      "\"Add all to the library\", in the setup and in the Mods Library, could take minutes on a slow drive or with big mods, with nothing but a turning wheel. The rest of DCMM waited for it as well.",
+      "Mods added from the game's folder came into the library in reverse order: where two of them change the same file, the other one won. They keep the order the game had.",
+      "One file in the game's folder that is no VPK kept all after it from being added. The others are added now, and DCMM says which one stays and why.",
+      "On its very first start, and after each update of Deadlock, DCMM read the game's tables before its window showed anything. It does that later now, beside everything else."
+    ]
+  },
+  {
     "version": "1.1.1.1",
     "date": "2026-12-30",
     "added": [
