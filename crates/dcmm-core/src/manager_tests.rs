@@ -3961,3 +3961,29 @@ fn the_live_view_is_made_of_the_top_bar_in_use() {
     w.manager.deploy().unwrap();
     assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "PLAIN")]));
 }
+
+#[test]
+fn an_installed_mod_can_be_nsfw_by_its_name() {
+    let mut w = World::new();
+    let plain = w.install("Noir Haze", &[("a.txt", b"a")]);
+    let named = w.install("Nude Haze (18+)", &[("b.txt", b"b")]);
+    let zip = w.zip_with("Lewd Lash", &[("c.txt", b"c")]);
+    let marked = w.manager.install(&zip, ModMeta { name: "Lewd Lash".into(), nsfw: true, ..ModMeta::default() }, None).unwrap();
+    assert!(!plain.nsfw && !named.nsfw && marked.nsfw);
+    assert_eq!(w.manager.nsfw_by_name(), vec![named.id.clone()], "the marked one needs no name for it");
+    // Somebody who names a mod anew says so as well.
+    w.manager.patch_mod(&plain.id, ModPatch { name: Some("Noir Haze NSFW".into()), ..ModPatch::default() }).unwrap();
+    w.manager.patch_mod(&named.id, ModPatch { name: Some("Haze".into()), ..ModPatch::default() }).unwrap();
+    assert_eq!(w.manager.nsfw_by_name(), vec![plain.id]);
+}
+
+#[test]
+fn marks_from_a_page_reach_mods_that_were_installed_without_one() {
+    let mut w = World::new();
+    let a = w.install("One", &[("a.txt", b"a")]);
+    let b = w.install("Two", &[("b.txt", b"b")]);
+    assert_eq!(w.manager.mark_nsfw(&[a.id.clone(), "gone".into()]).unwrap(), 1);
+    assert_eq!(w.manager.mark_nsfw(std::slice::from_ref(&a.id)).unwrap(), 0, "nothing new");
+    w.reopen();
+    assert!(w.manager.get_mod(&a.id).unwrap().nsfw && !w.manager.get_mod(&b.id).unwrap().nsfw, "it is kept");
+}

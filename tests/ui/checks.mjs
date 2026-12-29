@@ -2049,7 +2049,8 @@ try {
   await page.context().close();
 
   // ---- notes on a mod ---------------------------------------------------------
-  page = await openApp(browser, "", problems);
+  // The disk is slow here, so each time the window is opened again while they are still being saved.
+  page = await openApp(browser, "?slowsave", problems);
   await check("a mod's notes are kept, however its window is closed", async () => {
     await nav(page, "Mods Library");
     const notes = page.locator('[role="dialog"] textarea[placeholder^="Anything you want"]');
@@ -2069,7 +2070,12 @@ try {
       await close();
       await notes.waitFor({ state: "detached" });
       await open();
-      await soon(async () => (await notes.inputValue()) === `closed with ${way}`, `the notes after ${way}`);
+      // At once, and still there when they are saved.
+      for (const wait of [0, 1000]) {
+        await page.waitForTimeout(wait);
+        const there = await notes.inputValue();
+        expect(there === `closed with ${way}`, `${wait} ms after ${way} the notes are "${there}"`);
+      }
       await close();
       await notes.waitFor({ state: "detached" });
     }
@@ -4017,6 +4023,75 @@ try {
     await page.locator('.modal button:has-text("Remove")').last().click();
     await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 12);
     expect((await select.inputValue()) === "", "back to all heroes");
+  });
+  await page.context().close();
+
+  // ---- NSFW mods in the library -----------------------------------------------------------
+  page = await openApp(browser, "?nsfwmods&downloads", problems);
+  await check("library: NSFW mods are listed with the others, alone, or left out, and a name can say it as well", async () => {
+    await nav(page, "Mods Library");
+    const names = async () => (await page.locator(".mod-card .mod-name").allInnerTexts()).map((t) => t.trim());
+    const list = page.locator(".toolbar .nsfw-list");
+    const button = list.locator("> button");
+    const choice = (label) => list.locator(`[role="menuitemradio"]:has-text("${label}")`);
+    const choose = async (label) => {
+      await button.click();
+      await choice(label).click();
+      expect((await button.innerText()).trim() === label, `the list says "${await button.innerText()}"`);
+    };
+    const all = await names();
+    expect((await button.innerText()).trim() === "NSFW Shown" && all.length === 10, `with the others at first: ${all}`);
+    await button.click();
+    const about = (await choice("NSFW Only").innerText()).replace(/\s+/g, " ");
+    expect(about.includes("2 mods, nothing else, pictures blurred"), `it says how many there are: ${about}`);
+    await choice("NSFW Only").click();
+    const nsfw = ["Midnight Haze", "Velvet Vindicta NSFW"];
+    expect((await names()).join() === nsfw.join(), `alone: ${await names()}`);
+    // One of them is switched off, which is no reason to show its picture.
+    const blurs = await page.locator(".mod-card .thumb-blur img").evaluateAll((all) => all.map((img) => getComputedStyle(img).filter));
+    expect(blurs.length === 2 && blurs.every((f) => f.includes("blur(")) && (await page.locator(".mod-card.off").count()) === 1, `both pictures are blurred, as in the store: ${blurs}`);
+    await page.locator('.library-note:has-text("Showing 2 of 10.")').waitFor();
+    // It goes together with the other filters, and stays while DCMM is open.
+    await page.locator('.toolbar select[aria-label="Hero"]').selectOption({ label: "Vindicta (1)" });
+    expect((await names()).join() === nsfw[1], `with a hero: ${await names()}`);
+    await page.locator('.toolbar select[aria-label="Hero"]').selectOption({ label: "All heroes" });
+    await nav(page, "Dashboard");
+    await nav(page, "Mods Library");
+    expect((await names()).join() === nsfw.join() && (await button.innerText()).trim() === "NSFW Only", "still alone after a look at another page");
+    // The window of a mod says which of the two it is.
+    for (const [name, badge] of [[nsfw[0], "NSFW"], [nsfw[1], "NSFW?"]]) {
+      await page.locator(`.mod-card .mod-name:has-text("${name}")`).click();
+      const badges = (await page.locator("[role=dialog] .installed-head .badge").allInnerTexts()).map((t) => t.trim());
+      expect(badges.filter((t) => t.startsWith("NSFW")).join() === badge, `${name}: ${badges}`);
+      await page.keyboard.press("Escape");
+      await page.locator("[role=dialog]").waitFor({ state: "detached" });
+    }
+    // A download has a picture as well.
+    await nav(page, "Downloads");
+    const row = (name) => page.locator(`.dl-row:has-text("${name}") .thumb`).first().getAttribute("class");
+    expect((await row("Velvet Night Seven")).includes("thumb-blur") && !(await row("Gilded Showman Lash")).includes("thumb-blur"), `${await row("Velvet Night Seven")}, ${await row("Gilded Showman Lash")}`);
+    await nav(page, "Mods Library");
+    // Left out of the list only: every mod stays on.
+    const enabled = async () => (await page.locator(".page-head").innerText()).match(/(\d+) mods?, (\d+) enabled/)?.[0];
+    const before = await enabled();
+    await choose("NSFW Hidden");
+    expect((await names()).join() === all.filter((n) => !nsfw.includes(n)).join(), `left out: ${await names()}`);
+    expect(!!before && (await enabled()) === before, `${before}, then ${await enabled()}`);
+    await page.click('.toolbar button:has-text("Reset")');
+    expect((await names()).join() === all.join() && (await button.innerText()).trim() === "NSFW Shown", "Reset lists them again");
+    // Names count as the settings say.
+    await settingsSection(page, "Privacy & Content");
+    await page.click('[role=switch][aria-label="Treat mods that are NSFW by their name the same way"]');
+    await nav(page, "Mods Library");
+    await choose("NSFW Only");
+    expect((await names()).join() === nsfw[0], `only the marked one: ${await names()}`);
+  });
+  await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("library: without NSFW mods there is no list for them", async () => {
+    await nav(page, "Mods Library");
+    await page.locator(".mod-card").first().waitFor();
+    expect((await page.locator(".toolbar .nsfw-list").count()) === 0, "nothing to choose");
   });
   await page.context().close();
 

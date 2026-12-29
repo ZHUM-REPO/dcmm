@@ -117,6 +117,21 @@ impl Manager {
         Ok(updated)
     }
 
+    /// Marks mods as NSFW whose pages say so now. A mark never goes by itself:
+    /// a picture that was hidden stays hidden.
+    pub fn mark_nsfw(&mut self, ids: &[String]) -> Result<usize> {
+        let mut marked = 0;
+        for m in self.mods.iter_mut().filter(|m| !m.nsfw && ids.contains(&m.id)) {
+            log::info!("mod \"{}\" ({}) is marked as NSFW on its page", m.name, m.id);
+            m.nsfw = true;
+            marked += 1;
+        }
+        if marked > 0 {
+            self.save_library()?;
+        }
+        Ok(marked)
+    }
+
     /// Notes what the mod's page says it needs.
     pub fn set_requires(&mut self, id: &str, requires: Vec<NeededMod>) -> Result<()> {
         let m = self.get_mod_mut(id)?;

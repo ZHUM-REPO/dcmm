@@ -887,6 +887,11 @@ if (params.has("heronames")) {
   const effects = ["Lady Geist's Candle Smoke", "PurpleGeist_v2", "Haze & Infernus: matching smoke", "Lady in Red Tracers"];
   mods.push(...effects.map((name, i) => installed(26 + i, name, "effects", null, { category: "VFX/Particles" })));
 }
+// ?nsfwmods: one that is marked, and one whose name says so.
+if (params.has("nsfwmods")) {
+  mods[3].nsfw = true;
+  mods.push(installed(31, "Velvet Vindicta NSFW", "skin", "Vindicta"));
+}
 // ?covers: a skin that was added from a file, without a picture, one with two
 // variants, and a pack of props with nothing to see in it.
 const bare = (n: number, name: string, hero: string | null, units: { label: string; enabled: boolean }[]) =>
@@ -1417,6 +1422,7 @@ function library(applyError: string | null = null): LibraryState {
     conflicts: conflicts(),
     health: health(),
     missing: mods.filter((m) => missingNames.has(m.name)).map((m) => m.id),
+    nsfwByName: mods.filter((m) => !m.nsfw && /\b(nsfw|nude|lewd)\b/i.test(m.name)).map((m) => m.id),
     place: { ...place },
     applyError,
     waitingForGame: waitingForGame && pendingChanges > 0,
@@ -1746,11 +1752,11 @@ function gbPosts(id: number, page: number): GbPostPage {
 
 let downloads: DownloadItem[] = params.has("downloads")
   ? [
-      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 6, finishedAt: null },
-      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now() - 3, finishedAt: null },
-      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: mods[4].id, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 400, finishedAt: now() - 380 },
-      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", scan: null, note: null, modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 900, finishedAt: now() - 860 },
-      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, isUpdate: false, site: null, chosen: false, startedAt: now() - 7200, finishedAt: null },
+      { id: "dl-1", name: "Gilded Showman Lash", fileId: 1, fileName: "gilded_showman_lash_a1b2c.zip", thumbnail: art(301, "Gilded Lash"), status: "downloading", received: 18_400_000, total: 46_000_000, speed: 3_200_000, server: "filecache39.gamebanana.com", pieces: 4, switched: params.has("switched") ? "filecache20.gamebanana.com sent nothing for 20 seconds, so the rest of part 3 comes from filecache39.gamebanana.com." : null, quiet: params.has("quiet") ? 9 : 0, slow: params.has("slow"), error: null, scan: null, note: null, modId: null, config: null, nsfw: false, nsfwLikely: false, isUpdate: false, site: null, chosen: false, startedAt: now() - 6, finishedAt: null },
+      { id: "dl-2", name: "Noir Detective Haze", fileId: 2, fileName: "noir_haze_v2_d4e5f.zip", thumbnail: art(17, "Noir Haze"), status: "queued", received: 0, total: 31_400_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, nsfw: false, nsfwLikely: false, isUpdate: true, site: null, chosen: false, startedAt: now() - 3, finishedAt: null },
+      { id: "dl-3", name: "Compact Kill Feed", fileId: 3, fileName: "compact_kill_feed.zip", thumbnail: art(77, "Kill Feed"), status: "done", received: 2_100_000, total: 2_100_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: mods[4].id, config: null, nsfw: false, nsfwLikely: false, isUpdate: false, site: null, chosen: false, startedAt: now() - 400, finishedAt: now() - 380 },
+      { id: "dl-4", name: "Rooftop Practice Map", fileId: 4, fileName: "rooftop_practice.rar", thumbnail: art(91, "Rooftop"), status: "failed", received: 0, total: 88_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: "the download was cut off (39.1 MB of 83.9 MB). Retry continues where it stopped.", scan: null, note: null, modId: null, config: null, nsfw: false, nsfwLikely: false, isUpdate: false, site: null, chosen: false, startedAt: now() - 900, finishedAt: now() - 860 },
+      { id: "dl-5", name: "Velvet Night Seven", fileId: 5, fileName: "velvet_night_seven.zip", thumbnail: art(52, "Velvet Seven"), status: "paused", received: 12_600_000, total: 40_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: "Stopped when DCMM closed. Resume continues where it stopped.", modId: null, config: null, nsfw: params.has("nsfwmods"), nsfwLikely: false, isUpdate: false, site: null, chosen: false, startedAt: now() - 7200, finishedAt: null },
     ]
   : [];
 
@@ -3777,7 +3783,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     requests.set(id, r);
     const scan = scanOf(r.itemId);
     const refused = scan.state !== "clean" && !(r.unscanned && scan.state !== "found");
-    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: refused ? "failed" : "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: refused ? scanWords(scan).text : null, scan: refused ? scan : null, note: null, modId: null, config: null, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, chosen: !!r.from?.parts, startedAt: now(), finishedAt: refused ? now() : null }, ...downloads];
+    downloads = [{ id, name: r.name, fileId: r.fileId, fileName: r.fileName, thumbnail: r.thumbnail, status: refused ? "failed" : "queued", received: 0, total: r.fileSize || 20_000_000, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: refused ? scanWords(scan).text : null, scan: refused ? scan : null, note: null, modId: null, config: null, nsfw: r.nsfw, nsfwLikely: false, isUpdate: !!r.replaceModId, site: r.from?.siteName ?? null, chosen: !!r.from?.parts, startedAt: now(), finishedAt: refused ? now() : null }, ...downloads];
     tick();
     return downloads;
   },
@@ -3858,7 +3864,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       const id = `dl-${Date.now().toString(36)}-${mod.id}-${file.key}`;
       replaceTargets.set(id, mod.id);
       requests.set(id, { model: mod.source.model, itemId: mod.source.itemId, fileId: update.fileId, fileName: update.fileName, fileSize: update.fileSize, fileAdded: update.fileAdded, name: mod.name, author: mod.author, category: mod.category, hero: mod.hero, thumbnail: mod.thumbnail, images: [], description: null, version: update.version, nsfw: mod.nsfw, replaceModId: mod.id, replacesFile: file.key, fileLabel: file.label, useAfter: false, md5: null });
-      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id, name: mod.name, fileId: update.fileId, fileName: update.fileName, thumbnail: mod.thumbnail, status: "queued", received: 0, total: update.fileSize, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, nsfw: false, nsfwLikely: false, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
     }
     tick();
     return downloads;
@@ -4113,7 +4119,7 @@ const commands: Record<string, (args: Args) => unknown> = {
     const again = mods.filter((m) => a.ids.includes(m.id));
     backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label: `Before reinstalling ${again.length} mods`, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk"], size: 40_000_000, auto: true }, ...backups.snapshots] };
     again.forEach((m, i) => {
-      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
+      downloads = [{ id: `re-${Date.now().toString(36)}-${m.id}`, name: m.name, fileId: 900_000 + i, fileName: m.files[0]?.fileName ?? "file.zip", thumbnail: m.thumbnail, status: "queued", received: 0, total: m.size, speed: 0, server: null, pieces: 1, switched: null, quiet: 0, slow: false, error: null, scan: null, note: null, modId: null, config: null, nsfw: false, nsfwLikely: false, isUpdate: true, site: null, chosen: false, startedAt: now(), finishedAt: null }, ...downloads];
     });
     return downloads;
   },
@@ -4456,7 +4462,7 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
   if (!handler) throw { code: "internal", message: `preview backend has no command "${command}"` };
   await delay(latency > 0 ? 5 + roll() * latency : 30);
   // ?slowsave: a busy disk.
-  if (params.has("slowsave") && /^(save_|network_save)/.test(command)) await delay(700);
+  if (params.has("slowsave") && /^(save_|network_save|patch_mod)/.test(command)) await delay(700);
   // ?stuck=<command>: one that never answers.
   if (params.get("stuck") === command) await new Promise(() => {});
   if (flaky > 0 && !SURE.test(command) && roll() * 100 < flaky) throw { code: "network", message: `Preview: ${command} failed on purpose` };

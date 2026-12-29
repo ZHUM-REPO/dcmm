@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.1.1.1",
+    "date": "2026-12-30",
+    "added": [
+      "Mods Library: a list for NSFW mods beside the heroes. Show them with the others, leave them out, or see nothing else, with how many you have. Mods marked on GameBanana count, and mods whose name says it."
+    ],
+    "changed": [
+      "The window of an installed mod says \"NSFW?\" when nobody marked it and only its name says so, as in the store."
+    ],
+    "fixed": [
+      "Some mods that the store's list marks as NSFW had no mark on their page in DCMM, nor once they were installed: those whose ratings are milder, such as Skimpy Attire. The next search for updates marks the ones you have.",
+      "With NSFW pictures blurred (Settings > Privacy & Content), some showed all the same: of mods that are switched off, of mods that are NSFW only by their name once they were installed, and on the Downloads page.",
+      "When a mod's window was opened again while its notes were still being saved, it showed the notes from before."
+    ]
+  },
+  {
     "version": "1.1.1",
     "date": "2026-12-28",
     "added": [],

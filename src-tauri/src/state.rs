@@ -188,6 +188,8 @@ pub struct LibraryState {
     pub health: Vec<ModHealth>,
     /// Mods whose files were deleted outside DCMM.
     pub missing: Vec<String>,
+    /// Mods that are not marked NSFW, but whose name says so.
+    pub nsfw_by_name: Vec<String>,
     /// Where the mod files are, and whether that folder can be reached.
     pub place: dcmm_core::storage::Place,
     /// Set when the change was saved but could not be applied to the game
@@ -220,6 +222,7 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         conflicts,
         health: m.mod_health(),
         missing: m.missing_files(),
+        nsfw_by_name: m.nsfw_by_name(),
         place: m.files_place(),
         apply_error,
         waiting_for_game: !in_sync && WAITING.load(Ordering::SeqCst),

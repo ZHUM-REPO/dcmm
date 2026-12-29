@@ -4114,6 +4114,27 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.1.1: NSFW mods in the library.** Asked for on 29 December with a picture of the Mods
+Library: which of the installed mods are NSFW?
+
+- It is the store's list (`NsfwList.tsx`) with other words: shown, hidden, only. It says how many
+  there are, and it is only there when there are some. Hidden means left out of the list; the mods
+  stay installed and switched on, and the list says that.
+- DCMM keeps GameBanana's mark with each mod since the first version. Tried with the real store,
+  three of eight marked mods had none: a list says whether a mod has content ratings, but the mark of
+  an installed mod comes from its page, which names the ratings instead and is veiled for some of
+  them only. DCMM looked at the veil. The names count now (`is_rated`), and each search for updates
+  asks for the marks of what is installed, one request for up to 50 mods. A mark never goes by itself.
+- The store also counts mods whose name says it; the library did not. The core names those now with
+  every look at the library (`Manager::nsfw_by_name`), by the same words.
+- The first picture of it showed a mistake: a mod that is switched off is drawn grey, and that style
+  took the place of the blur. With "Blurred" in the settings, which is where every copy starts, its
+  picture was plain to see. So were the pictures on the Downloads page, and those of installed mods
+  that are NSFW by their name. One rule decides for all of them now (`lib/useMature.ts`).
+- A mod's window that was opened again before its notes were saved showed the ones from before. One
+  check on GitHub's computers fell over that now and then. It shows what is on its way to the disk
+  now, and in the check the disk is slow, so it is the same each time.
+
 **1.1.1: the repairs of a review.** On 28 December the review of the versions that waited for
 the server found two serious mistakes, which were in 1.1.0 as well: moving the mods to another
 folder, and restoring a snapshot, could lose files. ZZ's answer: repair them and put them on the

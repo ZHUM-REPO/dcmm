@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, Clock, ClockAlert, Download, Gauge, Hourglass
 import { Badge, Button, Empty, PageHead, Progress, Thumb } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, timeAgo } from "../lib/format";
+import { isMature } from "../lib/mature";
 import { isOpen } from "../lib/scans";
 import type { DownloadItem } from "../lib/types";
 import { useState } from "react";
@@ -71,6 +72,8 @@ export function Downloads() {
   const pauseDownload = useApp((s) => s.pauseDownload);
   const resumeDownload = useApp((s) => s.resumeDownload);
   const showConfigIn = useApp((s) => s.showConfigIn);
+  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const nsfwLikely = useApp((s) => s.settings.nsfwLikely);
   // Paused downloads are not "in progress", but they are not finished either.
   const unfinished = downloads.filter((d) => ACTIVE.has(d.status)).length;
   const [filter, setFilter] = useState<Filter>("all");
@@ -151,7 +154,7 @@ export function Downloads() {
             const fraction = item.total > 0 ? item.received / item.total : null;
             return (
               <li key={item.id} className={`dl-row dl-${item.status}`}>
-                <Thumb src={item.thumbnail} alt="" className="row-thumb" />
+                <Thumb src={item.thumbnail} alt="" blur={isMature(item, nsfwLikely) && nsfwMode !== "show"} className="row-thumb" />
                 <div className="grow dl-main">
                   <div className="row">
                     <strong className="truncate">{item.name}</strong>

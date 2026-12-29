@@ -18,6 +18,11 @@ export function isMature(item: { nsfw: boolean; nsfwLikely?: boolean }, likely: 
   return item.nsfw || (likely && !!item.nsfwLikely);
 }
 
+/** The same for a mod in the library. `byName`: the ones whose name says so. */
+export function isMatureMod(mod: InstalledMod, byName: string[], likely: boolean): boolean {
+  return mod.nsfw || (likely && byName.includes(mod.id));
+}
+
 export function veilOf(mode: NsfwMode, choice: NsfwChoice | undefined): Veil {
   if (choice === "show") return "shown";
   if (choice === "hide") return mode === "hide" ? "leftOut" : "blurred";

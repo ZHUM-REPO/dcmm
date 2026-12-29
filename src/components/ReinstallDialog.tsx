@@ -9,6 +9,7 @@ import { formatBytes, plural } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { logger } from "../lib/log";
 import type { InstalledMod, ReinstallRow } from "../lib/types";
+import { useInstalledBlurs } from "../lib/useMature";
 import { useApp } from "../store/app";
 import { Button, Modal, Notice, Spinner } from "./ui";
 import { ModThumb } from "./ModThumb";
@@ -24,7 +25,7 @@ const SAID: Record<ReinstallRow["available"], string | null> = {
 
 export function ReinstallDialog({ onClose }: { onClose: () => void }) {
   const mods = useApp((s) => s.library.mods);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const blurred = useInstalledBlurs();
   const busy = useApp((s) => s.busy.reinstall);
   const run = useApp((s) => s.run);
   const navigate = useApp((s) => s.navigate);
@@ -67,7 +68,7 @@ export function ReinstallDialog({ onClose }: { onClose: () => void }) {
       <li key={mod.id} className={`update-row${none || !picked.has(mod.id) ? " off" : ""}`}>
         <label className="row update-head">
           <input type="checkbox" className="select-box" aria-label={`Reinstall ${mod.name}`} disabled={none} checked={!none && picked.has(mod.id)} onChange={() => toggle(mod.id)} />
-          <ModThumb className="update-thumb" mod={mod} alt="" blur={mod.nsfw && nsfwMode !== "show"} />
+          <ModThumb className="update-thumb" mod={mod} alt="" blur={blurred(mod)} />
           <span className="grow update-main">
             <strong className="truncate">{mod.name}</strong>
             <span className="faint small reinstall-files">{none ? said : row.files.join(", ")}</span>

@@ -342,6 +342,8 @@ export interface LibraryState {
   health: ModHealth[];
   /** Ids of mods whose files were deleted outside DCMM (left out of the game). */
   missing: string[];
+  /** Ids of mods that are not marked NSFW, but whose name says so. */
+  nsfwByName: string[];
   /** Where the mod files are, and whether that folder can be reached. */
   place: StoragePlace;
   applyError: string | null;

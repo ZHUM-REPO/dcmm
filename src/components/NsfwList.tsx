@@ -1,8 +1,9 @@
-// What the store does with NSFW mods: a button with the choice, and a list of
-// three to choose from.
+// What a list does with NSFW mods, in the store and in the Mods Library: a
+// button with the choice, and a list of three to choose from.
 
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { plural } from "../lib/format";
 import { Button } from "./ui";
 
 export type NsfwChoice = "show" | "hide" | "only";
@@ -11,6 +12,8 @@ interface NsfwListProps {
   value: NsfwChoice;
   /** The settings blur the pictures of what is shown. */
   blurred: boolean;
+  /** In the Mods Library: how many of the mods there are NSFW. */
+  installed?: number;
   onChange: (value: NsfwChoice) => void;
 }
 
@@ -20,14 +23,16 @@ const CHOICES: { value: NsfwChoice; label: string }[] = [
   { value: "only", label: "NSFW Only" },
 ];
 
-export function NsfwList({ value, blurred, onChange }: NsfwListProps) {
+export function NsfwList({ value, blurred, installed, onChange }: NsfwListProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const inLibrary = installed !== undefined;
+  const name = inLibrary ? "NSFW mods in your library" : "NSFW mods in the store";
   const about: Record<NsfwChoice, string> = {
     show: blurred ? "Listed with the others, pictures blurred" : "Listed with the others",
-    hide: "Left out of the store",
-    only: blurred ? "Nothing else, pictures blurred" : "Nothing else",
+    hide: inLibrary ? "Left out of this list. They stay installed" : "Left out of the store",
+    only: `${inLibrary ? `${plural(installed, "mod")}, nothing else` : "Nothing else"}${blurred ? ", pictures blurred" : ""}`,
   };
 
   useEffect(() => {
@@ -63,14 +68,14 @@ export function NsfwList({ value, blurred, onChange }: NsfwListProps) {
         icon={value === "hide" ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="NSFW mods in the store, until you close DCMM. What it starts with is in Settings > Privacy & Content."
+        title={inLibrary ? "Which of your mods are NSFW: marked on the page they are from, or by their name" : `${name}, until you close DCMM. What it starts with is in Settings > Privacy & Content.`}
         onClick={() => setOpen((was) => !was)}
       >
         {CHOICES.find((c) => c.value === value)?.label}
         <ChevronDown size={14} aria-hidden />
       </Button>
       {open && (
-        <div className="menu" role="menu" aria-label="NSFW mods in the store" ref={list} onKeyDown={onKey}>
+        <div className="menu" role="menu" aria-label={name} ref={list} onKeyDown={onKey}>
           {CHOICES.map((choice) => (
             <button
               key={choice.value}

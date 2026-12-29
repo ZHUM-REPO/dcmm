@@ -41,9 +41,11 @@ interface LibraryFilters {
   kind: ModKind | "all";
   /** A hero's key, "" for every mod, or "none" for mods without a hero. */
   hero: string;
+  /** What happens to NSFW mods in the list. */
+  nsfw: "show" | "hide" | "only";
 }
 
-export const ALL_MODS: LibraryFilters = { text: "", status: "all", kind: "all", hero: "" };
+export const ALL_MODS: LibraryFilters = { text: "", status: "all", kind: "all", hero: "", nsfw: "show" };
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
  *  store and coming back finds it as it was. */
@@ -262,6 +264,7 @@ export const EMPTY_LIBRARY: LibraryState = {
   conflicts: [],
   health: [],
   missing: [],
+  nsfwByName: [],
   place: { folder: "", standard: true, ready: true },
   applyError: null,
   waitingForGame: false,

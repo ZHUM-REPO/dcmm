@@ -233,6 +233,10 @@ Everything, by subject. The short list is in the [README](../README.md).
   all) to enable, disable, update or remove together. **Copy enabled mods**, **Copy all mods** and the selection's
   **Copy** put a list of names and GameBanana pages on the clipboard, to share
   what you play with.
+- **NSFW mods in the library**: when some of your mods are NSFW, a list beside the heroes shows
+  them with the others, leaves them out, or shows nothing else, and says how many there are.
+  Mods marked on their page count, and those whose name says it. Leaving them out changes only
+  the list: they stay installed and switched on.
 - **The library by hero**: a list of your mods' heroes beside "All kinds" shows
   one hero's mods. A mod belongs to a hero when it is filed under the hero, or
   when the hero's name is in the mod's name: effects for Nurse Harrow lie in

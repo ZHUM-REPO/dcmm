@@ -744,6 +744,19 @@ fn every_sort_order_names_one_of_gamebananas() {
 }
 
 #[test]
+fn a_page_names_the_ratings_a_list_only_counts() {
+    let page = |ratings: Value, visibility: &str| parse_summary(&json!({ "_idRow": 5, "_sName": "Ivy", "_aContentRatings": ratings, "_sInitialVisibility": visibility }), "Mod").unwrap().nsfw;
+    assert!(!page(json!({}), "show") && !page(json!([]), "show") && !page(Value::Null, "show"));
+    // Some ratings veil the page, others only stand on it. The list marks both.
+    assert!(page(json!({ "nu": "Nudity" }), "hide") && page(json!({ "sa": "Skimpy Attire" }), "show") && page(json!({}), "warn"));
+    let answer = json!([{ "_idRow": 7, "_bIsNsfw": true }, { "_idRow": 8, "_bIsNsfw": false }, { "_idRow": "9", "_bIsNsfw": true }, { "_bIsNsfw": true }]);
+    assert_eq!(parse_ratings(&answer), [7, 9]);
+    assert!(parse_ratings(&json!({ "_sErrorCode": "NOPE" })).is_empty());
+    assert_eq!(ratings_url("Sound", &[7, 9]).unwrap(), "https://gamebanana.com/apiv11/Sound/Multi?_csvRowIds=7,9&_csvProperties=_idRow,_bIsNsfw");
+    assert!(ratings_url("Mod", &[]).is_err());
+}
+
+#[test]
 fn a_name_can_say_that_a_mod_is_mature() {
     for name in ["Ivy NSFW", "Nude Haze (18+)", "haze r-18 skin", "Lewd Lash", "[R18] Vindicta", "Topless Abrams!", "x 18+"] {
         assert!(looks_mature(name), "{name}");

@@ -21,6 +21,9 @@ export interface DownloadItem {
   fileId: number;
   fileName: string;
   thumbnail: string | null;
+  nsfw: boolean;
+  /** Not marked, but its name says so. */
+  nsfwLikely: boolean;
   status: DownloadStatus;
   received: number;
   total: number;

@@ -1,6 +1,7 @@
 //! What is in the mods' files, and which of them are gone.
 
 use super::*;
+use crate::gamebanana::looks_mature;
 
 impl Manager {
     /// What is packed in each VPK of a mod: path, checksum and size.
@@ -242,6 +243,12 @@ impl Manager {
             return Vec::new();
         }
         self.mods.iter().filter(|m| self.files_missing(m)).map(|m| m.id.clone()).collect()
+    }
+
+    /// The mods that nobody marked as NSFW, but whose name says it: the same
+    /// words that count in the store.
+    pub fn nsfw_by_name(&self) -> Vec<String> {
+        self.mods.iter().filter(|m| !m.nsfw && looks_mature(&m.name)).map(|m| m.id.clone()).collect()
     }
 
     /// Where a mod's VPKs are in the game's addons folder now (its first
