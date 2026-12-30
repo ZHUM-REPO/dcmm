@@ -481,6 +481,19 @@ pub fn copy_vpk_parts(parts: &[(String, PathBuf)], dest: &Path, limits: Limits) 
     Ok(sink.out)
 }
 
+/// A bare VPK in a folder of DCMM's own, with the chunks beside it, linked into
+/// `dest`: it takes no more space, and no time.
+pub fn link_vpk(path: &Path, dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
+    let mut sink = Sink::new(path, dest, limits)?;
+    for (member, member_path) in bare_vpk_members(path) {
+        let target = sink.next_path(&member)?;
+        crate::util::link_or_copy(&member_path, &target, true)?;
+        let size = fs::metadata(&target).ctx("inspect", &target)?.len();
+        sink.record(&member, target, size);
+    }
+    Ok(sink.out)
+}
+
 /// Takes VPKs out of DCMM's own storage into `dest`, linked where that is
 /// possible so that they take no more space. DCMM never changes a stored VPK,
 /// it only puts another one in its place.

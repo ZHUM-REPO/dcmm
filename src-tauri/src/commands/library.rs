@@ -8,10 +8,11 @@ use dcmm_core::fonts::ModFont;
 use dcmm_core::heroes;
 use dcmm_core::manager::{ModPatch, UnitFiles};
 use dcmm_core::model::{LocalModRequest, LocalPreview, ModKind, ReplaceRequest, UnmanagedFile};
-use dcmm_core::vpk;
+use dcmm_core::{vpk, Manager};
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, State};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub async fn get_library(state: State<'_, AppState>) -> CmdResult<LibraryState> {
@@ -235,17 +236,97 @@ pub async fn replace_local_mod(state: State<'_, AppState>, request: ReplaceReque
     state.change(move |m| m.replace_local(&request).map(|_| ())).await
 }
 
+/// Tells the window how far the files of the game's folder are.
+pub const EVENT_TAKING: &str = "library://taking";
+/// It hears that no more often than this.
+const TELL_EVERY: Duration = Duration::from_millis(150);
+
+/// How far VPKs of the game's folder are on their way into the library.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakingStep {
+    /// They are brought (`files`), or held against the game's own (`look`).
+    pub step: &'static str,
+    /// How many of them are done, and of how many.
+    pub done: usize,
+    pub of: usize,
+    /// The bytes that are there, and all of them.
+    pub bytes: u64,
+    pub total: u64,
+}
+
+/// What became of the VPKs.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakenOver {
+    pub library: LibraryState,
+    pub taken: usize,
+    /// The name of a file, and why it stays what it was.
+    pub failed: Vec<(String, String)>,
+}
+
 /// Turns VPKs that were copied into the addons folder by hand into regular
-/// library mods.
+/// library mods. That can take a while, with big mods on a slow drive: the
+/// library is free for others meanwhile, and the window hears how far it is.
 #[tauri::command]
-pub async fn import_unmanaged(
-    state: State<'_, AppState>,
-    files: Vec<String>,
-) -> CmdResult<LibraryState> {
+pub async fn import_unmanaged(app: AppHandle, state: State<'_, AppState>, files: Vec<String>) -> CmdResult<TakenOver> {
     refuse_while_game_runs(&state, "take files from the game folder").await?;
-    state
-        .change(move |m| m.import_unmanaged(&files).map(|_| ()))
-        .await
+    let waiting = state.run(move |m| m.taking(&files)).await?;
+    let (of, total) = (waiting.len(), waiting.iter().map(|one| one.size).sum::<u64>());
+    log::info!("taking {of} file(s) of the game's folder into the library, {total} bytes");
+    let tell = move |step| {
+        if let Err(e) = app.emit(EVENT_TAKING, step) {
+            log::warn!("the window does not hear how far the files are: {e}");
+        }
+    };
+    let (mut taken, mut failed, mut before) = (Vec::new(), Vec::new(), 0);
+    for (done, one) in waiting.into_iter().enumerate() {
+        let (name, size, began) = (one.name.clone(), one.size, Instant::now());
+        let at = move |bytes| TakingStep { step: "files", done, of, bytes: before + bytes, total };
+        tell(at(0));
+        let teller = tell.clone();
+        let brought = tauri::async_runtime::spawn_blocking(move || {
+            let mut last = Instant::now();
+            let result = one.bring(&mut |bytes| {
+                if last.elapsed() >= TELL_EVERY {
+                    last = Instant::now();
+                    teller(at(bytes));
+                }
+            });
+            result.map(|()| one.clone()).inspect_err(|_| one.done())
+        });
+        let added = match brought.await {
+            Ok(Ok(one)) => {
+                log::debug!("{name}: {size} bytes are there after {} ms", began.elapsed().as_millis());
+                let take = move |m: &mut Manager| {
+                    let added = m.take_over(&one);
+                    one.done();
+                    added
+                };
+                state.run(take).await
+            }
+            Ok(Err(e)) => Err(e.into()),
+            Err(e) => Err(CmdError::internal(e)),
+        };
+        match added {
+            Ok(installed) => taken.push(installed.id),
+            Err(e) => {
+                log::warn!("{name} stays what it was: {}", e.message);
+                failed.push((name, e));
+            }
+        }
+        before += size;
+    }
+    let first = failed.first().map(|(_, e)| e.clone());
+    if let (true, Some(e)) = (taken.is_empty(), first) {
+        return Err(e);
+    }
+    let of = taken.len();
+    let look = move |done| TakingStep { step: "look", done, of, bytes: total, total };
+    tell(look(0));
+    state.look_first(taken, move |done| tell(look(done))).await;
+    let library = state.change(|_| Ok(())).await?;
+    Ok(TakenOver { library, taken: of, failed: failed.into_iter().map(|(name, e)| (name, e.message)).collect() })
 }
 
 /// The VPKs in the addons folder that DCMM did not put there, with what can

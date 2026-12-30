@@ -10,6 +10,7 @@ import { logger } from "../lib/log";
 import { readPref, writePref } from "../lib/prefs";
 import type { UnmanagedFile } from "../lib/types";
 import { useApp } from "../store/app";
+import { TakingProgress } from "./TakingProgress";
 import { Badge, Button, Empty, Modal, Notice, Spinner } from "./ui";
 
 /** The files the notice was hidden for: it shows again when they change. */
@@ -22,16 +23,16 @@ const NONE: string[] = [];
 export function UnmanagedNotice() {
   const unmanaged = useApp((s) => s.library.deploy?.unmanaged) ?? NONE;
   const busy = useApp((s) => s.busy.unmanaged);
-  const run = useApp((s) => s.run);
-  const setLibrary = useApp((s) => s.setLibrary);
+  const takeFiles = useApp((s) => s.takeFiles);
+  const toast = useApp((s) => s.toast);
   const [hidden, setHidden] = useState(() => readPref(HIDDEN_PREF) ?? "");
   const [reviewing, setReviewing] = useState(false);
   const key = unmanaged.join("|");
   const one = unmanaged.length === 1;
 
   const takeAll = async () => {
-    const library = await run("unmanaged", () => api.importUnmanaged(unmanaged), `Added ${plural(unmanaged.length, "file")} to the library`);
-    if (library) setLibrary(library);
+    const taken = await takeFiles(unmanaged);
+    if (taken > 0) toast("success", `Added ${plural(taken, "file")} to the library`);
   };
   const hide = () => {
     logger.info(`unrecognized files: notice hidden for ${unmanaged.join(", ")}`);
@@ -62,6 +63,7 @@ export function UnmanagedNotice() {
           {unmanaged.slice(0, 3).join(", ")}
           {unmanaged.length > 3 ? ", …" : ""}): DCMM did not put {one ? "it" : "them"} there. The game loads {one ? "it" : "them"}{" "}
           anyway; DCMM leaves {one ? "it" : "them"} alone and gives its own mods other numbers.
+          <TakingProgress />
         </Notice>
       )}
       {reviewing && <UnmanagedReview onClose={() => setReviewing(false)} />}
@@ -78,6 +80,8 @@ function whatItHolds(file: UnmanagedFile): string {
 
 export function UnmanagedReview({ onClose }: { onClose: () => void }) {
   const run = useApp((s) => s.run);
+  const takeFiles = useApp((s) => s.takeFiles);
+  const toast = useApp((s) => s.toast);
   const ask = useApp((s) => s.ask);
   const setLibrary = useApp((s) => s.setLibrary);
   const busy = useApp((s) => s.busy);
@@ -100,8 +104,8 @@ export function UnmanagedReview({ onClose }: { onClose: () => void }) {
   }, [names, run]);
 
   const take = async (picked: UnmanagedFile[]) => {
-    const library = await run("unmanaged", () => api.importUnmanaged(picked.map((f) => f.name)), `Added ${plural(picked.length, "file")} to the library`);
-    if (library) setLibrary(library);
+    const taken = await takeFiles(picked.map((f) => f.name));
+    if (taken > 0) toast("success", `Added ${plural(taken, "file")} to the library`);
   };
   const remove = async (picked: UnmanagedFile[]) => {
     const one = picked.length === 1;
@@ -148,6 +152,7 @@ export function UnmanagedReview({ onClose }: { onClose: () => void }) {
         them all the same, and DCMM leaves them alone and gives its own mods other numbers. Add one to the library to manage it like
         your other mods (it can then be linked to its GameBanana page), or delete what you no longer want.
       </p>
+      <TakingProgress />
       {files === null ? (
         <Spinner label="Reading the files…" />
       ) : count === 0 ? (
@@ -180,7 +185,7 @@ export function UnmanagedReview({ onClose }: { onClose: () => void }) {
                   size="sm"
                   icon={<PackagePlus size={14} aria-hidden />}
                   disabled={!!file.problem}
-                  title={file.problem ? "DCMM cannot read this file, so it cannot be added" : "Take it into the library (the file moves out of the addons folder)"}
+                  title={file.problem ? "DCMM cannot read this file, so it cannot be added" : "Take it into the library. The game goes on loading it"}
                   busy={busy.unmanaged}
                   onClick={() => void take([file])}
                 >

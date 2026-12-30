@@ -37,7 +37,7 @@ const MATURE_WORDS: [&str; 16] = [
 ];
 
 /// Whether a name says that the mod has mature content.
-pub(crate) fn looks_mature(name: &str) -> bool {
+pub fn looks_mature(name: &str) -> bool {
     let lower = name.to_lowercase();
     MATURE_WORDS.iter().any(|word| {
         lower.match_indices(word).any(|(at, _)| {
@@ -48,6 +48,23 @@ pub(crate) fn looks_mature(name: &str) -> bool {
             !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric) && !negated
         })
     })
+}
+
+/// Whether GameBanana marks a submission as NSFW. A list says that it has
+/// content ratings; its page names them instead (`{"nu": "Nudity"}`, empty
+/// when there are none), and is veiled for some of them only.
+fn is_rated(v: &Value) -> bool {
+    let named = match v.get("_aContentRatings") {
+        Some(Value::Object(ratings)) => !ratings.is_empty(),
+        Some(Value::Array(ratings)) => !ratings.is_empty(),
+        _ => false,
+    };
+    named || flag(v, "_bIsNsfw") || flag(v, "_bHasContentRatings") || matches!(text(v, "_sInitialVisibility").as_deref(), Some("hide" | "warn"))
+}
+
+/// The answer to [`super::ratings_url`]: which of the submissions are marked.
+pub fn parse_ratings(v: &Value) -> Vec<u64> {
+    items(v).into_iter().filter(|v| is_rated(v)).map(|v| uint(v, "_idRow")).filter(|id| *id > 0).collect()
 }
 
 pub(super) fn flag(v: &Value, key: &str) -> bool {
@@ -114,9 +131,8 @@ pub(super) fn parse_summary(v: &Value, default_model: &str) -> Option<ModSummary
         (Some(root), Some(sub)) if is_skins(root) && !is_skins(sub) => Some(sub.clone()),
         _ => None,
     };
-    let visibility = text(v, "_sInitialVisibility").unwrap_or_default();
     let name = text(v, "_sName").unwrap_or_else(|| format!("{model} #{id}"));
-    let nsfw = flag(v, "_bIsNsfw") || flag(v, "_bHasContentRatings") || matches!(visibility.as_str(), "hide" | "warn");
+    let nsfw = is_rated(v);
 
     Some(ModSummary {
         id,

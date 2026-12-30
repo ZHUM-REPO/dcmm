@@ -24,7 +24,7 @@ const KINDS: Record<string, { label: string; hint: (state: StorageState, usage: 
   snapshots: {
     label: "Snapshots",
     hint: () => "Only what is not shared with your mods is counted.",
-    clear: { label: "Delete", title: "Delete all snapshots?", message: "Your own snapshots of the addons folder and the automatic ones are deleted. Your mods stay as they are.", done: "Snapshots deleted" },
+    clear: { label: "Delete", title: "Delete all snapshots?", message: "Your own snapshots of the addons folder and the automatic ones are deleted, also those with files of yours that are nowhere else. Your mods stay as they are.", done: "Snapshots deleted" },
   },
   downloads: { label: "Unfinished downloads", hint: () => "What paused downloads have so far. A finished one is deleted once its mod is installed." },
   cache: {

@@ -199,6 +199,9 @@ pub struct DownloadItem {
     pub file_id: u64,
     pub file_name: String,
     pub thumbnail: Option<String>,
+    pub nsfw: bool,
+    /// Not marked, but its name says so.
+    pub nsfw_likely: bool,
     pub status: Status,
     pub received: u64,
     pub total: u64,
@@ -375,6 +378,8 @@ impl Downloads {
                     file_id: request.file_id,
                     file_name: request.file_name.clone(),
                     thumbnail: request.thumbnail.clone(),
+                    nsfw: request.nsfw,
+                    nsfw_likely: !request.nsfw && gamebanana::looks_mature(&request.name),
                     status: Status::Queued,
                     received: 0,
                     total: request.file_size,

@@ -11,6 +11,7 @@ import { useAsync } from "../lib/hooks";
 import { pendingFiles } from "../lib/modFiles";
 import { siteHtml } from "../lib/sites";
 import type { GbUpdateNotes, InstalledMod } from "../lib/types";
+import { useInstalledBlurs } from "../lib/useMature";
 import { useApp } from "../store/app";
 import { Rich } from "./Rich";
 import { Badge, Button, Modal, Spinner } from "./ui";
@@ -87,7 +88,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const updateSelected = useApp((s) => s.updateSelected);
   const keepsBackup = useApp((s) => s.settings.backupBeforeUpdate);
   const autoSnapshot = useApp((s) => s.settings.autoSnapshot);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const blurred = useInstalledBlurs();
   const pending = mods.filter((m) => m.update);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(pending.map((m) => m.id)));
   const [opened, setOpened] = useState<string | null>(null);
@@ -148,7 +149,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 <li key={mod.id} className={`update-row${picked.has(mod.id) ? "" : " off"}`}>
                   <div className="row update-head">
                     <input type="checkbox" className="select-box" checked={picked.has(mod.id)} aria-label={`Update ${mod.name}`} onChange={() => toggle(mod.id)} />
-                    <ModThumb mod={mod} alt="" blur={mod.nsfw && nsfwMode !== "show"} className="update-thumb" />
+                    <ModThumb mod={mod} alt="" blur={blurred(mod)} className="update-thumb" />
                     <div className="grow update-main">
                       <strong className="truncate">{mod.name}</strong>
                       {/* One line per file of the mod that has a newer upload. */}

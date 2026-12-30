@@ -26,6 +26,7 @@ import type {
   LibraryState,
   Link,
   SiteProgress,
+  TakingStep,
   ToastMessage,
 } from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
@@ -58,6 +59,7 @@ export const useApp = create<AppStore>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   game: EMPTY_GAME,
   library: EMPTY_LIBRARY,
+  taking: null,
   appUpdate: null,
   appUpdateLater: null,
   downloads: [],
@@ -203,6 +205,8 @@ export const useApp = create<AppStore>((set, get) => ({
           set((s) => ({ downloads, toasts: s.toasts.filter((t) => !t.files || t.files.some((f) => left.has(f))) }));
         }),
         on<LibraryState>(EVENTS.library, (library) => get().setLibrary(library)),
+        // One that comes late says nothing any more.
+        on<TakingStep>(EVENTS.taking, (taking) => get().busy.unmanaged && set({ taking })),
         on<null>(EVENTS.link, () => {
           const follow = (links: Link[]) => links.length > 0 && get().followLink(links.at(-1)!);
           api.takeLinks().then(follow, (error: unknown) => logger.error("a link could not be followed", error));

@@ -16,11 +16,14 @@ use crate::manager::{Manager, RESTORING};
 use crate::model::{AutoSnapshot, InstalledMod};
 use crate::util;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const MOD_RECORD: &str = "mod.json";
 const SNAPSHOT_RECORD: &str = "snapshot.json";
+/// What the label of a snapshot begins with that is taken before another one is restored.
+const BEFORE_RESTORING: &str = "Before restoring";
 
 /// A previous version of a mod kept from before an update.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +56,11 @@ pub struct Snapshot {
     /// Taken by DCMM before an update, not by the player.
     #[serde(default)]
     pub auto: bool,
+    /// The files in it that DCMM did not make and that restoring a snapshot
+    /// took out of the game's folder. While one of them is nowhere else, this
+    /// snapshot is not deleted for its age.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_out: Vec<String>,
 }
 
 impl Snapshot {
@@ -330,8 +338,9 @@ impl Manager {
         (size(&stored)? == size(&addons.join(name))?).then_some(stored)
     }
 
-    /// `spare` is a snapshot that stays, however old it is.
-    fn take_snapshot(&mut self, label: &str, auto: bool, spare: Option<&str>) -> Result<Snapshot> {
+    /// `restoring` is the snapshot that takes the place of what is there. It
+    /// stays, however old it is.
+    fn take_snapshot(&mut self, label: &str, auto: bool, restoring: Option<&str>) -> Result<Snapshot> {
         self.files_ready()?;
         let folders = self.game()?.addon_folders();
         let created_at = util::now_unix();
@@ -358,7 +367,7 @@ impl Manager {
             .unwrap_or(id);
         fs::create_dir_all(&dir).ctx("create folder", &dir)?;
 
-        let mut files = Vec::new();
+        let (mut files, mut taken_out) = (Vec::new(), Vec::new());
         let mut size = 0;
         let mut copy = || -> Result<()> {
             for (n, folder) in folders.iter().enumerate() {
@@ -373,6 +382,9 @@ impl Manager {
                     None => (dir.clone(), String::new()),
                 };
                 fs::create_dir_all(&into).ctx("create folder", &into)?;
+                if restoring.is_some() {
+                    taken_out.extend(not_made_by_dcmm(folder).iter().map(|name| format!("{prefix}{name}")));
+                }
                 for name in names {
                     let source = self.stored_twin(&manifest, folder, &name).unwrap_or_else(|| folder.join(&name));
                     util::link_or_copy(&source, &into.join(&name), true)?;
@@ -398,6 +410,7 @@ impl Manager {
             files,
             size,
             auto,
+            taken_out,
         };
         util::write_json(&dir.join(SNAPSHOT_RECORD), &snapshot)?;
         log::info!(
@@ -406,45 +419,97 @@ impl Manager {
             snapshot.vpk_count(),
             util::human_size(snapshot.size)
         );
-        self.prune_snapshots(&[&snapshot.id, spare.unwrap_or_default()]);
+        self.prune_snapshots(&folders, &[&snapshot.id, restoring.unwrap_or_default()]);
         Ok(snapshot)
     }
 
     /// Deletes the oldest snapshots beyond the number that is kept. The
     /// player's own and the automatic ones are counted apart, so neither
-    /// pushes the other out.
-    fn prune_snapshots(&self, stay: &[&str]) {
+    /// pushes the other out. `folders` are the game's.
+    fn prune_snapshots(&self, folders: &[PathBuf], stay: &[&str]) {
         let keep = self.settings.max_snapshots as usize;
-        let all = self.list_snapshots();
+        let mut all = self.list_snapshots();
         for auto in [false, true] {
-            for old in all.iter().filter(|s| s.auto == auto).skip(keep).filter(|s| !stay.contains(&s.id.as_str())) {
+            let old: Vec<Snapshot> = all.iter().filter(|s| s.auto == auto).skip(keep).filter(|s| !stay.contains(&s.id.as_str())).cloned().collect();
+            for old in old {
+                if let Some(file) = self.nowhere_else(&old, &all, folders) {
+                    log::info!("the old snapshot {} stays: {file} in it is not from DCMM, and is nowhere else", old.id);
+                    continue;
+                }
                 match delete_kept(&self.snapshots_dir().join(&old.id)) {
-                    Ok(()) => log::info!("removed the old snapshot {}", old.id),
+                    Ok(()) => {
+                        log::info!("removed the old snapshot {}", old.id);
+                        all.retain(|s| s.id != old.id);
+                    }
                     Err(e) => log::warn!("could not remove the old snapshot {}: {e}", old.id),
                 }
             }
         }
     }
 
-    /// At start: takes away the halves of snapshots that were cut off. The
-    /// record is written last, so what has none was never finished.
+    /// A file that restoring a snapshot took out of the game's folder, if `one`
+    /// has the only one there is: it is not back in that folder, not a mod in the
+    /// library, and in none of the other snapshots.
+    fn nowhere_else(&self, one: &Snapshot, all: &[Snapshot], folders: &[PathBuf]) -> Option<String> {
+        if one.taken_out.is_empty() {
+            return None;
+        }
+        let of = |s: &Snapshot| self.snapshots_dir().join(&s.id);
+        let mut places: Vec<PathBuf> = all.iter().filter(|s| s.id != one.id).flat_map(|s| s.files.iter().map(|f| of(s).join(f))).collect();
+        places.extend(folders.iter().flat_map(|f| snapshot_candidates(f).into_iter().map(|name| f.join(name))));
+        for m in &self.mods {
+            let dir = self.paths.mod_dir(&m.id);
+            places.extend(m.units.iter().flat_map(|u| std::iter::once(&u.file).chain(&u.chunks)).map(|file| dir.join(file)));
+        }
+        let mine = of(one);
+        one.taken_out.iter().find(|file| mine.join(file).is_file() && !places.iter().any(|p| util::same_content(&mine.join(file), p))).cloned()
+    }
+
+    /// At start: takes away the halves of snapshots that were cut off, and of
+    /// records. The record is written last, so what has none was never finished.
     pub(crate) fn tidy_snapshots(&self) {
-        for half in util::entries(&self.snapshots_dir()).iter().map(fs::DirEntry::path).filter(|dir| dir.is_dir() && !dir.join(SNAPSHOT_RECORD).exists()) {
-            match util::remove_dir_if_exists(&half) {
-                Ok(()) => log::info!("removed {}, a snapshot that was cut off", half.display()),
+        for dir in util::entries(&self.snapshots_dir()).iter().map(fs::DirEntry::path).filter(|dir| dir.is_dir()) {
+            if dir.join(SNAPSHOT_RECORD).exists() {
+                util::tidy_temp_files(&dir);
+                continue;
+            }
+            match util::remove_dir_if_exists(&dir) {
+                Ok(()) => log::info!("removed {}, a snapshot that was cut off", dir.display()),
                 Err(e) => log::warn!("{e}"),
             }
         }
     }
 
+    /// The newest first.
     pub fn list_snapshots(&self) -> Vec<Snapshot> {
         let record = |e: &fs::DirEntry| util::read_json::<Snapshot>(&e.path().join(SNAPSHOT_RECORD));
-        let mut out: Vec<Snapshot> = util::entries(&self.snapshots_dir())
+        // The time in a record is in whole seconds. When it was written says more.
+        let written = |s: &Snapshot| fs::metadata(self.snapshots_dir().join(&s.id).join(SNAPSHOT_RECORD)).map_or(0, |m| util::mtime_millis(&m));
+        let mut out: Vec<(i64, Snapshot)> = util::entries(&self.snapshots_dir())
             .iter()
             .filter_map(|e| record(e).inspect_err(|e| log::warn!("a snapshot is not listed: {e}")).ok().flatten())
+            .map(|s| (written(&s), self.with_taken_out(s)))
             .collect();
-        out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
-        out
+        out.sort_by(|(a_time, a), (b_time, b)| (b.created_at, b_time, &b.id).cmp(&(a.created_at, a_time, &a.id)));
+        out.into_iter().map(|(_, s)| s).collect()
+    }
+
+    /// Snapshots from before 1.1.2 do not say which files a restored one took
+    /// out of the game's folder. DCMM's list of its own files, which each
+    /// snapshot has, tells it as well.
+    fn with_taken_out(&self, mut s: Snapshot) -> Snapshot {
+        if s.auto && s.taken_out.is_empty() && s.label.starts_with(BEFORE_RESTORING) {
+            let dir = self.snapshots_dir().join(&s.id);
+            let folders: BTreeSet<&str> = s.files.iter().map(|f| f.rsplit_once('/').map_or("", |(folder, _)| folder)).collect();
+            s.taken_out = folders
+                .into_iter()
+                .flat_map(|folder| {
+                    let prefix = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+                    not_made_by_dcmm(&dir.join(folder)).into_iter().map(move |name| format!("{prefix}{name}"))
+                })
+                .collect();
+        }
+        s
     }
 
     fn snapshot_path(&self, id: &str) -> Result<PathBuf> {
@@ -461,7 +526,7 @@ impl Manager {
     /// is taken first: they may be nowhere else.
     pub fn restore_snapshot(&mut self, id: &str) -> Result<Snapshot> {
         let dir = self.snapshot_path(id)?;
-        let snapshot: Snapshot = util::read_json_strict(&dir.join(SNAPSHOT_RECORD))?;
+        let mut snapshot: Snapshot = util::read_json_strict(&dir.join(SNAPSHOT_RECORD))?;
         let game = self.game()?;
         let folders = game.addon_folders();
         // Where each file goes: known before anything is taken away.
@@ -478,10 +543,18 @@ impl Manager {
         }
         whole(wanted.iter().map(|(source, ..)| source.clone()))?;
         let stamp = |p: &Path| fs::metadata(p).ok().map(|m| (m.len(), util::mtime_millis(&m)));
-        let is_kept = |folder: &PathBuf, name: &str| wanted.iter().any(|(source, f, n)| *f == folder && *n == name && stamp(source) == stamp(&folder.join(name)));
-        if folders.iter().any(|f| deploy::unmanaged_files(f, &deploy::load_manifest(f)).iter().any(|name| !is_kept(f, name))) {
-            let label = if snapshot.auto || snapshot.label.is_empty() { "Before restoring a snapshot".into() } else { format!("Before restoring \"{}\"", snapshot.label) };
+        let kept_as = |folder: &PathBuf, name: &str| wanted.iter().position(|(source, f, n)| *f == folder && *n == name && stamp(source) == stamp(&folder.join(name)));
+        let others: Vec<Option<usize>> = folders.iter().flat_map(|f| not_made_by_dcmm(f).into_iter().map(move |name| (f, name))).map(|(f, name)| kept_as(f, &name)).collect();
+        if others.contains(&None) {
+            let label = if snapshot.auto || snapshot.label.is_empty() { format!("{BEFORE_RESTORING} a snapshot") } else { format!("{BEFORE_RESTORING} \"{}\"", snapshot.label) };
             self.take_snapshot(&label, true, Some(id))?;
+        } else {
+            // This one has them, and is the only one that does until they are back.
+            let taken_out: Vec<String> = others.iter().flatten().map(|n| snapshot.files[*n].clone()).filter(|file| !snapshot.taken_out.contains(file)).collect();
+            if !taken_out.is_empty() {
+                snapshot.taken_out.extend(taken_out);
+                util::write_json(&dir.join(SNAPSHOT_RECORD), &snapshot)?;
+            }
         }
         fs::create_dir_all(&folders[0]).ctx("create folder", &folders[0])?;
         for folder in &folders {
@@ -527,6 +600,15 @@ fn whole(mut files: impl Iterator<Item = PathBuf>) -> Result<()> {
         Some(gone) => Err(Error::invalid(format!("It is not whole any more, so nothing was changed: {} is missing.", gone.display()))),
         None => Ok(()),
     }
+}
+
+/// The VPKs in an addons folder, or in the copy of one, that DCMM did not make.
+fn not_made_by_dcmm(folder: &Path) -> Vec<String> {
+    let manifest = deploy::load_manifest(folder);
+    let mut out = deploy::unmanaged_files(folder, &manifest);
+    let parts: Vec<String> = out.iter().filter_map(|name| deploy::slot_of(name)).flat_map(|slot| deploy::unmanaged_chunks(folder, &manifest, slot)).collect();
+    out.extend(parts);
+    out
 }
 
 /// Files in the addons folder that belong in a snapshot.

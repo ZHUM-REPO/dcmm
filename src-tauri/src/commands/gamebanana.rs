@@ -3,7 +3,10 @@
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 use dcmm_core::gamebanana::{self, Category, Facts, ListQuery, ModDetails, ModPage, ScanState};
-use std::collections::HashMap;
+use dcmm_core::model::InstalledMod;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::State;
 
@@ -99,31 +102,63 @@ pub async fn gb_facts(state: State<'_, AppState>, model: String, ids: Vec<u64>) 
     ids.sort_unstable();
     ids.dedup();
     ids.truncate(200);
-    let mut facts = HashMap::new();
+    let (answers, requests) = about_many(&state, &model, &ids, gamebanana::facts_url).await?;
+    let facts: HashMap<u64, Facts> = answers.iter().flat_map(|json| gamebanana::parse_facts(json)).collect();
+    let worse = facts.values().filter(|f| f.scan.as_ref().is_some_and(|s| s.state != ScanState::Clean)).count();
+    log::debug!("facts about {model}: {} of {} id(s) in {requests} request(s), {worse} with a file that was not scanned or not passed", facts.len(), ids.len());
+    Ok(facts)
+}
+
+/// Asks about many submissions of one section, as many in a request as
+/// GameBanana takes, and halves a list it refuses. Returns the answers and how
+/// many requests they took.
+async fn about_many(state: &AppState, model: &str, ids: &[u64], url: fn(&str, &[u64]) -> dcmm_core::Result<String>) -> CmdResult<(Vec<Arc<Value>>, usize)> {
+    let mut answers = Vec::new();
     let mut waiting: Vec<Vec<u64>> = ids.chunks(gamebanana::FACTS_PER_REQUEST).map(<[u64]>::to_vec).collect();
     let mut requests = 0;
     while let Some(chunk) = waiting.pop() {
         // A bound on the halving, whatever GameBanana answers.
         if requests >= 24 {
-            log::warn!("facts about {model}: stopped after {requests} requests, {} id(s) unanswered", chunk.len());
+            log::warn!("asking about {model}: stopped after {requests} requests, {} id(s) unanswered", chunk.len());
             break;
         }
         requests += 1;
-        let url = gamebanana::facts_url(&model, &chunk)?;
-        match state.http.json(&url, FACTS_TTL).await {
-            Ok(json) => facts.extend(gamebanana::parse_facts(&json)),
+        match state.http.json(&url(model, &chunk)?, FACTS_TTL).await {
+            Ok(json) => answers.push(json),
             Err(error) if chunk.len() > 1 => {
-                log::debug!("facts about {} {model} id(s) refused ({}); asking for each half", chunk.len(), error.message);
+                log::debug!("asking about {} {model} id(s) at once was refused ({}); asking for each half", chunk.len(), error.message);
                 let (left, right) = chunk.split_at(chunk.len() / 2);
                 waiting.push(left.to_vec());
                 waiting.push(right.to_vec());
             }
-            Err(error) => log::debug!("no facts about {model} {}: {}", chunk[0], error.message),
+            Err(error) => log::debug!("no answer about {model} {}: {}", chunk[0], error.message),
         }
     }
-    let worse = facts.values().filter(|f| f.scan.as_ref().is_some_and(|s| s.state != ScanState::Clean)).count();
-    log::debug!("facts about {model}: {} of {} id(s) in {requests} request(s), {worse} with a file that was not scanned or not passed", facts.len(), ids.len());
-    Ok(facts)
+    Ok((answers, requests))
+}
+
+/// Which of these mods GameBanana marks as NSFW, by their ids in the library.
+/// Nobody waits for it in vain: without an answer there are none.
+pub async fn marked_nsfw(state: &AppState, mods: &[InstalledMod]) -> Vec<String> {
+    let mut asked: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
+    for (model, item) in mods.iter().filter(|m| !m.nsfw).filter_map(|m| m.source.gamebanana_item()) {
+        asked.entry(model).or_default().push(item);
+    }
+    let mut marked = BTreeSet::new();
+    for (model, mut ids) in asked {
+        ids.sort_unstable();
+        ids.dedup();
+        match about_many(state, model, &ids, gamebanana::ratings_url).await {
+            Ok((answers, requests)) => {
+                let found: Vec<u64> = answers.iter().flat_map(|json| gamebanana::parse_ratings(json)).collect();
+                log::debug!("NSFW marks: {} of {} {model} id(s) have one, {requests} request(s)", found.len(), ids.len());
+                marked.extend(found.into_iter().map(|id| (model.to_string(), id)));
+            }
+            Err(e) => log::warn!("NSFW marks of {model}: {}", e.message),
+        }
+    }
+    let is_marked = |m: &InstalledMod| m.source.gamebanana_item().is_some_and(|(model, item)| marked.contains(&(model.to_string(), item)));
+    mods.iter().filter(|m| !m.nsfw && is_marked(m)).map(|m| m.id.clone()).collect()
 }
 
 /// GameBanana's own top lists for Deadlock (today, week, month, ...).

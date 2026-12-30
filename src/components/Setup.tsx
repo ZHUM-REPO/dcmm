@@ -14,6 +14,7 @@ import type { PageId } from "../store/state";
 import { ImportDialog } from "./ImportDialog";
 import { Logo } from "./Logo";
 import { troubles } from "./Network";
+import { TakingProgress } from "./TakingProgress";
 import { ThemeMini } from "./ThemeMini";
 import { Button, Field, Modal, Notice, Segmented, Toggle } from "./ui";
 import { UnmanagedReview } from "./UnmanagedReview";
@@ -49,7 +50,8 @@ function SetupWindow() {
 
   const finish = async (page?: PageId) => {
     logger.info(`setup: ${step === LAST ? "done" : `closed at "${STEPS[step]}"`}`);
-    await saveSettings({ onboarded: true });
+    // It is saved in a moment. Should the library be busy, nobody waits here for it.
+    await Promise.race([saveSettings({ onboarded: true }), new Promise((soon) => setTimeout(soon, 1000))]);
     setWelcome(false);
     if (page) navigate(page);
   };
@@ -219,18 +221,14 @@ const NONE: string[] = [];
 function ModsYouHave() {
   const unmanaged = useApp((s) => s.library.deploy?.unmanaged) ?? NONE;
   const busy = useApp((s) => s.busy.unmanaged);
-  const run = useApp((s) => s.run);
-  const setLibrary = useApp((s) => s.setLibrary);
+  const takeFiles = useApp((s) => s.takeFiles);
   const [reviewing, setReviewing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [added, setAdded] = useState(0);
   const takeAll = async () => {
-    const files = unmanaged;
-    logger.info(`setup: ${plural(files.length, "file")} of the addons folder go into the library`);
-    const library = await run("unmanaged", () => api.importUnmanaged(files));
-    if (!library) return;
-    setLibrary(library);
-    setAdded(files.length);
+    logger.info(`setup: ${plural(unmanaged.length, "file")} of the addons folder go into the library`);
+    const taken = await takeFiles(unmanaged);
+    setAdded((before) => before + taken);
   };
   return (
     <>
@@ -250,6 +248,7 @@ function ModsYouHave() {
         >
           {plural(unmanaged.length, "mod file")} {unmanaged.length === 1 ? "is" : "are"} already in the game's folder. In DCMM's library you can
           switch {unmanaged.length === 1 ? "it" : "them"} on and off, and put {unmanaged.length === 1 ? "it" : "them"} in order.
+          <TakingProgress />
         </Notice>
       ) : (
         <Notice tone="success">{added > 0 ? `${plural(added, "mod file")} went into your library.` : "The game's folder has no mod files that DCMM does not know."}</Notice>

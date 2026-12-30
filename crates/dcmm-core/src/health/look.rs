@@ -272,6 +272,9 @@ impl Checker {
     /// The files each of these mods names that are not in the VPK that names
     /// them, nor in the game.
     pub fn lost(&mut self, citadel: &Path, mods: &[CheckMod]) -> Vec<Vec<Need>> {
+        if mods.is_empty() {
+            return Vec::new();
+        }
         if gametables::engine(citadel).is_none() {
             // Then it cannot be told of many files.
             log::debug!("health: the engine's own files were not found, so mods are not checked for lost files");

@@ -5,6 +5,7 @@ import { AlertTriangle, Check } from "lucide-react";
 import { useState } from "react";
 import { plural } from "../lib/format";
 import type { InstalledMod, SkinOverlap } from "../lib/types";
+import { useInstalledBlurs } from "../lib/useMature";
 import { useApp } from "../store/app";
 import type { SkinQuestion } from "../store/state";
 import { ModThumb } from "./ModThumb";
@@ -19,7 +20,7 @@ const quoted = (mod: InstalledMod) => `"${mod.name}"`;
 
 function Question({ question }: { question: SkinQuestion }) {
   const { mod, hero, others, resolve } = question;
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
+  const blurred = useInstalledBlurs();
   const [onTop, setOnTop] = useState(true);
   const clashes = others.filter((o) => o.overlap === null || o.overlap.files > 0);
   const known = others.flatMap((o) => (o.overlap ? [{ mod: o.mod, overlap: o.overlap }] : []));
@@ -30,7 +31,7 @@ function Question({ question }: { question: SkinQuestion }) {
   const row = (label: string, about: string, mods: InstalledMod[], top: boolean) => (
     <li>
       <button type="button" role="radio" aria-checked={onTop === top} className={onTop === top ? "active" : ""} onClick={() => setOnTop(top)}>
-        <ModThumb mod={mods[0]!} alt="" blur={mods[0]!.nsfw && nsfwMode !== "show"} className="skin-thumb" />
+        <ModThumb mod={mods[0]!} alt="" blur={blurred(mods[0]!)} className="skin-thumb" />
         <span className="grow">
           <strong>{label}</strong>
           <span className="muted small">{about}</span>

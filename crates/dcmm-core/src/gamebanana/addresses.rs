@@ -228,7 +228,7 @@ pub fn files_url(model: &str, id: u64) -> Result<String> {
     ))
 }
 
-/// How many submissions one request for [`facts_url`] may name.
+/// How many submissions one request for [`facts_url`] or [`ratings_url`] may name.
 pub const FACTS_PER_REQUEST: usize = 50;
 
 /// URL that asks for the download counts and the files (with what the scan
@@ -236,12 +236,23 @@ pub const FACTS_PER_REQUEST: usize = 50;
 /// against the live API on 17 and 26 December 2026: up to 50 ids work, and one
 /// id that does not exist fails the whole request.
 pub fn facts_url(model: &str, ids: &[u64]) -> Result<String> {
+    multi_url(model, ids, "_idRow,_nDownloadCount,_aFiles")
+}
+
+/// URL that asks which of several submissions have a content rating: what
+/// the store's list marks as NSFW. The list calls it `_bHasContentRatings`; here
+/// only `_bIsNsfw` is known (checked against the live API on 29 December 2026).
+pub fn ratings_url(model: &str, ids: &[u64]) -> Result<String> {
+    multi_url(model, ids, "_idRow,_bIsNsfw")
+}
+
+fn multi_url(model: &str, ids: &[u64], fields: &str) -> Result<String> {
     let model = check_model(model)?;
     if ids.is_empty() || ids.len() > FACTS_PER_REQUEST {
         return Err(Error::invalid(format!("between 1 and {FACTS_PER_REQUEST} ids are needed, not {}", ids.len())));
     }
     let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-    Ok(format!("{API_BASE}/{model}/Multi?_csvRowIds={list}&_csvProperties=_idRow,_nDownloadCount,_aFiles"))
+    Ok(format!("{API_BASE}/{model}/Multi?_csvRowIds={list}&_csvProperties={fields}"))
 }
 
 /// URL of GameBanana's own top lists for Deadlock: the most popular

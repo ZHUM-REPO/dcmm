@@ -267,7 +267,9 @@ Everything, by subject. The short list is in the [README](../README.md).
 - **Unrecognized files**: VPKs in the game's addons folder that DCMM did not put
   there get a notice with **Review files**, which shows what each one holds
   (kind, hero, files, size) with Show in folder, Add to library and Delete; Hide
-  keeps the notice away until the files change.
+  keeps the notice away until the files change. A mod that is added stays where
+  the game has it, and in the same order. With big mods on another drive that
+  takes a while: DCMM shows how far it is, and you can go on meanwhile.
 - **Files missing**: a mod whose files were deleted from DCMM's storage outside
   DCMM is marked and left out of the game until its files are downloaded again
   or replaced.
@@ -284,7 +286,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   nothing is updated when the copy cannot be made. You choose how many snapshots
   and how many previous versions of each mod are kept. A snapshot put back takes the
   place of what is in the folder; files you put there by hand are kept in another
-  snapshot first.
+  snapshot first. That one says "1 file of yours", and does not go with age while
+  the file is nowhere else.
 - **Reinstall your mods**: Settings > Storage downloads all of your GameBanana
   mods again, or the ones you tick, in case files were damaged or changed. Each
   mod is replaced only once its download has arrived; order, on/off state and

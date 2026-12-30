@@ -108,7 +108,7 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
     let installed: Vec<InstalledMod> = state.run(|m| Ok(m.mods().to_vec())).await?;
     let mut submissions: BTreeMap<(String, u64), Vec<InstalledMod>> = BTreeMap::new();
     let mut of_sites: BTreeMap<String, Vec<InstalledMod>> = BTreeMap::new();
-    for m in installed {
+    for m in installed.iter().cloned() {
         if let Some((model, item)) = m.source.gamebanana_item() {
             submissions
                 .entry((model.to_string(), item))
@@ -197,6 +197,7 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
         }
     }
 
+    let nsfw = super::gamebanana::marked_nsfw(&state, &installed).await;
     let updates = found.iter().filter(|(_, files)| files.iter().any(|(_, u)| u.is_some())).count();
     log::info!("update check finished: {updates} mod(s) with an update, {failed} failed lookup(s)");
     let library = state
@@ -212,6 +213,7 @@ pub async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> CmdRes
                     m.set_requires(&id, requires)?;
                 }
             }
+            m.mark_nsfw(&nsfw)?;
             Ok(snapshot(m, None))
         })
         .await?;

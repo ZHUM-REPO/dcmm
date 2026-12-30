@@ -68,6 +68,9 @@ export interface Snapshot {
   size: number;
   /** Taken by DCMM before an update. */
   auto: boolean;
+  /** Files in it that DCMM did not make and that restoring a snapshot took out
+   *  of the game's folder. */
+  takenOut?: string[];
 }
 
 export interface ModBackup {
