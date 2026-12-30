@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, TakingStep, ToastMessage } from "../lib/types";
+import type { AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, ImportOptions, ImportResult, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, TakingStep, ToastMessage } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -265,6 +265,7 @@ export const EMPTY_LIBRARY: LibraryState = {
   health: [],
   missing: [],
   nsfwByName: [],
+  looking: 0,
   place: { folder: "", standard: true, ready: true },
   applyError: null,
   waitingForGame: false,
@@ -343,7 +344,8 @@ export interface AppStore {
   settings: Settings;
   game: GameStatus;
   library: LibraryState;
-  /** How far files of the game's folder are on their way into the library. */
+  /** How far mods of the game's folder, or of another mod manager, are on
+   *  their way into the library. */
   taking: TakingStep | null;
   /** DCMM's own updates; null until the backend has answered. */
   appUpdate: AppUpdateStatus | null;
@@ -561,9 +563,14 @@ export interface AppStore {
   alterSettings: (change: () => Promise<{ settings: Settings; game?: GameStatus; library?: LibraryState } | undefined>) => Promise<boolean>;
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
+  /** Holds mods that changed, or all after an update of the game, against
+   *  the game's files. */
+  lookAtMods: () => Promise<void>;
   /** Takes mod files of the game's folder into the library. Says which could
    *  not be taken, and gives how many were. */
   takeFiles: (files: string[]) => Promise<number>;
+  /** Brings mods from another mod manager. */
+  importBundle: (path: string, options: ImportOptions) => Promise<ImportResult | null>;
   toggleMod: (id: string, enabled: boolean) => Promise<void>;
   /** Puts a mod's fonts into the game with it, or keeps them out. */
   setModFonts: (id: string, on: boolean) => Promise<void>;

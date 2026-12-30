@@ -211,7 +211,7 @@ fn is_empty_dir(dir: &Path) -> bool {
 /// Whether files can be renamed from one folder into the other (they are on
 /// the same drive).
 fn same_drive(from: &Path, to: &Path) -> bool {
-    let name = format!(".dcmm-probe-{}", util::new_id("p"));
+    let name = format!("{}{}", util::PROBE, util::new_id("p"));
     let (a, b) = (from.join(&name), to.join(&name));
     // quiet: whether it works is the question here.
     let ok = fs::write(&a, b"").is_ok() && fs::rename(&a, &b).is_ok();

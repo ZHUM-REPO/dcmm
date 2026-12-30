@@ -4114,6 +4114,44 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
+**1.1.2.1: nobody waits for the library.** The mistake behind 1.1.1.2 was in other places as well,
+so each place that keeps the library for long was looked for and taken apart:
+
+- **A download, and files dropped on the window**, are unpacked before the library is asked for
+  (`archive::Unpacked`), into a folder of their own that is deleted at the end whatever happens. The
+  library then only moves the VPKs into place. The first look at the new mod comes after that, and
+  applying it to the game last. There is one way for all files now: the core has no other install of
+  an archive any more.
+- **Many mods from another mod manager** come in one after the other (`interchange::Import`), and
+  whoever waits gets the library between two of them. The window shows the same progress as for mods
+  of the game's folder.
+- **After an update of the game** everything DCMM knows about the mods is out of date, so the first
+  answer to the window took as long as a look at all of them. Now the mods that need one are only
+  counted (`Checker::knows`), nothing is said about them yet, and the window asks for the look once it
+  is there. What is in the game counts as right until then: a fixed mod does not look as if a change
+  were waiting, and whoever applies something in between gets all fixes. The question about outdated
+  mods before a launch waits for the look, for 45 seconds at most.
+- **The folder of the mods stays where it is** while files are on their way into it beside the library
+  (`FilesComing`). Moving it empties its folder for files on their way, and would have taken it from
+  under them. Settings > Storage says so and asks to let that finish first.
+- The test that ends DCMM's core at any moment also takes files of the game's folder over now, and
+  finds each of them again, in that folder or as a mod.
+- **The only copy of somebody's file went with age.** Since 1.1.1 files that somebody put into the
+  game's folder by hand are kept in an automatic snapshot before another one is restored over them.
+  Five automatic snapshots are kept, so five updates later the files were gone for good. That test
+  found it, where the five follow each other within a second. Such a snapshot knows now what was taken
+  out of the folder (`Snapshot::taken_out`; for older ones DCMM's list in it tells), and only goes with
+  age when each of those files is somewhere else, byte for byte: in the game's folder again, as a mod
+  in the library, or in another snapshot. Settings > Backups marks it, and asks before it is deleted.
+- A move of the mods that was cut off at one certain moment left an empty file in the former folder,
+  and so the folder. Such a file goes like other half things now.
+
+**1.1.2: the same for Stable.** The repairs of 1.1.1.1 and 1.1.1.2 came to Stable at once, because the
+page with the setup programs calls the Stable one the one to take: whoever is new meets its setup,
+and the button that 1.1.1.2 is about, on the first start. The list for NSFW mods in the Mods Library
+is not in it, because the third number is for bugs only. The two repairs at the end of 1.1.2.1 are in
+it as well. Copies that follow Experimental have more than 1.1.2 and go on from 1.1.1.2 to 1.1.2.1.
+
 **1.1.1.2: mods that are there already.** A friend of ZZ's started DCMM for the first time, with
 eight mods in the game's folder, and "Add all to the library" in the setup did not come to an end.
 His report was not there yet when this was made, so it is not known what took so long on his PC.

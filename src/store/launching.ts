@@ -10,9 +10,21 @@ import { tellWhatWaited } from "./notifying";
 import { activeProfile } from "./selectors";
 import type { AppStore, GetApp, LaunchStep, LaunchStepId, Launching, SetApp } from "./state";
 
+/** After an update of the game DCMM holds all mods against its new files.
+ *  Which of them need a fix is only known after that. */
+async function untilLookedAt(get: () => AppStore): Promise<void> {
+  const waiting = get().library.looking;
+  if (waiting === 0) return;
+  logger.info(`launch with mods: waits for the look at ${plural(waiting, "mod")}`);
+  get().toast("info", "DCMM compares your mods with the new files of the game first. The launch goes on right after.");
+  const until = Date.now() + launchTiming.lookMs;
+  while (get().library.looking > 0 && Date.now() < until) await sleep(150);
+}
+
 /** Before a launch with mods: switched-on mods that DCMM could fix are
  *  offered a fix. False when the user cancels. */
 async function askAboutOutdatedMods(get: () => AppStore): Promise<boolean> {
+  await untilLookedAt(get);
   const { library } = get();
   const on = new Set(activeProfile(library).entries.filter((e) => e.enabled).map((e) => e.modId));
   const fixable = library.health.filter((h) => h.status === "fixable" && on.has(h.modId));
@@ -176,7 +188,7 @@ export const launchingActions = (set: SetApp, get: GetApp) =>
         const done = (next.updated && !before.updated) || (next.state === "none" && before.state !== "none");
         if (done && get().phase === "ready") {
           set({ game: await api.gameStatus() });
-          get().setLibrary(await api.getLibrary());
+          await get().lookAtMods();
           // Repaired mods are made from the game's files, so they are made again.
           if (get().library.deploy?.inSync === false && get().settings.autoApply) {
             logger.info("the game was updated: applying what is made from its files");

@@ -3395,7 +3395,21 @@ try {
     expect((await question.innerText()).includes("If you put VPKs there by hand, DCMM keeps them in a snapshot first."), await question.innerText());
     await question.locator('.modal-foot button:has-text("Restore")').click();
     await page.waitForSelector('.toast:has-text("Snapshot restored")');
-    await list.locator('li:has-text("Before restoring \\"before tournament\\"") .badge:has-text("automatic")').waitFor();
+    const kept = list.locator('li:has-text("Before restoring \\"before tournament\\"")');
+    await kept.locator('.badge:has-text("automatic")').waitFor();
+    // It says that it has one, and does not go with a single click.
+    expect((await kept.locator(".badge").allInnerTexts()).includes("1 file of yours"), `${await kept.locator(".badge").allInnerTexts()}`);
+    const remove = async (button) => {
+      await kept.locator('button[aria-label="Delete snapshot"]').click();
+      const sure = page.locator('.modal:has-text("Delete this snapshot?")');
+      expect((await sure.innerText()).includes("pak40_dir.vpk in it is not from DCMM."), await sure.innerText());
+      await sure.locator(`.modal-foot button:has-text("${button}")`).click();
+      await sure.waitFor({ state: "detached" });
+    };
+    await remove("Cancel");
+    expect((await kept.count()) === 1, "it stays");
+    await remove("Delete");
+    await kept.waitFor({ state: "detached" });
   });
   await page.context().close();
 
@@ -5815,7 +5829,7 @@ try {
   await page.context().close();
 
   // ---- import from other mod managers --------------------------------------------------
-  page = await openApp(browser, "", problems);
+  page = await openApp(browser, "?slowtake", problems);
   await check("import: a bundle's new mods and profiles come in after the library's own; mods already there or with files missing are left out; a leftover copy can be deleted; importing again adds nothing", async () => {
     await toLibraryList(page);
     const before = await rowNames();
@@ -5839,7 +5853,9 @@ try {
     await dialog.locator('button:has-text("Import 1 mod")').waitFor();
     await rowOf("Sunset Scoreboard").locator("input").click();
     await dialog.locator('button:has-text("Import 2 mods")').click();
+    await dialog.locator('.taking:has-text("Adding to the library: 2 of 2 · ")').waitFor();
     await dialog.locator('.notice:has-text("Imported 2 mods and 1 new profile (Scrims)")').waitFor();
+    expect((await page.locator(".taking").count()) === 0, "nothing is on its way any more");
     await dialog.locator('.notice:has-text("New mods were added to your profile Default")').waitFor();
     const asked = await page.evaluate(() => window.__dcmmPreview.imports[0]);
     expect(
@@ -9428,6 +9444,24 @@ try {
     const asked = await page.locator(".modal p").innerText();
     expect(asked.includes('"Brass Automaton Abrams"') && !asked.includes("Midnight Haze"), `the question names: ${asked}`);
     await page.click('.modal-foot button:has-text("Cancel")');
+  });
+  await page.context().close();
+
+  // ---- the look at the mods after an update of the game -----------------------------------
+  page = await openApp(browser, "?outdated&looking=4", problems);
+  await check("after an update of the game the window is there at once; which mods are old is said when they were looked at, and a launch waits for it", async () => {
+    await toLibraryList(page);
+    const outdated = page.locator('.mod-row .badge:has-text("Outdated")');
+    expect((await outdated.count()) === 0, "nothing is said yet");
+    await page.locator('.looking:has-text("Comparing ")').waitFor();
+    // Whoever launches right away is asked about the old ones all the same.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.locator('.toast:has-text("DCMM compares your mods with the new files of the game first")').waitFor();
+    expect((await page.locator(".modal").count()) === 0, "the question does not come before the answer is known");
+    await page.waitForSelector('.modal h2:has-text("Fix 2 outdated mods first?")');
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await outdated.count()) === 2 && (await page.locator(".looking").count()) === 0, "now it is known");
   });
   await page.context().close();
 

@@ -92,6 +92,14 @@ impl GameTables {
         Some(pak)
     }
 
+    /// Whether what is known is of the game's archive as it is now.
+    pub fn is_of(&self, citadel: &Path) -> bool {
+        let pak = citadel.join("pak01_dir.vpk");
+        // quiet: without it nothing is known of it.
+        let now = std::fs::metadata(&pak).ok().map(|meta| (pak, (meta.len(), util::mtime_millis(&meta))));
+        self.of.is_some() && self.of == now
+    }
+
     /// Notes the tables when there is a new version of the game.
     pub fn note_new(&mut self, citadel: &Path) {
         self.archive(citadel);

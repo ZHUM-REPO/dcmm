@@ -344,6 +344,9 @@ export interface LibraryState {
   missing: string[];
   /** Ids of mods that are not marked NSFW, but whose name says so. */
   nsfwByName: string[];
+  /** How many mods wait for a look at them, after an update of the game for
+   *  example: `health` says nothing about those yet. */
+  looking: number;
   /** Where the mod files are, and whether that folder can be reached. */
   place: StoragePlace;
   applyError: string | null;

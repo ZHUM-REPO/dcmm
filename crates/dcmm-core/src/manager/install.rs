@@ -30,11 +30,11 @@ impl Manager {
         replace: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::File(source), meta, replace, None, enable_new)
+        self.install_download(source, meta, replace, None, enable_new)
     }
 
-    /// [`Manager::install_as`] for a GameBanana download that replaces one
-    /// file of an entry (an update): `replaces_file` is that file's key.
+    /// [`Manager::install_unpacked`] for a file that is unpacked right here:
+    /// for one that is small, or when nobody else waits for the library.
     pub fn install_download(
         &mut self,
         source: &Path,
@@ -43,7 +43,29 @@ impl Manager {
         replaces_file: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::File(source), meta, replace, replaces_file, enable_new)
+        let unpacked = archive::Unpacked::of(source, self.place_to_unpack()?)?;
+        self.install_unpacked(&unpacked, meta, replace, replaces_file, enable_new)
+    }
+
+    /// A new folder in which a file can be unpacked before the library takes
+    /// what is in it.
+    pub fn place_to_unpack(&self) -> Result<PathBuf> {
+        self.files_ready()?;
+        Ok(self.paths.tmp_dir().join(util::new_id("unpacked")))
+    }
+
+    /// [`Manager::install_as`] for a file that was unpacked. When it is a
+    /// GameBanana download that replaces one file of an entry (an update),
+    /// `replaces_file` is that file's key.
+    pub fn install_unpacked(
+        &mut self,
+        unpacked: &archive::Unpacked,
+        meta: ModMeta,
+        replace: Option<&str>,
+        replaces_file: Option<&str>,
+        enable_new: bool,
+    ) -> Result<InstalledMod> {
+        self.install_from(InstallFrom::Unpacked(unpacked), meta, replace, replaces_file, enable_new)
     }
 
     /// Installs VPKs chosen by hand as one new mod, in the order given (the
@@ -142,15 +164,15 @@ impl Manager {
         let source = source.as_path();
         // An archive's VPKs that change the same files are alternatives: only
         // the first starts switched on. VPKs chosen by hand are all wanted.
-        let pick_one = matches!(from, InstallFrom::File(_));
+        let pick_one = matches!(from, InstallFrom::Unpacked(_));
         let build = matches!(from, InstallFrom::Build(..));
         let new_fonts = match &from {
-            InstallFrom::File(path) => fonts::beside(path),
+            InstallFrom::Unpacked(unpacked) => unpacked.fonts.clone(),
             InstallFrom::Parts(_, files) => fonts::read(files),
             InstallFrom::Ready(_) | InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
         };
         let extracted = match from {
-            InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Unpacked(unpacked) => unpacked.vpks.clone(),
             InstallFrom::Parts(parts, _) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Ready(path) => archive::link_vpk(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
@@ -792,8 +814,8 @@ impl Manager {
 
 /// Where the VPKs of an install come from.
 pub(super) enum InstallFrom<'a> {
-    /// A downloaded or chosen archive, or one bare VPK.
-    File(&'a Path),
+    /// A downloaded or chosen archive, or one bare VPK, unpacked already.
+    Unpacked(&'a archive::Unpacked),
     /// VPKs chosen by hand, in order, with their names in the mod.
     /// The second: fonts that go with them.
     Parts(&'a [(String, PathBuf)], &'a [PathBuf]),
@@ -810,7 +832,8 @@ impl InstallFrom<'_> {
     /// The path errors and the log name.
     fn origin(&self) -> PathBuf {
         match self {
-            InstallFrom::File(path) | InstallFrom::Ready(path) => path.to_path_buf(),
+            InstallFrom::Ready(path) => path.to_path_buf(),
+            InstallFrom::Unpacked(unpacked) => unpacked.origin.clone(),
             InstallFrom::Parts(parts, _) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
             InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
             InstallFrom::Build(_, origin) => origin.to_path_buf(),

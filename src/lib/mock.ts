@@ -1380,6 +1380,8 @@ const UNMANAGED_DETAILS: Record<string, Omit<UnmanagedFile, "name" | "path">> = 
 };
 
 let revision = 0;
+// ?looking: the game was updated, and the mods are held against its files. That takes three seconds, or as many as it says.
+let looking = params.has("looking");
 
 // ?missing: two mods' files were deleted outside DCMM (a GameBanana mod and
 // one added from a file).
@@ -1421,7 +1423,8 @@ function library(applyError: string | null = null): LibraryState {
     profiles,
     deploy: game.found ? { inSync: pendingChanges === 0, pending: pendingChanges, deployed, unmanaged } : null,
     conflicts: conflicts(),
-    health: health(),
+    health: looking ? [] : health(),
+    looking: looking ? mods.length : 0,
     missing: mods.filter((m) => missingNames.has(m.name)).map((m) => m.id),
     nsfwByName: mods.filter((m) => !m.nsfw && /\b(nsfw|nude|lewd)\b/i.test(m.name)).map((m) => m.id),
     place: { ...place },
@@ -3417,6 +3420,11 @@ const commands: Record<string, (args: Args) => unknown> = {
     missingNames.delete(target.name);
     return changed();
   },
+  look_at_mods: async (): Promise<LibraryState> => {
+    if (looking) await delay((Number(params.get("looking")) || 3) * 1000);
+    looking = false;
+    return library();
+  },
   import_unmanaged: async (a: { files: string[] }): Promise<TakenOver> => {
     // Like the real backend: each stray VPK becomes a local mod and stays where the game has it. ?slowtake: big ones on a slow drive.
     const sizeOf = (name: string) => UNMANAGED_DETAILS[name]?.size ?? 1_000_000;
@@ -3487,6 +3495,15 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   import_interchange: async (a: { path: string; options: ImportOptions }): Promise<ImportDone> => {
     if (gameRunning) throw { code: "invalid", message: "Deadlock is running: close it, then import" };
+    // ?slowtake: big ones on a slow drive.
+    const chosen = bundleMods().filter((m) => a.options.keys.includes(m.key));
+    const total = chosen.reduce((sum, m) => sum + m.size, 0);
+    let bytes = 0;
+    for (const [done, m] of chosen.entries()) {
+      emit("library://taking", { step: "files", done, of: chosen.length, bytes, total });
+      bytes += m.size;
+      if (params.has("slowtake")) await delay(500);
+    }
     await delay(400);
     imports.push(a);
     const result: ImportDone["result"] = { imported: [], skipped: [], failed: [], profilesCreated: [], profilesUpdated: [], crosshairs: [], local: 0, strays: [] };
@@ -4149,7 +4166,7 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
   restore_snapshot: (a: { id: string }) => {
     const label = `Before restoring "${backups.snapshots.find((s) => s.id === a.id)?.label}"`;
-    backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", "pak40_dir.vpk"], size: 60_000_000, auto: true }, ...backups.snapshots] };
+    backups = { ...backups, snapshots: [{ id: `auto-${Date.now()}`, label, createdAt: now(), profile: activeProfile().name, files: ["pak01_dir.vpk", "pak40_dir.vpk"], size: 60_000_000, auto: true, takenOut: ["pak40_dir.vpk"] }, ...backups.snapshots] };
     return library();
   },
   delete_snapshot: (a: { id: string }) => {

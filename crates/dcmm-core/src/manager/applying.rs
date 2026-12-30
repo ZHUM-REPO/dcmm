@@ -160,7 +160,7 @@ impl Manager {
     /// former model in the place of the present one.
     pub(super) fn placed_files(&mut self) -> Vec<(String, IndexEntry)> {
         let Ok(citadel) = self.game().map(|g| g.citadel()) else { return Vec::new() };
-        let mods = self.active_check_mods();
+        let mods = self.active_check_mods(false);
         let placed = self.health.placed(&citadel, &mods, &self.fixes, self.settings.auto_fix_mods);
         placed
             .into_iter()
@@ -212,7 +212,7 @@ impl Manager {
             return;
         }
         let Ok(citadel) = self.game().map(|g| g.citadel()) else { return };
-        let mods = self.active_check_mods();
+        let mods = self.active_check_mods(false);
         if mods.iter().filter(|m| m.has_tables()).count() < 2 {
             return;
         }

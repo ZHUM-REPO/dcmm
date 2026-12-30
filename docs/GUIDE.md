@@ -290,7 +290,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   nothing is updated when the copy cannot be made. You choose how many snapshots
   and how many previous versions of each mod are kept. A snapshot put back takes the
   place of what is in the folder; files you put there by hand are kept in another
-  snapshot first.
+  snapshot first. That one says "1 file of yours", and does not go with age while
+  the file is nowhere else.
 - **Reinstall your mods**: Settings > Storage downloads all of your GameBanana
   mods again, or the ones you tick, in case files were damaged or changed. Each
   mod is replaced only once its download has arrived; order, on/off state and

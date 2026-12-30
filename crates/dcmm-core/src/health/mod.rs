@@ -547,6 +547,27 @@ impl Checker {
         self.tables.learn(found.tables, &then);
     }
 
+    /// Whether everything about this mod is known already: it and the game are
+    /// as they were when it was last looked at.
+    pub fn knows(&self, citadel: &Path, m: &CheckMod) -> bool {
+        let (pak, until) = (sig(&citadel.join(PAK)), History::known().until());
+        // Without the engine's own files nobody looks for what a mod lacks.
+        let names = gametables::engine(citadel).is_some();
+        let known = |unit: &CheckUnit| {
+            // One that is gone is not read.
+            let Some(s) = sig(&unit.dir_file) else { return true };
+            let (key, with) = (key_of(m, unit), (s, pak, m.files.len()));
+            let place = (m.id.clone(), unit.unit);
+            (!names || self.kept.names.get(&key).is_some_and(|(then, _)| *then == s))
+                && (unit.model_paths.is_empty() || self.kept.models.get(&key).is_some_and(|(then, _)| *then == with))
+                && (!unit.has_animation() || self.kept.skeletons.get(&key).is_some_and(|(then, _)| *then == with))
+                && (unit.layout_paths.is_empty() || self.kept.layouts.get(&key).is_some_and(|(then, _)| *then == (s, pak, until)))
+                && (unit.text_paths.is_empty() || self.copies.get(&place).is_some_and(|(then, _)| *then == s))
+                && (unit.table_paths.is_empty() || self.table_copies.get(&place).is_some_and(|(then, _)| *then == s) && self.tables.is_of(citadel))
+        };
+        m.units.iter().all(known)
+    }
+
     /// Notes the tables of a new version of the game.
     pub fn note(&mut self, citadel: &Path) {
         self.tables.note_new(citadel);

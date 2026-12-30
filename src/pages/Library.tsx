@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, FolderTree, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Button, Empty, Notice, PageHead, Segmented } from "../components/ui";
+import { Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
 import { NsfwList } from "../components/NsfwList";
@@ -356,6 +356,11 @@ export function Library() {
       <StorageNotice />
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
+      )}
+      {library.looking > 0 && (
+        <div className="looking">
+          <Spinner label={`Comparing ${plural(library.looking, "mod")} with the game's files…`} />
+        </div>
       )}
       {fixable.length > 0 && (
         <Notice

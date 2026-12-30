@@ -6,7 +6,7 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -274,12 +274,22 @@ fn use_reserve(path: &Path) -> bool {
     gone.is_ok()
 }
 
-/// Removes what a write left behind that was cut off: `.library.json.123-4.tmp`.
+/// What an empty file is called that only tries something out in a folder.
+pub const PROBE: &str = ".dcmm-probe-";
+
+/// Removes what a write left behind that was cut off: `.library.json.123-4.tmp`,
+/// or a try ([`PROBE`]).
 pub fn tidy_temp_files(folder: &Path) {
     for entry in entries(folder) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some((_, number)) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")).and_then(|n| n.rsplit_once('.')) else { continue };
-        let is_ours = number.split_once('-').is_some_and(|(process, n)| [process, n].iter().all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit())) && process != std::process::id().to_string());
+        let is_number = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+        let is_ours = name.starts_with(PROBE)
+            || name
+                .strip_prefix('.')
+                .and_then(|n| n.strip_suffix(".tmp"))
+                .and_then(|n| n.rsplit_once('.'))
+                .and_then(|(_, number)| number.split_once('-'))
+                .is_some_and(|(process, n)| is_number(process) && is_number(n) && process != std::process::id().to_string());
         if is_ours {
             log::info!("removing {name}, left from a write that was cut off");
             discard_file(entry.path());
@@ -568,6 +578,32 @@ pub fn link_or_copy(src: &Path, dst: &Path, prefer_link: bool) -> Result<Placed>
     Ok(Placed::Copied)
 }
 
+/// Whether both are there and hold the same.
+pub fn same_content(a: &Path, b: &Path) -> bool {
+    let size = |p: &Path| fs::metadata(p).ok().filter(fs::Metadata::is_file).map(|m| m.len());
+    if size(a).is_none() || size(a) != size(b) {
+        return false;
+    }
+    let compare = || -> std::io::Result<bool> {
+        let (mut one, mut two) = (fs::File::open(a)?, fs::File::open(b)?);
+        let (mut here, mut there) = (vec![0; 1 << 18], vec![0; 1 << 18]);
+        loop {
+            let read = one.read(&mut here)?;
+            if read == 0 {
+                return Ok(two.read(&mut there)? == 0);
+            }
+            two.read_exact(&mut there[..read])?;
+            if here[..read] != there[..read] {
+                return Ok(false);
+            }
+        }
+    };
+    compare().unwrap_or_else(|e| {
+        log::warn!("could not compare {} with {}: {e}", a.display(), b.display());
+        false
+    })
+}
+
 /// Copies a file. Half of one does not stay.
 fn copy_whole(src: &Path, dst: &Path) -> Result<()> {
     if let Err(e) = fs::copy(src, dst) {
@@ -676,7 +712,7 @@ mod tests {
     fn only_temp_files_of_a_write_that_was_cut_off_go() {
         let dir = tempfile::tempdir().unwrap();
         let own = format!(".library.json.{}-7.tmp", std::process::id());
-        for name in [".library.json.1234567-12.tmp", &own, ".a.tmp", "library.json", "library.json.12-1.tmp", ".x.1-.tmp", ".x.12.tmp"] {
+        for name in [".library.json.1234567-12.tmp", ".dcmm-probe-p-1a2c45a3c66-0013", &own, ".a.tmp", "library.json", "library.json.12-1.tmp", ".x.1-.tmp", ".x.12.tmp"] {
             fs::write(dir.path().join(name), b"x").unwrap();
         }
         tidy_temp_files(dir.path());

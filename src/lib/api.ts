@@ -389,6 +389,7 @@ export const api = {
 
   // library
   getLibrary: () => call<LibraryState>("get_library"),
+  lookAtMods: () => call<LibraryState>("look_at_mods"),
   setModEnabled: (id: string, enabled: boolean) =>
     call<LibraryState>("set_mod_enabled", { id, enabled }),
   setAllEnabled: (enabled: boolean) => call<LibraryState>("set_all_enabled", { enabled }),

@@ -2297,6 +2297,59 @@ fn restoring_a_snapshot_keeps_the_players_own_files_first() {
 }
 
 #[test]
+fn a_snapshot_with_the_only_copy_of_somebodys_file_does_not_go_with_age() {
+    let mut w = World::new();
+    let a = w.install("A", &[("a.txt", b"AAA")]);
+    w.manager.deploy().unwrap();
+    w.manager.update_settings(Settings { max_snapshots: 1, ..w.manager.settings().clone() }).unwrap();
+    let first = w.manager.create_snapshot("before").unwrap();
+    let mine = w.game.addons().join("pak40_dir.vpk");
+    fs::write(&mine, build_vpk_with(&[("mine.txt", b"more of it")], 0)).unwrap();
+    fs::write(w.game.addons().join("pak40_000.vpk"), b"more of it").unwrap();
+    let labels = |w: &World| w.manager.list_snapshots().into_iter().filter(|s| s.auto).map(|s| (s.label, s.taken_out)).collect::<Vec<_>>();
+    let both = || vec!["pak40_dir.vpk".to_string(), "pak40_000.vpk".into()];
+    w.manager.restore_snapshot(&first.id).unwrap();
+    assert!(!mine.exists());
+    assert_eq!(labels(&w), [("Before restoring \"before\"".into(), both())]);
+
+    // Only one automatic snapshot is kept. This one stays beside it.
+    for n in 1..=3 {
+        w.manager.snapshot_before(&format!("update {n}")).unwrap().unwrap();
+        assert_eq!(labels(&w), [(format!("update {n}"), Vec::new()), ("Before restoring \"before\"".into(), both())]);
+    }
+    // The same for one that 1.1.1 made, whose record does not say it.
+    let kept = w.manager.list_snapshots().into_iter().find(|s| !s.taken_out.is_empty()).unwrap();
+    let record = w.manager.paths().backups_dir().join("snapshots").join(&kept.id).join("snapshot.json");
+    let mut old: serde_json::Value = util::read_json(&record).unwrap().unwrap();
+    assert_eq!(old.as_object_mut().unwrap().remove("takenOut").unwrap().as_array().unwrap().len(), 2);
+    util::write_json(&record, &old).unwrap();
+    w.manager.snapshot_before("update 4").unwrap().unwrap();
+    assert_eq!(labels(&w)[1..], [("Before restoring \"before\"".into(), both())]);
+
+    // The files are back in the game's folder: it goes like any other.
+    w.manager.restore_snapshot(&kept.id).unwrap();
+    assert_eq!(fs::read(w.game.addons().join("pak40_000.vpk")).unwrap(), b"more of it");
+    w.manager.snapshot_before("update 5").unwrap().unwrap();
+    assert_eq!(labels(&w), [("update 5".into(), Vec::new())]);
+
+    // The one that is restored has them already. Ended in the middle, before
+    // they are back, it has the only copy.
+    let last = w.manager.list_snapshots().into_iter().find(|s| s.auto).unwrap();
+    w.manager.restore_snapshot(&last.id).unwrap();
+    fs::remove_file(&mine).unwrap();
+    w.manager.snapshot_before("update 6").unwrap().unwrap();
+    assert_eq!(labels(&w), [("update 6".into(), Vec::new()), ("update 5".into(), both())]);
+
+    // In the library as a mod is as good as in the game's folder.
+    w.manager.restore_snapshot(&last.id).unwrap();
+    w.manager.import_unmanaged(&["pak40_dir.vpk".into()]).unwrap();
+    w.manager.remove_mod(&a.id).unwrap();
+    w.manager.deploy().unwrap();
+    w.manager.snapshot_before("update 7").unwrap().unwrap();
+    assert_eq!(labels(&w), [("update 7".into(), Vec::new())]);
+}
+
+#[test]
 fn more_than_99_vpks_go_into_a_second_folder_that_gameinfo_lists() {
     let mut w = World::new();
     let last = w.install("Last", &[("last.txt", b"LAST")]);
@@ -3443,6 +3496,76 @@ fn nothing_is_said_about_a_mod_from_the_games_folder_before_its_first_look() {
     assert_eq!(said(&mut w).len(), 2);
     w.manager.no_longer_unseen(std::slice::from_ref(&new.id));
     assert_eq!(said(&mut w).len(), 3);
+}
+
+#[test]
+fn after_a_start_or_an_update_of_the_game_the_fixes_stay_until_the_mods_were_looked_at() {
+    use crate::health::{FixChoice, HealthStatus};
+    let mut w = World::new();
+    let names = "resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt";
+    let game_file = w.game.citadel().join(names);
+    fs::create_dir_all(game_file.parent().unwrap()).unwrap();
+    fs::write(&game_file, lang(&[("hero_a:n", "A"), ("hero_new:n", "New")])).unwrap();
+    let old = w.install("Old names", &[(names, &lang(&[("hero_a:n", "Renamed")]))]);
+    let skin = w.install("Skin", &[("models/x.vmdl_c", b"skin")]);
+    w.manager.set_fix_choice(std::slice::from_ref(&old.id), FixChoice::Fix).unwrap();
+    w.manager.deploy().unwrap();
+    let said = |w: &mut World| -> Vec<(String, HealthStatus)> { w.manager.mod_health().into_iter().map(|h| (h.mod_id, h.status)).collect() };
+    let fixed = |w: &World| deployed_lines(&w.game.addons().join("pak01_dir.vpk"), names).len();
+    w.manager.await_first_look();
+    assert!(w.manager.unseen().is_empty(), "all is known, so nobody waits");
+
+    // Texts are read anew after each start. Until then nothing is said about
+    // that mod, and its fix is in the game as it should be.
+    w.reopen();
+    w.manager.await_first_look();
+    assert_eq!(w.manager.unseen(), std::slice::from_ref(&old.id));
+    assert_eq!(said(&mut w), [(skin.id.clone(), HealthStatus::Works)]);
+    let status = w.manager.deploy_status().unwrap();
+    assert!(status.in_sync && status.deployed == 3, "{status:?}");
+    // Whoever applies something meanwhile does not lose it.
+    w.manager.set_enabled(&skin.id, false).unwrap();
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    w.manager.deploy().unwrap();
+    assert_eq!((fixed(&w), w.manager.deploy_status().unwrap().deployed), (2, 2));
+    look_first(&mut w, std::slice::from_ref(&old.id));
+    assert!(w.manager.unseen().is_empty() && said(&mut w).contains(&(old.id.clone(), HealthStatus::Fixed)));
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+
+    // The game is updated while DCMM is closed: with the look comes that the
+    // fix has to be made again.
+    fs::write(&game_file, lang(&[("hero_a:n", "A"), ("hero_new:n", "New"), ("hero_newer:n", "Newer")])).unwrap();
+    w.reopen();
+    w.manager.await_first_look();
+    assert!(w.manager.deploy_status().unwrap().in_sync);
+    let ids = w.manager.unseen();
+    look_first(&mut w, &ids);
+    assert!(!w.manager.deploy_status().unwrap().in_sync);
+    w.manager.deploy().unwrap();
+    assert_eq!(fixed(&w), 3);
+}
+
+#[test]
+fn a_file_is_unpacked_before_the_library_takes_it() {
+    use crate::archive::Unpacked;
+    let mut w = World::new();
+    let zip = w.zip_with("Two", &[("a.txt", b"AAA")]);
+    let place = w.manager.place_to_unpack().unwrap();
+    let unpacked = Unpacked::of(&zip, place.clone()).unwrap();
+    assert!(place.is_dir() && w.manager.mods().is_empty());
+    let installed = w.manager.install_unpacked(&unpacked, ModMeta { name: "Two".into(), ..ModMeta::default() }, None, None, true).unwrap();
+    assert_eq!((installed.name.as_str(), installed.units.len()), ("Two", 1));
+    drop(unpacked);
+    assert!(!place.exists(), "nothing is left of it");
+    w.manager.deploy().unwrap();
+    assert_eq!(w.deployed(), pairs(&[("pak01_dir.vpk", "AAA")]));
+
+    // One that holds no mod says so, and leaves nothing either.
+    let empty = w.dir.path().join("empty.zip");
+    write_zip(&empty, &[("readme.txt", b"hello")]);
+    let place = w.manager.place_to_unpack().unwrap();
+    assert!(matches!(Unpacked::of(&empty, place.clone()), Err(crate::Error::NoVpkFound(_))));
+    assert!(!place.exists());
 }
 
 #[test]

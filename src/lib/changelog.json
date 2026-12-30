@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.1.2.1",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [
+      "After an update of Deadlock, DCMM's window is there at once. It compares your mods with the new files of the game beside that and says so in the Mods Library. A launch with mods waits for it, so that DCMM can still ask about outdated ones.",
+      "Bringing mods from another mod manager shows how far it is."
+    ],
+    "fixed": [
+      "While DCMM unpacked a big mod, or compared a new one with the game's files, everything else that needs your library waited: switching a mod, saving a setting, opening another mod. That works meanwhile now, also while files you dropped on the window come in, or many mods from another mod manager.",
+      "When you restore a snapshot, files you had put into the game's folder by hand go into another snapshot. That one was deleted like any other once five newer ones were there, and the files with it. Now it stays while one of them is nowhere else, says \"1 file of yours\", and DCMM asks before you delete it."
+    ]
+  },
+  {
+    "version": "1.1.2",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [],
+    "fixed": [
+      "On Stable: the repairs of 1.1.1.1 and 1.1.1.2, and the one of old snapshots that is in 1.1.2.1."
+    ]
+  },
+  {
     "version": "1.1.1.2",
     "date": "2026-12-30",
     "added": [],

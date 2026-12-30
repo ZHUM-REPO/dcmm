@@ -25,7 +25,7 @@ use std::future::Future;
 use std::ops::{Deref, DerefMut};
 use std::panic::Location;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -96,8 +96,6 @@ pub struct AppState {
     pub unread: Mutex<BTreeSet<&'static str>>,
     /// Held while match data is looked for and given on.
     pub match_data: tokio::sync::Mutex<()>,
-    /// Held during a first look at mods or at the game's tables.
-    pub looking: tokio::sync::Mutex<()>,
     /// Performance configs seen in downloads while they were installed.
     pub seen_configs: Seen,
     /// The plugins somebody added.
@@ -172,6 +170,43 @@ fn lock_for<'a>(manager: &'a SharedManager, who: &'static Location<'static>) -> 
     Library(guard)
 }
 
+/// How many jobs put files into the folder of the mods beside the library.
+static COMING: AtomicUsize = AtomicUsize::new(0);
+
+/// There while files are on their way into the folder of the mods, and the
+/// library is free. That folder cannot be moved then ([`FilesComing::none_or_wait`]).
+/// To be made before the library is asked for a place in it.
+pub struct FilesComing(());
+
+impl FilesComing {
+    pub fn begin() -> FilesComing {
+        COMING.fetch_add(1, Ordering::SeqCst);
+        FilesComing(())
+    }
+
+    /// For somebody who has the library and wants to change where the files are.
+    pub fn none_or_wait() -> dcmm_core::Result<()> {
+        match COMING.load(Ordering::SeqCst) {
+            0 => Ok(()),
+            _ => Err(dcmm_core::Error::invalid("Mods are on their way into your library. Let that finish first.")),
+        }
+    }
+}
+
+impl Drop for FilesComing {
+    fn drop(&mut self) {
+        COMING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Changes something in the library, in a job of several steps with others in
+/// between. What a step that failed had begun is taken back.
+#[track_caller]
+pub fn step<T>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> dcmm_core::Result<T>) -> dcmm_core::Result<T> {
+    let mut library = lock_for(manager, Location::caller());
+    f(&mut library).inspect_err(|_| library.take_back())
+}
+
 /// Asks the library something from a task. `None`: that crashed, and the log
 /// says where.
 #[track_caller]
@@ -210,8 +245,8 @@ impl AppState {
         let manager = self.manager.clone();
         async move {
             tauri::async_runtime::spawn_blocking(move || {
-                let mut guard = lock_for(&manager, who);
-                f(&mut guard).inspect_err(|_| guard.take_back())
+                let mut library = lock_for(&manager, who);
+                f(&mut library).inspect_err(|_| library.take_back())
             })
             .await
             .map_err(CmdError::internal)?
@@ -237,30 +272,34 @@ impl AppState {
         })
     }
 
-    /// A first look at these mods, and at the tables of a new version of the
-    /// game. It reads a lot, and leaves the library to others meanwhile. What
-    /// is asked about them after that takes no time. `said` hears how many of
-    /// the mods are done.
+    /// [`look_first`] from a task.
     pub async fn look_first(&self, ids: Vec<String>, mut said: impl FnMut(usize) + Send + 'static) {
-        let _alone = self.looking.lock().await;
-        let wanted = ids.clone();
-        let Some(mut look) = ask(&self.manager, move |m| m.first_look(&wanted)).await.flatten() else {
-            ask(&self.manager, move |m| m.no_longer_unseen(&ids)).await;
-            return;
-        };
-        let looked = tauri::async_runtime::spawn_blocking(move || {
-            look.look(&mut said);
-            look
-        });
-        match looked.await {
-            Ok(look) => {
-                ask(&self.manager, |m| m.learn(look)).await;
-            }
-            Err(e) => {
-                log::error!("the first look at mods crashed: {e}");
-                ask(&self.manager, move |m| m.no_longer_unseen(&ids)).await;
-            }
+        let manager = self.manager.clone();
+        if let Err(e) = tauri::async_runtime::spawn_blocking(move || look_first(&manager, &ids, &mut said)).await {
+            log::error!("the first look at mods could not be taken: {e}");
         }
+    }
+}
+
+/// A first look at these mods, and at the tables of a new version of the game.
+/// It reads a lot, and leaves the library to others meanwhile; what is asked
+/// about the mods after that takes no time. `said` hears how many are done.
+/// Never call it while holding the library.
+pub fn look_first(manager: &SharedManager, ids: &[String], said: &mut dyn FnMut(usize)) {
+    // One look at a time: the next one finds what this one has learned.
+    static LOOKING: Mutex<()> = Mutex::new(());
+    let _alone = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
+    let asked = lock(manager).first_look(ids);
+    let Some(mut look) = asked else {
+        return lock(manager).no_longer_unseen(ids);
+    };
+    let looked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| look.look(said)));
+    let mut m = lock(manager);
+    if looked.is_ok() {
+        m.learn(look);
+    } else {
+        log::error!("the first look at {} mod(s) crashed", ids.len());
+        m.no_longer_unseen(ids);
     }
 }
 
@@ -283,6 +322,8 @@ pub struct LibraryState {
     pub missing: Vec<String>,
     /// Mods that are not marked NSFW, but whose name says so.
     pub nsfw_by_name: Vec<String>,
+    /// How many mods wait for a first look: nothing is said about them yet.
+    pub looking: usize,
     /// Where the mod files are, and whether that folder can be reached.
     pub place: dcmm_core::storage::Place,
     /// Set when the change was saved but could not be applied to the game
@@ -316,6 +357,7 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         health: m.mod_health(),
         missing: m.missing_files(),
         nsfw_by_name: m.nsfw_by_name(),
+        looking: m.unseen().len(),
         place: m.files_place(),
         apply_error,
         waiting_for_game: !in_sync && WAITING.load(Ordering::SeqCst),
@@ -375,5 +417,22 @@ pub fn apply_if_auto(m: &mut Manager) -> Option<String> {
             log::warn!("auto-apply failed: {e}");
             Some(e.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FilesComing;
+
+    #[test]
+    fn the_folder_of_the_mods_stays_while_files_come_in() {
+        let one = FilesComing::begin();
+        let two = FilesComing::begin();
+        assert!(FilesComing::none_or_wait().is_err());
+        drop(one);
+        assert!(FilesComing::none_or_wait().unwrap_err().to_string().contains("on their way"));
+        drop(two);
+        // Nobody else in these tests brings files in.
+        assert!(FilesComing::none_or_wait().is_ok());
     }
 }

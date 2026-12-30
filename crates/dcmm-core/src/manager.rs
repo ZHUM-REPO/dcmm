@@ -231,6 +231,7 @@ impl Manager {
             }
             // Temp folders never survive a restart.
             util::discard_dir(paths.tmp_dir());
+            util::tidy_temp_files(paths.files());
             crate::storage::finish_cleanup(&paths);
         } else {
             log::error!(

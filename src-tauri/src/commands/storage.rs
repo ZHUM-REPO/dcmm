@@ -3,7 +3,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::pc::drive_of;
-use crate::state::{apply_if_auto, running_game_of, snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, running_game_of, snapshot, AppState, FilesComing, LibraryState};
 use dcmm_core::storage::{self, Moved, Place, Progress, Usage};
 use dcmm_core::util;
 use serde::Serialize;
@@ -162,6 +162,7 @@ pub async fn storage_move(app: AppHandle, state: State<'_, AppState>, folder: Op
             if running_game_of(m).is_some() {
                 return Err(dcmm_core::Error::invalid("Close Deadlock first: it has the mod files open."));
             }
+            FilesComing::none_or_wait()?;
             let in_sync = m.deploy_status().is_some_and(|d| d.in_sync);
             let mut last = Instant::now() - Duration::from_secs(1);
             let mut report = |p: Progress| {
@@ -204,6 +205,7 @@ pub async fn storage_find(state: State<'_, AppState>, folder: Option<String>) ->
     let (downloads, library) = state
         .run(move |m| {
             if let Some(folder) = folder {
+                FilesComing::none_or_wait()?;
                 m.find_files(Path::new(&folder))?;
             }
             let ready = m.paths().files_ready();

@@ -1,5 +1,5 @@
-// How far the mod files of the game's folder are on their way into the
-// library. Big ones on a slow drive take a while.
+// How far mods are on their way into the library: those of the game's folder,
+// or of another mod manager. Big ones on a slow drive take a while.
 
 import { formatBytes } from "../lib/format";
 import { useApp } from "../store/app";

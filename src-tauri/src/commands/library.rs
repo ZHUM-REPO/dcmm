@@ -2,7 +2,7 @@
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, ImportOutcome};
-use crate::state::{snapshot, AppState, LibraryState};
+use crate::state::{snapshot, AppState, FilesComing, LibraryState};
 use dcmm_core::conflicts::Overlap;
 use dcmm_core::fonts::ModFont;
 use dcmm_core::heroes;
@@ -16,6 +16,22 @@ use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub async fn get_library(state: State<'_, AppState>) -> CmdResult<LibraryState> {
+    state.run(|m| Ok(snapshot(m, None))).await
+}
+
+/// Holds the mods that changed, or all of them after an update of the game,
+/// against the game's files. Gives the library as it is after that; it is free
+/// for others meanwhile.
+#[tauri::command]
+pub async fn look_at_mods(state: State<'_, AppState>) -> CmdResult<LibraryState> {
+    let find = |m: &mut Manager| {
+        m.await_first_look();
+        Ok(m.unseen())
+    };
+    let waiting = state.run(find).await?;
+    if !waiting.is_empty() {
+        state.look_first(waiting, |_| ()).await;
+    }
     state.run(|m| Ok(snapshot(m, None))).await
 }
 
@@ -241,7 +257,8 @@ pub const EVENT_TAKING: &str = "library://taking";
 /// It hears that no more often than this.
 const TELL_EVERY: Duration = Duration::from_millis(150);
 
-/// How far VPKs of the game's folder are on their way into the library.
+/// How far mods are on their way into the library: VPKs of the game's folder,
+/// or those of another mod manager.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TakingStep {
@@ -253,6 +270,14 @@ pub struct TakingStep {
     /// The bytes that are there, and all of them.
     pub bytes: u64,
     pub total: u64,
+}
+
+impl TakingStep {
+    pub fn tell(self, app: &AppHandle) {
+        if let Err(e) = app.emit(EVENT_TAKING, self) {
+            log::warn!("the window does not hear how far the mods are: {e}");
+        }
+    }
 }
 
 /// What became of the VPKs.
@@ -271,26 +296,22 @@ pub struct TakenOver {
 #[tauri::command]
 pub async fn import_unmanaged(app: AppHandle, state: State<'_, AppState>, files: Vec<String>) -> CmdResult<TakenOver> {
     refuse_while_game_runs(&state, "take files from the game folder").await?;
+    let _coming = FilesComing::begin();
     let waiting = state.run(move |m| m.taking(&files)).await?;
     let (of, total) = (waiting.len(), waiting.iter().map(|one| one.size).sum::<u64>());
     log::info!("taking {of} file(s) of the game's folder into the library, {total} bytes");
-    let tell = move |step| {
-        if let Err(e) = app.emit(EVENT_TAKING, step) {
-            log::warn!("the window does not hear how far the files are: {e}");
-        }
-    };
     let (mut taken, mut failed, mut before) = (Vec::new(), Vec::new(), 0);
     for (done, one) in waiting.into_iter().enumerate() {
         let (name, size, began) = (one.name.clone(), one.size, Instant::now());
         let at = move |bytes| TakingStep { step: "files", done, of, bytes: before + bytes, total };
-        tell(at(0));
-        let teller = tell.clone();
+        at(0).tell(&app);
+        let teller = app.clone();
         let brought = tauri::async_runtime::spawn_blocking(move || {
             let mut last = Instant::now();
             let result = one.bring(&mut |bytes| {
                 if last.elapsed() >= TELL_EVERY {
                     last = Instant::now();
-                    teller(at(bytes));
+                    at(bytes).tell(&teller);
                 }
             });
             result.map(|()| one.clone()).inspect_err(|_| one.done())
@@ -323,8 +344,8 @@ pub async fn import_unmanaged(app: AppHandle, state: State<'_, AppState>, files:
     }
     let of = taken.len();
     let look = move |done| TakingStep { step: "look", done, of, bytes: total, total };
-    tell(look(0));
-    state.look_first(taken, move |done| tell(look(done))).await;
+    look(0).tell(&app);
+    state.look_first(taken, move |done| look(done).tell(&app)).await;
     let library = state.change(|_| Ok(())).await?;
     Ok(TakenOver { library, taken: of, failed: failed.into_iter().map(|(name, e)| (name, e.message)).collect() })
 }

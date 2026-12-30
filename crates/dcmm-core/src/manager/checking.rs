@@ -32,9 +32,11 @@ impl FirstLook {
 }
 
 impl Manager {
-    /// Prepares a first look at these mods. `None`: the game is not known.
+    /// Prepares a first look at these mods. Until the library has learned
+    /// what was seen nothing is said about them. `None`: the game is not known.
     pub fn first_look(&mut self, ids: &[String]) -> Option<FirstLook> {
         let citadel = self.game().ok()?.citadel();
+        self.unseen.extend(ids.iter().cloned());
         let mut mods = Vec::with_capacity(ids.len());
         for id in ids {
             match self.check_mod(id) {
@@ -43,6 +45,27 @@ impl Manager {
             }
         }
         Some(FirstLook { twin: self.health.twin(), ids: ids.to_vec(), citadel, mods, fixes: self.fixes.clone(), auto_fix: self.settings.auto_fix_mods })
+    }
+
+    /// Finds the mods that need a first look, because they or the game changed
+    /// since the last one. Until then nothing is said about them.
+    pub fn await_first_look(&mut self) {
+        let Ok(citadel) = self.game().map(|g| g.citadel()) else { return };
+        let ids: Vec<String> = self.mods.iter().filter(|m| !self.files_missing(m)).map(|m| m.id.clone()).collect();
+        for id in ids {
+            // quiet: the check says it of one that cannot be read.
+            if self.check_mod(&id).is_ok_and(|m| !self.health.knows(&citadel, &m)) {
+                self.unseen.insert(id);
+            }
+        }
+        if !self.unseen.is_empty() {
+            log::info!("health: {} of {} mod(s) wait for a look at them", self.unseen.len(), self.mods.len());
+        }
+    }
+
+    /// The mods that wait for their first look.
+    pub fn unseen(&self) -> Vec<String> {
+        self.unseen.iter().cloned().collect()
     }
 
     /// Takes over what was seen.
@@ -175,14 +198,14 @@ impl Manager {
     }
 
     /// The switched-on mods of the active profile, in load order, as the
-    /// checker sees them.
-    pub(super) fn active_check_mods(&mut self) -> Vec<CheckMod> {
+    /// checker sees them. `unseen`: also those that wait for their first look.
+    pub(super) fn active_check_mods(&mut self, unseen: bool) -> Vec<CheckMod> {
         let ids: Vec<String> = self
             .profiles
             .active()
             .entries
             .iter()
-            .filter(|e| e.enabled && !self.unseen.contains(&e.mod_id))
+            .filter(|e| e.enabled && (unseen || !self.unseen.contains(&e.mod_id)))
             .map(|e| e.mod_id.clone())
             .collect();
         let mut mods: Vec<CheckMod> = ids
@@ -206,7 +229,13 @@ impl Manager {
     /// needs a fix. With `build`, the VPK is written if it is missing or out
     /// of date; without, the flag says whether the one on disk is current.
     pub(super) fn fixes_unit(&mut self, game: &GamePaths, build: bool) -> Result<Option<(DesiredUnit, bool)>> {
-        let mods = self.active_check_mods();
+        let unit = |file: PathBuf| DesiredUnit { mod_id: health::FIXES_ID.to_string(), unit: 0, dir_file: file, chunk_files: Vec::new() };
+        if !build && !self.unseen.is_empty() {
+            // Not everything is known yet: what is there counts as right until it is.
+            let file = self.paths.fixes_vpk();
+            return Ok((self.fixes.built_key.is_some() && file.is_file()).then(|| (unit(file), true)));
+        }
+        let mods = self.active_check_mods(true);
         let plan = self
             .health
             .plan(&game.citadel(), &mods, &self.fixes, self.settings.auto_fix_mods, self.settings.combine_tables);
@@ -238,15 +267,7 @@ impl Manager {
             );
             current = true;
         }
-        Ok(Some((
-            DesiredUnit {
-                mod_id: health::FIXES_ID.to_string(),
-                unit: 0,
-                dir_file: file,
-                chunk_files: Vec::new(),
-            },
-            current,
-        )))
+        Ok(Some((unit(file), current)))
     }
 
     /// How the game is set up right now. Kept for each time it runs, to tell

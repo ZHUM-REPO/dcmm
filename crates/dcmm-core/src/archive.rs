@@ -481,6 +481,36 @@ pub fn copy_vpk_parts(parts: &[(String, PathBuf)], dest: &Path, limits: Limits) 
     Ok(sink.out)
 }
 
+/// The VPKs of a download or a chosen file, unpacked into a folder of their
+/// own, with the fonts that lie beside them. That takes a while for a big one,
+/// and needs nothing of the library: others can use it meanwhile. What the
+/// library does not take is deleted at the end.
+#[derive(Debug)]
+pub struct Unpacked {
+    /// The file they are from.
+    pub(crate) origin: PathBuf,
+    pub(crate) vpks: Vec<ExtractedVpk>,
+    pub(crate) fonts: Vec<(String, Vec<u8>)>,
+    dir: PathBuf,
+}
+
+impl Unpacked {
+    /// `dir`: a new folder, see [`crate::Manager::place_to_unpack`].
+    pub fn of(source: &Path, dir: PathBuf) -> Result<Unpacked> {
+        // The folder goes also when this fails half way.
+        let mut unpacked = Unpacked { origin: source.to_path_buf(), vpks: Vec::new(), fonts: Vec::new(), dir };
+        unpacked.vpks = extract_vpks(source, &unpacked.dir, Limits::default()).inspect_err(|e| log::info!("{} was not unpacked: {e}", source.display()))?;
+        unpacked.fonts = crate::fonts::beside(source);
+        Ok(unpacked)
+    }
+}
+
+impl Drop for Unpacked {
+    fn drop(&mut self) {
+        crate::util::discard_dir(&self.dir);
+    }
+}
+
 /// A bare VPK in a folder of DCMM's own, with the chunks beside it, linked into
 /// `dest`: it takes no more space, and no time.
 pub fn link_vpk(path: &Path, dest: &Path, limits: Limits) -> Result<Vec<ExtractedVpk>> {
