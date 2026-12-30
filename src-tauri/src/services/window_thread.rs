@@ -63,9 +63,15 @@ fn what_it_does(command: Option<&str>) -> String {
 pub fn watch(app: &AppHandle) {
     let app = app.clone();
     let mut looks = 0;
+    let mut told = None;
     let looking = move || loop {
         std::thread::sleep(LOOK_EVERY);
         looks += 1;
+        // Everybody who wants something of the library waits then.
+        if let Some((who, since)) = crate::state::busy_since().filter(|busy| told != Some(*busy)) {
+            told = Some((who, since));
+            log::warn!("the library has been busy for {} s, with {who}", since.elapsed().as_secs());
+        }
         if looks == LOOKS_FOR_A_PAGE && THREAD.get().is_none() {
             let app = app.clone();
             std::thread::spawn(move || crate::commands::support::nothing_drawn(&app));

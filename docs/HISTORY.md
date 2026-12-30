@@ -4114,7 +4114,7 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
-**1.1.1.1: how mods work for others.** DMM has reports of broken mods on its own server,
+**1.1.2.2: how mods work for others.** DMM has reports of broken mods on its own server,
 with an account. On 27 December the choice fell on a server without any: nobody signs in,
 and nothing is stored that is about a person.
 
@@ -4139,10 +4139,96 @@ and nothing is stored that is about a person.
   server takes in a minute; it waits and goes on. And the server took votes that a website had
   the browsers of its visitors send, counted each address of an IPv6 connection by itself, and
   read thousands of rows for a far page.
-- One check failed now and then on GitHub's computers: it opened the window of a mod again before
-  its notes were saved, and saw the ones from before. With a library that is busy, somebody could
-  see that, too. The window shows what is on its way to the disk now, and in the check the disk is
-  slow, so it is the same each time.
+
+**1.1.2.1: nobody waits for the library.** The mistake behind 1.1.1.2 was in other places as well,
+so each place that keeps the library for long was looked for and taken apart:
+
+- **A download, and files dropped on the window**, are unpacked before the library is asked for
+  (`archive::Unpacked`), into a folder of their own that is deleted at the end whatever happens. The
+  library then only moves the VPKs into place. The first look at the new mod comes after that, and
+  applying it to the game last. There is one way for all files now: the core has no other install of
+  an archive any more.
+- **Many mods from another mod manager** come in one after the other (`interchange::Import`), and
+  whoever waits gets the library between two of them. The window shows the same progress as for mods
+  of the game's folder.
+- **After an update of the game** everything DCMM knows about the mods is out of date, so the first
+  answer to the window took as long as a look at all of them. Now the mods that need one are only
+  counted (`Checker::knows`), nothing is said about them yet, and the window asks for the look once it
+  is there. What is in the game counts as right until then: a fixed mod does not look as if a change
+  were waiting, and whoever applies something in between gets all fixes. The question about outdated
+  mods before a launch waits for the look, for 45 seconds at most.
+- **The folder of the mods stays where it is** while files are on their way into it beside the library
+  (`FilesComing`). Moving it empties its folder for files on their way, and would have taken it from
+  under them. Settings > Storage says so and asks to let that finish first.
+- The test that ends DCMM's core at any moment also takes files of the game's folder over now, and
+  finds each of them again, in that folder or as a mod.
+- **The only copy of somebody's file went with age.** Since 1.1.1 files that somebody put into the
+  game's folder by hand are kept in an automatic snapshot before another one is restored over them.
+  Five automatic snapshots are kept, so five updates later the files were gone for good. That test
+  found it, where the five follow each other within a second. Such a snapshot knows now what was taken
+  out of the folder (`Snapshot::taken_out`; for older ones DCMM's list in it tells), and only goes with
+  age when each of those files is somewhere else, byte for byte: in the game's folder again, as a mod
+  in the library, or in another snapshot. Settings > Backups marks it, and asks before it is deleted.
+- A move of the mods that was cut off at one certain moment left an empty file in the former folder,
+  and so the folder. Such a file goes like other half things now.
+
+**1.1.2: the same for Stable.** The repairs of 1.1.1.1 and 1.1.1.2 came to Stable at once, because the
+page with the setup programs calls the Stable one the one to take: whoever is new meets its setup,
+and the button that 1.1.1.2 is about, on the first start. The list for NSFW mods in the Mods Library
+is not in it, because the third number is for bugs only. The two repairs at the end of 1.1.2.1 are in
+it as well. Copies that follow Experimental have more than 1.1.2 and go on from 1.1.1.2 to 1.1.2.1.
+
+**1.1.1.2: mods that are there already.** A friend of ZZ's started DCMM for the first time, with
+eight mods in the game's folder, and "Add all to the library" in the setup did not come to an end.
+His report was not there yet when this was made, so it is not known what took so long on his PC.
+Tried on a Windows computer of GitHub's with eight files of 750 MB together, the button of 1.1.1
+needed half a second; with an internet connection that swallows everything as well. What can take
+long was measured with the real game and eight real mods, and all of it is changed:
+
+- **Everything happened with the library held.** The files were copied into it, copied or linked back
+  into the game's folder, and then each mod was held against the game's own files: its models, tables,
+  layouts, and what its files name. On a slow drive that reads as much again as the mods are big.
+  Whoever wanted something of the library waited: also the setup, which saves a setting when it is
+  closed. Now the files are brought first (`Taking::bring`), which needs nothing of the library, and
+  the first look at them has a checker of its own (`FirstLook`), whose findings the library takes over
+  at the end. With those eight mods the library is held for two milliseconds at a time. Before, it
+  was three and a half seconds in one piece, on a fast disk.
+- **Nothing is copied that need not be.** On the same drive a file gets a second name. And the one in
+  the game's folder stays there: it goes into the list of what DCMM placed (`deploy::adopt`), so the
+  next "Apply" finds it in its place, or moves it up. Should DCMM be closed in the middle, the game
+  has every file it had.
+- **The order was the wrong way round.** Each mod went on top, so the last file of the folder came
+  first in the library, while for the game the lowest number wins. Each gets its place by its number
+  now, also between mods that are there already.
+- **A file that is no VPK** ended the whole thing with an error, each time again. It is left out and
+  named.
+- The look at the game's tables after an update of Deadlock was meant to come eight seconds after the
+  start, but the first list of the library already asked for it, so the window waited for it. Nothing
+  is read now when nothing is asked, and the look runs beside the library as well.
+- `state::lock` remembers who has the library (`file:line`). After five seconds that is in the log when
+  it is given back, and the watch that looks after the window names it while it still goes on. A report
+  written meanwhile has it, too.
+
+**1.1.1.1: NSFW mods in the library.** Asked for on 29 December with a picture of the Mods
+Library: which of the installed mods are NSFW?
+
+- It is the store's list (`NsfwList.tsx`) with other words: shown, hidden, only. It says how many
+  there are, and it is only there when there are some. Hidden means left out of the list; the mods
+  stay installed and switched on, and the list says that.
+- DCMM keeps GameBanana's mark with each mod since the first version. Tried with the real store,
+  three of eight marked mods had none: a list says whether a mod has content ratings, but the mark of
+  an installed mod comes from its page, which names the ratings instead and is veiled for some of
+  them only. DCMM looked at the veil. The names count now (`is_rated`), and each search for updates
+  asks for the marks of what is installed, one request for up to 50 mods. A mark never goes by itself.
+- The store also counts mods whose name says it; the library did not. The core names those now with
+  every look at the library (`Manager::nsfw_by_name`), by the same words.
+- The first picture of it showed a mistake: a mod that is switched off is drawn grey, and that style
+  took the place of the blur. With "Blurred" in the settings, which is where every copy starts, its
+  picture was plain to see. So were the pictures on the Downloads page, and those of installed mods
+  that are NSFW by their name. One rule decides for all of them now (`lib/useMature.ts`).
+- A mod's window that was opened again before its notes were saved showed the ones from before. One
+  check on GitHub's computers fell over that now and then. It shows what is on its way to the disk
+  now, and in the check the disk is slow, so it is the same each time.
 
 **1.1.1: the repairs of a review.** On 28 December the review of the versions that waited for
 the server found two serious mistakes, which were in 1.1.0 as well: moving the mods to another

@@ -511,6 +511,44 @@ pub fn deploy(
     Ok(report)
 }
 
+/// Makes a VPK that is in the folder already DCMM's: `unit` was made of it, and
+/// `files` are its names there. The game goes on loading it from its place.
+/// False when DCMM would name the files differently, or they are not the same.
+pub fn adopt(addons: &Path, profile: &str, unit: &DesiredUnit, files: Vec<String>) -> Result<bool> {
+    let Some(slot) = files.first().and_then(|name| slot_of(name)) else { return Ok(false) };
+    let named: Vec<String> = std::iter::once(dir_name(slot)).chain((0..unit.chunk_files.len()).map(|i| chunk_name(slot, i))).collect();
+    if named.len() != files.len() || named.iter().zip(&files).any(|(a, b)| !a.eq_ignore_ascii_case(b)) {
+        return Ok(false);
+    }
+    let of = |path: &Path| fs::metadata(path).ctx("inspect", path);
+    for (source, name) in std::iter::once(&unit.dir_file).chain(&unit.chunk_files).zip(&files) {
+        if of(source)?.len() != of(&addons.join(name))?.len() {
+            return Ok(false);
+        }
+    }
+    let source = of(&unit.dir_file)?;
+    let mut manifest = load_manifest(addons);
+    if manifest.units.iter().any(|u| u.slot == slot) {
+        return Ok(false);
+    }
+    manifest.units.push(DeployedUnit {
+        slot,
+        mod_id: unit.mod_id.clone(),
+        unit: unit.unit,
+        files,
+        src_size: source.len(),
+        src_mtime: util::mtime_millis(&source),
+        src_file: file_name_of(&unit.dir_file),
+    });
+    manifest.units.sort_by_key(|u| u.slot);
+    if manifest.version == 0 {
+        manifest = Manifest { version: 1, profile: profile.to_string(), ..manifest };
+    }
+    manifest.deployed_at = util::now_unix();
+    save_manifest(addons, &manifest)?;
+    Ok(true)
+}
+
 fn remove_files(addons: &Path, files: &[String]) -> Result<()> {
     for file in files {
         util::remove_file_if_exists(&addons.join(file))?;

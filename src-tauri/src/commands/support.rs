@@ -6,7 +6,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::services::ending::{self, Ending};
 use crate::services::opening::{self, Thing};
 use crate::services::{pc, steam_account};
-use crate::state::{lock, AppState, SharedManager};
+use crate::state::{AppState, SharedManager};
 use dcmm_core::report::{self, Fault, Private, Problem};
 use dcmm_core::support::{self, Bundle, Dump, Request};
 use dcmm_core::util;
@@ -121,7 +121,7 @@ fn soon(manager: &SharedManager) -> Option<MutexGuard<'_, dcmm_core::Manager>> {
     loop {
         match manager.try_lock() {
             Ok(guard) => return Some(guard),
-            Err(TryLockError::Poisoned(_)) => return Some(lock(manager)),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
             Err(TryLockError::WouldBlock) if started.elapsed() < PATIENCE => std::thread::sleep(Duration::from_millis(50)),
             Err(TryLockError::WouldBlock) => return None,
         }

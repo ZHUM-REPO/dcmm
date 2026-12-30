@@ -1,13 +1,64 @@
 [
   {
-    "version": "1.1.1.1",
-    "date": "2026-12-28",
+    "version": "1.1.2.2",
+    "date": "2026-12-30",
     "added": [
       "How mods work for others: say that a file of a mod crashes the game, looks or sounds wrong, does nothing or works, and see how many people said what, on the mod's page, beside its updates and in your library. Nobody signs in, and nothing about you is stored. DCMM asks once whether you want this; later it is in Settings > Shared lists.",
       "\"Find a broken mod\" and the crash check can tell others which file it was."
     ],
     "changed": [],
+    "fixed": []
+  },
+  {
+    "version": "1.1.2.1",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [
+      "After an update of Deadlock, DCMM's window is there at once. It compares your mods with the new files of the game beside that and says so in the Mods Library. A launch with mods waits for it, so that DCMM can still ask about outdated ones.",
+      "Bringing mods from another mod manager shows how far it is."
+    ],
     "fixed": [
+      "While DCMM unpacked a big mod, or compared a new one with the game's files, everything else that needs your library waited: switching a mod, saving a setting, opening another mod. That works meanwhile now, also while files you dropped on the window come in, or many mods from another mod manager.",
+      "When you restore a snapshot, files you had put into the game's folder by hand go into another snapshot. That one was deleted like any other once five newer ones were there, and the files with it. Now it stays while one of them is nowhere else, says \"1 file of yours\", and DCMM asks before you delete it."
+    ]
+  },
+  {
+    "version": "1.1.2",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [],
+    "fixed": [
+      "On Stable: the repairs of 1.1.1.1 and 1.1.1.2, and the one of old snapshots that is in 1.1.2.1."
+    ]
+  },
+  {
+    "version": "1.1.1.2",
+    "date": "2026-12-30",
+    "added": [],
+    "changed": [
+      "Adding mods that are in the game's folder already shows how far it is, and you can go on with something else meanwhile. \"Skip the setup\" no longer waits for anything.",
+      "Such mods stay where the game has them and become DCMM's there. On the same drive nothing is copied, so it takes a moment even with big mods; on another drive each file is copied once instead of twice.",
+      "When DCMM's library is busy for long, the log says with what, so that a report shows it."
+    ],
+    "fixed": [
+      "\"Add all to the library\", in the setup and in the Mods Library, could take minutes on a slow drive or with big mods, with nothing but a turning wheel. The rest of DCMM waited for it as well.",
+      "Mods added from the game's folder came into the library in reverse order: where two of them change the same file, the other one won. They keep the order the game had.",
+      "One file in the game's folder that is no VPK kept all after it from being added. The others are added now, and DCMM says which one stays and why.",
+      "On its very first start, and after each update of Deadlock, DCMM read the game's tables before its window showed anything. It does that later now, beside everything else."
+    ]
+  },
+  {
+    "version": "1.1.1.1",
+    "date": "2026-12-30",
+    "added": [
+      "Mods Library: a list for NSFW mods beside the heroes. Show them with the others, leave them out, or see nothing else, with how many you have. Mods marked on GameBanana count, and mods whose name says it."
+    ],
+    "changed": [
+      "The window of an installed mod says \"NSFW?\" when nobody marked it and only its name says so, as in the store."
+    ],
+    "fixed": [
+      "Some mods that the store's list marks as NSFW had no mark on their page in DCMM, nor once they were installed: those whose ratings are milder, such as Skimpy Attire. The next search for updates marks the ones you have.",
+      "With NSFW pictures blurred (Settings > Privacy & Content), some showed all the same: of mods that are switched off, of mods that are NSFW only by their name once they were installed, and on the Downloads page.",
       "When a mod's window was opened again while its notes were still being saved, it showed the notes from before."
     ]
   },

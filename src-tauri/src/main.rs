@@ -426,18 +426,11 @@ fn open(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // After a game update DCMM notes how the game's tables changed. That takes
-    // a moment, so the window comes first.
+    // a while on a slow drive, so the window comes first.
     let tables_handle = handle.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(8)).await;
-        let state = tables_handle.state::<AppState>();
-        let noted = state.run(|m| {
-            m.note_tables();
-            Ok(())
-        });
-        if let Err(e) = noted.await {
-            log::warn!("the game's tables could not be noted: {}", e.message);
-        }
+        tables_handle.state::<AppState>().look_first(Vec::new(), |_| ()).await;
     });
 
     updater::opened(&handle);
@@ -688,6 +681,7 @@ fn main() {
             commands::library::set_mods_enabled_many,
             commands::library::remove_mods,
             commands::library::get_library,
+            commands::library::look_at_mods,
             commands::library::set_mod_enabled,
             commands::library::mod_fonts,
             commands::library::mod_font_bytes,

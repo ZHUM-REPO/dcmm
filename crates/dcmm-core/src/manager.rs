@@ -15,9 +15,12 @@ mod order;
 mod pages;
 mod replacing;
 mod searching;
+mod taking;
 mod visits;
 
+pub use checking::FirstLook;
 pub use install::LocalAdded;
+pub use taking::Taking;
 pub(crate) use install::stage_units;
 use install::{storage_number, suggested_name, InstallFrom};
 use making::check_cover;
@@ -175,6 +178,9 @@ pub struct Manager {
     /// Mods whose files could not be read, so that this is said once.
     index_failed: HashSet<String>,
     health: health::Checker,
+    /// Mods that were taken over and wait for their first look: until then
+    /// nothing is said about them.
+    unseen: HashSet<String>,
     pub(crate) fixes: FixesState,
     /// Entries merged into another one when the library was opened.
     merged_on_open: usize,
@@ -225,6 +231,7 @@ impl Manager {
             }
             // Temp folders never survive a restart.
             util::discard_dir(paths.tmp_dir());
+            util::tidy_temp_files(paths.files());
             crate::storage::finish_cleanup(&paths);
         } else {
             log::error!(
@@ -263,6 +270,7 @@ impl Manager {
             search: None,
             font_problems: Vec::new(),
             game_bar: None,
+            unseen: HashSet::new(),
         };
         if manager.paths.files_ready() {
             manager.tidy_mods_dir();

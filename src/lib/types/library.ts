@@ -342,11 +342,35 @@ export interface LibraryState {
   health: ModHealth[];
   /** Ids of mods whose files were deleted outside DCMM (left out of the game). */
   missing: string[];
+  /** Ids of mods that are not marked NSFW, but whose name says so. */
+  nsfwByName: string[];
+  /** How many mods wait for a look at them, after an update of the game for
+   *  example: `health` says nothing about those yet. */
+  looking: number;
   /** Where the mod files are, and whether that folder can be reached. */
   place: StoragePlace;
   applyError: string | null;
   /** Saved changes wait for Deadlock to close before they go into the game folder. */
   waitingForGame: boolean;
+}
+
+/** How far mod files of the game's folder are on their way into the library. */
+export interface TakingStep {
+  /** They are brought, or held against the game's own files. */
+  step: "files" | "look";
+  /** How many mods are done, and of how many. */
+  done: number;
+  of: number;
+  bytes: number;
+  total: number;
+}
+
+/** What became of them. */
+export interface TakenOver {
+  library: LibraryState;
+  taken: number;
+  /** The name of a file, and why it stays what it was. */
+  failed: [string, string][];
 }
 
 /** A profile ready to be shared. */

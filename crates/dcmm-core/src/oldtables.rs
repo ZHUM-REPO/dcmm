@@ -417,7 +417,7 @@ impl Table {
 }
 
 /// What DCMM saw on this computer, to go on where the list it comes with ends.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Seen {
     folder: PathBuf,
     /// The game's version when it was last looked at.

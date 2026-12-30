@@ -190,9 +190,9 @@ The interface never touches files or the network itself. It calls commands in
 ## Tests
 
 ```bash
-cargo test -p dcmm-core     # 706 unit and scenario tests for the Rust core
-cargo test -p dcmm          # 113 tests of the desktop shell (process scan, downloads, linking, store search, updater)
-npm run test:ui             # 407 interface checks in a real browser
+cargo test -p dcmm-core     # 716 unit and scenario tests for the Rust core
+cargo test -p dcmm          # 114 tests of the desktop shell (process scan, downloads, linking, store search, updater)
+npm run test:ui             # 411 interface checks in a real browser
 npm run screenshots         # regenerate docs/screenshots
 ```
 
@@ -240,6 +240,12 @@ The same goes for tasks: they share a few threads. One that needs the library as
 `state.run(...)` or `state::ask(...)`, which wait elsewhere; `state::lock` is for code that runs
 beside both.
 
+And nobody keeps the library for long: everybody else waits for it. What reads or copies big files
+does that before, beside it, and hands over the result (`Taking::bring`, `Unpacked`, `FirstLook`; in
+the shell `state::look_first`). The log says
+"the library was busy for 12 s, with src-tauri/src/commands/library.rs:240" when somebody had it for
+more than five seconds.
+
 Two more look at the interface as a whole, before a release:
 
 ```bash
@@ -247,7 +253,7 @@ node tests/ui/looks.mjs     # every page: text that is hard to read in a theme, 
 node tests/ui/monkey.mjs    # clicks, types and switches at random while requests are slow and fail
 ```
 
-Version 1.1.1.1. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
+Version 1.1.2.2. A last word on what the checks do not see: they never talk to GameBanana, Steam or the game. What needs those was tried by hand in the running game on Windows 11.
 
 ## How it works
 

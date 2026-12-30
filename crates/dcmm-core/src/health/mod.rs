@@ -443,7 +443,7 @@ type Beside = (Sig, Option<Sig>, u16);
 /// What was found out about each VPK of a mod, by the mod's id and the VPK's
 /// number in it. Reading large models takes a while, so this is kept in a file
 /// for the next start.
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
     rules: u32,
@@ -474,7 +474,7 @@ const PAK: &str = "pak01_dir.vpk";
 /// Checks mods and plans fixes. Parsed files are kept between calls and read
 /// again only when they change on disk, so checking is cheap after the first
 /// time.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Checker {
     game: HashMap<String, (Sig, Option<Arc<LangFile>>)>,
     copies: HashMap<(String, usize), (Sig, Copies)>,
@@ -486,6 +486,14 @@ pub struct Checker {
     named: (Option<Sig>, HashMap<String, HashSet<String>>),
     tables: GameTables,
     table_copies: HashMap<(String, usize), (Sig, TableCopies)>,
+}
+
+/// A copy of a checker. The checker itself can be used while this one is at
+/// work, and takes over what it found at the end ([`Checker::learn`]).
+pub struct Twin {
+    pub checker: Checker,
+    /// What the game's tables had been read from when the copy was made.
+    then: gametables::ReadFrom,
 }
 
 impl Checker {
@@ -515,6 +523,49 @@ impl Checker {
         if let Err(e) = written {
             log::warn!("health: what was found out about the mods could not be kept: {e}");
         }
+    }
+
+    /// A copy, for a first look at mods that takes a while.
+    pub fn twin(&self) -> Twin {
+        Twin { checker: Checker { file: PathBuf::new(), news: false, ..self.clone() }, then: self.tables.read_from().clone() }
+    }
+
+    /// Takes over what a twin found out.
+    pub fn learn(&mut self, twin: Twin) {
+        let Twin { checker: found, then } = twin;
+        self.game.extend(found.game);
+        self.copies.extend(found.copies);
+        self.table_copies.extend(found.table_copies);
+        self.kept.models.extend(found.kept.models);
+        self.kept.skeletons.extend(found.kept.skeletons);
+        self.kept.names.extend(found.kept.names);
+        self.kept.layouts.extend(found.kept.layouts);
+        self.news |= found.news;
+        if found.named.0.is_some() {
+            self.named = found.named;
+        }
+        self.tables.learn(found.tables, &then);
+    }
+
+    /// Whether everything about this mod is known already: it and the game are
+    /// as they were when it was last looked at.
+    pub fn knows(&self, citadel: &Path, m: &CheckMod) -> bool {
+        let (pak, until) = (sig(&citadel.join(PAK)), History::known().until());
+        // Without the engine's own files nobody looks for what a mod lacks.
+        let names = gametables::engine(citadel).is_some();
+        let known = |unit: &CheckUnit| {
+            // One that is gone is not read.
+            let Some(s) = sig(&unit.dir_file) else { return true };
+            let (key, with) = (key_of(m, unit), (s, pak, m.files.len()));
+            let place = (m.id.clone(), unit.unit);
+            (!names || self.kept.names.get(&key).is_some_and(|(then, _)| *then == s))
+                && (unit.model_paths.is_empty() || self.kept.models.get(&key).is_some_and(|(then, _)| *then == with))
+                && (!unit.has_animation() || self.kept.skeletons.get(&key).is_some_and(|(then, _)| *then == with))
+                && (unit.layout_paths.is_empty() || self.kept.layouts.get(&key).is_some_and(|(then, _)| *then == (s, pak, until)))
+                && (unit.text_paths.is_empty() || self.copies.get(&place).is_some_and(|(then, _)| *then == s))
+                && (unit.table_paths.is_empty() || self.table_copies.get(&place).is_some_and(|(then, _)| *then == s) && self.tables.is_of(citadel))
+        };
+        m.units.iter().all(known)
     }
 
     /// Notes the tables of a new version of the game.

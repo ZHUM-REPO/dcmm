@@ -24,6 +24,9 @@ use std::time::Duration;
 
 const FOLDER: &str = "DCMM_CUT_OFF";
 const SEED: &str = "DCMM_SEED";
+/// The name of the file that somebody puts into the game's folder.
+const BY_HAND: &str = "pak40_dir.vpk";
+const TAKE_OVER: &str = "take over";
 const GAMEINFO: &str = "\"GameInfo\"\n{\n\tgame \t\t\"citadel\"\n\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t\t\t\tcitadel\n\t\t\tGame\t\t\t\tcore\n\t\t}\n\t}\n}\n";
 
 /// Numbers that look random, the same ones for the same seed.
@@ -151,7 +154,7 @@ fn act(m: &mut Manager, w: &World, dice: &mut Dice, say: &mut dyn FnMut(&str, &T
     let file = w.downloads().join(format!("new{}_dir.vpk", dice.below(3)));
     let mods: Vec<(String, String, bool)> = m.mods().iter().map(|x| (x.id.clone(), x.name.clone(), x.source.page().is_some())).collect();
     let meta = |name: &str, source: Option<ModSource>| ModMeta { name: name.into(), version: Some(version.clone()), source, ..ModMeta::default() };
-    let done = match dice.below(24) {
+    let done = match dice.below(25) {
         0 | 1 if mods.len() < 9 => {
             let name = format!("m{}", dice.below(1000));
             pack(&file, &format!("{name}|{version}"), dice);
@@ -233,6 +236,16 @@ fn act(m: &mut Manager, w: &World, dice: &mut Dice, say: &mut dyn FnMut(&str, &T
             say("gameinfo", &Touches::Nothing);
             if dice.one_in(2) { m.enable_mods() } else { m.disable_mods() }.map(drop)
         }
+        23 if m.deploy_status().is_some_and(|d| d.unmanaged.iter().any(|f| f == BY_HAND)) => {
+            say(TAKE_OVER, &Touches::New);
+            m.taking(&[BY_HAND.into()]).and_then(|mut all| {
+                let one = all.remove(0);
+                one.bring(&mut |_| ())?;
+                m.take_over(&one)?;
+                one.done();
+                Ok(())
+            })
+        }
         _ => return None,
     };
     Some(done)
@@ -269,6 +282,9 @@ fn look(w: &World, before: &Holds, touched: &str, by_hand: Option<&str>) -> Resu
     for x in m.mods() {
         for u in &x.units {
             let is = stored(&m, x, u)?;
+            if is.starts_with("by hand|") && x.name == "Imported pak40" {
+                continue;
+            }
             let version = is.split_once('|').filter(|(name, _)| *name == x.name).map(|(_, version)| version);
             if version.is_none() || (x.units.len() == 1 && version != x.version.as_deref()) {
                 return Err(format!("the library says {} {:?}, its file is of {is}", x.name, x.version));
@@ -286,13 +302,17 @@ fn look(w: &World, before: &Holds, touched: &str, by_hand: Option<&str>) -> Resu
     let left_mark = w.elsewhere().map(|f| f.join(dcmm_core::storage::FOLDER)).into_iter().find(|f| f.exists() && *f != m.paths().files());
     let half = below(&m.paths().backups_dir().join("snapshots")).into_iter().chain(below(&w.data())).find(|f| f.extension() == Some(OsStr::new("tmp")) && !f.to_string_lossy().contains(".index.json."));
     if hidden.is_some() || left_mark.is_some() || half.is_some() || m.paths().moving_file().exists() {
-        return Err(format!("left behind: {hidden:?} {left_mark:?} {half:?}"));
+        let inside = left_mark.iter().flat_map(|f| fs::read_dir(f).unwrap().flatten().map(|e| e.path())).collect::<Vec<_>>();
+        return Err(format!("left behind: {hidden:?} {left_mark:?} with {inside:?}, {half:?}; the mods are in {}", m.paths().files().display()));
     }
-    // A file that is not DCMM's is where it was, or in a snapshot.
+    // A file that is not DCMM's is where it was, or in a snapshot, or a mod.
     let mut places = below(&w.addons());
     places.extend(below(&m.paths().backups_dir().join("snapshots")));
-    if by_hand.is_some_and(|mine| !places.iter().any(|f| f.ends_with("pak40_dir.vpk") && who(f).is_ok_and(|w| w == mine))) {
-        return Err(format!("{by_hand:?} is nowhere"));
+    places.extend(below(&m.paths().mods_dir()));
+    let is_it = |f: &PathBuf| f.to_string_lossy().ends_with(BY_HAND);
+    if by_hand.is_some_and(|mine| !places.iter().any(|f| is_it(f) && who(f).is_ok_and(|w| w == mine))) {
+        let snapshots: Vec<_> = m.list_snapshots().into_iter().map(|s| (s.id, s.files.len())).collect();
+        return Err(format!("{by_hand:?} is nowhere; the snapshots are {snapshots:?}"));
     }
     // And the game gets what it should have.
     m.deploy().map_err(|e| format!("the mods cannot be applied: {e}"))?;
@@ -327,12 +347,14 @@ fn whenever_dcmm_ends_nothing_is_lost() {
     let mut has = Holds::new();
     let mut ended_while = BTreeMap::<String, usize>::new();
     for ending in 1..=endings {
-        let own = w.addons().join("pak40_dir.vpk");
-        if dice.one_in(6) && !own.exists() {
+        let own = w.addons().join(BY_HAND);
+        if dice.one_in(4) && !own.exists() {
             fs::create_dir_all(w.addons()).unwrap();
             pack(&own, &format!("by hand|{ending}"), &mut dice);
         }
-        let by_hand = own.exists().then(|| who(&own).unwrap());
+        // Once taken over it is DCMM's, wherever it lies.
+        let is_by_hand = deploy::unmanaged_files(&w.addons(), &deploy::load_manifest(&w.addons())).iter().any(|name| name == BY_HAND);
+        let mut by_hand = is_by_hand.then(|| who(&own).unwrap());
         fs::write(w.ledger(), "").unwrap();
         let mut program = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "the_program_that_is_ended", "--nocapture"])
@@ -352,19 +374,21 @@ fn whenever_dcmm_ends_nothing_is_lost() {
         program.wait().unwrap();
 
         let ledger = ledger();
-        let mut touched = "=".to_string();
+        let (mut touched, mut doing) = ("=".to_string(), "");
         for line in ledger.lines() {
             if let Some(Ok(all)) = line.strip_prefix("has ").map(serde_json::from_str) {
                 (has, touched) = (all, "=".into());
-            } else if let Some((touches, _)) = line.strip_prefix("does ").and_then(|l| l.split_once('|')) {
-                touched = touches.into();
+                // From then on it is a mod like any other, which can be removed.
+                by_hand = by_hand.filter(|_| doing != TAKE_OVER);
+            } else if let Some((touches, what)) = line.strip_prefix("does ").and_then(|l| l.split_once('|')) {
+                (touched, doing) = (touches.into(), what);
             }
         }
         if let Some((_, what)) = ledger.lines().last().filter(|l| l.starts_with("does ")).and_then(|l| l.split_once('|')) {
             *ended_while.entry(what.into()).or_default() += 1;
         }
         let mut did: Vec<&str> = ledger.lines().filter(|l| l.starts_with("does ")).collect();
-        did.drain(..did.len().saturating_sub(6));
+        did.drain(..did.len().saturating_sub(40));
         assert!(by_itself.is_none(), "seed {seed}, ending {ending}: the program gave up by itself after {did:?}");
         has = look(&w, &has, &touched, by_hand.as_deref()).unwrap_or_else(|e| panic!("seed {seed}, ending {ending}: {e}\nThe last it did: {did:?}"));
     }

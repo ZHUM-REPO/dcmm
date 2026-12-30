@@ -121,6 +121,8 @@ impl Downloads {
                     file_id: r.file_id,
                     file_name: r.file_name.clone(),
                     thumbnail: r.thumbnail.clone(),
+                    nsfw: r.nsfw,
+                    nsfw_likely: !r.nsfw && dcmm_core::gamebanana::looks_mature(&r.name),
                     status: Status::Paused,
                     received,
                     total,

@@ -10,6 +10,7 @@ import { formatBytes, plural } from "../lib/format";
 import { logger } from "../lib/log";
 import type { ImportModPreview, ImportPreview, ImportResult } from "../lib/types";
 import { useApp } from "../store/app";
+import { TakingProgress } from "./TakingProgress";
 import { Badge, Button, Field, Modal, Notice, Toggle } from "./ui";
 
 const STATUS_LABEL: Record<ImportModPreview["status"], string> = {
@@ -23,6 +24,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const busy = useApp((s) => s.busy);
   const ask = useApp((s) => s.ask);
   const setLibrary = useApp((s) => s.setLibrary);
+  const importBundle = useApp((s) => s.importBundle);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [profiles, setProfiles] = useState(true);
@@ -57,10 +59,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     if (!preview) return;
     const options = { keys: chosen.map((m) => m.key), profiles: profiles && preview.profiles.length > 0, crosshairs: crosshairs && preview.crosshairs > 0 };
     logger.info(`import: ${options.keys.length} mod(s) from ${preview.path} (profiles ${options.profiles}, crosshairs ${options.crosshairs})`);
-    const done = await run("import", () => api.importInterchange(preview.path, options), "Import finished");
-    if (!done) return;
-    setLibrary(done.library);
-    setResult(done.result);
+    setResult(await importBundle(preview.path, options));
   };
 
   const removeStrays = async (strays: string[]) => {
@@ -125,6 +124,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
             {preview.source ? <>Exported by {preview.source}. </> : null}
             <span className="mono">{preview.path}</span>
           </p>
+          <TakingProgress />
           {preview.notes.length > 0 && (
             <Notice tone="warning">
               <ul className="import-notes">

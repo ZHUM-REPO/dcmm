@@ -1,11 +1,13 @@
 //! Start-up data, settings, small JSON stores and "open this for me" helpers.
 
+use crate::commands::library::TakingStep;
 use crate::error::{CmdError, CmdResult};
 use crate::services::links::{self, Link};
 use crate::services::opening::{self, Thing};
 use crate::services::{system_notice, vanilla};
 use crate::services::updater::UpdateStatus;
-use crate::state::{apply_if_auto, snapshot, AppState, LibraryState};
+use crate::state::{self, apply_if_auto, lock, look_first, snapshot, AppState, FilesComing, LibraryState};
+use dcmm_core::interchange::Import;
 use dcmm_core::keeping::{self, Damage};
 use dcmm_core::manager::GameStatus;
 use dcmm_core::model::Settings;
@@ -44,6 +46,9 @@ pub async fn bootstrap(state: State<'_, AppState>) -> CmdResult<Bootstrap> {
     let log_dir = state.log_dir.display().to_string();
     state
         .run(move |m| {
+            // After an update of the game all mods are held against its files
+            // again. The window does not wait for that.
+            m.await_first_look();
             Ok(Bootstrap {
                 version: env!("DCMM_VERSION").to_string(),
                 platform: std::env::consts::OS,
@@ -439,6 +444,7 @@ pub struct ImportDone {
 /// change. Crosshairs are added to the saved crosshair presets.
 #[tauri::command]
 pub async fn import_interchange(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     options: dcmm_core::interchange::ImportOptions,
@@ -448,14 +454,28 @@ pub async fn import_interchange(
         return Err(CmdError::invalid("Deadlock is running: close it, then import"));
     }
     let path = PathBuf::from(path);
-    let (result, library) = state
-        .run(move |m| {
-            let bundle = dcmm_core::interchange::read_bundle(&path)?;
-            let result = dcmm_core::interchange::import(m, &bundle, &options)?;
+    let manager = state.manager.clone();
+    // Dozens of mods take a while. Others get the library in between.
+    let work = move || -> dcmm_core::Result<_> {
+        let _coming = FilesComing::begin();
+        let bundle = dcmm_core::interchange::read_bundle(&path)?;
+        let mut import = Import::begin(&lock(&manager), &bundle, &options);
+        let (of, total) = import.all();
+        let tell = |step, done, bytes| TakingStep { step, done, of, bytes, total }.tell(&app);
+        tell("files", 0, 0);
+        while state::step(&manager, |m| import.bring_next(m))? {
+            let (done, bytes) = import.done();
+            tell("files", done, bytes);
+        }
+        let ids = import.new_ids().to_vec();
+        look_first(&manager, &ids, &mut |done| TakingStep { step: "look", done, of: ids.len(), bytes: total, total }.tell(&app));
+        state::step(&manager, |m| {
+            let result = import.finish(m)?;
             let apply_error = if result.imported.is_empty() { None } else { apply_if_auto(m) };
             Ok((result, snapshot(m, apply_error)))
         })
-        .await?;
+    };
+    let (result, library) = tauri::async_runtime::spawn_blocking(work).await.map_err(CmdError::internal)??;
     if !result.crosshairs.is_empty() {
         add_crosshair_presets(&state, &result.crosshairs)?;
     }

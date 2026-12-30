@@ -5,6 +5,7 @@ import { api, pickFolder, pickVpk } from "../lib/api";
 import { formatBytes, plural, timeAgo } from "../lib/format";
 import { logger } from "../lib/log";
 import type { Follow, FollowKind, FollowStands, InstalledMod } from "../lib/types";
+import { useInstalledBlurs } from "../lib/useMature";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { ModThumb } from "../components/ModThumb";
@@ -97,6 +98,7 @@ function FollowCard({ follow }: { follow: Follow }) {
   const run = useApp((s) => s.run);
   const setFollows = useApp((s) => s.setFollows);
   const showInstalled = useApp((s) => s.showInstalled);
+  const blurred = useInstalledBlurs();
   const restartWith = useApp((s) => s.restartWith);
   const [earlier, setEarlier] = useState(false);
   const act = async (what: () => Promise<Follow[]>, done?: string) => {
@@ -113,7 +115,7 @@ function FollowCard({ follow }: { follow: Follow }) {
     <section className="card follow-card">
       <div className="follow-head">
         <button type="button" className="follow-open" onClick={() => showInstalled(follow.modId)} title={`Open the page of "${name}"`}>
-          {mod && <ModThumb mod={mod} alt={name} className="follow-thumb" />}
+          {mod && <ModThumb mod={mod} alt={name} blur={blurred(mod)} className="follow-thumb" />}
         </button>
         <div className="follow-what">
           <div className="row wrap">

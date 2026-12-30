@@ -60,6 +60,11 @@ ul.mod-grid {
   filter: grayscale(0.85) brightness(0.7);
 }
 
+/* Switched off is no reason to show it. */
+.mod-card.off .thumb-blur img {
+  filter: blur(var(--nsfw-blur, 18px)) grayscale(0.85) brightness(0.7);
+}
+
 .mod-card-media {
   position: relative;
 }

@@ -24,7 +24,7 @@ import { changeProgress, useHintProgress } from "../lib/hints";
 import { applyNsfwBlur } from "../lib/mature";
 import { PLACES, readPlace, savePlace } from "../lib/messagePlace";
 import { SORTS } from "../lib/storeSorts";
-import type { DeployMethod, GbSort, LogLevel, NsfwMode, UpdateChannel } from "../lib/types";
+import type { DeployMethod, GbSort, LogLevel, NsfwMode, Snapshot, UpdateChannel } from "../lib/types";
 import { PREVIEW_VOLUME, readMotion, readPreviewVolume, saveMotion, savePreviewVolume } from "../lib/motion";
 import { readPref, writePref } from "../lib/prefs";
 import { useApp } from "../store/app";
@@ -312,6 +312,18 @@ function KeepSelect({ label, value, options, onChange }: { label: string; value:
 }
 
 /** A harmless picture to show the blur strength on: colored shapes. */
+/** The VPKs in a snapshot that DCMM did not make and took out of the game's folder. */
+const yoursIn = (snapshot: Snapshot) => (snapshot.takenOut ?? []).filter((file) => /_dir\.vpk$/i.test(file));
+
+function YourFiles({ files }: { files: string[] }) {
+  if (files.length === 0) return null;
+  return (
+    <Badge tone="info" title={`Not from DCMM: ${files.join(", ")}. Restoring a snapshot took ${files.length === 1 ? "it" : "them"} out of the game's folder.`}>
+      {plural(files.length, "file")} of yours
+    </Badge>
+  );
+}
+
 const BLUR_SAMPLE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 60"><rect width="96" height="60" fill="#1d2440"/><circle cx="26" cy="24" r="14" fill="#f4b860"/><rect x="48" y="12" width="34" height="22" rx="3" fill="#7aa2f7"/><path d="M8 54 30 34 46 46 62 30 90 54Z" fill="#9ece6a"/><rect x="14" y="44" width="40" height="5" fill="#fff"/></svg>',
 )}`;
@@ -374,8 +386,18 @@ export function SettingsPage() {
     if (updated) setLibrary(updated);
     backups.reload();
   };
-  const deleteSnapshot = async (id: string) => {
-    const result = await run("snapshot", () => api.deleteSnapshot(id));
+  const deleteSnapshot = async (snapshot: Snapshot) => {
+    const yours = yoursIn(snapshot);
+    if (yours.length > 0) {
+      const ok = await ask({
+        title: "Delete this snapshot?",
+        message: `${yours.join(", ")} in it ${yours.length === 1 ? "is" : "are"} not from DCMM. Restoring a snapshot took ${yours.length === 1 ? "it" : "them"} out of the game's folder, and there may be no other copy.`,
+        confirmLabel: "Delete",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const result = await run("snapshot", () => api.deleteSnapshot(snapshot.id));
     if (result) backups.setData(result);
   };
   const restoreModBackup = async (id: string, name: string) => {
@@ -768,7 +790,7 @@ export function SettingsPage() {
             onChange={(autoSnapshot) => void saveSettings({ autoSnapshot })}
           />
         </div>
-        <Field inline label="Snapshots kept" hint="Yours and the automatic ones are counted apart. The oldest goes first.">
+        <Field inline label="Snapshots kept" hint="Yours and the automatic ones are counted apart. The oldest goes first, unless it has a file of yours that is nowhere else.">
           <KeepSelect label="Snapshots kept" value={settings.maxSnapshots} options={[3, 5, 10, 20, 50]} onChange={(maxSnapshots) => void saveSettings({ maxSnapshots })} />
         </Field>
         <form
@@ -796,7 +818,7 @@ export function SettingsPage() {
                 {backups.data?.snapshots.map((s) => (
                   <li key={s.id}>
                     <div className="grow">
-                      <strong>{s.label || "Snapshot"}</strong> {s.auto && <Badge title="Taken by DCMM before it changed the folder">automatic</Badge>}
+                      <strong>{s.label || "Snapshot"}</strong> {s.auto && <Badge title="Taken by DCMM before it changed the folder">automatic</Badge>} <YourFiles files={yoursIn(s)} />
                       <div className="faint small">
                         {formatDateTime(s.createdAt)} · profile "{s.profile}" · {plural(s.files.filter((f) => f.toLowerCase().endsWith(".vpk")).length, "VPK file")} · {formatBytes(s.size)}
                       </div>
@@ -804,7 +826,7 @@ export function SettingsPage() {
                     <Button size="sm" icon={<RotateCcw size={14} aria-hidden />} busy={busy.snapshot} onClick={() => void restoreSnapshot(s.id, s.label)}>
                       Restore
                     </Button>
-                    <button type="button" className="mini danger" aria-label="Delete snapshot" title="Delete" onClick={() => void deleteSnapshot(s.id)}>
+                    <button type="button" className="mini danger" aria-label="Delete snapshot" title="Delete" onClick={() => void deleteSnapshot(s)}>
                       <Trash2 size={14} aria-hidden />
                     </button>
                   </li>

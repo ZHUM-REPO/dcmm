@@ -64,6 +64,7 @@ import type {
   ItemRef,
   Launched,
   LibraryState,
+  TakenOver,
   LinkSuggestion,
   LiveView,
   LocalAccount,
@@ -245,6 +246,7 @@ export const on: Listen = async (event, handler) => {
 export const EVENTS = {
   downloads: "downloads://changed",
   library: "library://changed",
+  taking: "library://taking",
   link: "link://open",
   toast: "app://toast",
   appUpdate: "app-update",
@@ -394,6 +396,7 @@ export const api = {
 
   // library
   getLibrary: () => call<LibraryState>("get_library"),
+  lookAtMods: () => call<LibraryState>("look_at_mods"),
   setModEnabled: (id: string, enabled: boolean) =>
     call<LibraryState>("set_mod_enabled", { id, enabled }),
   setAllEnabled: (enabled: boolean) => call<LibraryState>("set_all_enabled", { enabled }),
@@ -435,7 +438,7 @@ export const api = {
   addLocalMod: (request: LocalModRequest) => call<ImportOutcome>("add_local_mod", { request }),
   /** "Replace files" on a mod added from files (refused while Deadlock runs). */
   replaceLocalMod: (request: ReplaceRequest) => call<LibraryState>("replace_local_mod", { request }),
-  importUnmanaged: (files: string[]) => call<LibraryState>("import_unmanaged", { files }),
+  importUnmanaged: (files: string[]) => call<TakenOver>("import_unmanaged", { files }),
   /** The VPKs DCMM did not put in the addons folder, with what is known about each. */
   listUnmanaged: () => call<UnmanagedFile[]>("list_unmanaged"),
   /** Deletes such VPKs with their chunk files (cannot be undone). */

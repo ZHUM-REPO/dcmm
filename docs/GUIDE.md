@@ -233,6 +233,10 @@ Everything, by subject. The short list is in the [README](../README.md).
   all) to enable, disable, update or remove together. **Copy enabled mods**, **Copy all mods** and the selection's
   **Copy** put a list of names and GameBanana pages on the clipboard, to share
   what you play with.
+- **NSFW mods in the library**: when some of your mods are NSFW, a list beside the heroes shows
+  them with the others, leaves them out, or shows nothing else, and says how many there are.
+  Mods marked on their page count, and those whose name says it. Leaving them out changes only
+  the list: they stay installed and switched on.
 - **The library by hero**: a list of your mods' heroes beside "All kinds" shows
   one hero's mods. A mod belongs to a hero when it is filed under the hero, or
   when the hero's name is in the mod's name: effects for Nurse Harrow lie in
@@ -267,7 +271,9 @@ Everything, by subject. The short list is in the [README](../README.md).
 - **Unrecognized files**: VPKs in the game's addons folder that DCMM did not put
   there get a notice with **Review files**, which shows what each one holds
   (kind, hero, files, size) with Show in folder, Add to library and Delete; Hide
-  keeps the notice away until the files change.
+  keeps the notice away until the files change. A mod that is added stays where
+  the game has it, and in the same order. With big mods on another drive that
+  takes a while: DCMM shows how far it is, and you can go on meanwhile.
 - **Files missing**: a mod whose files were deleted from DCMM's storage outside
   DCMM is marked and left out of the game until its files are downloaded again
   or replaced.
@@ -284,7 +290,8 @@ Everything, by subject. The short list is in the [README](../README.md).
   nothing is updated when the copy cannot be made. You choose how many snapshots
   and how many previous versions of each mod are kept. A snapshot put back takes the
   place of what is in the folder; files you put there by hand are kept in another
-  snapshot first.
+  snapshot first. That one says "1 file of yours", and does not go with age while
+  the file is nowhere else.
 - **Reinstall your mods**: Settings > Storage downloads all of your GameBanana
   mods again, or the ones you tick, in case files were damaged or changed. Each
   mod is replaced only once its download has arrived; order, on/off state and

@@ -479,6 +479,33 @@ try {
     expect((await page.locator(".statusbar").innerText()).includes("Mods on when launched from DCMM"), "nothing was changed");
   });
   await page.context().close();
+  page = await openApp(browser, "?welcome&unmanaged=3&slowtake&slowsave=6000", problems);
+  await check("setup: big files on their way into the library show how far they are, and nobody has to wait for them", async () => {
+    const setup = page.locator(".modal:has(.setup-steps)");
+    for (let i = 0; i < 3; i += 1) await setup.locator('button:has-text("Next")').click();
+    await setup.locator('button:has-text("Add all to the library")').click();
+    await setup.locator('.taking:has-text("Adding to the library: 2 of 3")').waitFor();
+    const said = await setup.locator(".taking").innerText();
+    expect(/2 of 3 · [\d.]+ MB of 227 MB\. You can go on meanwhile\./.test(said), said);
+    const at = Number(await setup.locator('.taking [role="progressbar"]').getAttribute("aria-valuenow"));
+    expect(at >= 7 && at < 100, `the bar goes along: ${at}`);
+    // Also while a save takes long.
+    const from = Date.now();
+    await setup.locator('button:has-text("Skip the setup")').click();
+    await setup.waitFor({ state: "detached" });
+    expect(Date.now() - from < 3000, `the setup closed after ${Date.now() - from} ms`);
+    // The page behind it shows the same, until they are there.
+    const notice = page.locator('.notice:has-text("unrecognized files")');
+    await notice.locator('.taking:has-text("Comparing with the game\'s own files: 1 of 2")').waitFor();
+    await page.locator('.notice:has-text("1 unrecognized file")').waitFor();
+    expect((await page.locator(".taking").count()) === 0, "nothing is on its way any more");
+    const told = await page.locator(".toast").allInnerTexts();
+    expect(told.some((t) => t.includes("One file was not added and stays in the game's folder: pak11_dir.vpk (this is not a VPK file")), told.join(" | "));
+    await toLibraryList(page);
+    const names = await rowNames();
+    expect(names.includes("pak07") && names.includes("pak08"), `the others are in the library: ${names}`);
+  });
+  await page.context().close();
   page = await openApp(browser, "?welcome&nogame&offline", problems);
   await check("setup: without the game and offline it goes on, and says once what is missing", async () => {
     const setup = page.locator(".modal:has(.setup-steps)");
@@ -3368,7 +3395,21 @@ try {
     expect((await question.innerText()).includes("If you put VPKs there by hand, DCMM keeps them in a snapshot first."), await question.innerText());
     await question.locator('.modal-foot button:has-text("Restore")').click();
     await page.waitForSelector('.toast:has-text("Snapshot restored")');
-    await list.locator('li:has-text("Before restoring \\"before tournament\\"") .badge:has-text("automatic")').waitFor();
+    const kept = list.locator('li:has-text("Before restoring \\"before tournament\\"")');
+    await kept.locator('.badge:has-text("automatic")').waitFor();
+    // It says that it has one, and does not go with a single click.
+    expect((await kept.locator(".badge").allInnerTexts()).includes("1 file of yours"), `${await kept.locator(".badge").allInnerTexts()}`);
+    const remove = async (button) => {
+      await kept.locator('button[aria-label="Delete snapshot"]').click();
+      const sure = page.locator('.modal:has-text("Delete this snapshot?")');
+      expect((await sure.innerText()).includes("pak40_dir.vpk in it is not from DCMM."), await sure.innerText());
+      await sure.locator(`.modal-foot button:has-text("${button}")`).click();
+      await sure.waitFor({ state: "detached" });
+    };
+    await remove("Cancel");
+    expect((await kept.count()) === 1, "it stays");
+    await remove("Delete");
+    await kept.waitFor({ state: "detached" });
   });
   await page.context().close();
 
@@ -4138,6 +4179,75 @@ try {
     await page.locator('.modal button:has-text("Remove")').last().click();
     await page.waitForFunction(() => document.querySelectorAll(".mod-row").length === 12);
     expect((await select.inputValue()) === "", "back to all heroes");
+  });
+  await page.context().close();
+
+  // ---- NSFW mods in the library -----------------------------------------------------------
+  page = await openApp(browser, "?nsfwmods&downloads", problems);
+  await check("library: NSFW mods are listed with the others, alone, or left out, and a name can say it as well", async () => {
+    await nav(page, "Mods Library");
+    const names = async () => (await page.locator(".mod-card .mod-name").allInnerTexts()).map((t) => t.trim());
+    const list = page.locator(".toolbar .nsfw-list");
+    const button = list.locator("> button");
+    const choice = (label) => list.locator(`[role="menuitemradio"]:has-text("${label}")`);
+    const choose = async (label) => {
+      await button.click();
+      await choice(label).click();
+      expect((await button.innerText()).trim() === label, `the list says "${await button.innerText()}"`);
+    };
+    const all = await names();
+    expect((await button.innerText()).trim() === "NSFW Shown" && all.length === 10, `with the others at first: ${all}`);
+    await button.click();
+    const about = (await choice("NSFW Only").innerText()).replace(/\s+/g, " ");
+    expect(about.includes("2 mods, nothing else, pictures blurred"), `it says how many there are: ${about}`);
+    await choice("NSFW Only").click();
+    const nsfw = ["Midnight Haze", "Velvet Vindicta NSFW"];
+    expect((await names()).join() === nsfw.join(), `alone: ${await names()}`);
+    // One of them is switched off, which is no reason to show its picture.
+    const blurs = await page.locator(".mod-card .thumb-blur img").evaluateAll((all) => all.map((img) => getComputedStyle(img).filter));
+    expect(blurs.length === 2 && blurs.every((f) => f.includes("blur(")) && (await page.locator(".mod-card.off").count()) === 1, `both pictures are blurred, as in the store: ${blurs}`);
+    await page.locator('.library-note:has-text("Showing 2 of 10.")').waitFor();
+    // It goes together with the other filters, and stays while DCMM is open.
+    await page.locator('.toolbar select[aria-label="Hero"]').selectOption({ label: "Vindicta (1)" });
+    expect((await names()).join() === nsfw[1], `with a hero: ${await names()}`);
+    await page.locator('.toolbar select[aria-label="Hero"]').selectOption({ label: "All heroes" });
+    await nav(page, "Dashboard");
+    await nav(page, "Mods Library");
+    expect((await names()).join() === nsfw.join() && (await button.innerText()).trim() === "NSFW Only", "still alone after a look at another page");
+    // The window of a mod says which of the two it is.
+    for (const [name, badge] of [[nsfw[0], "NSFW"], [nsfw[1], "NSFW?"]]) {
+      await page.locator(`.mod-card .mod-name:has-text("${name}")`).click();
+      const badges = (await page.locator("[role=dialog] .installed-head .badge").allInnerTexts()).map((t) => t.trim());
+      expect(badges.filter((t) => t.startsWith("NSFW")).join() === badge, `${name}: ${badges}`);
+      await page.keyboard.press("Escape");
+      await page.locator("[role=dialog]").waitFor({ state: "detached" });
+    }
+    // A download has a picture as well.
+    await nav(page, "Downloads");
+    const row = (name) => page.locator(`.dl-row:has-text("${name}") .thumb`).first().getAttribute("class");
+    expect((await row("Velvet Night Seven")).includes("thumb-blur") && !(await row("Gilded Showman Lash")).includes("thumb-blur"), `${await row("Velvet Night Seven")}, ${await row("Gilded Showman Lash")}`);
+    await nav(page, "Mods Library");
+    // Left out of the list only: every mod stays on.
+    const enabled = async () => (await page.locator(".page-head").innerText()).match(/(\d+) mods?, (\d+) enabled/)?.[0];
+    const before = await enabled();
+    await choose("NSFW Hidden");
+    expect((await names()).join() === all.filter((n) => !nsfw.includes(n)).join(), `left out: ${await names()}`);
+    expect(!!before && (await enabled()) === before, `${before}, then ${await enabled()}`);
+    await page.click('.toolbar button:has-text("Reset")');
+    expect((await names()).join() === all.join() && (await button.innerText()).trim() === "NSFW Shown", "Reset lists them again");
+    // Names count as the settings say.
+    await settingsSection(page, "Privacy & Content");
+    await page.click('[role=switch][aria-label="Treat mods that are NSFW by their name the same way"]');
+    await nav(page, "Mods Library");
+    await choose("NSFW Only");
+    expect((await names()).join() === nsfw[0], `only the marked one: ${await names()}`);
+  });
+  await page.context().close();
+  page = await openApp(browser, "", problems);
+  await check("library: without NSFW mods there is no list for them", async () => {
+    await nav(page, "Mods Library");
+    await page.locator(".mod-card").first().waitFor();
+    expect((await page.locator(".toolbar .nsfw-list").count()) === 0, "nothing to choose");
   });
   await page.context().close();
 
@@ -5834,7 +5944,7 @@ try {
   await page.context().close();
 
   // ---- import from other mod managers --------------------------------------------------
-  page = await openApp(browser, "", problems);
+  page = await openApp(browser, "?slowtake", problems);
   await check("import: a bundle's new mods and profiles come in after the library's own; mods already there or with files missing are left out; a leftover copy can be deleted; importing again adds nothing", async () => {
     await toLibraryList(page);
     const before = await rowNames();
@@ -5858,7 +5968,9 @@ try {
     await dialog.locator('button:has-text("Import 1 mod")').waitFor();
     await rowOf("Sunset Scoreboard").locator("input").click();
     await dialog.locator('button:has-text("Import 2 mods")').click();
+    await dialog.locator('.taking:has-text("Adding to the library: 2 of 2 · ")').waitFor();
     await dialog.locator('.notice:has-text("Imported 2 mods and 1 new profile (Scrims)")').waitFor();
+    expect((await page.locator(".taking").count()) === 0, "nothing is on its way any more");
     await dialog.locator('.notice:has-text("New mods were added to your profile Default")').waitFor();
     const asked = await page.evaluate(() => window.__dcmmPreview.imports[0]);
     expect(
@@ -9447,6 +9559,24 @@ try {
     const asked = await page.locator(".modal p").innerText();
     expect(asked.includes('"Brass Automaton Abrams"') && !asked.includes("Midnight Haze"), `the question names: ${asked}`);
     await page.click('.modal-foot button:has-text("Cancel")');
+  });
+  await page.context().close();
+
+  // ---- the look at the mods after an update of the game -----------------------------------
+  page = await openApp(browser, "?outdated&looking=4", problems);
+  await check("after an update of the game the window is there at once; which mods are old is said when they were looked at, and a launch waits for it", async () => {
+    await toLibraryList(page);
+    const outdated = page.locator('.mod-row .badge:has-text("Outdated")');
+    expect((await outdated.count()) === 0, "nothing is said yet");
+    await page.locator('.looking:has-text("Comparing ")').waitFor();
+    // Whoever launches right away is asked about the old ones all the same.
+    await page.click('.titlebar button:has-text("Launch modded")');
+    await page.locator('.toast:has-text("DCMM compares your mods with the new files of the game first")').waitFor();
+    expect((await page.locator(".modal").count()) === 0, "the question does not come before the answer is known");
+    await page.waitForSelector('.modal h2:has-text("Fix 2 outdated mods first?")');
+    await page.click('.modal-foot button:has-text("Cancel")');
+    await page.waitForSelector(".modal", { state: "detached" });
+    expect((await outdated.count()) === 2 && (await page.locator(".looking").count()) === 0, "now it is known");
   });
   await page.context().close();
 

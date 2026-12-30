@@ -157,6 +157,10 @@ pub(super) async fn run(
         // Some mods bring a performance config along, and some downloads are
         // nothing else. An archive that cannot be read says so below.
         let files = perf_files::files_in(&archive).unwrap_or_default();
+        // A big one takes a while, and the library is free for others meanwhile.
+        let _coming = FilesComing::begin();
+        let place = lock(&manager).place_to_unpack()?;
+        let unpacked = Unpacked::of(&archive, place);
         let mut m = lock(&manager);
         let game = if files.is_empty() { None } else { m.perf_game_text().ok() };
         // The mod being updated may have been removed in the meantime.
@@ -180,7 +184,8 @@ pub(super) async fn run(
         let wanted_on = m.settings().enable_new_mods || m.share_plan_awaits(meta.source.as_ref());
         // Only a new mod is ever held here; updates waited above.
         let held_off = hold.is_some() && is_new && wanted_on;
-        let installed = match m.install_download(&archive, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off) {
+        let install = |unpacked: Unpacked| m.install_unpacked(&unpacked, meta, replace.as_deref(), replaces_file.as_deref(), wanted_on && !held_off);
+        let installed = match unpacked.and_then(install) {
             Err(dcmm_core::Error::NoVpkFound(_)) if is_new && perf_files::choices(&files, game.as_deref()).is_ok() => return Ok(Installed::Config(files)),
             other => other?,
         };
@@ -222,6 +227,9 @@ pub(super) async fn run(
         });
         let release = m.settings().release_held_mods;
         let kept_off = is_new && !wanted_on;
+        drop(m);
+        look_first(&manager, std::slice::from_ref(&installed.id), &mut |_| ());
+        let mut m = lock(&manager);
         let apply_error = if hold.is_some() {
             // The game is running: the game folder is not touched at all.
             log::info!(

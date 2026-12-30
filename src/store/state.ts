@@ -7,7 +7,7 @@ import type { NsfwChoice } from "../lib/mature";
 import type { ShortcutChanges } from "../lib/shortcuts";
 import { NO_NARROWING, type Narrowing } from "../lib/storeFilter";
 import { DEFAULT_THEME, type Theme } from "../lib/themes";
-import type { AboutFile, AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, HowItWorks, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Said, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, ToastMessage, Votes } from "../lib/types";
+import type { AboutFile, AppUpdateStatus, CrashReport, Damage, DownloadItem, WantedFile, FixChoice, Follow, Ending, Fault, GameStatus, GameUpdate, GbModel, GbSort, GbSummary, HowItWorks, InstalledMod, LibraryState, Link, ModGroup, ModKind, ModSearch, Player, Plugin, PluginPackage, Profile, Said, Scan, Settings, Site, SiteLink, SiteFile, SiteMod, SiteProgress, SiteSearch, SkinOverlap, TakingStep, ToastMessage, Votes, ImportOptions, ImportResult } from "../lib/types";
 
 export type PageId =
   | "dashboard"
@@ -41,9 +41,11 @@ interface LibraryFilters {
   kind: ModKind | "all";
   /** A hero's key, "" for every mod, or "none" for mods without a hero. */
   hero: string;
+  /** What happens to NSFW mods in the list. */
+  nsfw: "show" | "hide" | "only";
 }
 
-export const ALL_MODS: LibraryFilters = { text: "", status: "all", kind: "all", hero: "" };
+export const ALL_MODS: LibraryFilters = { text: "", status: "all", kind: "all", hero: "", nsfw: "show" };
 
 /** What the Mods Store is showing. Kept here, not in the page, so leaving the
  *  store and coming back finds it as it was. */
@@ -262,6 +264,8 @@ export const EMPTY_LIBRARY: LibraryState = {
   conflicts: [],
   health: [],
   missing: [],
+  nsfwByName: [],
+  looking: 0,
   place: { folder: "", standard: true, ready: true },
   applyError: null,
   waitingForGame: false,
@@ -341,6 +345,9 @@ export interface AppStore {
   settings: Settings;
   game: GameStatus;
   library: LibraryState;
+  /** How far mods of the game's folder, or of another mod manager, are on
+   *  their way into the library. */
+  taking: TakingStep | null;
   /** DCMM's own updates; null until the backend has answered. */
   appUpdate: AppUpdateStatus | null;
   /** The downloaded version whose bar was closed with "Later". */
@@ -576,6 +583,14 @@ export interface AppStore {
   alterSettings: (change: () => Promise<{ settings: Settings; game?: GameStatus; library?: LibraryState } | undefined>) => Promise<boolean>;
   setCustomThemes: (themes: Theme[]) => Promise<void>;
 
+  /** Holds mods that changed, or all after an update of the game, against
+   *  the game's files. */
+  lookAtMods: () => Promise<void>;
+  /** Takes mod files of the game's folder into the library. Says which could
+   *  not be taken, and gives how many were. */
+  takeFiles: (files: string[]) => Promise<number>;
+  /** Brings mods from another mod manager. */
+  importBundle: (path: string, options: ImportOptions) => Promise<ImportResult | null>;
   toggleMod: (id: string, enabled: boolean) => Promise<void>;
   /** Puts a mod's fonts into the game with it, or keeps them out. */
   setModFonts: (id: string, on: boolean) => Promise<void>;

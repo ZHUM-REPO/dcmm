@@ -21,9 +21,13 @@ use dcmm_core::profiles::ProfilesState;
 use dcmm_core::Manager;
 use serde::Serialize;
 use std::collections::BTreeSet;
+use std::future::Future;
+use std::ops::{Deref, DerefMut};
+use std::panic::Location;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 pub type SharedManager = Arc<Mutex<Manager>>;
@@ -104,29 +108,116 @@ pub struct AppState {
     pub log_dir: PathBuf,
 }
 
+/// Who has the library, and since when.
+static HELD: Mutex<Option<(&'static Location<'static>, Instant)>> = Mutex::new(None);
+/// Whoever has it for longer than this is named in the log.
+const LONG: Duration = Duration::from_secs(5);
+
+fn held() -> MutexGuard<'static, Option<(&'static Location<'static>, Instant)>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Who has had the library for so long that others notice, and since when.
+pub fn busy_since() -> Option<(&'static Location<'static>, Instant)> {
+    held().filter(|(_, since)| since.elapsed() > LONG)
+}
+
+/// The library, for as long as somebody works with it.
+pub struct Library<'a>(MutexGuard<'a, Manager>);
+
+impl Deref for Library<'_> {
+    type Target = Manager;
+    fn deref(&self) -> &Manager {
+        &self.0
+    }
+}
+
+impl DerefMut for Library<'_> {
+    fn deref_mut(&mut self) -> &mut Manager {
+        &mut self.0
+    }
+}
+
+impl Drop for Library<'_> {
+    fn drop(&mut self) {
+        let had = held().take();
+        if let Some((who, since)) = had.filter(|(_, since)| since.elapsed() > LONG) {
+            log::info!("the library was busy for {} s, with {who}", since.elapsed().as_secs());
+        }
+    }
+}
+
 /// Locks the manager. A panic while the lock was held must not make every
 /// later command fail, so a poisoned lock is recovered (and logged).
 ///
 /// The library can be busy for as long as a big mod is unpacked. So neither
 /// the thread that draws the window waits for it, nor a task (they share a few
 /// threads, and with them the network): those use [`AppState::run`] or [`ask`].
-pub fn lock(manager: &SharedManager) -> MutexGuard<'_, Manager> {
+#[track_caller]
+pub fn lock(manager: &SharedManager) -> Library<'_> {
+    lock_for(manager, Location::caller())
+}
+
+/// [`lock`], for `who`.
+fn lock_for<'a>(manager: &'a SharedManager, who: &'static Location<'static>) -> Library<'a> {
     if window_thread::is_here() {
         log::warn!("the window waits for the library, and stands still while it is busy");
         debug_assert!(false, "asked on the window's thread");
     }
-    manager.lock().unwrap_or_else(|poisoned| {
+    let guard = manager.lock().unwrap_or_else(|poisoned| {
         log::error!("library lock was poisoned by an earlier panic; continuing");
         poisoned.into_inner()
-    })
+    });
+    *held() = Some((who, Instant::now()));
+    Library(guard)
+}
+
+/// How many jobs put files into the folder of the mods beside the library.
+static COMING: AtomicUsize = AtomicUsize::new(0);
+
+/// There while files are on their way into the folder of the mods, and the
+/// library is free. That folder cannot be moved then ([`FilesComing::none_or_wait`]).
+/// To be made before the library is asked for a place in it.
+pub struct FilesComing(());
+
+impl FilesComing {
+    pub fn begin() -> FilesComing {
+        COMING.fetch_add(1, Ordering::SeqCst);
+        FilesComing(())
+    }
+
+    /// For somebody who has the library and wants to change where the files are.
+    pub fn none_or_wait() -> dcmm_core::Result<()> {
+        match COMING.load(Ordering::SeqCst) {
+            0 => Ok(()),
+            _ => Err(dcmm_core::Error::invalid("Mods are on their way into your library. Let that finish first.")),
+        }
+    }
+}
+
+impl Drop for FilesComing {
+    fn drop(&mut self) {
+        COMING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Changes something in the library, in a job of several steps with others in
+/// between. What a step that failed had begun is taken back.
+#[track_caller]
+pub fn step<T>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> dcmm_core::Result<T>) -> dcmm_core::Result<T> {
+    let mut library = lock_for(manager, Location::caller());
+    f(&mut library).inspect_err(|_| library.take_back())
 }
 
 /// Asks the library something from a task. `None`: that crashed, and the log
 /// says where.
-pub async fn ask<T: Send + 'static>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> T + Send + 'static) -> Option<T> {
-    let manager = manager.clone();
-    let asked = tauri::async_runtime::spawn_blocking(move || f(&mut lock(&manager))).await;
-    asked.inspect_err(|e| log::error!("a question to the library crashed: {e}")).ok()
+#[track_caller]
+pub fn ask<T: Send + 'static>(manager: &SharedManager, f: impl FnOnce(&mut Manager) -> T + Send + 'static) -> impl Future<Output = Option<T>> + Send + 'static {
+    let (manager, who) = (manager.clone(), Location::caller());
+    async move {
+        let asked = tauri::async_runtime::spawn_blocking(move || f(&mut lock_for(&manager, who))).await;
+        asked.inspect_err(|e| log::error!("a question to the library crashed: {e}")).ok()
+    }
 }
 
 impl AppState {
@@ -139,28 +230,40 @@ impl AppState {
     }
 
     /// Runs a (blocking) library operation off the async runtime.
-    pub async fn run<T, F>(&self, f: F) -> CmdResult<T>
+    #[track_caller]
+    pub fn run<T, F>(&self, f: F) -> impl Future<Output = CmdResult<T>> + Send + 'static
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Manager) -> dcmm_core::Result<T> + Send + 'static,
+    {
+        self.run_for(Location::caller(), f)
+    }
+
+    fn run_for<T, F>(&self, who: &'static Location<'static>, f: F) -> impl Future<Output = CmdResult<T>> + Send + 'static
     where
         T: Send + 'static,
         F: FnOnce(&mut Manager) -> dcmm_core::Result<T> + Send + 'static,
     {
         let manager = self.manager.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut guard = lock(&manager);
-            f(&mut guard).inspect_err(|_| guard.take_back())
-        })
-        .await
-        .map_err(CmdError::internal)?
-        .map_err(CmdError::from)
+        async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                let mut library = lock_for(&manager, who);
+                f(&mut library).inspect_err(|_| library.take_back())
+            })
+            .await
+            .map_err(CmdError::internal)?
+            .map_err(CmdError::from)
+        }
     }
 
     /// Runs a library change, applies it to the game folder when auto-apply
     /// is on, and returns the fresh library snapshot.
-    pub async fn change<F>(&self, f: F) -> CmdResult<LibraryState>
+    #[track_caller]
+    pub fn change<F>(&self, f: F) -> impl Future<Output = CmdResult<LibraryState>> + Send + 'static
     where
         F: FnOnce(&mut Manager) -> dcmm_core::Result<()> + Send + 'static,
     {
-        self.run(move |m| {
+        self.run_for(Location::caller(), move |m| {
             let done = f(m);
             if done.is_err() {
                 // It may have got half way: the game gets what was done.
@@ -169,7 +272,36 @@ impl AppState {
             let apply_error = apply_if_auto(m);
             done.map(|()| snapshot(m, apply_error))
         })
-        .await
+    }
+
+    /// [`look_first`] from a task.
+    pub async fn look_first(&self, ids: Vec<String>, mut said: impl FnMut(usize) + Send + 'static) {
+        let manager = self.manager.clone();
+        if let Err(e) = tauri::async_runtime::spawn_blocking(move || look_first(&manager, &ids, &mut said)).await {
+            log::error!("the first look at mods could not be taken: {e}");
+        }
+    }
+}
+
+/// A first look at these mods, and at the tables of a new version of the game.
+/// It reads a lot, and leaves the library to others meanwhile; what is asked
+/// about the mods after that takes no time. `said` hears how many are done.
+/// Never call it while holding the library.
+pub fn look_first(manager: &SharedManager, ids: &[String], said: &mut dyn FnMut(usize)) {
+    // One look at a time: the next one finds what this one has learned.
+    static LOOKING: Mutex<()> = Mutex::new(());
+    let _alone = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
+    let asked = lock(manager).first_look(ids);
+    let Some(mut look) = asked else {
+        return lock(manager).no_longer_unseen(ids);
+    };
+    let looked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| look.look(said)));
+    let mut m = lock(manager);
+    if looked.is_ok() {
+        m.learn(look);
+    } else {
+        log::error!("the first look at {} mod(s) crashed", ids.len());
+        m.no_longer_unseen(ids);
     }
 }
 
@@ -190,6 +322,10 @@ pub struct LibraryState {
     pub health: Vec<ModHealth>,
     /// Mods whose files were deleted outside DCMM.
     pub missing: Vec<String>,
+    /// Mods that are not marked NSFW, but whose name says so.
+    pub nsfw_by_name: Vec<String>,
+    /// How many mods wait for a first look: nothing is said about them yet.
+    pub looking: usize,
     /// Where the mod files are, and whether that folder can be reached.
     pub place: dcmm_core::storage::Place,
     /// Set when the change was saved but could not be applied to the game
@@ -222,6 +358,8 @@ pub fn snapshot(m: &mut Manager, apply_error: Option<String>) -> LibraryState {
         conflicts,
         health: m.mod_health(),
         missing: m.missing_files(),
+        nsfw_by_name: m.nsfw_by_name(),
+        looking: m.unseen().len(),
         place: m.files_place(),
         apply_error,
         waiting_for_game: !in_sync && WAITING.load(Ordering::SeqCst),
@@ -281,5 +419,22 @@ pub fn apply_if_auto(m: &mut Manager) -> Option<String> {
             log::warn!("auto-apply failed: {e}");
             Some(e.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FilesComing;
+
+    #[test]
+    fn the_folder_of_the_mods_stays_while_files_come_in() {
+        let one = FilesComing::begin();
+        let two = FilesComing::begin();
+        assert!(FilesComing::none_or_wait().is_err());
+        drop(one);
+        assert!(FilesComing::none_or_wait().unwrap_err().to_string().contains("on their way"));
+        drop(two);
+        // Nobody else in these tests brings files in.
+        assert!(FilesComing::none_or_wait().is_ok());
     }
 }

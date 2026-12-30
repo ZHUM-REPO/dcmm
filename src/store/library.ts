@@ -146,6 +146,33 @@ export const libraryActions = (set: SetApp, get: GetApp) =>
       }
       lastWaiting = library.waitingForGame;
     },
+    lookAtMods: async () => {
+      try {
+        get().setLibrary(await api.lookAtMods());
+      } catch (error) {
+        logger.warn("the mods could not be compared with the game's files", error);
+      }
+    },
+    takeFiles: async (files) => {
+      const done = await get().run("unmanaged", () => api.importUnmanaged(files));
+      set({ taking: null });
+      if (!done) return 0;
+      get().setLibrary(done.library);
+      logger.info(`files of the game's folder: ${done.taken} of ${files.length} are in the library`);
+      if (done.failed.length > 0) {
+        const one = done.failed.length === 1;
+        const why = done.failed.map(([name, reason]) => `${name} (${reason.replace(/\.$/, "")})`).join(", ");
+        get().toast("warning", `${one ? "One file was" : `${done.failed.length} files were`} not added and stay${one ? "s" : ""} in the game's folder: ${why}.`);
+      }
+      return done.taken;
+    },
+    importBundle: async (path, options) => {
+      const done = await get().run("import", () => api.importInterchange(path, options), "Import finished");
+      set({ taking: null });
+      if (!done) return null;
+      get().setLibrary(done.library);
+      return done.result;
+    },
     toggleMod: async (id, enabled) => {
       if (enabled) {
         const wanted = await askAboutNeeds(get, [id]);

@@ -26,6 +26,7 @@ import type {
   LibraryState,
   Link,
   SiteProgress,
+  TakingStep,
   ToastMessage,
 } from "../lib/types";
 import { batchDone, batches, downloadingActions, isUnderWay } from "./downloading";
@@ -59,6 +60,7 @@ export const useApp = create<AppStore>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   game: EMPTY_GAME,
   library: EMPTY_LIBRARY,
+  taking: null,
   appUpdate: null,
   appUpdateLater: null,
   downloads: [],
@@ -208,6 +210,8 @@ export const useApp = create<AppStore>((set, get) => ({
           set((s) => ({ downloads, toasts: s.toasts.filter((t) => !t.files || t.files.some((f) => left.has(f))) }));
         }),
         on<LibraryState>(EVENTS.library, (library) => get().setLibrary(library)),
+        // One that comes late says nothing any more.
+        on<TakingStep>(EVENTS.taking, (taking) => (get().busy.unmanaged || get().busy.import) && set({ taking })),
         on<null>(EVENTS.link, () => {
           const follow = (links: Link[]) => links.length > 0 && get().followLink(links.at(-1)!);
           api.takeLinks().then(follow, (error: unknown) => logger.error("a link could not be followed", error));
@@ -315,6 +319,7 @@ export const useApp = create<AppStore>((set, get) => ({
         // The window's own lists were read before this.
         damaged: [...boot.damaged, ...get().damaged],
       });
+      if (boot.library.looking > 0) void get().lookAtMods();
       for (const title of unread) get().fail({ code: "bad_data" }, `${title} could not be read. Nothing is saved over it: close DCMM and open it again.`);
       // A search for a broken mod goes on where it was.
       set({ search: await api.searchState().catch(() => null) });

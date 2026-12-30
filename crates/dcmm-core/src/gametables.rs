@@ -26,15 +26,18 @@ pub struct Current {
 /// Size and modification time of the archive.
 type Sig = (u64, i64);
 
+/// The archive that something was read from. `None`: nothing was read yet.
+pub type ReadFrom = Option<(PathBuf, Sig)>;
+
 /// Size and checksum of a table.
 pub type Mark = (u64, u32);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct GameTables {
     seen: Seen,
-    old: Option<OldTables>,
+    old: Option<Arc<OldTables>>,
     /// The archive what is below was read from.
-    of: Option<(PathBuf, Sig)>,
+    of: ReadFrom,
     tables: HashMap<String, Option<Arc<Current>>>,
     marks: HashMap<String, Option<Mark>>,
     /// Whether a file is in the game.
@@ -70,7 +73,7 @@ impl GameTables {
     /// Knows only these earlier versions.
     #[cfg(test)]
     pub fn knowing(old: OldTables, folder: &Path) -> GameTables {
-        GameTables { old: Some(old), ..GameTables::new(folder) }
+        GameTables { old: Some(Arc::new(old)), ..GameTables::new(folder) }
     }
 
     /// The game's archive, when it is there. Forgets what was read from
@@ -89,6 +92,14 @@ impl GameTables {
         Some(pak)
     }
 
+    /// Whether what is known is of the game's archive as it is now.
+    pub fn is_of(&self, citadel: &Path) -> bool {
+        let pak = citadel.join("pak01_dir.vpk");
+        // quiet: without it nothing is known of it.
+        let now = std::fs::metadata(&pak).ok().map(|meta| (pak, (meta.len(), util::mtime_millis(&meta))));
+        self.of.is_some() && self.of == now
+    }
+
     /// Notes the tables when there is a new version of the game.
     pub fn note_new(&mut self, citadel: &Path) {
         self.archive(citadel);
@@ -102,7 +113,7 @@ impl GameTables {
         if self.seen.build() == version.build {
             return;
         }
-        let old = self.old.get_or_insert_with(OldTables::shipped);
+        let old = self.old.get_or_insert_with(|| Arc::new(OldTables::shipped()));
         let paths: Vec<String> = old.paths().map(str::to_string).collect();
         let started = std::time::Instant::now();
         let read = vpk::read_named(pak, |i| vpk::chunk_beside(pak, i), &paths, tables::MAX_TABLE_BYTES);
@@ -128,7 +139,7 @@ impl GameTables {
         let table = match read.map_err(|e| e.to_string()).map(|mut files| files.pop()) {
             Ok(Some((_, bytes))) => match tables::values(&bytes) {
                 Ok(values) => {
-                    let known = self.seen.table(self.old.get_or_insert_with(OldTables::shipped), path);
+                    let known = self.seen.table(self.old.get_or_insert_with(|| Arc::new(OldTables::shipped())), path);
                     Some(Arc::new(Current { bytes, values, known }))
                 }
                 Err(e) => {
@@ -158,6 +169,24 @@ impl GameTables {
         mark
     }
 
+    pub fn read_from(&self) -> &ReadFrom {
+        &self.of
+    }
+
+    /// Takes over what a copy of this one read since. `then`: what this one had
+    /// been read from when the copy was made.
+    pub fn learn(&mut self, copy: GameTables, then: &ReadFrom) {
+        // This one has gone on by itself meanwhile, with another archive.
+        if copy.of.is_none() || self.of != *then && self.of != copy.of {
+            return;
+        }
+        let mine = std::mem::replace(self, copy);
+        if mine.of == self.of {
+            self.marks.extend(mine.marks);
+            self.files.extend(mine.files);
+        }
+    }
+
     /// Lets go of the tables themselves, which take a lot of room.
     pub fn rest(&mut self) {
         self.tables.clear();
@@ -165,6 +194,9 @@ impl GameTables {
 
     /// Which of these files are not in the game.
     pub fn missing(&mut self, citadel: &Path, files: Vec<String>) -> Vec<String> {
+        if files.is_empty() {
+            return files;
+        }
         // With another archive, what is known of the last one is dropped.
         let Some(pak) = self.archive(citadel) else { return Vec::new() };
         let new: Vec<String> = files.iter().filter(|f| !self.files.contains_key(*f)).cloned().collect();

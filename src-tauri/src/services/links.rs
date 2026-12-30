@@ -3,7 +3,8 @@
 
 use crate::services::downloads::EVENT_LIBRARY;
 use crate::services::hold;
-use crate::state::{apply_if_auto, lock, snapshot, AppState, LibraryState};
+use crate::state::{apply_if_auto, lock, look_first, snapshot, AppState, FilesComing, LibraryState};
+use dcmm_core::archive::Unpacked;
 use dcmm_core::gamebanana::{self, OneClick};
 use dcmm_core::model::{LocalModRequest, ModMeta};
 use dcmm_core::sites::{self, Button};
@@ -193,32 +194,39 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
     // game folder is left alone.
     let held = hold::must_hold_async(&manager).await;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut m = lock(&manager);
-        let mut outcome = ImportOutcome {
-            held: held.is_some(),
-            ..ImportOutcome::default()
-        };
         if let Some(process) = &held {
             log::info!(
                 "Deadlock is running as {process}: {} local file(s) are added switched off",
                 files.len()
             );
         }
-        let wanted_on = m.settings().enable_new_mods;
+        let (wanted_on, release) = {
+            let m = lock(&manager);
+            (m.settings().enable_new_mods, m.settings().release_held_mods)
+        };
         // With "Switch new mods on" off there is nothing to hold back.
-        outcome.held = outcome.held && wanted_on;
-        outcome.kept_off = !wanted_on;
-        outcome.release = m.settings().release_held_mods;
+        let mut outcome = ImportOutcome { held: held.is_some() && wanted_on, kept_off: !wanted_on, release, ..ImportOutcome::default() };
+        let mut ids = Vec::new();
+        let _coming = FilesComing::begin();
         for file in &files {
             log::info!("importing local file {}", file.display());
-            match m.install_as(file, ModMeta::default(), None, wanted_on && held.is_none()) {
-                Ok(installed) => {
-                    if outcome.held {
-                        if let Err(e) = m.mark_held(&installed.id) {
-                            log::warn!("\"{}\" could not be marked as waiting for the game to close: {e}", installed.name);
-                        }
+            // A big one takes a while, and the library is free for others meanwhile.
+            let place = lock(&manager).place_to_unpack();
+            let unpacked = place.and_then(|place| Unpacked::of(file, place));
+            let added = unpacked.and_then(|unpacked| {
+                let mut m = lock(&manager);
+                let installed = m.install_unpacked(&unpacked, ModMeta::default(), None, None, wanted_on && held.is_none())?;
+                if outcome.held {
+                    if let Err(e) = m.mark_held(&installed.id) {
+                        log::warn!("\"{}\" could not be marked as waiting for the game to close: {e}", installed.name);
                     }
-                    outcome.installed.push(installed.name)
+                }
+                Ok(installed)
+            });
+            match added {
+                Ok(installed) => {
+                    outcome.installed.push(installed.name);
+                    ids.push(installed.id);
                 }
                 Err(e) => {
                     let name = file
@@ -232,6 +240,8 @@ pub async fn install_files(app: &AppHandle, files: Vec<PathBuf>) -> ImportOutcom
                 }
             }
         }
+        look_first(&manager, &ids, &mut |_| ());
+        let mut m = lock(&manager);
         let apply_error = if outcome.installed.is_empty() || held.is_some() {
             None
         } else {
@@ -266,6 +276,7 @@ pub async fn add_local(app: &AppHandle, request: LocalModRequest) -> ImportOutco
             if request.archive.is_some() { ", an archive" } else { "" },
             if request.separate { ", as separate mods" } else { "" }
         );
+        let mut ids = Vec::new();
         match m.add_local(&request, wanted_on && held.is_none()) {
             Ok(added) => {
                 for installed in added.mods {
@@ -275,6 +286,7 @@ pub async fn add_local(app: &AppHandle, request: LocalModRequest) -> ImportOutco
                         }
                     }
                     outcome.installed.push(installed.name);
+                    ids.push(installed.id);
                 }
                 for (label, why) in added.failed {
                     outcome.failed("archive", format!("{label} was not added: {why}"));
@@ -282,6 +294,9 @@ pub async fn add_local(app: &AppHandle, request: LocalModRequest) -> ImportOutco
             }
             Err(e) => outcome.failed(e.code(), format!("Not added: {e}")),
         }
+        drop(m);
+        look_first(&manager, &ids, &mut |_| ());
+        let mut m = lock(&manager);
         let apply_error = if outcome.installed.is_empty() || held.is_some() {
             None
         } else {

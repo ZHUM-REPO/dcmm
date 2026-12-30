@@ -6,7 +6,8 @@ import { logger } from "../lib/log";
 import { fileOfUnit, fileTitle, madeHere, pendingFiles, unitsOfFile } from "../lib/modFiles";
 import { isUnchanged } from "../lib/recolor";
 import type { InstalledMod, ModFile, ModHealth, UnitFiles } from "../lib/types";
-import { keyOfMod, veilOf } from "../lib/mature";
+import { isMatureMod } from "../lib/mature";
+import { useInstalledBlurs } from "../lib/useMature";
 import { useApp } from "../store/app";
 import { activeProfile } from "../store/selectors";
 import { localOrigin } from "./LinkModal";
@@ -316,8 +317,7 @@ export function InstalledModal() {
   const close = useApp((s) => s.showInstalled);
   const library = useApp((s) => s.library);
   const heroNames = useApp((s) => s.boot?.heroNames ?? []);
-  const nsfwMode = useApp((s) => s.settings.nsfwMode);
-  const nsfwChoices = useApp((s) => s.nsfwChoices);
+  const blurred = useInstalledBlurs();
   const busy = useApp((s) => s.busy);
   const run = useApp((s) => s.run);
   const setLibrary = useApp((s) => s.setLibrary);
@@ -549,7 +549,7 @@ export function InstalledModal() {
       }
     >
       <div className="installed-head">
-        <ModThumb mod={mod} alt="" blur={mod.nsfw && veilOf(nsfwMode, nsfwChoices[keyOfMod(mod)]) !== "shown"} className="installed-thumb" />
+        <ModThumb mod={mod} alt="" blur={blurred(mod)} className="installed-thumb" />
         <div className="col grow">
           <div className="row wrap">
             <Badge tone="accent">{kindLabel(mod.kind)}</Badge>
@@ -562,6 +562,11 @@ export function InstalledModal() {
             {health?.status === "originalFiles" && <Badge>Original files</Badge>}
             {health?.status === "needsUpdate" && <Badge tone="warning">{needsWhat(health) ?? "Needs update"}</Badge>}
             {mod.nsfw && <Badge tone="danger">NSFW</Badge>}
+            {!mod.nsfw && isMatureMod(mod, library.nsfwByName, settings.nsfwLikely) && (
+              <Badge tone="warning" title="Not marked as NSFW, but its name says so">
+                NSFW?
+              </Badge>
+            )}
           </div>
           <div className="muted small">
             {mod.author ? `by ${mod.author} · ` : ""}

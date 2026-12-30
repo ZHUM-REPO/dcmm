@@ -30,11 +30,11 @@ impl Manager {
         replace: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::File(source), meta, replace, None, enable_new)
+        self.install_download(source, meta, replace, None, enable_new)
     }
 
-    /// [`Manager::install_as`] for a GameBanana download that replaces one
-    /// file of an entry (an update): `replaces_file` is that file's key.
+    /// [`Manager::install_unpacked`] for a file that is unpacked right here:
+    /// for one that is small, or when nobody else waits for the library.
     pub fn install_download(
         &mut self,
         source: &Path,
@@ -43,7 +43,29 @@ impl Manager {
         replaces_file: Option<&str>,
         enable_new: bool,
     ) -> Result<InstalledMod> {
-        self.install_from(InstallFrom::File(source), meta, replace, replaces_file, enable_new)
+        let unpacked = archive::Unpacked::of(source, self.place_to_unpack()?)?;
+        self.install_unpacked(&unpacked, meta, replace, replaces_file, enable_new)
+    }
+
+    /// A new folder in which a file can be unpacked before the library takes
+    /// what is in it.
+    pub fn place_to_unpack(&self) -> Result<PathBuf> {
+        self.files_ready()?;
+        Ok(self.paths.tmp_dir().join(util::new_id("unpacked")))
+    }
+
+    /// [`Manager::install_as`] for a file that was unpacked. When it is a
+    /// GameBanana download that replaces one file of an entry (an update),
+    /// `replaces_file` is that file's key.
+    pub fn install_unpacked(
+        &mut self,
+        unpacked: &archive::Unpacked,
+        meta: ModMeta,
+        replace: Option<&str>,
+        replaces_file: Option<&str>,
+        enable_new: bool,
+    ) -> Result<InstalledMod> {
+        self.install_from(InstallFrom::Unpacked(unpacked), meta, replace, replaces_file, enable_new)
     }
 
     /// Installs VPKs chosen by hand as one new mod, in the order given (the
@@ -142,16 +164,17 @@ impl Manager {
         let source = source.as_path();
         // An archive's VPKs that change the same files are alternatives: only
         // the first starts switched on. VPKs chosen by hand are all wanted.
-        let pick_one = matches!(from, InstallFrom::File(_));
+        let pick_one = matches!(from, InstallFrom::Unpacked(_));
         let build = matches!(from, InstallFrom::Build(..));
         let new_fonts = match &from {
-            InstallFrom::File(path) => fonts::beside(path),
+            InstallFrom::Unpacked(unpacked) => unpacked.fonts.clone(),
             InstallFrom::Parts(_, files) => fonts::read(files),
-            InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
+            InstallFrom::Ready(_) | InstallFrom::Own(_) | InstallFrom::Build(..) => Vec::new(),
         };
         let extracted = match from {
-            InstallFrom::File(path) => archive::extract_vpks(path, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Unpacked(unpacked) => unpacked.vpks.clone(),
             InstallFrom::Parts(parts, _) => archive::copy_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
+            InstallFrom::Ready(path) => archive::link_vpk(path, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Own(parts) => archive::link_vpk_parts(parts, &tmp.join("extract"), Limits::default())?,
             InstallFrom::Build(part, _) => archive::copy_vpk_parts(std::slice::from_ref(part), &tmp.join("extract"), Limits::default())?,
         };
@@ -537,46 +560,6 @@ impl Manager {
             .unwrap_or(base)
     }
 
-    /// Takes over VPKs that were placed in the addons folder by hand: they
-    /// become regular library mods and the originals are removed.
-    pub fn import_unmanaged(&mut self, file_names: &[String]) -> Result<Vec<InstalledMod>> {
-        let game = self.game()?;
-        let addons = game.addons();
-        let manifest = deploy::load_manifest(&addons);
-        let unmanaged = deploy::unmanaged_files(&addons, &manifest);
-        let mut imported = Vec::new();
-        for name in file_names {
-            if !unmanaged.contains(name) {
-                return Err(Error::invalid(format!(
-                    "{name} is not an unmanaged VPK in the addons folder"
-                )));
-            }
-            let source = addons.join(name);
-            let slot = deploy::slot_of(name).unwrap_or(0);
-            let meta = ModMeta {
-                name: format!("Imported pak{slot:02}"),
-                source: Some(ModSource::Local {
-                    original_path: source.display().to_string(),
-                }),
-                ..ModMeta::default()
-            };
-            let chunks = deploy::unmanaged_chunks(&addons, &manifest, slot);
-            let installed = self.install(&source, meta, None)?;
-            // Remove the originals (directory file and its chunks).
-            util::remove_file_if_exists(&source)?;
-            for chunk in &chunks {
-                util::remove_file_if_exists(&addons.join(chunk))?;
-            }
-            log::info!(
-                "took over {name} from the addons folder as mod \"{}\" ({})",
-                installed.name,
-                installed.id
-            );
-            imported.push(installed);
-        }
-        Ok(imported)
-    }
-
     /// The VPKs in the addons folder that DCMM did not put there, with what
     /// can be told about each from its files (for reviewing them).
     pub fn unmanaged_details(&mut self) -> Result<Vec<UnmanagedFile>> {
@@ -831,11 +814,13 @@ impl Manager {
 
 /// Where the VPKs of an install come from.
 pub(super) enum InstallFrom<'a> {
-    /// A downloaded or chosen archive, or one bare VPK.
-    File(&'a Path),
+    /// A downloaded or chosen archive, or one bare VPK, unpacked already.
+    Unpacked(&'a archive::Unpacked),
     /// VPKs chosen by hand, in order, with their names in the mod.
     /// The second: fonts that go with them.
     Parts(&'a [(String, PathBuf)], &'a [PathBuf]),
+    /// A bare VPK that waits, with its chunks, in a folder of DCMM's own.
+    Ready(&'a Path),
     /// VPKs from DCMM's own storage, for a mod made out of others.
     Own(&'a [archive::VpkPart]),
     /// The VPK of a mod that is being made, with its name in the mod, and
@@ -847,7 +832,8 @@ impl InstallFrom<'_> {
     /// The path errors and the log name.
     fn origin(&self) -> PathBuf {
         match self {
-            InstallFrom::File(path) => path.to_path_buf(),
+            InstallFrom::Ready(path) => path.to_path_buf(),
+            InstallFrom::Unpacked(unpacked) => unpacked.origin.clone(),
             InstallFrom::Parts(parts, _) => parts.first().map(|p| p.1.clone()).unwrap_or_default(),
             InstallFrom::Own(parts) => parts.first().map(|p| p.path.clone()).unwrap_or_default(),
             InstallFrom::Build(_, origin) => origin.to_path_buf(),

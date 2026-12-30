@@ -27,7 +27,8 @@ use saved::*;
 use crate::services::hold::{self, WAITING_NOTE};
 use crate::services::http::{is_allowed_host, Http};
 use crate::services::transfer::{failed, transfer, Mirrors, Stop, Transfer};
-use crate::state::{apply_if_auto, ask, lock, snapshot, AppState};
+use crate::state::{apply_if_auto, ask, lock, look_first, snapshot, AppState, FilesComing};
+use dcmm_core::archive::Unpacked;
 use dcmm_core::fileservers::{self, FileServer};
 use dcmm_core::gamebanana::{self, Scan};
 use dcmm_core::manager::InstallPlan;
@@ -199,6 +200,9 @@ pub struct DownloadItem {
     pub file_id: u64,
     pub file_name: String,
     pub thumbnail: Option<String>,
+    pub nsfw: bool,
+    /// Not marked, but its name says so.
+    pub nsfw_likely: bool,
     pub status: Status,
     pub received: u64,
     pub total: u64,
@@ -375,6 +379,8 @@ impl Downloads {
                     file_id: request.file_id,
                     file_name: request.file_name.clone(),
                     thumbnail: request.thumbnail.clone(),
+                    nsfw: request.nsfw,
+                    nsfw_likely: !request.nsfw && gamebanana::looks_mature(&request.name),
                     status: Status::Queued,
                     received: 0,
                     total: request.file_size,

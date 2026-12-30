@@ -1,6 +1,7 @@
 //! Reading a bundle, and taking its mods into the library.
 
 use super::*;
+use std::collections::VecDeque;
 
 // -- reading a bundle -------------------------------------------------------
 
@@ -448,33 +449,88 @@ fn tidy_label(label: &str, file_name: &str) -> bool {
 /// the library or with files missing are skipped with the reason, a mod that
 /// fails costs only itself, and the ledger remembers what became what. The
 /// bundle itself is never changed.
+///
+/// One mod at a time: whoever waits for the library gets it in between.
+pub struct Import<'a> {
+    bundle: &'a Bundle,
+    options: &'a ImportOptions,
+    /// Those that are left, in the bundle's order.
+    left: VecDeque<&'a IxMod>,
+    ledger_file: PathBuf,
+    ledger: Ledger,
+    result: ImportResult,
+    placed: BTreeMap<String, String>,
+    new_ids: Vec<String>,
+    imported_files: Vec<PathBuf>,
+    /// The mods the library had.
+    before: BTreeSet<String>,
+}
+
+/// [`Import`], all of it at once.
 pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -> Result<ImportResult> {
-    let ledger_file = ledger_path(manager);
-    let mut ledger = load_ledger(&ledger_file);
-    let mut result = ImportResult::default();
-    let mut placed: BTreeMap<String, String> = BTreeMap::new();
-    let mut new_ids: Vec<String> = Vec::new();
-    let mut imported_files: Vec<PathBuf> = Vec::new();
-    let before: BTreeSet<String> = manager.mods().iter().map(|m| m.id.clone()).collect();
-    let mut mods: Vec<&IxMod> = bundle.document.mods.iter().collect();
-    mods.sort_by_key(|m| m.order);
-    let source_path = bundle.folder.display().to_string();
-    for m in mods {
-        if let Some(id) = existing_entry(manager, &ledger, m, &before) {
-            placed.insert(m.key.clone(), id);
-            if options.keys.contains(&m.key) {
-                result.skipped.push(format!("{}: already in your library", m.name));
+    let mut import = Import::begin(manager, bundle, options);
+    while import.bring_next(manager)? {}
+    import.finish(manager)
+}
+
+impl<'a> Import<'a> {
+    pub fn begin(manager: &Manager, bundle: &'a Bundle, options: &'a ImportOptions) -> Import<'a> {
+        let mut mods: Vec<&IxMod> = bundle.document.mods.iter().collect();
+        mods.sort_by_key(|m| m.order);
+        let ledger_file = ledger_path(manager);
+        Import {
+            bundle,
+            options,
+            left: mods.into(),
+            ledger: load_ledger(&ledger_file),
+            ledger_file,
+            result: ImportResult::default(),
+            placed: BTreeMap::new(),
+            new_ids: Vec::new(),
+            imported_files: Vec::new(),
+            before: manager.mods().iter().map(|m| m.id.clone()).collect(),
+        }
+    }
+
+    /// The mods that came in so far.
+    pub fn new_ids(&self) -> &[String] {
+        &self.new_ids
+    }
+
+    /// How many mods were chosen, and the bytes of their files.
+    pub fn all(&self) -> (usize, u64) {
+        self.chosen(self.bundle.document.mods.iter())
+    }
+
+    /// How many of them are done, and the bytes of their files.
+    pub fn done(&self) -> (usize, u64) {
+        let ((of, total), (count, bytes)) = (self.all(), self.chosen(self.left.iter().copied()));
+        (of - count, total - bytes)
+    }
+
+    fn chosen<'m>(&self, mods: impl Iterator<Item = &'m IxMod>) -> (usize, u64) {
+        let size = |m: &IxMod| m.files.iter().filter_map(|f| f.size).sum::<u64>();
+        mods.filter(|m| self.options.keys.contains(&m.key)).fold((0, 0), |(count, bytes), m| (count + 1, bytes + size(m)))
+    }
+
+    /// Brings the next mod. False: there was none left.
+    pub fn bring_next(&mut self, manager: &mut Manager) -> Result<bool> {
+        let Some(m) = self.left.pop_front() else { return Ok(false) };
+        if let Some(id) = existing_entry(manager, &self.ledger, m, &self.before) {
+            self.placed.insert(m.key.clone(), id);
+            if self.options.keys.contains(&m.key) {
+                self.result.skipped.push(format!("{}: already in your library", m.name));
             }
-            continue;
+            return Ok(true);
         }
-        if !options.keys.contains(&m.key) {
-            continue;
+        if !self.options.keys.contains(&m.key) {
+            return Ok(true);
         }
-        let parts = parts_of(bundle, m);
-        let missing = m.files.iter().any(|f| !safe_path(&bundle.folder, &f.path).is_some_and(|p| p.is_file()));
+        let parts = parts_of(self.bundle, m);
+        let missing = m.files.iter().any(|f| !safe_path(&self.bundle.folder, &f.path).is_some_and(|p| p.is_file()));
         if parts.is_empty() || missing {
-            result.skipped.push(format!("{}: its files are not all in the bundle", m.name));
-            continue;
+            self.result.skipped.push(format!("{}: its files are not all in the bundle", m.name));
+            return Ok(true);
         }
         let source = match &m.origin {
             Origin::GameBanana { submission_type, submission_id, file_id, file_name } => match submission_id.parse::<u64>() {
@@ -489,9 +545,9 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
                         profile_url: m.link.clone().filter(|l| l.starts_with("https://")).unwrap_or_else(|| format!("https://gamebanana.com/{section}/{item_id}")),
                     }
                 }
-                Err(_) => ModSource::Local { original_path: source_path.clone() },
+                Err(_) => ModSource::Local { original_path: self.bundle.folder.display().to_string() },
             },
-            Origin::Local { .. } | Origin::Other => ModSource::Local { original_path: source_path.clone() },
+            Origin::Local { .. } | Origin::Other => ModSource::Local { original_path: self.bundle.folder.display().to_string() },
         };
         let meta = ModMeta {
             name: m.name.clone(),
@@ -513,14 +569,14 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
             Ok(installed) => installed,
             Err(e) => {
                 log::warn!("interchange: {} could not be imported: {e}", m.name);
-                result.failed.push(format!("{}: {e}", m.name));
-                continue;
+                self.result.failed.push(format!("{}: {e}", m.name));
+                return Ok(true);
             }
         };
         let used: Vec<bool> = parts.iter().map(|(_, _, used)| *used).collect();
         let this_on = m.enabled && used.iter().any(|u| *u);
         if had.contains(&installed.id) {
-            // Another mod of the same GameBanana page came in before it (a
+            // Another mod of the same GameBanana page came in self.before it (a
             // bundle that lists a page's files as separate mods): this one
             // joined that entry as another file. Its VPKs are in use as the
             // bundle says, and the entry is on if either of them was.
@@ -560,81 +616,85 @@ pub fn import(manager: &mut Manager, bundle: &Bundle, options: &ImportOptions) -
                     log::warn!("interchange: {} keeps one file, its files could not be told apart: {e}", m.name);
                 }
             }
-            new_ids.push(installed.id.clone());
+            self.new_ids.push(installed.id.clone());
         }
         if matches!(installed.source, ModSource::Local { .. }) {
-            result.local += 1;
+            self.result.local += 1;
         }
-        imported_files.extend(parts.iter().map(|(_, path, _)| path.clone()));
-        ledger.mods.insert(m.key.clone(), installed.id.clone());
-        placed.insert(m.key.clone(), installed.id.clone());
-        result.imported.push(m.name.clone());
+        self.imported_files.extend(parts.iter().map(|(_, path, _)| path.clone()));
+        self.ledger.mods.insert(m.key.clone(), installed.id.clone());
+        self.placed.insert(m.key.clone(), installed.id.clone());
+        self.result.imported.push(m.name.clone());
+        Ok(true)
     }
 
-    // The new mods go after the ones the active profile already had.
-    if !new_ids.is_empty() {
-        let mut order: Vec<String> = manager
-            .profiles()
-            .active()
-            .entries
-            .iter()
-            .map(|e| e.mod_id.clone())
-            .filter(|id| !new_ids.contains(id))
-            .collect();
-        order.extend(new_ids.iter().cloned());
-        manager.reorder(&order)?;
-    }
+    /// Puts the new mods in order and brings the profiles, if asked.
+    pub fn finish(mut self, manager: &mut Manager) -> Result<ImportResult> {
+        // The new mods go after the ones the active profile already had.
+        if !self.new_ids.is_empty() {
+            let mut order: Vec<String> = manager
+                .profiles()
+                .active()
+                .entries
+                .iter()
+                .map(|e| e.mod_id.clone())
+                .filter(|id| !self.new_ids.contains(id))
+                .collect();
+            order.extend(self.new_ids.iter().cloned());
+            manager.reorder(&order)?;
+        }
 
-    if options.profiles {
-        for p in &bundle.document.profiles {
-            let mut entries: Vec<&IxProfileMod> = p.mods.iter().collect();
-            entries.sort_by_key(|e| e.order);
-            // Two mods of the bundle can be one entry here (files of one
-            // GameBanana page): it is listed once, on if either was.
-            let mut wanted: Vec<(String, bool)> = Vec::new();
-            for (id, enabled) in entries.iter().filter_map(|e| placed.get(&e.mod_key).map(|id| (id.clone(), e.enabled))) {
-                match wanted.iter_mut().find(|(known, _)| *known == id) {
-                    Some(entry) => entry.1 |= enabled,
-                    None => wanted.push((id, enabled)),
+        if self.options.profiles {
+            for p in &self.bundle.document.profiles {
+                let mut entries: Vec<&IxProfileMod> = p.mods.iter().collect();
+                entries.sort_by_key(|e| e.order);
+                // Two mods of the bundle can be one entry here (files of one
+                // GameBanana page): it is listed once, on if either was.
+                let mut wanted: Vec<(String, bool)> = Vec::new();
+                for (id, enabled) in entries.iter().filter_map(|e| self.placed.get(&e.mod_key).map(|id| (id.clone(), e.enabled))) {
+                    match wanted.iter_mut().find(|(known, _)| *known == id) {
+                        Some(entry) => entry.1 |= enabled,
+                        None => wanted.push((id, enabled)),
+                    }
                 }
-            }
-            let (target, created) = match target_profile(manager, &ledger, p) {
-                Some(id) => (id, false),
-                None => (manager.create_profile(&p.name, None)?, true),
-            };
-            // Only mods of this import move; the profile's own mods stay first.
-            let moving: Vec<(String, bool)> = wanted.into_iter().filter(|(id, _)| new_ids.contains(id) || created).collect();
-            manager.place_in_profile(&target, &moving)?;
-            ledger.profiles.insert(p.key.clone(), target.clone());
-            if created {
-                // A new profile brings what it is for; one of the player's own keeps its words.
-                if let Some(about) = p.description.as_deref().filter(|d| !d.trim().is_empty()) {
-                    manager.edit_profile(&target, &p.name, about)?;
+                let (target, created) = match target_profile(manager, &self.ledger, p) {
+                    Some(id) => (id, false),
+                    None => (manager.create_profile(&p.name, None)?, true),
+                };
+                // Only mods of this import move; the profile's own mods stay first.
+                let moving: Vec<(String, bool)> = wanted.into_iter().filter(|(id, _)| self.new_ids.contains(id) || created).collect();
+                manager.place_in_profile(&target, &moving)?;
+                self.ledger.profiles.insert(p.key.clone(), target.clone());
+                if created {
+                    // A new profile brings what it is for; one of the player's own keeps its words.
+                    if let Some(about) = p.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                        manager.edit_profile(&target, &p.name, about)?;
+                    }
+                    self.result.profiles_created.push(p.name.clone());
+                } else {
+                    self.result.profiles_updated.push(p.name.clone());
                 }
-                result.profiles_created.push(p.name.clone());
-            } else {
-                result.profiles_updated.push(p.name.clone());
             }
         }
+        if self.options.crosshairs {
+            self.result.crosshairs = self.bundle.document.crosshairs.clone();
+        }
+        util::write_json(&self.ledger_file, &self.ledger)?;
+        self.result.strays = unmanaged_copies(manager, &self.imported_files);
+        if !self.result.strays.is_empty() {
+            log::info!("interchange: {} unmanaged VPK(s) in the addons folder are copies of imported files: {}", self.result.strays.len(), self.result.strays.join(", "));
+        }
+        log::info!(
+            "interchange: imported {} mod(s) from {}; {} skipped, {} failed, {} profile(s) created, {} updated",
+            self.result.imported.len(),
+            self.bundle.folder.display(),
+            self.result.skipped.len(),
+            self.result.failed.len(),
+            self.result.profiles_created.len(),
+            self.result.profiles_updated.len()
+        );
+        Ok(self.result)
     }
-    if options.crosshairs {
-        result.crosshairs = bundle.document.crosshairs.clone();
-    }
-    util::write_json(&ledger_file, &ledger)?;
-    result.strays = unmanaged_copies(manager, &imported_files);
-    if !result.strays.is_empty() {
-        log::info!("interchange: {} unmanaged VPK(s) in the addons folder are copies of imported files: {}", result.strays.len(), result.strays.join(", "));
-    }
-    log::info!(
-        "interchange: imported {} mod(s) from {}; {} skipped, {} failed, {} profile(s) created, {} updated",
-        result.imported.len(),
-        bundle.folder.display(),
-        result.skipped.len(),
-        result.failed.len(),
-        result.profiles_created.len(),
-        result.profiles_updated.len()
-    );
-    Ok(result)
 }
 
 /// The VPKs in the addons folder that DCMM did not put there and that are

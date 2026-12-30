@@ -2,9 +2,10 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { ArrowUpCircle, Bug, CheckSquare, ClipboardList, FileSearch, FolderPlus, FolderTree, LayoutGrid, List, Package, PackageOpen, PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Button, Empty, Notice, PageHead, Segmented } from "../components/ui";
+import { Button, Empty, Notice, PageHead, Segmented, Spinner } from "../components/ui";
 import { UnmanagedNotice } from "../components/UnmanagedReview";
 import { AddLocalMod } from "../components/AddLocalMod";
+import { NsfwList } from "../components/NsfwList";
 import { StorageNotice } from "../components/Storage";
 import { UpdateDialog } from "../components/UpdateDialog";
 import { ModMenu, type ModMenuAt } from "../components/ModMenu";
@@ -16,6 +17,7 @@ import { effectsOf } from "../lib/health";
 import { heroesOf, heroNamesOf } from "../lib/heroOf";
 import { logger } from "../lib/log";
 import { isNamed } from "../lib/itemText";
+import { isMatureMod } from "../lib/mature";
 import { modListText, type ListedMod } from "../lib/modlist";
 import { usePlace } from "../lib/place";
 import { readPref, writePref } from "../lib/prefs";
@@ -58,7 +60,7 @@ export function Library() {
   const view = useApp((s) => s.libraryView);
   const setView = useApp((s) => s.setLibraryView);
 
-  const { text, status, kind, hero } = useApp((s) => s.libraryFilters);
+  const { text, status, kind, hero, nsfw } = useApp((s) => s.libraryFilters);
   const setFilters = useApp((s) => s.setLibraryFilters);
   // Remembered between visits and restarts.
   const [order, setOrderState] = useState<LibraryOrder>(() => {
@@ -126,9 +128,14 @@ export function Library() {
     if (hero && hero !== "none" && !heroOptions.some((h) => h.key === hero)) setFilters({ hero: "" });
   }, [hero, heroOptions, setFilters]);
 
+  // Marked as NSFW where the mod is from, or by its name, as in the store.
+  const nsfwLikely = useApp((s) => s.settings.nsfwLikely);
+  const nsfwBlurred = useApp((s) => s.settings.nsfwMode !== "show");
+  const nsfwMods = useMemo(() => new Set(library.mods.filter((m) => isMatureMod(m, library.nsfwByName, nsfwLikely)).map((m) => m.id)), [library, nsfwLikely]);
+
   const localCount = ordered.filter(({ mod }) => mod.source.type === "local").length;
   const needle = text.trim().toLowerCase();
-  const filtering = needle !== "" || status !== "all" || kind !== "all" || hero !== "";
+  const filtering = needle !== "" || status !== "all" || kind !== "all" || hero !== "" || nsfw !== "show";
   const matching = ordered.filter(({ mod, enabled }) => {
     if (needle && ![mod.name, mod.author ?? "", mod.hero ?? "", mod.category ?? ""].some((v) => v.toLowerCase().includes(needle)) && !isNamed(mod, needle)) return false;
     if (kind !== "all" && mod.kind !== kind) return false;
@@ -136,6 +143,7 @@ export function Library() {
       const its = heroesByMod.get(mod.id) ?? [];
       if (hero === "none" ? its.length > 0 : !its.some((name) => heroKey(name) === hero)) return false;
     }
+    if (nsfw !== "show" && nsfwMods.has(mod.id) !== (nsfw === "only")) return false;
     if (status === "enabled") return enabled;
     if (status === "disabled") return !enabled;
     if (status === "updates") return !!mod.update;
@@ -146,7 +154,7 @@ export function Library() {
     return true;
   });
   // The mods are here already, so the list is in place as soon as it is chosen.
-  const place = ["library", needle, status, kind, hero, order, view].join("|");
+  const place = ["library", needle, status, kind, hero, nsfw, order, view].join("|");
   usePlace(place, place);
   const recent = order === "recent";
   // Newest download (or update) first; the load order itself is unchanged.
@@ -349,6 +357,11 @@ export function Library() {
       {library.applyError && (
         <Notice tone="warning">Your last change is saved but could not be applied: {library.applyError}</Notice>
       )}
+      {library.looking > 0 && (
+        <div className="looking">
+          <Spinner label={`Comparing ${plural(library.looking, "mod")} with the game's files…`} />
+        </div>
+      )}
       {fixable.length > 0 && (
         <Notice
           tone="warning"
@@ -466,6 +479,17 @@ export function Library() {
               ))}
               {heroless > 0 && <option value="none">No hero ({heroless})</option>}
             </select>
+            {(nsfwMods.size > 0 || nsfw !== "show") && (
+              <NsfwList
+                value={nsfw}
+                blurred={nsfwBlurred}
+                installed={nsfwMods.size}
+                onChange={(next) => {
+                  logger.debug(`mods library: NSFW ${next}, ${plural(nsfwMods.size, "mod")}`);
+                  setFilters({ nsfw: next });
+                }}
+              />
+            )}
             <Button
               variant={selecting ? "primary" : "default"}
               data-hint="several"

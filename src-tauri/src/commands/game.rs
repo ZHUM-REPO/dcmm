@@ -7,14 +7,14 @@ use crate::services::opening::{self, Thing};
 use crate::services::{hold, sessions, vanilla};
 use crate::state::{apply_if_auto, lock, snapshot, write_game_settings, AppState, LibraryState};
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use dcmm_core::manager::GameStatus;
 use dcmm_core::maps::{self, ConsoleLog};
 use dcmm_core::sessions::Report;
 use dcmm_core::steamlog::{LaunchLog, Step};
 use dcmm_core::{steam, util};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager as _, State};
 
 pub const EVENT_LAUNCH: &str = "launch://progress";
 /// Error code of a launch that was not started because the game is open.
@@ -247,16 +247,19 @@ fn build_file(state: &AppState) -> std::path::PathBuf {
     state.data_dir.join("store").join("game-build.json")
 }
 
+/// The version of the game whose tables were looked at while DCMM was open.
+static LOOKED_AT: AtomicU64 = AtomicU64::new(0);
+
 /// Asked every few seconds: reads one small file, and the process list only
 /// while that file says Steam is at work.
 #[tauri::command]
-pub async fn game_update(state: State<'_, AppState>) -> CmdResult<GameUpdate> {
+pub async fn game_update(app: AppHandle, state: State<'_, AppState>) -> CmdResult<GameUpdate> {
     let file = build_file(&state);
-    state
+    let (found, build) = state
         .run(move |m| {
             let nothing = GameUpdate { state: steam::UpdateState::None, percent: None, updated: false };
             let Some(manifest) = m.game().ok().and_then(|game| steam::read_manifest(&game)) else {
-                return Ok(nothing);
+                return Ok((nothing, None));
             };
             let mut update = manifest.update;
             if update == steam::UpdateState::Running && !game_process::steam_running() {
@@ -264,16 +267,21 @@ pub async fn game_update(state: State<'_, AppState>) -> CmdResult<GameUpdate> {
                 update = steam::UpdateState::Waiting;
             }
             let Some(build) = manifest.build.filter(|_| update == steam::UpdateState::None) else {
-                return Ok(GameUpdate { state: update, percent: manifest.percent, updated: false });
+                return Ok((GameUpdate { state: update, percent: manifest.percent, updated: false }, None));
             };
             let known = util::read_json::<u64>(&file)?;
             if known.is_none() {
                 // The first time there is nothing to compare with.
                 util::write_json(&file, &build)?;
             }
-            Ok(GameUpdate { updated: known.is_some_and(|k| k != build), ..nothing })
+            Ok((GameUpdate { updated: known.is_some_and(|k| k != build), ..nothing }, Some(build)))
         })
-        .await
+        .await?;
+    if let Some(build) = build.filter(|build| found.updated && LOOKED_AT.swap(*build, Ordering::SeqCst) != *build) {
+        log::info!("Deadlock was updated to build {build}: DCMM looks at the game's tables");
+        tauri::async_runtime::spawn(async move { app.state::<AppState>().look_first(Vec::new(), |_| ()).await });
+    }
+    Ok(found)
 }
 
 /// The player knows about the update: the installed version is the known one.
