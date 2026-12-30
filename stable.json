@@ -1,12 +1,12 @@
 {
-  "version": "1.1100.0",
-  "notes": "Moving your mods to another folder, or restoring a snapshot, can no longer lose files. And many smaller repairs.",
-  "published": "2026-12-28",
+  "version": "1.1200.0",
+  "notes": "Adding mods that are in the game's folder already is quick, shows how far it is, and one broken file no longer stops the others. A snapshot with the only copy of a file of yours is no longer deleted with age.",
+  "published": "2026-12-30",
   "installer": {
-    "name": "DCMM-1.1100.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1100.0-setup.exe",
-    "size": 7039916,
-    "sha256": "4d155aa5e8e7fdb7072c4a31f55b25c77a38ff3ab43b723f0f6a3ee49ba7d715"
+    "name": "DCMM-1.1200.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1200.0-setup.exe",
+    "size": 7082330,
+    "sha256": "be14f2a82404cec0e30ef3e0d0dd7c4a1bab3d0a29885266ada08282efb551f8"
   },
-  "signature": "ivn0m2bWeTYwfnb06SEQ8jYwEzK5JAovJCh7e2qWUd91lMXpFnk9YTZBMPP+xGz21qO9BX+NjSoRtG/s1mJXBA=="
+  "signature": "cKhPl7PB9Uwwb8Z4uOPba2okyrNRWAzhXtHOiND1CNgHlQn3LnuAIiPTwCryDRS5Gxd7sTFtoq+PvSB5r+7tBA=="
 }
