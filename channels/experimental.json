@@ -1,12 +1,12 @@
 {
-  "version": "1.2.0",
-  "notes": "A list for NSFW mods in the Mods Library, and DCMM no longer waits while a big mod is unpacked or after an update of Deadlock. The same program as Experimental version 1.1.2.1.",
+  "version": "1.2.0.1",
+  "notes": "One button in the Mods Library switches every NSFW mod off, and the same ones on again.",
   "published": "2026-12-30",
   "installer": {
-    "name": "DCMM-1.2.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0-setup.exe",
-    "size": 7082551,
-    "sha256": "a79bf017eb9663c6f11d937646fe78e738097ac09182bb6d3a9af91470fd34ce"
+    "name": "DCMM-1.2.0.1-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0.1-setup.exe",
+    "size": 7079263,
+    "sha256": "4725055e77c9840fe690b9c44331eb2034eea42626d140e6c3b9681166aaee15"
   },
-  "signature": "OWV4fgxMXcUbmg7D3s/A2x86WPjlExqEh59zj3TnDHiedYnlmOBSnT2jSUTOfqmN/hfMxmYujxQTOOKfvK04Dw=="
+  "signature": "njSpD4QzGV18BVGAvlxYBIx3BTa0GKurnAsYa3+oWgo2gNNDjgEHsZ3DHulCidlXiu4crh/VA2P7g8UIsTi+Bg=="
 }
