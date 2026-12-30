@@ -1,12 +1,12 @@
 {
-  "version": "1.1200.0",
-  "notes": "Adding mods that are in the game's folder already is quick, shows how far it is, and one broken file no longer stops the others. A snapshot with the only copy of a file of yours is no longer deleted with age.",
+  "version": "1.2000.0",
+  "notes": "A list for NSFW mods in the Mods Library, and DCMM no longer waits while a big mod is unpacked or after an update of Deadlock. The same program as Experimental version 1.1.2.1.",
   "published": "2026-12-30",
   "installer": {
-    "name": "DCMM-1.1200.0-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1200.0-setup.exe",
-    "size": 7082330,
-    "sha256": "be14f2a82404cec0e30ef3e0d0dd7c4a1bab3d0a29885266ada08282efb551f8"
+    "name": "DCMM-1.2000.0-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2000.0-setup.exe",
+    "size": 7082551,
+    "sha256": "a79bf017eb9663c6f11d937646fe78e738097ac09182bb6d3a9af91470fd34ce"
   },
-  "signature": "cKhPl7PB9Uwwb8Z4uOPba2okyrNRWAzhXtHOiND1CNgHlQn3LnuAIiPTwCryDRS5Gxd7sTFtoq+PvSB5r+7tBA=="
+  "signature": "LqVUzfPJhMbZ6hst0nVAnUX0V0RfQ0cLIfYlZ/Apbm+GA6ZdGxSfW9+xhO747/T8DYedUPkICKH6ERP+bTeXCQ=="
 }

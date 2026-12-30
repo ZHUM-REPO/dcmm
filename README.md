@@ -2,8 +2,8 @@
 
 | Channel | Windows setup program | |
 |---|---|---|
-| **Stable** | [DCMM 1.1.2](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.2-setup.exe) | finished and tried in the running game; the one to take |
-| **Experimental** | [DCMM 1.1.2.1](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.2.1-setup.exe) | the newest version, as soon as it is built |
+| **Stable** | [DCMM 1.2.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0-setup.exe) | finished and tested; the one to take |
+| **Experimental** | [DCMM 1.2.0](https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0-setup.exe) | the newest version, as soon as it is built |
 
 Version 1.2.0 is one for Stable, 1.2.1 the same with bugs fixed, and 1.2.1.19 the
 nineteenth Experimental version after that.
