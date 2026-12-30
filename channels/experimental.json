@@ -1,12 +1,12 @@
 {
-  "version": "1.2.0.1",
-  "notes": "One button in the Mods Library switches every NSFW mod off, and the same ones on again.",
+  "version": "1.2.0.2",
+  "notes": "Say for yourself whether a mod is NSFW or not: in its window, or with a right click on it.",
   "published": "2026-12-30",
   "installer": {
-    "name": "DCMM-1.2.0.1-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0.1-setup.exe",
-    "size": 7079263,
-    "sha256": "4725055e77c9840fe690b9c44331eb2034eea42626d140e6c3b9681166aaee15"
+    "name": "DCMM-1.2.0.2-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.2.0.2-setup.exe",
+    "size": 7093098,
+    "sha256": "f76efcf65457ae98c0bffec80b23962f8160d037de808e3972b94a3761b8e3f3"
   },
-  "signature": "njSpD4QzGV18BVGAvlxYBIx3BTa0GKurnAsYa3+oWgo2gNNDjgEHsZ3DHulCidlXiu4crh/VA2P7g8UIsTi+Bg=="
+  "signature": "BK6fKZ28XTXdbX59hcDpay1ZRm5lFwMico3hLnX0yNuCPGZVbj/9mMmdxXhron51lbRGOuM+ySU+ZuVVVo/OCQ=="
 }
