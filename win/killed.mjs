@@ -1,0 +1,17 @@
+// DCMM is ended from outside in the middle of copying a big file, and started again at once. What does somebody see?
+import { spawnSync } from "node:child_process"; import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { game, pc, root, sleep, start, vpk } from "./driver.mjs"; process.env.DCMM_OFFLINE = "1";
+const ps = (command) => { const r = spawnSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }); return ((r.stdout ?? "") + (r.stderr ?? "")).trim(); };
+const texts = (id) => ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $all = [System.Windows.Automation.Condition]::TrueCondition; $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, ${id}); foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $of)) { foreach ($e in $w.FindAll([System.Windows.Automation.TreeScope]::Subtree, $all)) { $e.Current.Name } }`).replace(/\s+/g, " ").slice(0, 400);
+const there = () => ps(`(Get-CimInstance Win32_Process -Filter "Name='dcmm.exe'" | ForEach-Object { "$($_.ProcessId) (threads $($_.ThreadCount), handles $($_.HandleCount))" }) -join ', '`);
+const inn = join(root, "in"); mkdirSync(inn, { recursive: true }); const dir = pc("K", { gamePath: game("Deadlock") }); const files = (d) => existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length : 0;
+let app = await start(dir); const f = join(inn, "Big_dir.vpk"); writeFileSync(f, vpk("sounds", "big", "vsnd_c", Buffer.alloc(900_000_000, "B"))); const r = await app.invoke("add_local_mod", { request: { archive: null, parts: [{ label: "Big_dir.vpk", path: f }], name: "Big", category: null, hero: null, thumbnail: null, description: null, separate: false } }); console.log("added:", r.error ? JSON.stringify(r.error) : "ok");
+const other = "C:\\dcmm other drive 3"; rmSync(other, { recursive: true, force: true }); mkdirSync(other, { recursive: true });
+for (const wait of [700, 700, 1500, 3000]) {
+  void app.invoke("storage_move", { folder: other }).catch(() => {}); await sleep(wait); const old = app.child.pid; const from = Date.now(); app.child.kill(); await sleep(1500); console.log(`-- ended after ${wait} ms; 1.5 s later there are: ${there() || "none"} (it was ${old})`);
+  const known = app.log().length; let fresh = null; const starting = start(dir).then((a) => { fresh = a; }, (e) => { console.log("   start:", e.message); });
+  for (let i = 0; i < 9 && !fresh; i++) { await sleep(4000); if (!fresh) console.log(`   ${((Date.now() - from) / 1000).toFixed(0)} s: ${there() || "none"}`); } await starting;
+  const id = ps(`(Get-Process dcmm -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1).Id`); if (!fresh) { console.log("   it shows:", texts(id) || "nothing"); }
+  for (const l of app.log().slice(known).split("\n").filter((l) => /starting on|waited|cut off|no end|ERROR/.test(l)).slice(0, 9)) console.log("  |", l.slice(12, 210)); console.log("   copies left:", files(other), "| at home:", files(join(dir, "dcmm-data", "mods")));
+  if (!fresh) { ps(`Stop-Process -Name dcmm -Force`); await sleep(20_000); fresh = await start(dir); console.log("   started later: fine"); } app = fresh;
+}
+console.log("closed:", await app.stop(), app.ended); process.exit(0);

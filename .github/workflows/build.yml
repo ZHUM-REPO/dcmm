@@ -1,179 +1,33 @@
-# Tests the code and builds the installers for Windows and Linux.
-# The jobs do not wait for each other; a version is ready when all are green.
-# The installers are attached to each run as downloadable artifacts.
-name: build
+# Only for this test branch: a trial with the real program on a real Windows.
+name: windows tests
 
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
+    branches: [card-test]
 
 jobs:
-  test:
-    name: Tests
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      # A version of its own, so that a new compiler with new checks does not
-      # fail a release that changed nothing. Raise it by hand now and then.
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install Linux libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev
-
-      - run: npm ci
-
-      # Type check and bundle the interface. The Tauri crate embeds dist/,
-      # so this also has to run before cargo touches that crate.
-      - run: npm run build
-
-      # DCMM's own small server, against the SQLite that comes with Node.
-      - name: Server tests
-        run: npm test
-        working-directory: server
-
-      - name: Core tests
-        run: cargo test -p dcmm-core
-
-      - name: Core tests without RAR support
-        run: cargo test -p dcmm-core --no-default-features
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-  # Drives the built interface in the runner's browser; needs no Rust.
-  interface:
-    name: Interface checks
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - run: npm run lint
-
-      - run: npm run build
-
-      - name: Interface checks
-        run: node tests/ui/checks.mjs
-
-      # A failed check leaves a screenshot of the window as it was.
-      - name: Keep screenshots of failed interface checks
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-failures
-          path: tests/ui/failures/
-          if-no-files-found: ignore
-
-  bundle:
-    name: Installer (${{ matrix.os }})
+  windows:
+    name: selfup.mjs ${{ matrix.part }}
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+        part: [1]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install Linux libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev
-
-      - run: npm ci
-
-      # Most of what the core does is done to files, and renaming and deleting
-      # them is another thing on Windows.
-      - name: Core tests on Windows
-        if: runner.os == 'Windows'
-        run: cargo test -p dcmm-core
-
-      # Filled to the last byte, on a small disk made for it.
-      - name: A full disk on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $commands = "$env:RUNNER_TEMP\small.txt"
-          @(
-            "create vdisk file=`"$env:RUNNER_TEMP\small.vhd`" maximum=64 type=fixed",
-            'attach vdisk',
-            'create partition primary',
-            'format fs=ntfs quick label=small',
-            'assign letter=V'
-          ) | Set-Content -Encoding ascii $commands
-          diskpart /s $commands
-          $env:DCMM_SMALL_DISK = 'V:\'
-          cargo test -p dcmm-core really_full -- --ignored --nocapture
-
-      # Runs `npm run build` first (see beforeBuildCommand in tauri.conf.json).
-      - name: Build the installer
-        run: npm run tauri build
-
-      # Updates install themselves, so a build that cannot start has to be
-      # found here: start it in an empty folder and wait until it is up.
-      - name: Start it once
+      - name: Try it
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a node scripts/start-check.mjs target/release/dcmm
-          else
-            node scripts/start-check.mjs target/release/dcmm.exe
-          fi
-
-      # The Server Picker writes rules with an administrator's rights, which
-      # only a real Windows can show to work.
-      - name: Block places in the firewall and open them again
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/firewall-check.ps1 target/release/dcmm.exe
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dcmm-${{ runner.os }}
-          if-no-files-found: error
-          path: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/appimage/*.AppImage
+          mkdir -p t/exe && cd t && cp ../win/DCMM-1.2.0-setup.exe setup.exe
+          7z e -y setup.exe dcmm.exe WebView2Loader.dll -oexe > /dev/null
+          # Started as an administrator, the window takes this only from here.
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v dcmm.exe /t REG_SZ /d '--remote-debugging-port=9222' /f > /dev/null
+          npm init -y > /dev/null && npm install --no-save playwright-core > /dev/null 2>&1
+          cp ../win/*.mjs ../win/*.ps1 . && (timeout 2700 node selfup.mjs experimental 1.2.0.2 > out.txt 2>&1 || true)
+          split -b 3500 out.txt part-
+          for f in part-*; do echo "::notice title=$f::$(awk '{gsub(/%/,"%25"); printf "%s%%0A", $0}' $f)"; done

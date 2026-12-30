@@ -1,0 +1,25 @@
+// A library of 500 mods on a real Windows: how long does somebody wait?
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { game, pc, root, sleep, start, vpk } from "./driver.mjs";
+process.env.DCMM_OFFLINE = "1"; const COUNT = Number(process.argv[2] ?? 500);
+const HEROES = ["haze", "abrams", "infernus", "vindicta", "wraith", "seven", "bebop", "kelvin"];
+mkdirSync(join(root, "in"), { recursive: true }); const g = game("Big game"), dir = pc("Big", { gamePath: g, autoApply: false, logLevel: "info" }); let app = await start(dir);
+const ms = async (what, work) => { const t = performance.now(); const r = await work(); console.log(`${String(Math.round(performance.now() - t)).padStart(7)} ms  ${what}${r ? `: ${r}` : ""}`); };
+const need = (r) => { if (r.error) throw new Error(JSON.stringify(r.error)); return r.ok; };
+await ms(`${COUNT} mods added, one after the other`, async () => { for (let i = 0; i < COUNT; i++) { const h = HEROES[i % 8]; const f = join(root, "in", `Mod ${i} for ${h}_dir.vpk`); writeFileSync(f, vpk(`models/heroes_staging/${h}/part${i % 40}`, `m${i}`, "vmdl_c", Buffer.alloc(40_000 + i, String(i)))); need(await app.invoke("add_local_mod", { request: { archive: null, parts: [{ label: `Mod ${i} for ${h}_dir.vpk`, path: f }], name: `Mod ${i} for ${h}`, category: null, hero: null, thumbnail: null, description: null, separate: false } })); } });
+await ms("put into the game", async () => { need(await app.invoke("set_mods_enabled", { enabled: true })); need(await app.invoke("apply_mods", { force: true })); return readdirSync(join(g, "game/citadel")).join(", "); });
+await app.stop(); let t = performance.now(); app = await start(dir); console.log(`${String(Math.round(performance.now() - t)).padStart(7)} ms  DCMM opened (with the trial's own pauses)`);
+// In the page: how long until something is drawn after a click, and the longest time the page could not answer.
+await app.exec(`window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: "longtask", buffered: true });`);
+const longest = () => app.exec("const l = window.__long.splice(0); return l.length ? `blocked ${l.length} times, the longest ${Math.max(...l)} ms, all together ${l.reduce((a, b) => a + b, 0)} ms` : 'never blocked';");
+const wait = (js, ...a) => app.until(js, js.slice(0, 40), ...a);
+await sleep(2000); console.log("        since the start:", await longest());
+await ms("Mods Library shows its cards", async () => { await app.clickText("nav button", "Mods Library"); await wait("return document.querySelectorAll('.mod-card, .mod-row, .library-row').length > 5"); return `${await app.exec("return document.querySelectorAll('.mod-card, .mod-row, .library-row').length")} drawn; ${await longest()}`; });
+const search = app.page.locator('.library-toolbar input[type="search"], .library-toolbar input[placeholder*="earch"], input[type="search"]').first();
+await ms("typing a search", async () => { await search.pressSequentially("Mod 47", { delay: 60 }); await sleep(300); return `${await app.exec("return document.querySelectorAll('.mod-card, .mod-row, .library-row').length")} left; ${await longest()}`; }); await search.fill(""); await sleep(800); await longest();
+await ms("scrolling to the end", async () => { await app.exec("const s = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 400 && getComputedStyle(e).overflowY !== 'visible').sort((a, b) => b.scrollHeight - a.scrollHeight)[0]; window.__s = s; if (s) { let i = 0; const go = () => { s.scrollTop = s.scrollHeight * (++i / 20); if (i < 20) requestAnimationFrame(go); }; go(); } return !!s;"); await sleep(1500); return await longest(); });
+await ms("one mod switched off", async () => { const lib = need(await app.invoke("bootstrap")).library; const from = performance.now(); need(await app.invoke("set_mod_enabled", { id: lib.mods[250].id, enabled: false })); return `the command alone ${Math.round(performance.now() - from)} ms; ${await longest()}`; });
+await ms("by its switch in the window", async () => { await app.exec("if (window.__s) window.__s.scrollTop = 0;"); await sleep(400); const before = await app.exec("return document.querySelector('.mod-card .toggle, .mod-card [role=switch], .mod-row .toggle')?.getAttribute('aria-checked')"); await app.exec("document.querySelector('.mod-card .toggle, .mod-card [role=switch], .mod-row .toggle')?.click()"); await wait("return document.querySelector('.mod-card .toggle, .mod-card [role=switch], .mod-row .toggle')?.getAttribute('aria-checked') !== arguments[0]", before); return `${before} -> other; ${await longest()}`; });
+for (const p of ["Dashboard", "Hero Skins", "Making Mods", "Settings", "Mods Library"]) await ms(`page ${p}`, async () => { await app.clickText("nav button", p); await sleep(700); return await longest(); });
+console.log("errors in the log:", app.log().split("\n").filter((l) => /\]\[ERROR\]/.test(l)).length); await app.stop(); process.exit(0);

@@ -1,0 +1,17 @@
+// A window in which nothing comes up (the web view runs no scripts): what DCMM says after a minute, and whether the window can be closed.
+import { spawn, spawnSync } from "node:child_process"; import { existsSync, readFileSync, readdirSync } from "node:fs"; import { join } from "node:path"; import { game, pc, sleep } from "./driver.mjs";
+const ps = (command) => { const r = spawnSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }); return ((r.stdout ?? "") + (r.stderr ?? "")).trim(); };
+const env = { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9" };
+// Started as an administrator, the window takes this only from the registry.
+console.log(ps(`Set-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments' -Name dcmm.exe -Value '--blink-settings=scriptEnabled=false'; (Get-ItemProperty 'HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments').'dcmm.exe'`));
+const texts = (id, press = "") => ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $all = [System.Windows.Automation.Condition]::TrueCondition; $of = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, ${id}); foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $of)) { $parts = @($w.FindAll('Descendants', $all)); "[$($w.Current.Name)|$($w.Current.ClassName)] " + (($parts | ForEach-Object { $_.Current.Name }) -join ' / '); if ('${press}') { foreach ($b in $parts) { if ($b.Current.ClassName -eq 'Button' -and $b.Current.Name -match '^${press}$') { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed $($b.Current.Name)" } } } }`);
+const act = (id, button = 0) => { const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "answer.ps1", "-Id", String(id), "-Button", String(button)], { encoding: "utf8" }); return (r.stdout + r.stderr).trim(); };
+for (const answer of ["No", "Yes"]) {
+  const dir = pc(`E${answer}`, { gamePath: game(`Game${answer}`) }); const from = Date.now(); const child = spawn(join(dir, "dcmm.exe"), [], { cwd: dir, stdio: "ignore", env }); const log = () => { const f = join(dir, "dcmm-data", "logs", "dcmm.log"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
+  let i = 0; for (; i < 140 && !/nothing came up/.test(log()); i++) await sleep(1000); await sleep(2500); console.log(`${answer}: after ${((Date.now() - from) / 1000).toFixed(0)} s:`, texts(child.pid).replace(/\s+/g, " ").slice(0, 900));
+  console.log("pressed:", act(child.pid, answer === "Yes" ? 6 : 7)); await sleep(answer === "Yes" ? 9000 : 2000);
+  console.log("then:", texts(child.pid).replace(/\s+/g, " ").slice(0, 300)); const files = readdirSync(join(process.env.USERPROFILE, "Downloads")).filter((f) => /^dcmm-report/.test(f)); console.log("reports in Downloads:", files.join(", ") || "none");
+  console.log("closing:", act(child.pid)); for (let j = 0; j < 40 && child.exitCode === null; j++) await sleep(250); console.log("ended:", child.exitCode); if (child.exitCode === null) child.kill();
+  for (const l of log().split("\n").filter((l) => /\]\[(ERROR|WARN)\]|report|closed|opening/.test(l) && !/selfupdate|http\]/.test(l)).slice(-9)) console.log("  |", l.slice(12, 300)); await sleep(1500);
+}
+process.exit(0);
