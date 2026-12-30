@@ -4114,7 +4114,7 @@ reports no warnings. It was first run on Windows for the self-update test
 uninstaller has not been run. Wine was tried in the build environment and
 does not start there.
 
-**1.1.2.2: how mods work for others.** DMM has reports of broken mods on its own server,
+**1.2.0.1: how mods work for others.** DMM has reports of broken mods on its own server,
 with an account. On 27 December the choice fell on a server without any: nobody signs in,
 and nothing is stored that is about a person.
 
@@ -4139,6 +4139,18 @@ and nothing is stored that is about a person.
   server takes in a minute; it waits and goes on. And the server took votes that a website had
   the browsers of its visitors send, counted each address of an IPv6 connection by itself, and
   read thousands of rows for a far page.
+
+**1.2.0: the third version on the Stable channel.** Asked for on 30 December. It is 1.1.2.1 under
+another number: nothing in the program differs but the number and its notes.
+
+- It is announced in both channels, so nobody on Experimental stays behind a number that is
+  higher than theirs. For them nothing changes.
+- An older installer was called `DCMM-1.2.0-setup.exe`: that of 1.0.0.2, from the time when each
+  version had a middle number of its own. No version file names it any more, and it made way.
+- The page with the setup programs said of every Stable version that it was tried in the running
+  game. 1.1.2 and 1.2.0 were tried on real Windows computers, but with a made-up game, so the page
+  says "tested" now.
+- The Experimental versions after it start again at 1: 1.2.0.1.
 
 **1.1.2.1: nobody waits for the library.** The mistake behind 1.1.1.2 was in other places as well,
 so each place that keeps the library for long was looked for and taken apart:
