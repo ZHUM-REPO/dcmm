@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-30",
+    "added": [
+      "Mods Library: a list for NSFW mods beside the heroes. Show them with the others, leave them out, or see nothing else, with how many you have. Experimental versions have it since 1.1.1.1."
+    ],
+    "changed": [
+      "This is the next version on the Stable channel. It is the same program as Experimental version 1.1.2.1, whose notes are in this window, too.",
+      "Experimental goes on from here with 1.2.0.1."
+    ],
+    "fixed": []
+  },
+  {
     "version": "1.1.2.1",
     "date": "2026-12-30",
     "added": [],

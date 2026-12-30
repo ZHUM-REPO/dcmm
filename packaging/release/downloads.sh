@@ -30,7 +30,7 @@ done
 | Channel | Windows setup program | |
 |---|---|---|
 HEAD
-  [ -n "$stable" ] && row Stable "$stable" "finished and tried in the running game; the one to take"
+  [ -n "$stable" ] && row Stable "$stable" "finished and tested; the one to take"
   row Experimental "$experimental" "the newest version, as soon as it is built"
   [ -n "$stable" ] || printf '\nThe first Stable version will be 1.0.\n'
   cat <<'TEXT'
