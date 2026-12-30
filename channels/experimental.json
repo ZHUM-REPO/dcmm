@@ -1,12 +1,12 @@
 {
-  "version": "1.1.1.2",
-  "notes": "Mods that are in the game's folder already are added at once, without copying them back and forth, in the order the game had. DCMM shows how far it is, and nothing waits for it.",
-  "published": "2026-12-29",
+  "version": "1.1.2.1",
+  "notes": "Switching a mod or saving a setting no longer waits while a big mod is unpacked. After an update of Deadlock DCMM opens at once. A snapshot with the only copy of a file of yours is no longer deleted with age.",
+  "published": "2026-12-30",
   "installer": {
-    "name": "DCMM-1.1.1.2-setup.exe",
-    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.1.2-setup.exe",
-    "size": 7073282,
-    "sha256": "513849ac548fddff9ae5d68bc1fb310d77d03f5e29a621c83a462d9dabd9e81f"
+    "name": "DCMM-1.1.2.1-setup.exe",
+    "url": "https://raw.githubusercontent.com/ZHUM-REPO/dcmm/updates/DCMM-1.1.2.1-setup.exe",
+    "size": 7081221,
+    "sha256": "0425abf992b55a720446ff6c9856deb98d18baf6244e3bf29bf486adc7b6d57f"
   },
-  "signature": "+WzFBlC9TnKEi3FoEZQqz1KuNp6NX1iNLw1usqEDzZmn+F+xg54BGQ4RlaYnSMCDHIocwc1+ffRZTUg8SZdSCw=="
+  "signature": "WQcFi20abLlqIQwWFl1o0mbTe+lJJbLq/M0+WwXq3/qrIXpnoa18IPrITaIet5G6vQRiLUeX4Z07vqxNfniYAQ=="
 }
